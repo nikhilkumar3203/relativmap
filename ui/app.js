@@ -1,0 +1,158 @@
+/**
+ * RelativMap Stage 1 PWA Bootstrapper.
+ * Loads plain JSON offline assets via fetch() and injects them into core/engine.js.
+ * Zero CDN dependencies, zero geolocation calls, zero AI integration.
+ */
+
+import { createRelativEngine } from '../core/engine.js';
+import { createInspectorController, createToastController } from './badges.js';
+import { mountAtlasView } from './atlas-view.js';
+import { mountVelocityView } from './velocity-view.js';
+import { mountGravityPreviewView } from './gravity-preview-view.js';
+import { mountTransitPreviewView } from './transit-preview-view.js';
+import { mountVerifyView } from './verify-view.js';
+
+function createSafeLocalStorageAdapter() {
+  try {
+    const probe = '__relativmap_probe__';
+    window.localStorage.setItem(probe, '1');
+    window.localStorage.removeItem(probe);
+    return {
+      get: (k) => window.localStorage.getItem(k),
+      set: (k, v) => window.localStorage.setItem(k, v),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchJson(path) {
+  const res = await fetch(path);
+  if (!res.ok) throw new Error(`Failed to load ${path} (${res.status})`);
+  return res.json();
+}
+
+async function registerServiceWorker(offlineDot) {
+  const updateNetStatus = () => {
+    const online = navigator.onLine;
+    offlineDot.classList.toggle('offline', !online);
+    offlineDot.title = online ? 'Online (cached offline-ready)' : 'Offline mode active';
+  };
+  window.addEventListener('online', updateNetStatus);
+  window.addEventListener('offline', updateNetStatus);
+  updateNetStatus();
+
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    try {
+      await navigator.serviceWorker.register('./sw.js');
+    } catch {
+      // Non-fatal in private browsing or restricted WebViews
+    }
+  }
+}
+
+async function boot() {
+  const loadingScreen = document.getElementById('loading-screen');
+  const contextPill = document.getElementById('context-pill');
+  const offlineDot = document.getElementById('offline-dot');
+  const toast = createToastController(document.getElementById('toast'));
+
+  try {
+    const [constantsData, gazetteerData, benchmarksData, cosmicBodiesData, countriesTopo] = await Promise.all([
+      fetchJson('./data/constants.json'),
+      fetchJson('./data/gazetteer.json'),
+      fetchJson('./data/benchmarks.json'),
+      fetchJson('./data/cosmic-bodies.json'),
+      fetchJson('./data/countries-110m.json'),
+    ]);
+
+    const engine = createRelativEngine(
+      { constantsData, gazetteerData, benchmarksData, cosmicBodiesData },
+      { storageAdapter: createSafeLocalStorageAdapter() },
+    );
+
+    const inspector = createInspectorController(
+      document.getElementById('inspector-dialog'),
+      document.getElementById('inspector-title'),
+      document.getElementById('inspector-body'),
+      document.getElementById('inspector-close'),
+      engine.accuracy,
+    );
+
+    const views = {};
+    const notifyGazetteerChange = () => {
+      views.atlas?.onGazetteerChange?.();
+      views.velocity?.onGazetteerChange?.();
+      views.gravity?.onGazetteerChange?.();
+      views.transit?.onGazetteerChange?.();
+      updateContextPill(engine.bus.getSnapshot());
+    };
+
+    views.atlas = mountAtlasView(document.getElementById('panel-atlas'), { engine, countriesTopo, inspector, toast });
+    views.velocity = mountVelocityView(document.getElementById('panel-velocity'), { engine, inspector });
+    views.gravity = mountGravityPreviewView(document.getElementById('panel-gravity'), { engine, inspector });
+    views.transit = mountTransitPreviewView(document.getElementById('panel-transit'), { engine, inspector });
+    views.verify = mountVerifyView(document.getElementById('panel-verify'), {
+      engine,
+      inspector,
+      toast,
+      onGazetteerChange: notifyGazetteerChange,
+    });
+
+    const tabButtons = Array.from(document.querySelectorAll('.tab-btn'));
+    const panels = {
+      atlas: document.getElementById('panel-atlas'),
+      velocity: document.getElementById('panel-velocity'),
+      gravity: document.getElementById('panel-gravity'),
+      transit: document.getElementById('panel-transit'),
+      verify: document.getElementById('panel-verify'),
+    };
+
+    function updateContextPill(snap) {
+      const a = engine.gazetteer.getById(snap.originId);
+      const b = engine.gazetteer.getById(snap.destId);
+      if (snap.activeWorkspace === 'velocity') {
+        contextPill.textContent = engine.units.formatBetaFromRapidity(snap.rapidity || 0);
+      } else if (a && b) {
+        contextPill.textContent = `${a.name} ↔ ${b.name}`;
+      } else {
+        contextPill.textContent = engine.gazetteer.getHomeCity()?.name ?? 'Ready';
+      }
+    }
+
+    function activateWorkspace(name) {
+      for (const btn of tabButtons) {
+        const isActive = btn.dataset.workspace === name;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-selected', String(isActive));
+      }
+      for (const [key, panel] of Object.entries(panels)) {
+        panel.classList.toggle('active', key === name);
+      }
+      document.getElementById('workspace-area').scrollTop = 0;
+      views[name]?.onShow?.();
+    }
+
+    for (const btn of tabButtons) {
+      btn.addEventListener('click', () => {
+        engine.bus.publish({ activeWorkspace: btn.dataset.workspace });
+      });
+    }
+
+    engine.bus.subscribe((snap, patch) => {
+      updateContextPill(snap);
+      if ('activeWorkspace' in patch) {
+        activateWorkspace(snap.activeWorkspace);
+      }
+    });
+
+    loadingScreen.remove();
+    updateContextPill(engine.bus.getSnapshot());
+    activateWorkspace('atlas');
+    registerServiceWorker(offlineDot);
+  } catch (err) {
+    loadingScreen.textContent = `Startup error: ${err.message}`;
+  }
+}
+
+boot();

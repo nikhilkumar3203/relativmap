@@ -1,0 +1,82 @@
+/**
+ * RelativMap Offline-First Service Worker (cache-first, zero external requests).
+ * Bump CACHE_VERSION whenever static files change so clients update cleanly.
+ */
+
+const CACHE_VERSION = 'relativmap-v1.0.0-stage1';
+
+const PRECACHE_ASSETS = [
+  './',
+  './index.html',
+  './manifest.json',
+  './icons/icon.svg',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './css/tokens.css',
+  './css/layout.css',
+  './vendor/d3-array.min.js',
+  './vendor/d3-geo.min.js',
+  './vendor/topojson-client.min.js',
+  './data/constants.json',
+  './data/gazetteer.json',
+  './data/benchmarks.json',
+  './data/cosmic-bodies.json',
+  './data/countries-110m.json',
+  './core/errors.js',
+  './core/accuracy.js',
+  './core/units.js',
+  './core/bus.js',
+  './core/gazetteer.js',
+  './core/benchmarks.js',
+  './core/engine.js',
+  './core/physics/sr.js',
+  './core/physics/gr.js',
+  './core/physics/journeys.js',
+  './core/geo/geodesics.js',
+  './render/projections.js',
+  './render/globe-canvas.js',
+  './render/velocity-canvas.js',
+  './ui/badges.js',
+  './ui/atlas-view.js',
+  './ui/velocity-view.js',
+  './ui/gravity-preview-view.js',
+  './ui/transit-preview-view.js',
+  './ui/verify-view.js',
+  './ui/app.js',
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_VERSION).then((cache) => cache.addAll(PRECACHE_ASSETS)).then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  event.respondWith(
+    caches.match(request).then((cached) => {
+      if (cached) return cached;
+      return fetch(request).then((response) => {
+        if (!response || response.status !== 200 || response.type !== 'basic') {
+          return response;
+        }
+        const clone = response.clone();
+        caches.open(CACHE_VERSION).then((cache) => cache.put(request, clone));
+        return response;
+      });
+    }),
+  );
+});

@@ -1,7 +1,7 @@
 # RelativMap
 
 > **Precision Spacetime Cartography & Relativity Instrument**  
-> **Current milestone:** Stage 0 (`v0.1.0-stage0`) — DOM-free, zero-dependency physics & geodesy core with automated verification.
+> **Current milestone:** Stage 1 MVP (`v0.2.0-stage1`) — Offline-first PWA with `110m` Earth Atlas, Velocity Rapidity Lab, live Preview tabs, and Verify Workspace on top of the verified Stage 0 core.
 
 RelativMap anchors Special Relativity, General Relativity, astronomy, and Earth geodesy onto real coordinates, altitudes, and published experiments. Every quantitative output carries a formal **5-tier epistemic accuracy envelope** (`ScienceResult`) separating exact models, weak-field approximations, numerical simulations, illustrative visuals, and hypothetical thought experiments.
 
@@ -18,6 +18,13 @@ RelativMap anchors Special Relativity, General Relativity, astronomy, and Earth 
 - **Canonical plain JSON data** (`data/*.json`) injected via `createRelativEngine(...)` for full Android WebView, PWA, and Node portability.
 - **Float64 cancellation safety**: rapidity (`η`) canonical SR state, rationalized `x / (1 + sqrt(1 - x))`, and differential geopotential (`W₀`) arithmetic.
 - **No forced location permissions**, no paid services, no API keys, no AI dependency.
+
+## Run Stage 1 PWA Locally in Termux
+```bash
+cd relativmap
+python3 -m http.server 8080 --bind 127.0.0.1
+```
+Open `http://127.0.0.1:8080` in Chrome on your phone (and tap **Install app** / **Add to Home screen** once hosted over HTTPS via GitHub Pages for full standalone offline use).
 
 ## Independent Verification (Termux / Linux / macOS)
 Requires Node.js >= 20 (built-in `node --test`).

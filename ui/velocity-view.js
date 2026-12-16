@@ -1,0 +1,303 @@
+/**
+ * Workspace 2: Velocity (Special Relativity & Rapidity Lab — Stage 1 MVP).
+ * Explicitly strictly MEASUREMENT representation (Terrell-Penrose OPTICAL view is Stage 4).
+ */
+
+import { createVelocityRenderer } from '../render/velocity-canvas.js';
+
+const MAX_ETA = 15; // cosh(15) ~ 1.63e6 (above Andromeda 1g peak ~14.78)
+
+export function mountVelocityView(container, { engine, inspector }) {
+  container.innerHTML = `
+    <div class="split-layout">
+      <div>
+        <div class="canvas-stage velocity-stage">
+          <canvas id="velocity-canvas" aria-label="Ruler-frame Lorentz contraction and gamma curve"></canvas>
+        </div>
+        <div class="callout" style="margin-top:8px;">
+          <strong>MEASUREMENT Mode Only:</strong> This shows coordinate ruler contraction (<span class="mono">L0 / gamma</span>) measured by synchronized clocks. Actual camera optical appearance (<strong>Terrell&ndash;Penrose rotation</strong> + aberration) arrives in Stage 4.
+        </div>
+      </div>
+
+      <div class="list-stack">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Rapidity Control (&eta; = artanh &beta;)</h2>
+            <span id="vel-speed-readout" class="mono" style="color:var(--color-exact);font-weight:700;">0.000000c</span>
+          </div>
+          <div class="slider-row">
+            <button type="button" class="stepper-btn" id="vel-minus" aria-label="Decrease rapidity">&minus;</button>
+            <input id="vel-eta-slider" type="range" min="0" max="1000" step="1" value="0" aria-label="Rapidity slider" />
+            <button type="button" class="stepper-btn" id="vel-plus" aria-label="Increase rapidity">+</button>
+          </div>
+          <div class="pill-row" style="margin-top:8px;">
+            <button type="button" class="pill-btn" data-beta="0">0c</button>
+            <button type="button" class="pill-btn" data-walk="1">Walk 1.4 m/s</button>
+            <button type="button" class="pill-btn" data-beta="0.1">0.1c</button>
+            <button type="button" class="pill-btn" data-beta="0.5">0.5c</button>
+            <button type="button" class="pill-btn" data-beta="0.86602540378">0.866c</button>
+            <button type="button" class="pill-btn" data-beta="0.99">0.99c</button>
+            <button type="button" class="pill-btn" data-beta="0.994">Muon 0.994c</button>
+          </div>
+          <div class="field-grid" style="margin-top:10px;">
+            <div class="field">
+              <label for="vel-baseline">Baseline Length (L0)</label>
+              <select id="vel-baseline">
+                <option value="atlas">Active Atlas Route</option>
+                <option value="earth-diam">Earth Diameter (12,742 km)</option>
+                <option value="au">1 AU (Sun–Earth)</option>
+                <option value="km">1 km Test Track</option>
+                <option value="meter">1 m Meter Stick</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="vel-mass">Object Mass (Energy Check)</label>
+              <select id="vel-mass">
+                <option value="0.1">0.1 kg (light phone)</option>
+                <option value="1" selected>1 kg reference</option>
+                <option value="1200">1,200 kg car</option>
+                <option value="100000">100,000 kg probe</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Relativistic Readouts</h2>
+          </div>
+          <div class="metric-grid" id="vel-metrics"></div>
+          <div class="btn-row" style="margin-top:10px;">
+            <button type="button" class="btn" id="vel-send-transit">&rarr; Preview in Transit</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const canvas = container.querySelector('#velocity-canvas');
+  const slider = container.querySelector('#vel-eta-slider');
+  const speedReadout = container.querySelector('#vel-speed-readout');
+  const baselineSel = container.querySelector('#vel-baseline');
+  const massSel = container.querySelector('#vel-mass');
+  const metricsEl = container.querySelector('#vel-metrics');
+
+  const renderer = createVelocityRenderer(canvas);
+
+  // Non-linear slider curve gives fine control at everyday/moderate AND extreme gamma
+  const sliderToEta = (s) => MAX_ETA * Math.pow(s / 1000, 2.2);
+  const etaToSlider = (eta) => Math.round(1000 * Math.pow(Math.max(0, Math.min(MAX_ETA, eta)) / MAX_ETA, 1 / 2.2));
+
+  function getActiveBaseline() {
+    const snap = engine.bus.getSnapshot();
+    switch (baselineSel.value) {
+      case 'earth-diam':
+        return { label: 'Earth Diameter', length_m: engine.constants.R_earth_mean.value * 2 };
+      case 'au':
+        return { label: '1 AU (Sun–Earth)', length_m: engine.constants.AU.value };
+      case 'km':
+        return { label: '1 km Track', length_m: 1000 };
+      case 'meter':
+        return { label: '1 m Stick', length_m: 1 };
+      default: {
+        const a = engine.gazetteer.getById(snap.originId);
+        const b = engine.gazetteer.getById(snap.destId);
+        const label = a && b ? `${a.name} -> ${b.name}` : 'Atlas Route';
+        return { label, length_m: Math.max(1, snap.distance_m) };
+      }
+    }
+  }
+
+  function addMetric(label, valueText, subText, cls, res) {
+    const box = document.createElement('div');
+    box.className = 'metric-box';
+    const top = document.createElement('div');
+    top.className = 'metric-top';
+    const lbl = document.createElement('span');
+    lbl.className = 'metric-label';
+    lbl.textContent = label;
+    top.append(lbl, inspector.makeBadgeButton(res, label));
+    const val = document.createElement('div');
+    val.className = `metric-value ${cls || ''}`;
+    val.textContent = valueText;
+    const sub = document.createElement('div');
+    sub.className = 'metric-sub';
+    sub.textContent = subText;
+    box.append(top, val, sub);
+    metricsEl.appendChild(box);
+  }
+
+  function update() {
+    const snap = engine.bus.getSnapshot();
+    const eta = Math.max(0, Math.min(MAX_ETA, snap.rapidity || 0));
+    const mass_kg = Number(massSel.value);
+    const baseline = getActiveBaseline();
+
+    const betaRes = engine.sr.betaFromRapidity(eta);
+    const gammaRes = engine.sr.gammaFromRapidity(eta);
+    const { beta } = betaRes.value;
+    const { gamma, gammaMinusOne } = gammaRes.value;
+
+    const c = engine.constants.c.value;
+    const contracted_m = baseline.length_m / gamma;
+    const ke_J = gammaMinusOne * mass_kg * c * c;
+    const keRes = engine.accuracy.createScienceResult({
+      value: ke_J,
+      unit: 'J',
+      tier: engine.accuracy.ACCURACY_TIERS.EXACT_MODEL,
+      model: 'sr-kinetic-energy-rapidity',
+      validRange: '0 <= eta <= 15 (cancellation-free)',
+      approximationNote: 'Uses 2*sinh^2(eta/2)*m*c^2 so walking speed and ultra-relativistic gamma both stay accurate.',
+      sourceRef: 'SI Definition (1983/2019)',
+      representation: engine.accuracy.REPRESENTATIONS.MEASUREMENT,
+    });
+    const eq = engine.journeys.energyEquivalency(ke_J).value;
+    const dopplerApp = Math.exp(eta);
+    const dopplerRec = Math.exp(-eta);
+    const dopRes = engine.accuracy.createScienceResult({
+      value: { approaching: dopplerApp, receding: dopplerRec },
+      unit: 'dimensionless',
+      tier: engine.accuracy.ACCURACY_TIERS.EXACT_MODEL,
+      model: 'sr-doppler-longitudinal-rapidity',
+      validRange: 'Radial line of sight',
+      approximationNote: 'Exact identity exp(+/- eta) = sqrt((1 +/- beta)/(1 -/+ beta)).',
+      sourceRef: 'SI Definition (1983/2019)',
+      representation: engine.accuracy.REPRESENTATIONS.OPTICAL,
+    });
+
+    const contractRes = engine.accuracy.createScienceResult({
+      value: contracted_m,
+      unit: 'm',
+      tier: engine.accuracy.ACCURACY_TIERS.EXACT_MODEL,
+      model: 'sr-length-contraction-parallel',
+      validRange: 'Parallel to velocity, flat Minkowski frame',
+      approximationNote: 'Coordinate measurement only — NOT camera snapshot appearance.',
+      sourceRef: 'SI Definition (1983/2019)',
+      representation: engine.accuracy.REPRESENTATIONS.MEASUREMENT,
+    });
+
+    const timeRes = engine.accuracy.createScienceResult({
+      value: gamma * 3600,
+      unit: 's',
+      tier: engine.accuracy.ACCURACY_TIERS.EXACT_MODEL,
+      model: 'sr-time-dilation',
+      validRange: 'Inertial flat spacetime',
+      approximationNote: '1.00 hour of moving proper time measured as gamma hours in rest frame.',
+      sourceRef: 'SI Definition (1983/2019)',
+      representation: engine.accuracy.REPRESENTATIONS.MEASUREMENT,
+    });
+
+    const formattedBeta = engine.units.formatBetaFromRapidity(eta);
+    speedReadout.textContent = formattedBeta;
+    slider.value = String(etaToSlider(eta));
+    slider.setAttribute('aria-valuetext', `${formattedBeta}, gamma ${gamma.toFixed(3)}`);
+
+    const distOpts = { auM: engine.constants.AU.value, lyM: engine.constants.ly.value };
+    const restLabel = engine.units.formatDistance(baseline.length_m, distOpts);
+    const contractedLabel = engine.units.formatDistance(contracted_m, distOpts);
+
+    metricsEl.innerHTML = '';
+    addMetric(
+      'Lorentz Factor (γ)',
+      gamma >= 1e4 ? gamma.toExponential(3) : gamma.toFixed(4),
+      `Rapidity η = ${eta.toFixed(4)}`,
+      'sr',
+      gammaRes,
+    );
+    addMetric(
+      'Contracted Length',
+      contractedLabel,
+      `Rest L0: ${restLabel}`,
+      'sr',
+      contractRes,
+    );
+    addMetric(
+      'Time Dilation (1 hr)',
+      engine.units.formatDuration(gamma * 3600),
+      'Rest-frame elapsed time',
+      'exact',
+      timeRes,
+    );
+    addMetric(
+      'Doppler Shift',
+      `${dopplerApp >= 1e4 ? dopplerApp.toExponential(2) : dopplerApp.toFixed(3)}x`,
+      `Receding: ${dopplerRec < 1e-3 ? dopplerRec.toExponential(2) : dopplerRec.toFixed(3)}x`,
+      'exact',
+      dopRes,
+    );
+    addMetric(
+      'Kinetic Energy',
+      ke_J === 0 ? '0 J' : `${ke_J.toExponential(3)} J`,
+      eq.tonnesTNT >= 1e6
+        ? `${(eq.tonnesTNT / 1e6).toExponential(2)} Mt TNT`
+        : `${eq.tonnesTNT.toExponential(2)} t TNT`,
+      'gr',
+      keRes,
+    );
+    addMetric(
+      'Mass-Energy (K/c²)',
+      eq.massEquivalent_kg === 0 ? '0 kg' : `${eq.massEquivalent_kg.toExponential(3)} kg`,
+      `Rest mass: ${mass_kg} kg`,
+      'warn',
+      engine.journeys.energyEquivalency(ke_J),
+    );
+
+    renderer.setState({
+      beta,
+      gamma,
+      eta,
+      baselineLabel: baseline.label,
+      restLabel,
+      contractedLabel,
+    });
+  }
+
+  function setEta(nextEta) {
+    engine.bus.publish({ rapidity: Math.max(0, Math.min(MAX_ETA, nextEta)) });
+  }
+
+  slider.addEventListener('input', () => setEta(sliderToEta(Number(slider.value))));
+  container.querySelector('#vel-minus').addEventListener('click', () => {
+    const cur = engine.bus.getSnapshot().rapidity;
+    setEta(cur > 0.2 ? cur - 0.05 : cur - 0.01);
+  });
+  container.querySelector('#vel-plus').addEventListener('click', () => {
+    const cur = engine.bus.getSnapshot().rapidity;
+    setEta(cur >= 0.2 ? cur + 0.05 : cur + 0.01);
+  });
+
+  container.querySelectorAll('[data-beta]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const b = Number(btn.dataset.beta);
+      setEta(b === 0 ? 0 : Math.atanh(b));
+    });
+  });
+
+  container.querySelector('[data-walk]').addEventListener('click', () => {
+    setEta(Math.atanh(1.4 / engine.constants.c.value));
+  });
+
+  baselineSel.addEventListener('change', update);
+  massSel.addEventListener('change', update);
+  container.querySelector('#vel-send-transit').addEventListener('click', () => {
+    engine.bus.publish({ activeWorkspace: 'transit' });
+  });
+
+  engine.bus.subscribe((_, patch) => {
+    if ('rapidity' in patch || 'distance_m' in patch || 'originId' in patch || 'destId' in patch) {
+      update();
+    }
+  });
+
+  update();
+
+  return {
+    onShow() {
+      renderer.resize();
+      update();
+    },
+    onGazetteerChange() {
+      update();
+    },
+  };
+}
