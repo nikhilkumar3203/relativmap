@@ -14,6 +14,9 @@ import { escapeHtml } from './badges.js';
 
 export function mountTransitView(container, { engine, inspector, toast, runsStore }) {
   container.innerHTML = `
+    <ul class="guide-points">
+      <li><strong>Choose a Transit tool:</strong> Voyages (constant-<em>g</em> star trips + PNG card export), Twin Lab (Minkowski spacetime), Shapiro/Ping (solar delay &amp; Moon echo), or Saved runs (offline storage).</li>
+    </ul>
     <div class="subtab-row" role="tablist" aria-label="Transit Lab modules">
       <button type="button" class="subtab-btn active" data-tsub="voyages">Voyages</button>
       <button type="button" class="subtab-btn" data-tsub="twin">Twin Lab</button>
@@ -82,6 +85,10 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
         <h2 class="card-title">Relativistic Mission Board</h2>
         <span id="tv-badge"></span>
       </div>
+      <ul class="guide-points">
+        <li><strong>Pick a destination &amp; acceleration:</strong> models accelerating halfway and braking halfway (flip-and-burn). Tap any row below to load it.</li>
+        <li><strong>Save / Export Card:</strong> save snapshots to offline IndexedDB or export a clean 1080&times;1920 PNG poster card for sharing or videos.</li>
+      </ul>
       <div class="field-grid">
         <div class="field">
           <label for="tv-dest">Destination</label>
@@ -213,6 +220,10 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
         <h2 class="card-title">Twin Paradox Controls</h2>
         <span id="tw-badge"></span>
       </div>
+      <ul class="guide-points">
+        <li><strong>Scrub Trip Progress across 50%:</strong> watch the dashed amber line (<em>Earth &ldquo;Now&rdquo; slice</em>) jump forward abruptly at the red turnaround kink!</li>
+        <li><strong>45&deg; teal dashed rays:</strong> annual light pings sent from Earth showing slow redshifted pings outbound and fast blueshifted pings inbound.</li>
+      </ul>
       <div class="field-grid">
         <div class="field">
           <label for="tw-dist">One-Way Star: <span id="tw-dist-lbl" class="mono">4.0 ly</span></label>
@@ -273,6 +284,10 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
         <h2 class="card-title">Light-Time Ping &amp; Shapiro Delay</h2>
         <span id="tp-badge"></span>
       </div>
+      <ul class="guide-points">
+        <li><strong>Mars Conjunction:</strong> drag angle toward <strong>175&deg;&ndash;179.5&deg;</strong> to pass the signal near the Sun for extra GR Shapiro delay (or blackout behind the Sun).</li>
+        <li><strong>Moon Real-Time Ping:</strong> tap <em>Send Ping</em> to feel the actual <strong>2.56-second</strong> round-trip radio lag live.</li>
+      </ul>
       <div class="pill-row">
         <button type="button" class="pill-btn active active-exact" id="tp-mode-mars">Mars Conjunction (Shapiro)</button>
         <button type="button" class="pill-btn" id="tp-mode-moon">Moon Real-Time Ping (2.56 s)</button>
@@ -373,6 +388,9 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
           <h2 class="card-title">Saved Experiment Runs (${rows.length})</h2>
           <span class="mono muted-note">Store: ${escapeHtml(runsStore.backend)}</span>
         </div>
+        <ul class="guide-points">
+          <li><strong>Offline storage:</strong> runs save locally in IndexedDB inside your browser/APK (no cloud account). Tap <strong>Load</strong> to restore a mission in <em>Voyages</em>, or back up via JSON export/import.</li>
+        </ul>
         <div class="btn-row" style="margin-bottom:10px;">
           <button type="button" class="btn btn-sm" id="ts-export">Export Runs JSON</button>
           <button type="button" class="btn btn-sm" id="ts-import">Import Runs JSON</button>

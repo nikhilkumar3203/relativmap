@@ -11,6 +11,10 @@ export function mountVerifyView(container, { engine, inspector, toast, onGazette
         <h2 class="card-title">Published Experiment Benchmarks</h2>
         <button type="button" class="btn btn-sm btn-primary" id="ver-rerun-btn">Re-run Live</button>
       </div>
+      <ul class="guide-points">
+        <li><strong>What this verifies:</strong> executes the exact same <span class="mono">core/</span> physics engine live in your browser against published experiments (GPS, ISS, JILA, NIST, GP-A, Eddington, Mercury, muons, Hafele&ndash;Keating).</li>
+        <li><strong>Re-run Live:</strong> recalculates every test from scratch; green <em>PASS</em> means computed output agrees within the stated tolerance.</li>
+      </ul>
       <div id="ver-summary" class="callout exact" style="margin-bottom:10px;"></div>
       <div id="ver-bench-list" class="list-stack"></div>
     </div>
@@ -20,13 +24,18 @@ export function mountVerifyView(container, { engine, inspector, toast, onGazette
         <h2 class="card-title">Editable Home City &amp; Gazetteer</h2>
         <span class="mono muted-note" id="ver-city-count"></span>
       </div>
-      <p class="muted-note" style="margin-bottom:8px;">
-        No location permission is ever requested. Switch home anchor or add/edit/delete custom locations offline. Locked survey/orbital references cannot be deleted.
-      </p>
+      <ul class="guide-points">
+        <li><strong>Set Home:</strong> changes the default reference city across Atlas &amp; Gravity (no location permission ever requested).</li>
+        <li><strong>Edit / Del:</strong> modify or remove non-locked entries; <em>(Ref)</em> items are protected scientific/orbital baselines.</li>
+      </ul>
       <div id="ver-city-list" class="list-stack" style="margin-bottom:10px;"></div>
       <hr class="divider" />
       <form id="ver-add-form" class="list-stack" style="margin-top:8px;">
         <div class="card-title" id="ver-form-title">Add Custom Location</div>
+        <ul class="guide-points">
+          <li><strong>Coordinates:</strong> enter decimal degrees (use negative numbers for <strong>South</strong> latitude or <strong>West</strong> longitude) and elevation in meters above sea level.</li>
+          <li><strong>Export / Import JSON:</strong> back up your custom city list locally or move it to another device.</li>
+        </ul>
         <input type="hidden" id="ver-edit-id" value="" />
         <div class="field-grid">
           <div class="field">
@@ -64,6 +73,9 @@ export function mountVerifyView(container, { engine, inspector, toast, onGazette
       <div class="card-header">
         <h2 class="card-title">Five Accuracy Tiers</h2>
       </div>
+      <ul class="guide-points">
+        <li>Every calculation card displays one of these badges — tap any badge anywhere in the app to inspect its exact model assumptions.</li>
+      </ul>
       <div id="ver-tier-legend" class="list-stack"></div>
     </div>
 
@@ -71,6 +83,9 @@ export function mountVerifyView(container, { engine, inspector, toast, onGazette
       <div class="card-header">
         <h2 class="card-title">Scientific Constants &amp; Provenance</h2>
       </div>
+      <ul class="guide-points">
+        <li>All physical constants below are read-only (deeply frozen at runtime) and sourced from SI, CODATA 2022, WGS84, IAG 2015, and IAU 2015.</li>
+      </ul>
       <div id="ver-constants-list"></div>
     </div>
   `;

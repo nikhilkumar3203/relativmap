@@ -752,6 +752,28 @@ input:focus-visible {
   outline-offset: 2px;
 }
 
+/* Compact inline usage guide points above options, tools, and controls */
+.guide-points {
+  margin: 0 0 8px;
+  padding: 6px 9px 6px 22px;
+  border-radius: var(--radius-sm);
+  border-left: 2px solid rgba(56, 189, 248, 0.55);
+  background: rgba(12, 17, 25, 0.72);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  line-height: 1.4;
+  list-style: disc;
+}
+
+.guide-points li {
+  margin: 2px 0;
+}
+
+.guide-points strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
 .divider {
   border: none;
   border-top: 1px solid var(--border-subtle);

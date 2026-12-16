@@ -12,6 +12,10 @@ export function mountVelocityView(container, { engine, inspector }) {
   container.innerHTML = `
     <div class="split-layout">
       <div>
+        <ul class="guide-points">
+          <li><strong>Ruler-Frame (MEASUREMENT):</strong> equal-time length measured by synchronized lab rulers (<span class="mono">L0/&gamma;</span>).</li>
+          <li><strong>Camera View (OPTICAL):</strong> what a pinhole lens actually photographs (Terrell&ndash;Penrose rotation + Doppler colors).</li>
+        </ul>
         <div class="pill-row" style="margin-bottom:8px;" role="group" aria-label="Velocity representation mode">
           <button type="button" class="pill-btn active active-sr" id="vel-mode-meas">Ruler-Frame (MEASUREMENT)</button>
           <button type="button" class="pill-btn" id="vel-mode-opt">Camera View (OPTICAL / Terrell–Penrose)</button>
@@ -37,6 +41,10 @@ export function mountVelocityView(container, { engine, inspector }) {
             <h2 class="card-title">Rapidity Control (&eta; = artanh &beta;)</h2>
             <span id="vel-speed-readout" class="mono" style="color:var(--color-exact);font-weight:700;">0.000000c</span>
           </div>
+          <ul class="guide-points">
+            <li><strong>Why rapidity?</strong> Dragging stays smooth both at walking speed and extreme <span class="mono">0.9999c</span>; use <strong>&minus; / +</strong> for fine steps.</li>
+            <li><strong>Baseline &amp; Mass:</strong> choose your Atlas route or a test length (<span class="mono">L0</span>), plus object mass to inspect real kinetic-energy cost.</li>
+          </ul>
           <div class="slider-row">
             <button type="button" class="stepper-btn" id="vel-minus" aria-label="Decrease rapidity">&minus;</button>
             <input id="vel-eta-slider" type="range" min="0" max="1000" step="1" value="0" aria-label="Rapidity slider" />
@@ -78,6 +86,10 @@ export function mountVelocityView(container, { engine, inspector }) {
           <div class="card-header">
             <h2 class="card-title">Relativistic Readouts</h2>
           </div>
+          <ul class="guide-points">
+            <li><strong>Tap any accuracy badge</strong> (<span class="mono">EXACT</span>, <span class="mono">WEAK-FIELD</span>, etc.) to inspect model limits, assumptions, and citations.</li>
+            <li><strong>Preview in Transit:</strong> passes your current speed directly into the Twin Paradox comparison.</li>
+          </ul>
           <div class="metric-grid" id="vel-metrics"></div>
           <div class="btn-row" style="margin-top:10px;">
             <button type="button" class="btn" id="vel-send-transit">&rarr; Preview in Transit</button>

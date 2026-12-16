@@ -14,6 +14,10 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
   container.innerHTML = `
     <div class="split-layout">
       <div>
+        <ul class="guide-points">
+          <li><strong>Drag</strong> the globe to rotate; use <strong>+ / &minus; / Home</strong> buttons to zoom or re-center on Origin (A).</li>
+          <li><strong>Tap any pin</strong> on the map to set it as Destination (B). No GPS or location permission is ever used.</li>
+        </ul>
         <div class="canvas-stage globe-stage">
           <canvas id="atlas-canvas" aria-label="Interactive offline Earth globe and map"></canvas>
           <div class="canvas-overlay-tl">
@@ -35,6 +39,12 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
             <h2 class="card-title">Corridor &amp; Projection</h2>
             <span id="atlas-proj-badge-slot"></span>
           </div>
+          <ul class="guide-points">
+            <li><strong>Origin (A) &amp; Destination (B):</strong> pick any two ground locations to measure great-circle distance and light/clock differences.</li>
+            <li><strong>Globe / Equal Earth / Mercator:</strong> switch projection to compare true curved shape vs 2D flat map distortion.</li>
+            <li><strong>Tissot Shield:</strong> draws equal-sized orange circles so you can spot map stretching (not physics!).</li>
+            <li><strong>50m Map:</strong> lazy-loads higher-detail offline borders (241 regions) only when you tap it.</li>
+          </ul>
           <div class="field-grid">
             <div class="field">
               <label for="atlas-origin">Origin (A)</label>
@@ -59,6 +69,12 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
             <h2 class="card-title">Active Physics Layer</h2>
             <button type="button" class="btn btn-sm btn-primary" id="atlas-replay-btn">Replay Pulse</button>
           </div>
+          <ul class="guide-points">
+            <li><strong>Light vs Fiber:</strong> watch vacuum light (<span class="mono">c</span>) race silica fiber (<span class="mono">~0.67c</span>) — tap <em>Replay Pulse</em> to re-run.</li>
+            <li><strong>GPS Drift:</strong> toggle Einstein OFF/ON and slide days to see uncorrected clock error in the top-right true-scale inset.</li>
+            <li><strong>Height &amp; Spin:</strong> compares elevation clock rate (<span class="mono">g&Delta;h/c&sup2;</span>) separately from Earth spin speed at each latitude.</li>
+            <li><strong>Send buttons below:</strong> jump straight to <em>Velocity</em> or <em>Gravity</em> with this exact route preloaded.</li>
+          </ul>
           <div class="pill-row" role="group" aria-label="Physics layer">
             <button type="button" class="pill-btn active-exact active" data-layer="light">Light vs Fiber</button>
             <button type="button" class="pill-btn" data-layer="gps">GPS Drift</button>

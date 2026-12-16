@@ -34,6 +34,9 @@ const SCALE_COMPARISONS = {
 
 export function mountGravityView(container, { engine, inspector }) {
   container.innerHTML = `
+    <ul class="guide-points">
+      <li><strong>Choose a Gravity tool:</strong> Clock Ladder (Earth heights &amp; orbits), Spacetime (black holes), Hafele&ndash;Keating (1971 flights), Muons (cosmic rays), Lensing, Eclipse 1919, or Orbits &amp; Neutron Star bending.</li>
+    </ul>
     <div class="subtab-row wrap-7" role="tablist" aria-label="Gravity Lab modules">
       <button type="button" class="subtab-btn active" data-gsub="ladder">Clock Ladder</button>
       <button type="button" class="subtab-btn" data-gsub="spacetime">Spacetime</button>
@@ -146,6 +149,10 @@ export function mountGravityView(container, { engine, inspector }) {
         <h2 class="card-title">Vertical Clock Ladder</h2>
         <span class="mono" id="gl-height-label" style="color:var(--color-gr);font-weight:700;"></span>
       </div>
+      <ul class="guide-points">
+        <li><strong>Altitude slider / presets:</strong> sweep logarithmically from <strong>1 mm</strong> (JILA atomic clock) to <strong>GEO orbit</strong> (35,793 km).</li>
+        <li><strong>Circular Orbit vs Static Hover:</strong> orbits add SR velocity slowdown (cyan) against GR gravitational speedup (amber).</li>
+      </ul>
       <div class="slider-row">
         <input id="gl-slider" type="range" min="0" max="1000" value="900" aria-label="Altitude slider (log scale)" />
       </div>
@@ -177,9 +184,9 @@ export function mountGravityView(container, { engine, inspector }) {
         <h2 class="card-title">Sea-Level Geoid Paradox (W0)</h2>
         <span id="gl-geoid-badge"></span>
       </div>
-      <p class="muted-note" style="margin-bottom:8px;">
-        On the rotating sea-level geoid (<span class="mono">W0 = 62,636,853.4 m&sup2;/s&sup2;</span>), equatorial spin slowdown cancels oblate GR potential depth &mdash; so all sea-level clocks tick at the <strong>same rate</strong>.
-      </p>
+      <ul class="guide-points">
+        <li><strong>How to read it:</strong> spin speed differs wildly from Equator to Pole, yet sea-level clocks tick at <strong>0.000 ns/d</strong> relative to each other because oblate GR depth cancels rotational SR slowdown.</li>
+      </ul>
       <div id="gl-geoid-table"></div>
     </div>
   `;
@@ -323,6 +330,9 @@ export function mountGravityView(container, { engine, inspector }) {
         <h2 class="card-title">Compact Object &amp; Radius</h2>
         <span id="st-flamm-badge"></span>
       </div>
+      <ul class="guide-points">
+        <li><strong>Pick an object &amp; slide radius:</strong> teal dot shows your hovering observer outside the event horizon (<span class="mono">r_s</span>); markers show photon sphere (<span class="mono">1.5</span>), apparent shadow (<span class="mono">2.6*</span>), and ISCO (<span class="mono">3.0</span>).</li>
+      </ul>
       <div class="pill-row" id="st-body-pills"></div>
       <div class="field" style="margin-top:10px;">
         <label for="st-radius-slider">Observer Radius: <span id="st-radius-label" class="mono" style="color:var(--color-exact);"></span></label>
@@ -385,6 +395,10 @@ export function mountGravityView(container, { engine, inspector }) {
         <h2 class="card-title">Flight Parameters</h2>
         <span id="hk-badge"></span>
       </div>
+      <ul class="guide-points">
+        <li><strong>Eastward vs Westward:</strong> flying with Earth&rsquo;s spin increases SR loss (net negative!); flying west lowers inertial speed so both GR and SR make the clock run faster.</li>
+        <li><strong>Reading the chart:</strong> compare the bold Net line against the shaded teal band (actual 1971 USNO measurement uncertainty).</li>
+      </ul>
       <div class="pill-row">
         <button type="button" class="pill-btn" id="hk-east">Eastward (with Earth spin)</button>
         <button type="button" class="pill-btn" id="hk-west">Westward (against spin)</button>
@@ -441,6 +455,9 @@ export function mountGravityView(container, { engine, inspector }) {
         <h2 class="card-title">Atmospheric Muon Survival Column</h2>
         <span id="mu-badge"></span>
       </div>
+      <ul class="guide-points">
+        <li><strong>Pick a peak or slide Height &amp; Speed:</strong> compare how few muons survive without SR (crimson bar) vs dilated lifetime (teal bar).</li>
+      </ul>
       <div class="muon-shaft">
         <div class="muon-col">
           <span class="mono" id="mu-cls-pct" style="color:var(--color-warn);font-weight:700;"></span>
@@ -516,6 +533,10 @@ export function mountGravityView(container, { engine, inspector }) {
         <h2 class="card-title">Weak-Field Point-Mass Lensing</h2>
         <span id="glens-badge"></span>
       </div>
+      <ul class="guide-points">
+        <li><strong>Drag directly on the canvas</strong> (or tap presets) to move the grey background star behind the amber lens mass.</li>
+        <li><strong>Align near center (<span class="mono">u &approx; 0</span>):</strong> double blue/teal images stretch into a full Einstein Ring!</li>
+      </ul>
       <div class="pill-row">
         <button type="button" class="pill-btn" id="glens-ring">Align Einstein Ring (u = 0)</button>
         <button type="button" class="pill-btn" id="glens-offset">Offset Double Image</button>
@@ -548,6 +569,9 @@ export function mountGravityView(container, { engine, inspector }) {
         <h2 class="card-title">Eddington 1919 Solar Limb Test</h2>
         <span id="gecl-badge"></span>
       </div>
+      <ul class="guide-points">
+        <li><strong>Toggle GR / Newton:</strong> compare Einstein&rsquo;s outward star shift (<span class="mono">1.7512&Prime;</span>) against half-size Newtonian deflection (<span class="mono">0.8756&Prime;</span>). Arrows are magnified <strong>600&times;</strong> so they&rsquo;re visible.</li>
+      </ul>
       <div class="pill-row">
         <button type="button" class="pill-btn active active-exact" id="gecl-gr">Show GR (1.7512")</button>
         <button type="button" class="pill-btn active active-sr" id="gecl-nw">Show Newton (0.8756")</button>
@@ -597,6 +621,10 @@ export function mountGravityView(container, { engine, inspector }) {
         <h2 class="card-title">Schwarzschild RK4 Orbit Precession</h2>
         <span id="gorb-badge"></span>
       </div>
+      <ul class="guide-points">
+        <li><strong>Lower angular momentum (<span class="mono">&ell;&#x0303;</span>):</strong> orbits swing closer to <span class="mono">r_s</span>, creating dramatic amber rosette precession vs the dashed closed Newtonian ellipse (or plunge inside <span class="mono">r_s</span>!).</li>
+        <li><strong>Energy drift (<span class="mono">|&Delta;E|</span>):</strong> near zero confirms numerical stability of the RK4 integrator.</li>
+      </ul>
       <div class="field-grid">
         <div class="field">
           <label for="gorb-ell">Ang. Momentum ℓ̃: <span id="gorb-ell-lbl" class="mono">3.8</span></label>
@@ -614,6 +642,9 @@ export function mountGravityView(container, { engine, inspector }) {
         <h2 class="card-title">Neutron Star Sky Bending (Beloborodov 2002)</h2>
         <span id="gns-badge"></span>
       </div>
+      <ul class="guide-points">
+        <li><strong>Why &gt;50% is visible:</strong> extreme gravity bends light rays from the far side of a 1.4 M<sub>&odot;</sub>, 10 km star toward your eye!</li>
+      </ul>
       <div class="metric-grid" id="gns-metrics"></div>
     </div>
   `;
