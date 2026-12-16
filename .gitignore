@@ -13,8 +13,8 @@ local.properties
 
 # Build outputs (Stage 5+)
 dist/
-android/app/build/
-android/.gradle/
+www/
+android/
 *.apk
 *.aab
 

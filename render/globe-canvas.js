@@ -106,6 +106,11 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry } 
     draw();
   }
 
+  function setCountriesGeoJson(nextGeoJson) {
+    countriesGeoJson = nextGeoJson;
+    draw();
+  }
+
   function drawGpsInset(projection) {
     if (state.layer !== 'gps' || !state.origin) return;
     const insetSize = Math.min(118, width * 0.34);
@@ -415,6 +420,7 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry } 
   return {
     resize,
     setState,
+    setCountriesGeoJson,
     focusOn,
     replayPulse,
     stopPulse,

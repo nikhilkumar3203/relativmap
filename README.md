@@ -1,7 +1,7 @@
 # RelativMap
 
 > **Precision Spacetime Cartography & Relativity Instrument**  
-> **Current milestone:** Stage 4 (`v0.5.0-stage4`) — Full Optical Relativity & Strong-Field Lab (Terrell–Penrose Camera View, Weak-Field Einstein Ring Lensing, Eddington 1919 Eclipse Plate, RK4 Schwarzschild Precession, Beloborodov Neutron Star Sky Bending).
+> **Current milestone:** Stage 5 Release Candidate (`v1.0.0-rc1`) — Complete 5-workspace offline scientific instrument with optional lazy `50m` Earth map, Capacitor + GitHub Actions Android APK workflow, and GitHub Pages PWA deployment. See [RELEASE.md](./RELEASE.md) for phone-only deploy & APK build instructions.
 
 RelativMap anchors Special Relativity, General Relativity, astronomy, and Earth geodesy onto real coordinates, altitudes, and published experiments. Every quantitative output carries a formal **5-tier epistemic accuracy envelope** (`ScienceResult`) separating exact models, weak-field approximations, numerical simulations, illustrative visuals, and hypothetical thought experiments.
 

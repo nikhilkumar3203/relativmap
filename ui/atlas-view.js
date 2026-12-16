@@ -50,6 +50,7 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
             <button type="button" class="pill-btn" data-proj="equalEarth">Equal Earth</button>
             <button type="button" class="pill-btn" data-proj="mercator">Mercator</button>
             <button type="button" class="pill-btn" id="atlas-tissot-btn">Tissot Shield</button>
+            <button type="button" class="pill-btn" id="atlas-50m-btn" title="Lazy-load optional 50m detailed borders (739 KB raw)">50m Map</button>
           </div>
         </div>
 
@@ -90,6 +91,7 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
   const projChip = container.querySelector('#atlas-proj-chip');
   const layerChip = container.querySelector('#atlas-layer-chip');
   const tissotBtn = container.querySelector('#atlas-tissot-btn');
+  const map50mBtn = container.querySelector('#atlas-50m-btn');
   const replayBtn = container.querySelector('#atlas-replay-btn');
   const gpsControls = container.querySelector('#atlas-gps-controls');
   const gpsDaysInput = container.querySelector('#atlas-gps-days');
@@ -102,6 +104,8 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
 
   let projMode = 'orthographic';
   let showTissot = false;
+  let use50m = false;
+  let countries50mGeo = null;
   let layer = 'light';
   let gpsDays = 1;
   let gpsEinsteinOff = true;
@@ -365,7 +369,42 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
     showTissot = !showTissot;
     tissotBtn.classList.toggle('active', showTissot);
     tissotBtn.classList.toggle('active-gr', showTissot);
+    tissotBtn.setAttribute('aria-pressed', String(showTissot));
     update();
+  });
+
+  map50mBtn.addEventListener('click', async () => {
+    if (!use50m) {
+      if (!countries50mGeo) {
+        map50mBtn.textContent = 'Loading...';
+        map50mBtn.disabled = true;
+        try {
+          const resp = await fetch('./data/countries-50m.json');
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const topo50 = await resp.json();
+          countries50mGeo = decodeWorldCountries(topo50);
+        } catch (err) {
+          toast(`50m map unavailable: ${err.message}`);
+          map50mBtn.textContent = '50m Map';
+          map50mBtn.disabled = false;
+          return;
+        }
+        map50mBtn.disabled = false;
+      }
+      use50m = true;
+      renderer.setCountriesGeoJson(countries50mGeo);
+      map50mBtn.textContent = '50m Active';
+      map50mBtn.classList.add('active', 'active-exact');
+      map50mBtn.setAttribute('aria-pressed', 'true');
+      toast('Switched to 50m map (241 regions)');
+    } else {
+      use50m = false;
+      renderer.setCountriesGeoJson(countriesGeo);
+      map50mBtn.textContent = '50m Map';
+      map50mBtn.classList.remove('active', 'active-exact');
+      map50mBtn.setAttribute('aria-pressed', 'false');
+      toast('Switched back to fast 110m map');
+    }
   });
 
   container.querySelectorAll('[data-layer]').forEach((btn) => {

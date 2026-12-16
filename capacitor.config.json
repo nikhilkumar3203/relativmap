@@ -1,0 +1,13 @@
+{
+  "appId": "io.relativmap.app",
+  "appName": "RelativMap",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#080B10"
+  }
+}
