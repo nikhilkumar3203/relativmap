@@ -1,0 +1,62 @@
+/**
+ * Unified RelativMap Stage 0 Engine Factory.
+ * Accepts plain JSON data bundles via Dependency Injection (safe in Node,
+ * browser PWAs, Web Workers, and older Android WebViews without import assertions).
+ */
+
+import { deepFreeze, ACCURACY_TIERS, ACCURACY_TIER_META, REPRESENTATIONS, createScienceResult, isValidScienceResult } from './accuracy.js';
+import * as units from './units.js';
+import { PhysicsValidationError } from './errors.js';
+import { createSrModule } from './physics/sr.js';
+import { createGrModule } from './physics/gr.js';
+import { createJourneysModule } from './physics/journeys.js';
+import { createGeodesicsModule } from './geo/geodesics.js';
+import { createGazetteerStore } from './gazetteer.js';
+import { createExperimentBus } from './bus.js';
+import { runAllBenchmarks } from './benchmarks.js';
+
+export function createRelativEngine(dataBundle, options = {}) {
+  if (!dataBundle || !dataBundle.constantsData || !dataBundle.constantsData.constants) {
+    throw new PhysicsValidationError('MISSING_CONSTANTS', 'createRelativEngine requires dataBundle.constantsData.constants');
+  }
+
+  const constants = deepFreeze(structuredClone(dataBundle.constantsData.constants));
+  const cosmicBodies = deepFreeze(structuredClone(dataBundle.cosmicBodiesData ?? { bodies: [], destinations: [] }));
+  const benchmarksData = deepFreeze(structuredClone(dataBundle.benchmarksData ?? { benchmarks: [] }));
+  const rawGazetteer = dataBundle.gazetteerData ?? { schemaVersion: '1.0.0', defaultHomeCityId: null, entries: [] };
+
+  const sr = createSrModule(constants);
+  const gr = createGrModule(constants);
+  const journeys = createJourneysModule(constants, sr);
+  const geo = createGeodesicsModule(constants);
+  const gazetteer = createGazetteerStore(rawGazetteer, options.storageAdapter ?? null);
+
+  const home = gazetteer.getHomeCity();
+  const bus = createExperimentBus({
+    originId: home?.id ?? null,
+    altA_m: home?.elevation_m ?? 0,
+    ...(options.initialContext ?? {}),
+  });
+
+  const engine = {
+    constants,
+    cosmicBodies,
+    sr,
+    gr,
+    journeys,
+    geo,
+    gazetteer,
+    bus,
+    units: Object.freeze({ ...units }),
+    accuracy: Object.freeze({
+      ACCURACY_TIERS,
+      ACCURACY_TIER_META,
+      REPRESENTATIONS,
+      createScienceResult,
+      isValidScienceResult,
+    }),
+    runBenchmarks: () => runAllBenchmarks(engine, benchmarksData),
+  };
+
+  return Object.freeze(engine);
+}

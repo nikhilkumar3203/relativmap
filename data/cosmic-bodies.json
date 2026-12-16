@@ -1,0 +1,77 @@
+{
+  "schemaVersion": "1.0.0",
+  "bodies": [
+    {
+      "id": "earth",
+      "name": "Earth",
+      "kind": "planet",
+      "mass_solar": null,
+      "gm_m3s2": 398600441800000,
+      "radius_m": 6371000,
+      "distance_from_earth_m": 0,
+      "source": "WGS84 / IUGG mean radius"
+    },
+    {
+      "id": "sun",
+      "name": "Sun",
+      "kind": "star",
+      "mass_solar": 1.0,
+      "gm_m3s2": 1.3271244e20,
+      "radius_m": 695700000,
+      "distance_from_earth_m": 149597870700,
+      "source": "IAU 2015 Resolution B3"
+    },
+    {
+      "id": "white-dwarf-ref",
+      "name": "White Dwarf (0.6 Msun ref.)",
+      "kind": "compact",
+      "mass_solar": 0.6,
+      "gm_m3s2": 7.9627464e19,
+      "radius_m": 7000000,
+      "distance_from_earth_m": null,
+      "source": "Representative carbon-oxygen white dwarf parameters"
+    },
+    {
+      "id": "neutron-star-ref",
+      "name": "Neutron Star (1.4 Msun, 10 km ref.)",
+      "kind": "compact",
+      "mass_solar": 1.4,
+      "gm_m3s2": 1.85797416e20,
+      "radius_m": 10000,
+      "distance_from_earth_m": null,
+      "source": "Canonical neutron star reference parameters"
+    },
+    {
+      "id": "sgr-a-star",
+      "name": "Sagittarius A*",
+      "kind": "black-hole",
+      "mass_solar": 4300000,
+      "gm_m3s2": 5.70663492e26,
+      "radius_m": null,
+      "distance_from_earth_m": 2.52346e20,
+      "source": "EHT Collaboration (2022), ~4.3e6 Msun, ~26.7–27 kly"
+    },
+    {
+      "id": "m87-star",
+      "name": "M87*",
+      "kind": "black-hole",
+      "mass_solar": 6500000000,
+      "gm_m3s2": 8.6263086e29,
+      "radius_m": null,
+      "distance_from_earth_m": 5.06e23,
+      "source": "EHT Collaboration (2019), ~6.5e9 Msun, ~53.5–55 Mly"
+    }
+  ],
+  "destinations": [
+    { "id": "moon", "name": "Moon (mean)", "distance_m": 384400000, "source": "NASA Earth Fact Sheet" },
+    { "id": "sun", "name": "Sun (1 AU)", "distance_m": 149597870700, "source": "IAU 2012" },
+    { "id": "mars-min", "name": "Mars (near opposition ~0.37 AU)", "distance_m": 55351212159, "source": "Approximate close approach" },
+    { "id": "mars-max", "name": "Mars (conjunction ~2.68 AU)", "distance_m": 400922293476, "source": "Approximate far separation" },
+    { "id": "jupiter", "name": "Jupiter (from Sun ~5.2 AU)", "distance_m": 777908927640, "source": "Approximate mean orbital radius" },
+    { "id": "neptune", "name": "Neptune (from Sun ~30.07 AU)", "distance_m": 4498407971949, "source": "Approximate mean orbital radius" },
+    { "id": "proxima-centauri", "name": "Proxima Centauri (4.2465 ly)", "distance_m": 40174991951814367, "source": "Gaia EDR3 / published distance" },
+    { "id": "vega", "name": "Vega (25.04 ly)", "distance_m": 236896691033423232, "source": "Hipparcos / Gaia reference" },
+    { "id": "sgr-a-star", "name": "Sagittarius A* (26,673 ly)", "distance_m": 252346063895147678400, "source": "GRAVITY / EHT Galactic Center distance" },
+    { "id": "andromeda", "name": "Andromeda Galaxy M31 (2.537 Mly)", "distance_m": 2.400187320893749e22, "source": "Standard Cepheid/TRGB distance" }
+  ]
+}

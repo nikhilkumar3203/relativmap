@@ -1,0 +1,135 @@
+/**
+ * Shared Experiment Bus interconnecting all 5 RelativMap workspaces
+ * (Atlas, Velocity, Gravity, Transit, Verify) without DOM coupling.
+ */
+
+import { deepFreeze } from './accuracy.js';
+import { PhysicsValidationError } from './errors.js';
+
+export const WORKSPACES = Object.freeze(['atlas', 'velocity', 'gravity', 'transit', 'verify']);
+export const REFERENCE_CLOCKS = Object.freeze(['geoid', 'infinity']);
+export const REP_MODES = Object.freeze(['MEASUREMENT', 'OPTICAL']);
+
+const ALLOWED_KEYS = new Set([
+  'activeWorkspace',
+  'originId',
+  'destId',
+  'distance_m',
+  'altA_m',
+  'altB_m',
+  'rapidity',
+  'mass_kg',
+  'bodyId',
+  'radius_m',
+  'referenceClock',
+  'representationMode',
+]);
+
+export function createExperimentBus(initialOverrides = {}) {
+  let context = {
+    activeWorkspace: 'atlas',
+    originId: 'in-jamshedpur',
+    destId: 'us-new-york',
+    distance_m: 12661540,
+    altA_m: 159,
+    altB_m: 10,
+    rapidity: 0,
+    mass_kg: 1,
+    bodyId: 'earth',
+    radius_m: 6371000,
+    referenceClock: 'geoid',
+    representationMode: 'MEASUREMENT',
+    ...initialOverrides,
+  };
+
+  const listeners = new Set();
+
+  function validatePatch(patch) {
+    if (!patch || typeof patch !== 'object') {
+      throw new PhysicsValidationError('INVALID_PATCH', 'Experiment Bus patch must be an object');
+    }
+    for (const [key, value] of Object.entries(patch)) {
+      if (!ALLOWED_KEYS.has(key)) {
+        throw new PhysicsValidationError('UNKNOWN_CONTEXT_KEY', `Unknown ExperimentContext key "${key}"`, {
+          field: key,
+          value,
+        });
+      }
+      if (key === 'activeWorkspace' && !WORKSPACES.includes(value)) {
+        throw new PhysicsValidationError('INVALID_WORKSPACE', `Invalid workspace "${String(value)}"`, {
+          field: key,
+          value,
+        });
+      }
+      if (key === 'referenceClock' && !REFERENCE_CLOCKS.includes(value)) {
+        throw new PhysicsValidationError('INVALID_REFERENCE_CLOCK', `Invalid referenceClock "${String(value)}"`, {
+          field: key,
+          value,
+        });
+      }
+      if (key === 'representationMode' && !REP_MODES.includes(value)) {
+        throw new PhysicsValidationError('INVALID_REP_MODE', `Invalid representationMode "${String(value)}"`, {
+          field: key,
+          value,
+        });
+      }
+      if (['distance_m', 'altA_m', 'altB_m', 'rapidity', 'mass_kg', 'radius_m'].includes(key)) {
+        if (typeof value !== 'number' || !Number.isFinite(value)) {
+          throw new PhysicsValidationError('NON_FINITE_NUMBER', `${key} must be a finite number`, {
+            field: key,
+            value,
+          });
+        }
+      }
+    }
+  }
+
+  validatePatch(context);
+  const initialSnapshot = deepFreeze({ ...context });
+
+  function getSnapshot() {
+    return deepFreeze({ ...context });
+  }
+
+  function subscribe(listener) {
+    if (typeof listener !== 'function') {
+      throw new PhysicsValidationError('INVALID_LISTENER', 'Bus subscriber must be a function');
+    }
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }
+
+  function publish(patch) {
+    validatePatch(patch);
+    let changed = false;
+    const next = { ...context };
+    for (const [key, value] of Object.entries(patch)) {
+      if (next[key] !== value) {
+        next[key] = value;
+        changed = true;
+      }
+    }
+    if (!changed) {
+      return getSnapshot();
+    }
+    context = next;
+    const snapshot = getSnapshot();
+    for (const listener of listeners) {
+      listener(snapshot, patch);
+    }
+    return snapshot;
+  }
+
+  function reset() {
+    return publish({ ...initialSnapshot });
+  }
+
+  return Object.freeze({
+    getSnapshot,
+    subscribe,
+    publish,
+    reset,
+  });
+}

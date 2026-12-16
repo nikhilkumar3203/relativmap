@@ -1,0 +1,15 @@
+{
+  "name": "relativmap",
+  "version": "0.1.0",
+  "description": "Precision Spacetime Cartography & Relativity Instrument — Stage 0 DOM-free physics and geodesy core",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "test": "node --test",
+    "verify": "node tools/verify-cli.mjs"
+  },
+  "license": "MIT"
+}

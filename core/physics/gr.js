@@ -1,0 +1,428 @@
+/**
+ * General Relativity & Earth-geoid clock physics engine module (pure, DOM-free).
+ * Enforces cancellation-free differential algebra (rationalized 1 - sqrt(1 - x)
+ * and W0 geopotential differences) so Earth-scale effects remain accurate in Float64.
+ */
+
+import { ACCURACY_TIERS, REPRESENTATIONS, createScienceResult } from '../accuracy.js';
+import {
+  assertFinite,
+  assertPositive,
+  assertRange,
+  PhysicsValidationError,
+} from '../errors.js';
+
+export function createGrModule(constants) {
+  const c = constants.c.value;
+  const c2 = c * c;
+  const c3 = c2 * c;
+  const G = constants.G.value;
+  const g0 = constants.g0.value;
+  const muEarth = constants.GM_earth.value;
+  const rEarthEq = constants.R_earth_eq.value;
+  const rEarthMean = constants.R_earth_mean.value;
+  const omegaEarth = constants.omega_earth.value;
+  const W0 = constants.W0_geoid.value;
+  const muSun = constants.GM_sun.value;
+  const rSun = constants.R_sun.value;
+  const dayS = constants.day_s.value;
+  const julianYearS = constants.julian_year_s.value;
+  const arcsecPerRad = constants.arcsec_per_rad.value;
+
+  /**
+   * Cancellation-free calculation of 1 - sqrt(1 - x) for 0 <= x < 1.
+   * Algebraically identical to x / (1 + sqrt(1 - x)).
+   */
+  function rationalizedOneMinusSqrtOneMinusX(x) {
+    assertRange(x, 0, 1 - Number.EPSILON, 'x', 'OUT_OF_RANGE');
+    return x / (1 + Math.sqrt(1 - x));
+  }
+
+  function assertOutsideHorizon(radius_m, rs_m) {
+    assertPositive(rs_m, 'schwarzschildRadius_m');
+    assertPositive(radius_m, 'radius_m');
+    if (radius_m <= rs_m) {
+      throw new PhysicsValidationError(
+        'INSIDE_OR_AT_HORIZON',
+        `Static clock radius (${radius_m} m) must be strictly greater than Schwarzschild radius (${rs_m} m)`,
+        { field: 'radius_m', value: radius_m, constraint: `> ${rs_m}` },
+      );
+    }
+  }
+
+  function schwarzschildRadius(mass_kg) {
+    assertPositive(mass_kg, 'mass_kg');
+    const rs_m = (2 * G * mass_kg) / c2;
+    return createScienceResult({
+      value: rs_m,
+      unit: 'm',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      model: 'gr-schwarzschild-radius',
+      validRange: 'Static, non-rotating, uncharged spherical mass',
+      approximationNote: 'Exact Schwarzschild coordinate radius r_s = 2GM/c^2.',
+      sourceRef: 'CODATA 2022 (NIST)',
+      representation: REPRESENTATIONS.GEOMETRIC,
+    });
+  }
+
+  function schwarzschildRadiusFromGM(mu_m3s2) {
+    assertPositive(mu_m3s2, 'mu_m3s2');
+    const rs_m = (2 * mu_m3s2) / c2;
+    return createScienceResult({
+      value: rs_m,
+      unit: 'm',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      model: 'gr-schwarzschild-radius-gm',
+      validRange: 'Static, non-rotating, uncharged spherical mass',
+      approximationNote: 'Uses GM directly to avoid separate uncertainty in G and M.',
+      sourceRef: 'WGS84 / IAU 2015 Resolution B3',
+      representation: REPRESENTATIONS.GEOMETRIC,
+    });
+  }
+
+  function photonSphereRadius(rs_m) {
+    assertPositive(rs_m, 'rs_m');
+    return createScienceResult({
+      value: 1.5 * rs_m,
+      unit: 'm',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      model: 'gr-schwarzschild-photon-sphere',
+      validRange: 'Static non-rotating black hole (a = 0)',
+      approximationNote: 'Unstable circular null geodesic radius at 1.5 * r_s.',
+      sourceRef: 'Schwarzschild metric (1916)',
+      representation: REPRESENTATIONS.GEOMETRIC,
+    });
+  }
+
+  function iscoRadius(rs_m) {
+    assertPositive(rs_m, 'rs_m');
+    return createScienceResult({
+      value: 3 * rs_m,
+      unit: 'm',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      model: 'gr-schwarzschild-isco',
+      validRange: 'Static non-rotating black hole (a = 0)',
+      approximationNote: 'Innermost stable circular orbit for massive test particles.',
+      sourceRef: 'Schwarzschild metric (1916)',
+      representation: REPRESENTATIONS.GEOMETRIC,
+    });
+  }
+
+  function shadowCriticalImpactParameter(rs_m) {
+    assertPositive(rs_m, 'rs_m');
+    return createScienceResult({
+      value: 1.5 * Math.sqrt(3) * rs_m,
+      unit: 'm',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      model: 'gr-schwarzschild-shadow-radius',
+      validRange: 'Observer at infinity, static non-rotating black hole',
+      approximationNote: 'Apparent shadow radius b_crit = (3*sqrt(3)/2)*r_s (~2.598*r_s), larger than r_s due to lensing.',
+      sourceRef: 'EHT Collaboration (2019, 2022)',
+      representation: REPRESENTATIONS.OPTICAL,
+    });
+  }
+
+  function schwarzschildClockRate(radius_m, rs_m) {
+    assertOutsideHorizon(radius_m, rs_m);
+    const x = rs_m / radius_m;
+    const dtauOverDt = Math.sqrt(1 - x);
+    const oneMinusDtauOverDt = rationalizedOneMinusSqrtOneMinusX(x);
+    return createScienceResult({
+      value: {
+        dtauOverDt,
+        timeDilationFactor: 1 / dtauOverDt,
+        oneMinusDtauOverDt,
+      },
+      unit: 'dimensionless',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      model: 'gr-schwarzschild-clock-rate',
+      validRange: 'r > r_s, static hovering observer vs observer at infinity',
+      approximationNote: 'Uses rationalized x/(1+sqrt(1-x)) for oneMinusDtauOverDt to prevent Float64 cancellation.',
+      sourceRef: 'Schwarzschild metric (1916)',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
+  function schwarzschildRedshift(radius_m, rs_m) {
+    assertOutsideHorizon(radius_m, rs_m);
+    const x = rs_m / radius_m;
+    const root = Math.sqrt(1 - x);
+    // Exact rewrite of (1 / sqrt(1 - x)) - 1 avoiding cancellation for small x
+    const z = x / (root * (1 + root));
+    return createScienceResult({
+      value: z,
+      unit: 'dimensionless',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      model: 'gr-schwarzschild-redshift',
+      validRange: 'r > r_s, photon emitted statically and received at infinity',
+      approximationNote: 'Uses cancellation-free x / (sqrt(1-x) * (1 + sqrt(1-x))).',
+      sourceRef: 'Schwarzschild metric (1916)',
+      representation: REPRESENTATIONS.OPTICAL,
+    });
+  }
+
+  function gravitationalPotentialDiff(r1_m, r2_m, mu_m3s2 = muEarth) {
+    assertPositive(r1_m, 'r1_m');
+    assertPositive(r2_m, 'r2_m');
+    assertPositive(mu_m3s2, 'mu_m3s2');
+    // Positive result means clock at r2 runs faster than clock at r1 (when r2 > r1)
+    const dPhi_m2s2 = mu_m3s2 * (1 / r1_m - 1 / r2_m);
+    const fractionalShift = dPhi_m2s2 / c2;
+    return createScienceResult({
+      value: { dPhi_m2s2, fractionalShift },
+      unit: 'dimensionless',
+      tier: ACCURACY_TIERS.WEAK_FIELD_APPROX,
+      model: 'gr-weak-field-potential-diff',
+      validRange: '|Phi|/c^2 << 1, non-rotating spherical body',
+      approximationNote: 'First-order weak-field redshift (Phi(r2) - Phi(r1))/c^2 computed directly without subtracting near-1 values.',
+      sourceRef: 'WGS84 / Vessot et al. (1980)',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
+  function weakFieldHeightClockShift(deltaH_m, g_ms2 = g0) {
+    assertFinite(deltaH_m, 'deltaH_m');
+    assertPositive(g_ms2, 'g_ms2');
+    if (Math.abs(deltaH_m) > 5e5) {
+      throw new PhysicsValidationError(
+        'OUT_OF_RANGE',
+        `deltaH_m exceeds constant-g weak-field envelope (|deltaH_m| <= 500000 m, received ${deltaH_m})`,
+        { field: 'deltaH_m', value: deltaH_m, constraint: '[-500000, 500000]' },
+      );
+    }
+    const fractionalShift = (g_ms2 * deltaH_m) / c2;
+    return createScienceResult({
+      value: {
+        fractionalShift,
+        nsPerDay: fractionalShift * dayS * 1e9,
+        nsPerYear: fractionalShift * julianYearS * 1e9,
+      },
+      unit: 'dimensionless',
+      tier: ACCURACY_TIERS.WEAK_FIELD_APPROX,
+      model: 'gr-weak-field-gh-c2',
+      validRange: '|deltaH| << R_earth (constant local g approximation)',
+      approximationNote: 'Neglects radial drop-off in g and local geoid/terrain anomalies; valid for laboratory heights up to Everest.',
+      sourceRef: 'Chou et al. (2010); Bothwell et al. (2022)',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
+  function orbitalClockBreakdown({
+    orbitalRadius_m,
+    orbitalSpeed_ms,
+    referencePotential_m2s2 = W0,
+    mu_m3s2 = muEarth,
+    referenceLabel = 'IAG 2015 rotating geoid W0',
+  }) {
+    assertPositive(orbitalRadius_m, 'orbitalRadius_m');
+    assertPositive(orbitalSpeed_ms, 'orbitalSpeed_ms');
+    assertPositive(referencePotential_m2s2, 'referencePotential_m2s2');
+    assertPositive(mu_m3s2, 'mu_m3s2');
+
+    // Note: positive referencePotential_m2s2 = -Phi_ref (geodetic positive-down convention for W0)
+    const grFractional = (referencePotential_m2s2 - mu_m3s2 / orbitalRadius_m) / c2;
+    const srFractional = -(orbitalSpeed_ms * orbitalSpeed_ms) / (2 * c2);
+    const netFractional = grFractional + srFractional;
+
+    return createScienceResult({
+      value: {
+        grFractional,
+        srFractional,
+        netFractional,
+        grUsPerDay: grFractional * dayS * 1e6,
+        srUsPerDay: srFractional * dayS * 1e6,
+        netUsPerDay: netFractional * dayS * 1e6,
+        uncorrectedDriftMPerDay: netFractional * dayS * c,
+      },
+      unit: 'us/day',
+      tier: ACCURACY_TIERS.WEAK_FIELD_APPROX,
+      model: 'gr-sr-orbital-clock-weak-field',
+      validRange: '|Phi|/c^2 << 1 and v << c circular orbit',
+      approximationNote: `Compares circular orbit against ${referenceLabel}; omits orbital eccentricity and J2 harmonic terms.`,
+      sourceRef: 'Ashby (2003), Living Reviews in Relativity 6, 1; IAG 2015 W0',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
+  function gpsClockComparison(orbitalRadius_m = constants.gps_orbit_radius_m.value) {
+    assertPositive(orbitalRadius_m, 'orbitalRadius_m');
+    const vCircular_ms = Math.sqrt(muEarth / orbitalRadius_m);
+    const breakdown = orbitalClockBreakdown({
+      orbitalRadius_m,
+      orbitalSpeed_ms: vCircular_ms,
+      referencePotential_m2s2: W0,
+      mu_m3s2: muEarth,
+      referenceLabel: 'IAG 2015 rotating geoid W0',
+    });
+    const factoryOffset = constants.gps_factory_offset.value;
+    const factoryCompensatedUsPerDay = -factoryOffset * dayS * 1e6;
+    return createScienceResult({
+      value: {
+        ...breakdown.value,
+        orbitalSpeed_ms: vCircular_ms,
+        factoryOffset,
+        factoryCompensatedUsPerDay,
+        factoryAdjustedFreq_hz: constants.gps_nominal_freq_hz.value * (1 + factoryOffset),
+      },
+      unit: 'us/day',
+      tier: ACCURACY_TIERS.WEAK_FIELD_APPROX,
+      model: 'gr-sr-gps-geoid-w0',
+      validRange: 'Nominal circular GPS orbit (r ~ 26,560 km) vs rotating Earth geoid W0',
+      approximationNote: 'W0 already embeds Earth rotational centrifugal term; do not subtract v_eq^2/(2c^2) a second time.',
+      sourceRef: 'Ashby (2003), Living Reviews in Relativity 6, 1; IS-GPS-200',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
+  /**
+   * Idealized single equatorial lap Hafele-Keating estimate (sign & order-of-magnitude model).
+   * Explicitly distinct from the multi-leg 1971 commercial flight paths.
+   */
+  function hafeleKeatingIdealized({ altitude_m = 10000, airspeed_ms = 250, direction = 'east' } = {}) {
+    assertPositive(altitude_m, 'altitude_m');
+    assertPositive(airspeed_ms, 'airspeed_ms');
+    if (direction !== 'east' && direction !== 'west') {
+      throw new PhysicsValidationError(
+        'INVALID_DIRECTION',
+        `direction must be 'east' or 'west' (received ${String(direction)})`,
+        { field: 'direction', value: direction, constraint: 'east|west' },
+      );
+    }
+    const rFlight = rEarthEq + altitude_m;
+    const lapTime_s = (2 * Math.PI * rFlight) / airspeed_ms;
+    const vEq = omegaEarth * rEarthEq;
+    const vInertial = direction === 'east' ? vEq + airspeed_ms : vEq - airspeed_ms;
+
+    const grFrac = (muEarth / rEarthEq - muEarth / rFlight) / c2;
+    const srFrac = -(vInertial * vInertial - vEq * vEq) / (2 * c2);
+    const netFrac = grFrac + srFrac;
+
+    return createScienceResult({
+      value: {
+        lapTime_s,
+        grNs: grFrac * lapTime_s * 1e9,
+        srNs: srFrac * lapTime_s * 1e9,
+        netNs: netFrac * lapTime_s * 1e9,
+      },
+      unit: 'ns',
+      tier: ACCURACY_TIERS.WEAK_FIELD_APPROX,
+      model: 'gr-sr-hafele-keating-idealized-equatorial',
+      validRange: 'Single constant-altitude equatorial lap (order-of-magnitude comparison only)',
+      approximationNote: 'Idealized equatorial path; real 1971 Hafele-Keating flights followed multi-leg mid-latitude commercial routes.',
+      sourceRef: 'Hafele & Keating (1972), Science 177, 166–170',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
+  function solarLightDeflection(impactParameter_m = rSun, mu_m3s2 = muSun) {
+    assertPositive(impactParameter_m, 'impactParameter_m');
+    assertPositive(mu_m3s2, 'mu_m3s2');
+    const deflection_rad = (4 * mu_m3s2) / (c2 * impactParameter_m);
+    const deflection_arcsec = deflection_rad * arcsecPerRad;
+    return createScienceResult({
+      value: {
+        deflection_rad,
+        deflection_arcsec,
+        newtonian_arcsec: deflection_arcsec / 2,
+      },
+      unit: 'arcsec',
+      tier: ACCURACY_TIERS.WEAK_FIELD_APPROX,
+      model: 'gr-weak-field-light-deflection',
+      validRange: 'b >> r_s (grazing solar limb and wider)',
+      approximationNote: 'First-order GR deflection 4GM/(c^2*b); twice naive Newtonian corpuscular value.',
+      sourceRef: 'IAU 2015 Resolution B3; Dyson/Eddington/Davidson (1919)',
+      representation: REPRESENTATIONS.OPTICAL,
+    });
+  }
+
+  function mercuryPrecessionRate(
+    semiMajorAxis_m = constants.mercury_semi_major_axis_m.value,
+    eccentricity = constants.mercury_eccentricity.value,
+    orbitalPeriod_s = constants.mercury_period_s.value,
+    mu_m3s2 = muSun,
+  ) {
+    assertPositive(semiMajorAxis_m, 'semiMajorAxis_m');
+    assertRange(eccentricity, 0, 1 - 1e-12, 'eccentricity');
+    assertPositive(orbitalPeriod_s, 'orbitalPeriod_s');
+    assertPositive(mu_m3s2, 'mu_m3s2');
+
+    const radPerOrbit = (6 * Math.PI * mu_m3s2) / (c2 * semiMajorAxis_m * (1 - eccentricity * eccentricity));
+    const orbitsPerCentury = (100 * julianYearS) / orbitalPeriod_s;
+    const arcsecPerCentury = radPerOrbit * orbitsPerCentury * arcsecPerRad;
+
+    return createScienceResult({
+      value: { radPerOrbit, arcsecPerCentury, orbitsPerCentury },
+      unit: 'arcsec/century',
+      tier: ACCURACY_TIERS.WEAK_FIELD_APPROX,
+      model: 'gr-perihelion-precession-1pn',
+      validRange: 'r_s << a(1 - e^2), test particle orbiting spherical mass',
+      approximationNote: 'Leading post-Newtonian anomalous advance; omits Newtonian planetary perturbations.',
+      sourceRef: 'Einstein (1915); NASA Planetary Fact Sheet',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
+  function shapiroDelay(r1_m, r2_m, impactParameter_m, mu_m3s2 = muSun) {
+    assertPositive(r1_m, 'r1_m');
+    assertPositive(r2_m, 'r2_m');
+    assertPositive(impactParameter_m, 'impactParameter_m');
+    assertPositive(mu_m3s2, 'mu_m3s2');
+    const oneWay_s = ((2 * mu_m3s2) / c3) * Math.log((4 * r1_m * r2_m) / (impactParameter_m * impactParameter_m));
+    return createScienceResult({
+      value: { oneWay_s, roundTrip_s: 2 * oneWay_s },
+      unit: 's',
+      tier: ACCURACY_TIERS.WEAK_FIELD_APPROX,
+      model: 'gr-shapiro-delay-superior-conjunction',
+      validRange: 'b << r1, r2 and b >> r_s (signal grazing past central mass)',
+      approximationNote: 'Logarithmic weak-field superior-conjunction approximation (omits +1 coordinate-gauge constant term).',
+      sourceRef: 'Shapiro (1964); IAU 2015 Resolution B3',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
+  function flammEmbeddingZ(radius_m, rs_m) {
+    assertPositive(rs_m, 'rs_m');
+    assertFinite(radius_m, 'radius_m');
+    if (radius_m < rs_m) {
+      throw new PhysicsValidationError(
+        'INSIDE_HORIZON',
+        `Flamm spatial embedding requires radius_m >= r_s (received ${radius_m})`,
+        { field: 'radius_m', value: radius_m, constraint: `>= ${rs_m}` },
+      );
+    }
+    const z_m = 2 * Math.sqrt(rs_m * (radius_m - rs_m));
+    return createScienceResult({
+      value: z_m,
+      unit: 'm',
+      tier: ACCURACY_TIERS.EDUCATIONAL_VISUAL,
+      model: 'gr-flamm-paraboloid-embedding',
+      validRange: 'r >= r_s (equatorial constant-t spatial slice only)',
+      approximationNote: 'Spatial curvature embedding diagram — NOT a physical gravity funnel pulling masses downward.',
+      sourceRef: 'Flamm (1916); Schwarzschild spatial slice',
+      representation: REPRESENTATIONS.GEOMETRIC,
+      exaggerationFactor: 1,
+    });
+  }
+
+  return Object.freeze({
+    schwarzschildRadius,
+    schwarzschildRadiusFromGM,
+    photonSphereRadius,
+    iscoRadius,
+    shadowCriticalImpactParameter,
+    schwarzschildClockRate,
+    schwarzschildRedshift,
+    gravitationalPotentialDiff,
+    weakFieldHeightClockShift,
+    orbitalClockBreakdown,
+    gpsClockComparison,
+    hafeleKeatingIdealized,
+    solarLightDeflection,
+    mercuryPrecessionRate,
+    shapiroDelay,
+    flammEmbeddingZ,
+    _math: Object.freeze({
+      rationalizedOneMinusSqrtOneMinusX,
+    }),
+  });
+}

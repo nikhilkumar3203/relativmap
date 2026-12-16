@@ -1,0 +1,205 @@
+{
+  "schemaVersion": "1.0.0",
+  "constants": {
+    "c": {
+      "value": 299792458,
+      "unit": "m/s",
+      "uncertainty": 0,
+      "status": "exact",
+      "source": "SI Definition (1983/2019)",
+      "year": 2019
+    },
+    "G": {
+      "value": 6.6743e-11,
+      "unit": "m^3/(kg*s^2)",
+      "uncertainty": 1.5e-15,
+      "status": "measured",
+      "source": "CODATA 2022 (NIST)",
+      "year": 2022
+    },
+    "g0": {
+      "value": 9.80665,
+      "unit": "m/s^2",
+      "uncertainty": 0,
+      "status": "conventional",
+      "source": "CGPM 1901 / SI conventional standard gravity",
+      "year": 1901
+    },
+    "GM_earth": {
+      "value": 398600441800000,
+      "unit": "m^3/s^2",
+      "uncertainty": 800000,
+      "status": "nominal",
+      "source": "WGS84 (includes mass of atmosphere)",
+      "year": 1984
+    },
+    "R_earth_eq": {
+      "value": 6378137,
+      "unit": "m",
+      "uncertainty": 0,
+      "status": "conventional",
+      "source": "WGS84 equatorial semi-major axis",
+      "year": 1984
+    },
+    "R_earth_mean": {
+      "value": 6371000,
+      "unit": "m",
+      "uncertainty": 0,
+      "status": "conventional",
+      "source": "IUGG mean spherical Earth radius",
+      "year": 1980
+    },
+    "omega_earth": {
+      "value": 0.00007292115,
+      "unit": "rad/s",
+      "uncertainty": 0,
+      "status": "nominal",
+      "source": "WGS84 nominal Earth angular velocity",
+      "year": 1984
+    },
+    "W0_geoid": {
+      "value": 62636853.4,
+      "unit": "m^2/s^2",
+      "uncertainty": 0,
+      "status": "conventional",
+      "source": "IAG 2015 Resolution No. 1 (IHRS geoid potential)",
+      "year": 2015
+    },
+    "GM_sun": {
+      "value": 1.3271244e20,
+      "unit": "m^3/s^2",
+      "uncertainty": 0,
+      "status": "nominal",
+      "source": "IAU 2015 Resolution B3 nominal solar mass parameter",
+      "year": 2015
+    },
+    "R_sun": {
+      "value": 695700000,
+      "unit": "m",
+      "uncertainty": 0,
+      "status": "nominal",
+      "source": "IAU 2015 Resolution B3 nominal solar radius",
+      "year": 2015
+    },
+    "AU": {
+      "value": 149597870700,
+      "unit": "m",
+      "uncertainty": 0,
+      "status": "exact",
+      "source": "IAU 2012 Resolution B2",
+      "year": 2012
+    },
+    "day_s": {
+      "value": 86400,
+      "unit": "s",
+      "uncertainty": 0,
+      "status": "exact",
+      "source": "SI non-SI accepted unit (day)",
+      "year": 2019
+    },
+    "julian_year_s": {
+      "value": 31557600,
+      "unit": "s",
+      "uncertainty": 0,
+      "status": "exact",
+      "source": "IAU Julian year (365.25 * 86400 s)",
+      "year": 1997
+    },
+    "ly": {
+      "value": 9460730472580800,
+      "unit": "m",
+      "uncertainty": 0,
+      "status": "exact",
+      "source": "IAU derived (c * 31557600 s)",
+      "year": 1997
+    },
+    "pc": {
+      "value": 30856775814913673,
+      "unit": "m",
+      "uncertainty": 0,
+      "status": "exact",
+      "source": "IAU 2015 Resolution B2 derived (648000 / pi * AU)",
+      "year": 2015
+    },
+    "arcsec_per_rad": {
+      "value": 206264.80624709636,
+      "unit": "arcsec/rad",
+      "uncertainty": 0,
+      "status": "exact",
+      "source": "Mathematical identity (180 * 3600 / pi)",
+      "year": 2019
+    },
+    "gps_nominal_freq_hz": {
+      "value": 10230000,
+      "unit": "Hz",
+      "uncertainty": 0,
+      "status": "conventional",
+      "source": "IS-GPS-200 fundamental clock frequency",
+      "year": 2003
+    },
+    "gps_factory_offset": {
+      "value": -4.4647e-10,
+      "unit": "dimensionless",
+      "uncertainty": 0,
+      "status": "conventional",
+      "source": "IS-GPS-200 / Ashby (2003) factory fractional adjustment",
+      "year": 2003
+    },
+    "gps_orbit_radius_m": {
+      "value": 26560000,
+      "unit": "m",
+      "uncertainty": 0,
+      "status": "nominal",
+      "source": "Nominal circular GPS semi-major axis (~20,182 km altitude)",
+      "year": 2003
+    },
+    "muon_proper_lifetime_s": {
+      "value": 2.2e-6,
+      "unit": "s",
+      "uncertainty": 1e-8,
+      "status": "measured",
+      "source": "Standard muon mean lifetime (rounded for educational benchmark)",
+      "year": 1963
+    },
+    "tnt_joules_per_tonne": {
+      "value": 4184000000,
+      "unit": "J/t",
+      "uncertainty": 0,
+      "status": "conventional",
+      "source": "NIST conventional thermochemical tonne of TNT",
+      "year": 2019
+    },
+    "fiber_speed_fraction": {
+      "value": 0.67,
+      "unit": "dimensionless",
+      "uncertainty": 0.02,
+      "status": "nominal",
+      "source": "Typical silica optical fiber signal speed (~c / 1.49)",
+      "year": 2020
+    },
+    "mercury_semi_major_axis_m": {
+      "value": 57909050000,
+      "unit": "m",
+      "uncertainty": 0,
+      "status": "observed",
+      "source": "NASA Planetary Fact Sheet (Mercury)",
+      "year": 2023
+    },
+    "mercury_eccentricity": {
+      "value": 0.20563,
+      "unit": "dimensionless",
+      "uncertainty": 0,
+      "status": "observed",
+      "source": "NASA Planetary Fact Sheet (Mercury)",
+      "year": 2023
+    },
+    "mercury_period_s": {
+      "value": 7600530.24,
+      "unit": "s",
+      "uncertainty": 0,
+      "status": "observed",
+      "source": "NASA Planetary Fact Sheet (87.9691 days)",
+      "year": 2023
+    }
+  }
+}

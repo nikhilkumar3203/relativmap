@@ -1,0 +1,26 @@
+# Dependencies / caches
+node_modules/
+.cache/
+
+# Secrets & credentials (never commit)
+.env
+.env.*
+*.pem
+*.key
+*.keystore
+*.jks
+local.properties
+
+# Build outputs (Stage 5+)
+dist/
+android/app/build/
+android/.gradle/
+*.apk
+*.aab
+
+# Offline bundles & temp files
+*.bundle
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
