@@ -4,7 +4,7 @@
 
 import { escapeHtml } from './badges.js';
 
-export function mountVerifyView(container, { engine, inspector, toast, onGazetteerChange, onOpenManual }) {
+export function mountVerifyView(container, { engine, inspector, toast, onGazetteerChange, onOpenManual, exportDialog }) {
   container.innerHTML = `
     <div class="card">
       <div class="card-header">
@@ -34,7 +34,7 @@ export function mountVerifyView(container, { engine, inspector, toast, onGazette
         <div class="card-title" id="ver-form-title">Add Custom Location</div>
         <ul class="guide-points">
           <li><strong>Coordinates:</strong> enter decimal degrees (use negative numbers for <strong>South</strong> latitude or <strong>West</strong> longitude) and elevation in meters above sea level.</li>
-          <li><strong>Export / Import JSON:</strong> back up your custom city list locally or move it to another device.</li>
+          <li><strong>Export / Preview / Import JSON:</strong> back up your custom city list locally, copy it inside Android APKs, or move it to another device.</li>
         </ul>
         <input type="hidden" id="ver-edit-id" value="" />
         <div class="field-grid">
@@ -63,6 +63,7 @@ export function mountVerifyView(container, { engine, inspector, toast, onGazette
           <button type="submit" class="btn btn-sr" id="ver-save-btn">Save Location</button>
           <button type="button" class="btn" id="ver-cancel-edit" style="display:none;">Cancel</button>
           <button type="button" class="btn" id="ver-export-btn">Export JSON</button>
+          <button type="button" class="btn" id="ver-copy-json-btn">Preview / Copy JSON</button>
           <button type="button" class="btn" id="ver-import-btn">Import JSON</button>
         </div>
         <input id="ver-import-file" type="file" accept="application/json,.json" style="display:none;" />
@@ -268,16 +269,33 @@ export function mountVerifyView(container, { engine, inspector, toast, onGazette
     onOpenManual?.('tiers');
   });
 
-  container.querySelector('#ver-export-btn').addEventListener('click', () => {
-    const blob = new Blob([engine.gazetteer.exportJson()], { type: 'application/json' });
+  async function handleGazetteerExport(preferPreview = false) {
+    const json = engine.gazetteer.exportJson();
+    const blob = new Blob([json], { type: 'application/json' });
+    if (exportDialog) {
+      const res = await exportDialog.exportFile({
+        blob,
+        filename: 'relativmap-gazetteer.json',
+        mimeType: 'application/json',
+        title: 'RelativMap Gazetteer JSON',
+        textContent: json,
+        preferPreview,
+      });
+      if (res.method === 'download') toast('Exported gazetteer JSON');
+      else if (res.method === 'capacitor-share' || res.method === 'web-share') toast('Opened share sheet for gazetteer JSON');
+      return;
+    }
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = 'relativmap-gazetteer.json';
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
     toast('Exported gazetteer JSON');
-  });
+  }
+
+  container.querySelector('#ver-export-btn').addEventListener('click', () => handleGazetteerExport(false));
+  container.querySelector('#ver-copy-json-btn').addEventListener('click', () => handleGazetteerExport(true));
 
   container.querySelector('#ver-import-btn').addEventListener('click', () => importFile.click());
   importFile.addEventListener('change', async () => {

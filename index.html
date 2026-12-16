@@ -76,7 +76,7 @@
       <div class="manual-header">
         <div class="manual-title-wrap">
           <h2 id="manual-title" class="manual-title">User Manual</h2>
-          <span id="manual-version" class="overlay-chip">v1.1.0</span>
+          <span id="manual-version" class="overlay-chip">v1.2.0</span>
         </div>
         <button id="manual-close-btn" class="btn btn-sm" type="button">Close</button>
       </div>
@@ -93,6 +93,20 @@
         <div id="manual-match-count" class="muted-note mono manual-match-count"></div>
       </div>
       <div id="manual-body" class="manual-body"></div>
+    </dialog>
+
+    <dialog id="export-dialog" class="inspector" aria-labelledby="export-title">
+      <div class="card-header">
+        <h2 id="export-title" class="card-title">Export Preview</h2>
+        <button id="export-close-btn" class="btn btn-sm" type="button">Close</button>
+      </div>
+      <ul id="export-guide" class="guide-points"></ul>
+      <div id="export-body"></div>
+      <div class="btn-row" style="margin-top:10px;">
+        <button id="export-share-btn" class="btn btn-sm btn-primary" type="button" style="display:none;">Share</button>
+        <button id="export-copy-btn" class="btn btn-sm btn-sr" type="button" style="display:none;">Copy JSON</button>
+        <button id="export-download-btn" class="btn btn-sm" type="button">Download</button>
+      </div>
     </dialog>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>

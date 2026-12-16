@@ -65,16 +65,20 @@ export function createGazetteerStore(gazetteerData, storageAdapter = null) {
 
   function loadInitialState() {
     if (storageAdapter) {
-      const saved = storageAdapter.get(STORAGE_KEY);
-      if (saved) {
-        const parsed = typeof saved === 'string' ? JSON.parse(saved) : saved;
-        if (parsed && Array.isArray(parsed.entries) && parsed.entries.length > 0) {
-          return {
-            schemaVersion: parsed.schemaVersion ?? '1.0.0',
-            homeCityId: parsed.homeCityId,
-            entries: parsed.entries.map(validateEntry),
-          };
+      try {
+        const saved = storageAdapter.get(STORAGE_KEY);
+        if (saved) {
+          const parsed = typeof saved === 'string' ? JSON.parse(saved) : saved;
+          if (parsed && Array.isArray(parsed.entries) && parsed.entries.length > 0) {
+            return {
+              schemaVersion: parsed.schemaVersion ?? '1.0.0',
+              homeCityId: parsed.homeCityId,
+              entries: parsed.entries.map(validateEntry),
+            };
+          }
         }
+      } catch {
+        // Ignore corrupted or incompatible local storage and fall back to built-in gazetteer
       }
     }
     const entries = (gazetteerData.entries ?? []).map(validateEntry);

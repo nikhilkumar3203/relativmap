@@ -38,6 +38,11 @@ If you want a signed release APK (for long-term updates or distribution), add th
 
 When all 4 secrets are present, `build-apk.yml` automatically builds, signs, and uploads `relativmap-release-apk` too (deleting the temporary decoded keystore immediately after Gradle finishes).
 
-## 5. Offline Map Packs
+## 5. Pre-APK Hardening (`v1.2.0`)
+- **`ui/export-helper.js`:** Hardens PNG card (`1080×1920`) and JSON backups across desktop Chrome, Android Chrome PWAs (delayed `URL.revokeObjectURL`), and Capacitor Android WebViews (optional native `Filesystem`/`Share`, Web Share Level 2, and in-app Preview / Copy JSON fallback dialog).
+- **Resilient storage:** `core/gazetteer.js` safely recovers to the built-in 16-entry gazetteer if `localStorage` contains malformed JSON.
+- **Version parity:** `package.json` and the searchable in-app **User Manual** (`ui/manual-content.js`) are both synced to `v1.2.0`.
+
+## 6. Offline Map Packs
 - **Default (`110m`, 177 features):** ~106 KB raw (~39 KB gzipped), precached immediately in `sw.js`.
 - **Optional (`50m`, 241 features):** ~739 KB raw (~236 KB gzipped), lazy-loaded offline only when you tap **50m Map** inside **Atlas**.

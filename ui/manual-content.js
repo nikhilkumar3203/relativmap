@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '1.1.0';
+export const MANUAL_VERSION = '1.2.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -359,8 +359,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Select any of 10 cosmic targets (Moon → Andromeda Galaxy) and proper acceleration (0.1g–5.0g). Accelerates halfway and brakes halfway to stop at the destination.',
           },
           {
-            term: 'Save Snapshot & Export 1080×1920 Card',
-            detail: 'Save runs locally into IndexedDB or generate a clean dark-mode PNG summary card with accuracy tier label, peak γ, and energy-per-kg sanity check.',
+            term: 'Save Snapshot, Export & Share Card',
+            detail: 'Save runs locally into IndexedDB, download a 1080×1920 PNG summary card with tier label and energy sanity check, or tap "Share / Preview" to share or long-press save reliably inside Android APKs.',
           },
           {
             term: 'Sanity Warning',
@@ -402,8 +402,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Tap Load on any saved voyage to restore its exact destination and acceleration in Voyages, or Delete to clear it.',
           },
           {
-            term: 'Export / Import Runs JSON',
-            detail: 'Back up saved experiments to a local JSON file or restore them on another phone/browser.',
+            term: 'Export / Preview / Import Runs JSON',
+            detail: 'Back up saved experiments as a portable JSON file. Inside Android APKs or restricted WebViews, use "Preview / Copy JSON" or the Share sheet so exports are never silently dropped.',
           },
         ],
       },
@@ -445,8 +445,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Enter decimal degrees (negative = South latitude or West longitude) and elevation in meters. Items marked (Ref) are protected scientific/orbital baselines.',
           },
           {
-            term: 'Export / Import JSON',
-            detail: 'Save or restore your custom location list offline as a portable JSON file.',
+            term: 'Export / Preview / Import JSON',
+            detail: 'Save or restore your custom location list offline as a portable JSON file, or tap "Preview / Copy JSON" to copy directly inside Android APKs.',
           },
         ],
       },
@@ -504,7 +504,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Local Data Storage',
-            detail: 'Custom Home city/gazetteer uses localStorage; Saved Voyages use IndexedDB. Export JSON backups before clearing browser/app storage.',
+            detail: 'Custom Home city/gazetteer uses localStorage (safely falling back to the built-in 16 entries if storage gets corrupted); Saved Voyages use IndexedDB. Export JSON backups before clearing browser/app storage.',
           },
         ],
       },
@@ -517,7 +517,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Exporting PNG Cards & JSON',
-            detail: 'Standard browser downloads work in Chrome/PWA. Inside a Capacitor Android APK WebView, browser blob downloads may require sharing/filesystem hooks if a file does not appear in Downloads.',
+            detail: 'Browser/PWA downloads use a delayed blob release for Android Chrome reliability. Inside a Capacitor Android APK, exports automatically try native Share/Filesystem (when installed), Web Share, or an in-app Preview / Copy JSON dialog.',
           },
           {
             term: 'Updates Not Showing?',

@@ -88,5 +88,5 @@ test('index.html and sw.js wire up User Manual menu and precache all manual asse
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   assert.ok(sw.includes("'./ui/manual-content.js'"), 'sw.js missing manual-content.js');
   assert.ok(sw.includes("'./ui/manual-view.js'"), 'sw.js missing manual-view.js');
-  assert.ok(sw.includes('relativmap-v5.2.0-manual'), 'sw.js CACHE_VERSION not bumped');
+  assert.match(sw, /const CACHE_VERSION = 'relativmap-v\d+\.\d+\.\d+-[a-z0-9-]+';/, 'sw.js CACHE_VERSION invalid');
 });

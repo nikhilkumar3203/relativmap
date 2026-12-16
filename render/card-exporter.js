@@ -3,7 +3,7 @@
  * Generates clean dark observatory comparison cards suitable for educational Shorts/notes.
  */
 
-export async function exportVerticalCardPng({
+export async function renderVerticalCardBlob({
   title,
   subtitle,
   tierLabel,
@@ -11,7 +11,6 @@ export async function exportVerticalCardPng({
   rows = [],
   footerNote = '',
   sourceText = '',
-  filename = 'relativmap-card.png',
 }) {
   const W = 1080;
   const H = 1920;
@@ -113,13 +112,31 @@ export async function exportVerticalCardPng({
 
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
   if (!blob) throw new Error('PNG export failed');
-  const url = URL.createObjectURL(blob);
+  return { blob, width: W, height: H, bytes: blob.size };
+}
+
+export async function exportVerticalCardPng(opts) {
+  const { filename = 'relativmap-card.png', exporter = null } = opts;
+  const rendered = await renderVerticalCardBlob(opts);
+  if (typeof exporter === 'function') {
+    const res = await exporter({
+      blob: rendered.blob,
+      filename,
+      mimeType: 'image/png',
+      title: opts.title || filename,
+    });
+    return { ...rendered, method: res.method };
+  }
+  const url = URL.createObjectURL(rendered.blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
+  a.style.display = 'none';
+  document.body?.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
-  return { width: W, height: H, bytes: blob.size };
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+  return { ...rendered, method: 'download' };
 }
 
 function roundRect(ctx, x, y, w, h, r) {

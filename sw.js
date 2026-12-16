@@ -3,7 +3,7 @@
  * Bump CACHE_VERSION whenever static files change so clients update cleanly.
  */
 
-const CACHE_VERSION = 'relativmap-v5.2.0-manual';
+const CACHE_VERSION = 'relativmap-v5.3.0-preapk';
 
 const PRECACHE_ASSETS = [
   './',
@@ -46,6 +46,7 @@ const PRECACHE_ASSETS = [
   './render/optics-canvas.js',
   './render/card-exporter.js',
   './ui/badges.js',
+  './ui/export-helper.js',
   './ui/storage-idb.js',
   './ui/atlas-view.js',
   './ui/velocity-view.js',

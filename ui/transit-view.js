@@ -12,7 +12,7 @@ import { createSolarRenderer } from '../render/solar-canvas.js';
 import { exportVerticalCardPng } from '../render/card-exporter.js';
 import { escapeHtml } from './badges.js';
 
-export function mountTransitView(container, { engine, inspector, toast, runsStore }) {
+export function mountTransitView(container, { engine, inspector, toast, runsStore, exportDialog }) {
   container.innerHTML = `
     <ul class="guide-points">
       <li><strong>Choose a Transit tool:</strong> Voyages (constant-<em>g</em> star trips + PNG card export), Twin Lab (Minkowski spacetime), Shapiro/Ping (solar delay &amp; Moon echo), or Saved runs (offline storage).</li>
@@ -87,7 +87,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       </div>
       <ul class="guide-points">
         <li><strong>Pick a destination &amp; acceleration:</strong> models accelerating halfway and braking halfway (flip-and-burn). Tap any row below to load it.</li>
-        <li><strong>Save / Export Card:</strong> save snapshots to offline IndexedDB or export a clean 1080&times;1920 PNG poster card for sharing or videos.</li>
+        <li><strong>Save / Export / Share:</strong> save snapshots to offline IndexedDB, download a 1080&times;1920 PNG poster card, or tap <em>Share / Preview</em> for reliable saving inside Android APKs.</li>
       </ul>
       <div class="field-grid">
         <div class="field">
@@ -104,6 +104,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       <div class="btn-row" style="margin-top:10px;">
         <button type="button" class="btn btn-primary" id="tv-save-btn">Save Snapshot</button>
         <button type="button" class="btn btn-sr" id="tv-export-card">Export 1080×1920 Card</button>
+        <button type="button" class="btn" id="tv-share-card">Share / Preview</button>
       </div>
     </div>
     <div class="card">
@@ -146,7 +147,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     if (activeSub === 'saved') renderSaved();
   });
 
-  voyagesEl.querySelector('#tv-export-card').addEventListener('click', async () => {
+  async function buildAndExportCard({ preferPreview = false } = {}) {
     try {
       const { dest, brach, light, eq } = getSelectedVoyageData();
       const info = await exportVerticalCardPng({
@@ -163,12 +164,24 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
         footerNote: `Light alone takes ${engine.units.formatDuration(light.value)}. Omits propellant mass ratio, dust drag, and cosmic expansion.`,
         sourceText: `RelativMap · ${dest.source} · Rindler hyperbolic SR`,
         filename: `relativmap-${dest.id}.png`,
+        exporter: exportDialog
+          ? (opts) => exportDialog.exportFile({ ...opts, preferPreview })
+          : null,
       });
-      toast(`Exported ${info.width}×${info.height} PNG (${Math.round(info.bytes / 1024)} KB)`);
+      if (info.method === 'download') {
+        toast(`Exported ${info.width}×${info.height} PNG (${Math.round(info.bytes / 1024)} KB)`);
+      } else if (info.method === 'capacitor-share' || info.method === 'web-share') {
+        toast('Opened share sheet for PNG card');
+      } else if (info.method === 'preview') {
+        toast('Preview ready — Share, Download, or long-press');
+      }
     } catch (err) {
       toast(`Export failed: ${err.message}`);
     }
-  });
+  }
+
+  voyagesEl.querySelector('#tv-export-card').addEventListener('click', () => buildAndExportCard());
+  voyagesEl.querySelector('#tv-share-card').addEventListener('click', () => buildAndExportCard({ preferPreview: true }));
 
   function renderVoyages() {
     const { dest, brach, light, eq } = getSelectedVoyageData();
@@ -389,10 +402,11 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
           <span class="mono muted-note">Store: ${escapeHtml(runsStore.backend)}</span>
         </div>
         <ul class="guide-points">
-          <li><strong>Offline storage:</strong> runs save locally in IndexedDB inside your browser/APK (no cloud account). Tap <strong>Load</strong> to restore a mission in <em>Voyages</em>, or back up via JSON export/import.</li>
+          <li><strong>Offline storage:</strong> runs save locally in IndexedDB inside your browser/APK (no cloud account). Tap <strong>Load</strong> to restore a mission in <em>Voyages</em>, or back up via <em>Export</em> / <em>Copy JSON</em> / <em>Import</em>.</li>
         </ul>
         <div class="btn-row" style="margin-bottom:10px;">
           <button type="button" class="btn btn-sm" id="ts-export">Export Runs JSON</button>
+          <button type="button" class="btn btn-sm" id="ts-copy-json">Preview / Copy JSON</button>
           <button type="button" class="btn btn-sm" id="ts-import">Import Runs JSON</button>
         </div>
         <input id="ts-import-file" type="file" accept="application/json,.json" style="display:none;" />
@@ -438,17 +452,32 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       }
     }
 
-    savedEl.querySelector('#ts-export').addEventListener('click', async () => {
+    async function handleRunsExport(preferPreview = false) {
       const json = await runsStore.exportAllJson();
       const blob = new Blob([json], { type: 'application/json' });
+      if (exportDialog) {
+        const res = await exportDialog.exportFile({
+          blob,
+          filename: 'relativmap-saved-runs.json',
+          mimeType: 'application/json',
+          title: 'Saved Experiment Runs JSON',
+          textContent: json,
+          preferPreview,
+        });
+        if (res.method === 'download') toast('Exported saved runs JSON');
+        else if (res.method === 'capacitor-share' || res.method === 'web-share') toast('Opened share sheet for runs JSON');
+        return;
+      }
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
       a.download = 'relativmap-saved-runs.json';
       a.click();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
       toast('Exported saved runs JSON');
-    });
+    }
+    savedEl.querySelector('#ts-export').addEventListener('click', () => handleRunsExport(false));
+    savedEl.querySelector('#ts-copy-json').addEventListener('click', () => handleRunsExport(true));
     const impFile = savedEl.querySelector('#ts-import-file');
     savedEl.querySelector('#ts-import').addEventListener('click', () => impFile.click());
     impFile.addEventListener('change', async () => {

@@ -13,6 +13,7 @@ import { mountTransitView } from './transit-view.js';
 import { createRunsStore } from './storage-idb.js';
 import { mountVerifyView } from './verify-view.js';
 import { mountManualView } from './manual-view.js';
+import { createExportDialogController } from './export-helper.js';
 
 function createSafeLocalStorageAdapter() {
   try {
@@ -99,17 +100,20 @@ async function boot() {
       },
     });
 
+    const exportDialog = createExportDialogController(document.getElementById('export-dialog'), { toast });
+
     const runsStore = await createRunsStore();
     views.atlas = mountAtlasView(document.getElementById('panel-atlas'), { engine, countriesTopo, inspector, toast });
     views.velocity = mountVelocityView(document.getElementById('panel-velocity'), { engine, inspector });
     views.gravity = mountGravityView(document.getElementById('panel-gravity'), { engine, inspector });
-    views.transit = mountTransitView(document.getElementById('panel-transit'), { engine, inspector, toast, runsStore });
+    views.transit = mountTransitView(document.getElementById('panel-transit'), { engine, inspector, toast, runsStore, exportDialog });
     views.verify = mountVerifyView(document.getElementById('panel-verify'), {
       engine,
       inspector,
       toast,
       onGazetteerChange: notifyGazetteerChange,
       onOpenManual: (chapterId) => manual.open(chapterId || 'all'),
+      exportDialog,
     });
 
     const tabButtons = Array.from(document.querySelectorAll('.tab-btn'));
