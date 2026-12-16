@@ -17,7 +17,7 @@ test('initial gazetteer has all 10 approved entries and defaults editably to Jam
   const engine = createRelativEngine(bundle, { storageAdapter: storage });
 
   const entries = engine.gazetteer.list();
-  assert.equal(entries.length, 10);
+  assert.equal(entries.length, 16);
   const ids = entries.map((e) => e.id);
   for (const requiredId of [
     'in-jamshedpur',
@@ -59,7 +59,7 @@ test('home city switching, custom CRUD, lock protection, and JSON round-trip per
     lon: 85.3096,
     elevation_m: 651,
   });
-  assert.equal(engine.gazetteer.list().length, 11);
+  assert.equal(engine.gazetteer.list().length, 17);
   engine.gazetteer.updateEntry('in-ranchi', { elevation_m: 654 });
   assert.equal(engine.gazetteer.getById('in-ranchi').elevation_m, 654);
 
@@ -82,7 +82,7 @@ test('home city switching, custom CRUD, lock protection, and JSON round-trip per
   reloaded.gazetteer.deleteCustomEntry('in-ranchi');
   const exported = reloaded.gazetteer.exportJson();
   reloaded.gazetteer.importJson(exported);
-  assert.equal(reloaded.gazetteer.list().length, 10);
+  assert.equal(reloaded.gazetteer.list().length, 16);
 });
 
 test('Experiment Bus interconnects workspaces and rejects invalid keys/modes', () => {

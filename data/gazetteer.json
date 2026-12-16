@@ -73,6 +73,20 @@
       "source": "Wikipedia / WGS84 reference"
     },
     {
+      "id": "in-bengaluru",
+      "name": "Bengaluru",
+      "region": "Karnataka",
+      "country": "India",
+      "kind": "city",
+      "lat": 12.9716,
+      "lon": 77.5946,
+      "elevation_m": 920,
+      "orbital_radius_m": null,
+      "orbital_speed_ms": null,
+      "locked": false,
+      "source": "Wikipedia / WGS84 reference"
+    },
+    {
       "id": "gb-london",
       "name": "London",
       "region": "Greater London",
@@ -99,6 +113,62 @@
       "orbital_speed_ms": null,
       "locked": false,
       "source": "Wikipedia / WGS84 reference"
+    },
+    {
+      "id": "jo-dead-sea",
+      "name": "Dead Sea Shore",
+      "region": "Jordan Rift Valley",
+      "country": "Jordan / Israel",
+      "kind": "city",
+      "lat": 31.5206,
+      "lon": 35.4844,
+      "elevation_m": -430,
+      "orbital_radius_m": null,
+      "orbital_speed_ms": null,
+      "locked": true,
+      "source": "Wikipedia WGS84 reference (lowest exposed land ~ -430 m)"
+    },
+    {
+      "id": "ae-burj-khalifa",
+      "name": "Burj Khalifa Tip",
+      "region": "Dubai",
+      "country": "UAE",
+      "kind": "peak",
+      "lat": 25.1971,
+      "lon": 55.2741,
+      "elevation_m": 828,
+      "orbital_radius_m": null,
+      "orbital_speed_ms": null,
+      "locked": true,
+      "source": "Wikipedia architectural height benchmark (828 m)"
+    },
+    {
+      "id": "us-mount-washington",
+      "name": "Mount Washington",
+      "region": "New Hampshire",
+      "country": "USA",
+      "kind": "peak",
+      "lat": 44.2705,
+      "lon": -71.3033,
+      "elevation_m": 1917,
+      "orbital_radius_m": null,
+      "orbital_speed_ms": null,
+      "locked": true,
+      "source": "Frisch & Smith (1963) cosmic-ray muon station summit"
+    },
+    {
+      "id": "pe-la-rinconada",
+      "name": "La Rinconada",
+      "region": "Puno",
+      "country": "Peru",
+      "kind": "city",
+      "lat": -14.6325,
+      "lon": -69.4458,
+      "elevation_m": 5100,
+      "orbital_radius_m": null,
+      "orbital_speed_ms": null,
+      "locked": true,
+      "source": "Wikipedia reference (highest permanent settlement ~ 5,100 m)"
     },
     {
       "id": "np-everest",
@@ -141,6 +211,20 @@
       "orbital_speed_ms": 3873.96,
       "locked": true,
       "source": "Nominal circular MEO (r = 26,560 km, Ashby 2003 / IS-GPS-200)"
+    },
+    {
+      "id": "orb-geo",
+      "name": "GEO Orbital Reference",
+      "region": "Geostationary Orbit",
+      "country": "Space",
+      "kind": "orbit",
+      "lat": null,
+      "lon": null,
+      "elevation_m": 35793000,
+      "orbital_radius_m": 42164000,
+      "orbital_speed_ms": 3074.67,
+      "locked": true,
+      "source": "Nominal circular geostationary orbit (r = 42,164 km)"
     }
   ]
 }

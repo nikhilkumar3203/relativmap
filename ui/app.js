@@ -8,7 +8,7 @@ import { createRelativEngine } from '../core/engine.js';
 import { createInspectorController, createToastController } from './badges.js';
 import { mountAtlasView } from './atlas-view.js';
 import { mountVelocityView } from './velocity-view.js';
-import { mountGravityPreviewView } from './gravity-preview-view.js';
+import { mountGravityView } from './gravity-view.js';
 import { mountTransitPreviewView } from './transit-preview-view.js';
 import { mountVerifyView } from './verify-view.js';
 
@@ -90,7 +90,7 @@ async function boot() {
 
     views.atlas = mountAtlasView(document.getElementById('panel-atlas'), { engine, countriesTopo, inspector, toast });
     views.velocity = mountVelocityView(document.getElementById('panel-velocity'), { engine, inspector });
-    views.gravity = mountGravityPreviewView(document.getElementById('panel-gravity'), { engine, inspector });
+    views.gravity = mountGravityView(document.getElementById('panel-gravity'), { engine, inspector });
     views.transit = mountTransitPreviewView(document.getElementById('panel-transit'), { engine, inspector });
     views.verify = mountVerifyView(document.getElementById('panel-verify'), {
       engine,

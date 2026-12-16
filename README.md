@@ -1,7 +1,7 @@
 # RelativMap
 
 > **Precision Spacetime Cartography & Relativity Instrument**  
-> **Current milestone:** Stage 1 MVP (`v0.2.0-stage1`) — Offline-first PWA with `110m` Earth Atlas, Velocity Rapidity Lab, live Preview tabs, and Verify Workspace on top of the verified Stage 0 core.
+> **Current milestone:** Stage 2 (`v0.3.0-stage2`) — Full Gravity & Spacetime Lab (Vertical Clock Ladder, Sea-Level Geoid Paradox, Flamm's Paraboloid, Hafele–Keating Replayer, Atmospheric Muon Column) + expanded 16-entry gazetteer on top of Stage 0/1.
 
 RelativMap anchors Special Relativity, General Relativity, astronomy, and Earth geodesy onto real coordinates, altitudes, and published experiments. Every quantitative output carries a formal **5-tier epistemic accuracy envelope** (`ScienceResult`) separating exact models, weak-field approximations, numerical simulations, illustrative visuals, and hypothetical thought experiments.
 
