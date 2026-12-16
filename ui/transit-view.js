@@ -1,0 +1,476 @@
+/**
+ * Workspace 4: Transit & Journeys (Stage 3 Full Implementation).
+ * Sub-tabs:
+ *  - Voyages: 1g / custom-a brachistochrone Mission Board + energy reality check + PNG card export
+ *  - Twin:    Synced Minkowski (x, ct) diagram with tilting simultaneity slice & turnaround jump
+ *  - Ping:    Solar System Mars conjunction Shapiro delay + Real-Time Moon ping (1.28 s 1-way / 2.56 s RT)
+ *  - Saved:   IndexedDB saved experiment snapshots with load / delete / export / import
+ */
+
+import { createMinkowskiRenderer } from '../render/minkowski-canvas.js';
+import { createSolarRenderer } from '../render/solar-canvas.js';
+import { exportVerticalCardPng } from '../render/card-exporter.js';
+import { escapeHtml } from './badges.js';
+
+export function mountTransitView(container, { engine, inspector, toast, runsStore }) {
+  container.innerHTML = `
+    <div class="subtab-row" role="tablist" aria-label="Transit Lab modules">
+      <button type="button" class="subtab-btn active" data-tsub="voyages">Voyages</button>
+      <button type="button" class="subtab-btn" data-tsub="twin">Twin Lab</button>
+      <button type="button" class="subtab-btn" data-tsub="ping">Shapiro/Ping</button>
+      <button type="button" class="subtab-btn" data-tsub="saved">Saved</button>
+    </div>
+
+    <div id="t-panel-voyages" class="list-stack"></div>
+    <div id="t-panel-twin" class="list-stack" style="display:none;">
+      <div class="canvas-stage spacetime-stage">
+        <canvas id="minkowski-canvas" aria-label="Twin paradox Minkowski spacetime diagram"></canvas>
+      </div>
+      <div id="t-twin-controls" class="list-stack"></div>
+    </div>
+    <div id="t-panel-ping" class="list-stack" style="display:none;">
+      <div class="canvas-stage spacetime-stage">
+        <canvas id="solar-canvas" aria-label="Earth-Sun-Mars conjunction and Moon ping diagram"></canvas>
+      </div>
+      <div id="t-ping-controls" class="list-stack"></div>
+    </div>
+    <div id="t-panel-saved" class="list-stack" style="display:none;"></div>
+  `;
+
+  const voyagesEl = container.querySelector('#t-panel-voyages');
+  const twinPanel = container.querySelector('#t-panel-twin');
+  const twinControls = container.querySelector('#t-twin-controls');
+  const pingPanel = container.querySelector('#t-panel-ping');
+  const pingControls = container.querySelector('#t-ping-controls');
+  const savedEl = container.querySelector('#t-panel-saved');
+
+  const minkowskiRenderer = createMinkowskiRenderer(container.querySelector('#minkowski-canvas'));
+  const solarRenderer = createSolarRenderer(container.querySelector('#solar-canvas'));
+
+  let activeSub = 'voyages';
+  let selectedDestId = 'proxima-centauri';
+  let accelG = 1.0;
+  let twinDistLy = 4.0;
+  let twinBeta = 0.8;
+  let twinProgress = 0.45;
+  let pingMode = 'mars'; // 'mars' | 'moon'
+  let marsPhaseDeg = 175.0;
+
+  function makeMetricCard(label, value, sub, cls, res) {
+    const box = document.createElement('div');
+    box.className = 'metric-box';
+    const top = document.createElement('div');
+    top.className = 'metric-top';
+    const lbl = document.createElement('span');
+    lbl.className = 'metric-label';
+    lbl.textContent = label;
+    top.append(lbl, inspector.makeBadgeButton(res, label));
+    const val = document.createElement('div');
+    val.className = `metric-value ${cls || ''}`;
+    val.textContent = value;
+    const s = document.createElement('div');
+    s.className = 'metric-sub';
+    s.textContent = sub;
+    box.append(top, val, s);
+    return box;
+  }
+
+  // --- Sub-tab 1: Voyages (persistent slider DOM) ---
+  voyagesEl.innerHTML = `
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Relativistic Mission Board</h2>
+        <span id="tv-badge"></span>
+      </div>
+      <div class="field-grid">
+        <div class="field">
+          <label for="tv-dest">Destination</label>
+          <select id="tv-dest"></select>
+        </div>
+        <div class="field">
+          <label for="tv-accel">Proper Accel: <span id="tv-accel-lbl" class="mono">1.00 g</span></label>
+          <input id="tv-accel" type="range" min="1" max="50" step="1" value="10" />
+        </div>
+      </div>
+      <div class="metric-grid" id="tv-metrics" style="margin-top:10px;"></div>
+      <div class="callout warn" id="tv-callout" style="margin-top:10px;"></div>
+      <div class="btn-row" style="margin-top:10px;">
+        <button type="button" class="btn btn-primary" id="tv-save-btn">Save Snapshot</button>
+        <button type="button" class="btn btn-sr" id="tv-export-card">Export 1080×1920 Card</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">All Cosmic Destinations</h2>
+      </div>
+      <div class="list-stack" id="tv-all-list"></div>
+    </div>
+  `;
+
+  const tvDestSel = voyagesEl.querySelector('#tv-dest');
+  const tvAccelInput = voyagesEl.querySelector('#tv-accel');
+  tvDestSel.innerHTML = engine.cosmicBodies.destinations
+    .map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.name)}</option>`)
+    .join('');
+  tvDestSel.value = selectedDestId;
+  tvDestSel.addEventListener('change', () => { selectedDestId = tvDestSel.value; renderVoyages(); });
+  tvAccelInput.addEventListener('input', () => { accelG = Number(tvAccelInput.value) / 10; renderVoyages(); });
+
+  function getSelectedVoyageData() {
+    const dest = engine.cosmicBodies.destinations.find((d) => d.id === selectedDestId) ?? engine.cosmicBodies.destinations[0];
+    const accel_ms2 = accelG * engine.constants.g0.value;
+    const brach = engine.journeys.brachistochroneJourney(dest.distance_m, accel_ms2);
+    const light = engine.journeys.lightTravelTime(dest.distance_m);
+    const eq = engine.journeys.energyEquivalency(brach.value.peakKineticEnergyPerKg_J);
+    return { dest, brach, light, eq };
+  }
+
+  voyagesEl.querySelector('#tv-save-btn').addEventListener('click', async () => {
+    const { dest, brach, light } = getSelectedVoyageData();
+    await runsStore.save({
+      title: `${accelG.toFixed(1)}g → ${dest.name}`,
+      kind: 'voyage',
+      tier: brach.tier,
+      summary: `Earth=${engine.units.formatDuration(brach.value.coordTime_s)}, Ship=${engine.units.formatDuration(brach.value.properTime_s)}, Light=${engine.units.formatDuration(light.value)}`,
+      context: { ...engine.bus.getSnapshot(), destId: dest.id },
+      metrics: { accelG, peakGamma: brach.value.peakGamma, coordTime_s: brach.value.coordTime_s, properTime_s: brach.value.properTime_s },
+    });
+    toast('Saved run to offline store');
+    if (activeSub === 'saved') renderSaved();
+  });
+
+  voyagesEl.querySelector('#tv-export-card').addEventListener('click', async () => {
+    try {
+      const { dest, brach, light, eq } = getSelectedVoyageData();
+      const info = await exportVerticalCardPng({
+        title: `${accelG.toFixed(1)}g Voyage to ${dest.name}`,
+        subtitle: `Flip-and-burn constant proper acceleration vs vacuum light travel time`,
+        tierLabel: 'HYPOTHETICAL',
+        tierColor: '#F43F5E',
+        rows: [
+          { label: 'Earth Calendar Time', value: engine.units.formatDuration(brach.value.coordTime_s), color: '#E6EDF5' },
+          { label: 'Ship Cabin Time (Proper)', value: engine.units.formatDuration(brach.value.properTime_s), color: '#2DD4BF' },
+          { label: 'Peak Speed (Midpoint)', value: engine.units.formatBetaFromRapidity(brach.value.peakRapidity), color: '#38BDF8' },
+          { label: 'Peak Energy / kg (K)', value: `${(eq.value.tonnesTNT / 1e6).toExponential(2)} Mt TNT`, color: '#F59E0B' },
+        ],
+        footerNote: `Light alone takes ${engine.units.formatDuration(light.value)}. Omits propellant mass ratio, dust drag, and cosmic expansion.`,
+        sourceText: `RelativMap · ${dest.source} · Rindler hyperbolic SR`,
+        filename: `relativmap-${dest.id}.png`,
+      });
+      toast(`Exported ${info.width}×${info.height} PNG (${Math.round(info.bytes / 1024)} KB)`);
+    } catch (err) {
+      toast(`Export failed: ${err.message}`);
+    }
+  });
+
+  function renderVoyages() {
+    const { dest, brach, light, eq } = getSelectedVoyageData();
+    const accel_ms2 = accelG * engine.constants.g0.value;
+
+    voyagesEl.querySelector('#tv-accel-lbl').textContent = `${accelG.toFixed(2)} g`;
+    const badgeSlot = voyagesEl.querySelector('#tv-badge');
+    badgeSlot.innerHTML = '';
+    badgeSlot.appendChild(inspector.makeBadgeButton(brach, `Brachistochrone to ${dest.name}`));
+
+    const metrics = voyagesEl.querySelector('#tv-metrics');
+    metrics.innerHTML = '';
+    metrics.append(
+      makeMetricCard('Earth Time', engine.units.formatDuration(brach.value.coordTime_s), `Light only: ${engine.units.formatDuration(light.value)}`, '', brach),
+      makeMetricCard('Ship Time (τ)', engine.units.formatDuration(brach.value.properTime_s), 'Constant flip-and-burn', 'exact', brach),
+      makeMetricCard('Peak Speed', engine.units.formatBetaFromRapidity(brach.value.peakRapidity), `γ_peak = ${brach.value.peakGamma >= 1e4 ? brach.value.peakGamma.toExponential(2) : brach.value.peakGamma.toFixed(3)}`, 'sr', brach),
+      makeMetricCard('Energy / kg', `${brach.value.peakKineticEnergyPerKg_J.toExponential(2)} J`, `${eq.value.tonnesTNT >= 1e6 ? `${(eq.value.tonnesTNT / 1e6).toExponential(2)} Mt` : `${eq.value.tonnesTNT.toExponential(2)} t`} TNT/kg`, 'warn', eq),
+    );
+    voyagesEl.querySelector('#tv-callout').innerHTML = `<strong>Sanity Check:</strong> Kinematics are exact in flat SR, yet reaching <span class="mono">peak γ = ${brach.value.peakGamma >= 1e4 ? brach.value.peakGamma.toExponential(2) : brach.value.peakGamma.toFixed(2)}</span> ignores rocket propellant ratios, interstellar dust impacts, and cosmic expansion at Mly scale.`;
+
+    const listEl = voyagesEl.querySelector('#tv-all-list');
+    listEl.innerHTML = '';
+    for (const d of engine.cosmicBodies.destinations) {
+      const bRes = engine.journeys.brachistochroneJourney(d.distance_m, accel_ms2);
+      const lRes = engine.journeys.lightTravelTime(d.distance_m);
+      const row = document.createElement('div');
+      row.className = 'bench-row';
+      row.style.cursor = 'pointer';
+      row.addEventListener('click', () => {
+        selectedDestId = d.id;
+        tvDestSel.value = d.id;
+        renderVoyages();
+      });
+      row.innerHTML = `
+        <div class="bench-top">
+          <span class="bench-title">${escapeHtml(d.name)}</span>
+          <span class="mono" style="font-size:11px;color:var(--color-exact);">Ship: ${escapeHtml(engine.units.formatDuration(bRes.value.properTime_s))}</span>
+        </div>
+        <div class="muted-note mono">Earth: ${escapeHtml(engine.units.formatDuration(bRes.value.coordTime_s))} · Light: ${escapeHtml(engine.units.formatDuration(lRes.value))}</div>
+      `;
+      listEl.appendChild(row);
+    }
+  }
+
+  // --- Sub-tab 2: Twin Lab (persistent slider DOM) ---
+  twinControls.innerHTML = `
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Twin Paradox Controls</h2>
+        <span id="tw-badge"></span>
+      </div>
+      <div class="field-grid">
+        <div class="field">
+          <label for="tw-dist">One-Way Star: <span id="tw-dist-lbl" class="mono">4.0 ly</span></label>
+          <input id="tw-dist" type="range" min="1" max="20" step="0.5" value="4" />
+        </div>
+        <div class="field">
+          <label for="tw-beta">Cruise β: <span id="tw-beta-lbl" class="mono">0.800c</span></label>
+          <input id="tw-beta" type="range" min="100" max="990" step="5" value="800" />
+        </div>
+      </div>
+      <div class="field" style="margin-top:8px;">
+        <label for="tw-prog">Trip Progress (scrub across turnaround kink!): <span id="tw-prog-lbl" class="mono">45%</span></label>
+        <input id="tw-prog" type="range" min="0" max="100" step="1" value="45" />
+      </div>
+      <div class="metric-grid" id="tw-metrics" style="margin-top:10px;"></div>
+      <div class="callout gr" id="tw-callout" style="margin-top:10px;"></div>
+    </div>
+  `;
+  const twDist = twinControls.querySelector('#tw-dist');
+  const twBeta = twinControls.querySelector('#tw-beta');
+  const twProg = twinControls.querySelector('#tw-prog');
+  twDist.addEventListener('input', () => { twinDistLy = Number(twDist.value); renderTwin(); });
+  twBeta.addEventListener('input', () => { twinBeta = Number(twBeta.value) / 1000; renderTwin(); });
+  twProg.addEventListener('input', () => { twinProgress = Number(twProg.value) / 100; renderTwin(); });
+
+  function renderTwin() {
+    const res = engine.journeys.twinParadoxRoundTrip(twinDistLy * engine.constants.ly.value, twinBeta);
+    const earthYr = engine.units.sToYears(res.value.earthTime_s);
+    const shipYr = engine.units.sToYears(res.value.travelerTime_s);
+    const jumpYr = 2 * twinBeta * twinDistLy;
+    const dopRec = Math.sqrt((1 - twinBeta) / (1 + twinBeta));
+    const dopApp = Math.sqrt((1 + twinBeta) / (1 - twinBeta));
+
+    minkowskiRenderer.setState({ oneWayLy: twinDistLy, beta: twinBeta, progress: twinProgress });
+    twinControls.querySelector('#tw-dist-lbl').textContent = `${twinDistLy.toFixed(1)} ly`;
+    twinControls.querySelector('#tw-beta-lbl').textContent = `${twinBeta.toFixed(3)}c`;
+    twinControls.querySelector('#tw-prog-lbl').textContent = `${Math.round(twinProgress * 100)}%`;
+
+    const badgeSlot = twinControls.querySelector('#tw-badge');
+    badgeSlot.innerHTML = '';
+    badgeSlot.appendChild(inspector.makeBadgeButton(res, 'Twin Paradox Round Trip'));
+
+    const metrics = twinControls.querySelector('#tw-metrics');
+    metrics.innerHTML = '';
+    metrics.append(
+      makeMetricCard('Earth Total', `${earthYr.toFixed(3)} yr`, `γ = ${res.value.gamma.toFixed(4)}`, '', res),
+      makeMetricCard('Ship Total (τ)', `${shipYr.toFixed(3)} yr`, `Age gap: ${(earthYr - shipYr).toFixed(3)} yr`, 'exact', res),
+      makeMetricCard('Now-Slice Jump', `+${jumpYr.toFixed(2)} yr`, 'At turnaround kink (2βD)', 'gr', res),
+      makeMetricCard('Earth Ping Rate', `${twinProgress <= 0.5 ? dopRec.toFixed(3) : dopApp.toFixed(3)}x`, twinProgress <= 0.5 ? 'Outbound redshift' : 'Inbound blueshift', 'sr', engine.sr.relativisticDoppler(twinProgress <= 0.5 ? -twinBeta : twinBeta)),
+    );
+    twinControls.querySelector('#tw-callout').innerHTML = `<strong>No Paradox:</strong> Switching inertial frames at <span class="mono">x = ${twinDistLy.toFixed(1)} ly</span> flips the amber simultaneity line forward by <strong>${jumpYr.toFixed(2)} Earth years</strong>. Total proper time equals the geometric length of each worldline.`;
+  }
+
+  // --- Sub-tab 3: Shapiro Mars Conjunction & Moon Ping ---
+  pingControls.innerHTML = `
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Light-Time Ping &amp; Shapiro Delay</h2>
+        <span id="tp-badge"></span>
+      </div>
+      <div class="pill-row">
+        <button type="button" class="pill-btn active active-exact" id="tp-mode-mars">Mars Conjunction (Shapiro)</button>
+        <button type="button" class="pill-btn" id="tp-mode-moon">Moon Real-Time Ping (2.56 s)</button>
+        <button type="button" class="btn btn-sm btn-primary" id="tp-send-ping">Send Ping</button>
+      </div>
+      <div class="field" id="tp-phase-wrap" style="margin-top:10px;">
+        <label for="tp-phase">Earth–Sun–Mars Angle: <span id="tp-phase-lbl" class="mono">175.0°</span></label>
+        <input id="tp-phase" type="range" min="0" max="1795" step="5" value="1750" />
+      </div>
+      <div class="metric-grid" id="tp-metrics" style="margin-top:10px;"></div>
+      <div class="callout" id="tp-callout" style="margin-top:10px;"></div>
+    </div>
+  `;
+  const tpPhase = pingControls.querySelector('#tp-phase');
+  const tpPhaseWrap = pingControls.querySelector('#tp-phase-wrap');
+  pingControls.querySelector('#tp-mode-mars').addEventListener('click', () => { pingMode = 'mars'; renderPing(); });
+  pingControls.querySelector('#tp-mode-moon').addEventListener('click', () => { pingMode = 'moon'; renderPing(); });
+  tpPhase.addEventListener('input', () => { marsPhaseDeg = Number(tpPhase.value) / 10; renderPing(); });
+  pingControls.querySelector('#tp-send-ping').addEventListener('click', () => {
+    if (pingMode === 'moon') {
+      toast('Real-time light ping sent (2.56 s round trip)...');
+      solarRenderer.triggerPing(2564, () => toast('Moon echo received! (2.564 s real time)'));
+    } else {
+      toast('Sending slowed Mars radar pulse...');
+      solarRenderer.triggerPing(1800, () => toast('Mars echo returned!'));
+    }
+  });
+
+  function renderPing() {
+    pingControls.querySelector('#tp-mode-mars').className = `pill-btn ${pingMode === 'mars' ? 'active active-exact' : ''}`;
+    pingControls.querySelector('#tp-mode-moon').className = `pill-btn ${pingMode === 'moon' ? 'active active-exact' : ''}`;
+    tpPhaseWrap.style.display = pingMode === 'mars' ? 'flex' : 'none';
+
+    const badgeSlot = pingControls.querySelector('#tp-badge');
+    badgeSlot.innerHTML = '';
+    const metrics = pingControls.querySelector('#tp-metrics');
+    metrics.innerHTML = '';
+
+    if (pingMode === 'moon') {
+      const moonDist = 384400000;
+      const lt = engine.journeys.lightTravelTime(moonDist);
+      solarRenderer.setState({ mode: 'moon', blackout: false });
+      badgeSlot.appendChild(inspector.makeBadgeButton(lt, 'Earth-Moon Light Travel Time'));
+      metrics.append(
+        makeMetricCard('One-Way Light', `${lt.value.toFixed(3)} s`, '384,400 km mean distance', 'exact', lt),
+        makeMetricCard('Round-Trip Ping', `${(lt.value * 2).toFixed(3)} s`, 'Press Send Ping to feel real lag!', 'sr', lt),
+      );
+      pingControls.querySelector('#tp-callout').innerHTML = `<strong>1:1 Real Time:</strong> Clicking <em>Send Ping</em> animates the actual <strong>2.56-second</strong> radio delay Apollo astronauts lived with.`;
+      return;
+    }
+
+    const AU = engine.constants.AU.value;
+    const rSun = engine.constants.R_sun.value;
+    const rE = AU;
+    const rM = 1.524 * AU;
+    const phi = (marsPhaseDeg * Math.PI) / 180;
+    const dx = rM * Math.cos(phi) - rE;
+    const dy = rM * Math.sin(phi);
+    const dist_m = Math.hypot(dx, dy);
+    const tProj = -(rE * dx) / (dist_m * dist_m); // Sun lies between Earth & Mars iff 0 < tProj < 1
+    const b_m = Math.abs(rE * (rM * Math.sin(phi))) / dist_m;
+    const passesSolarSide = tProj > 0 && tProj < 1;
+    const blackout = passesSolarSide && b_m <= 1.05 * rSun;
+    const lightRes = engine.journeys.lightTravelTime(dist_m);
+
+    solarRenderer.setState({ mode: 'mars', phaseDeg: marsPhaseDeg, blackout });
+    pingControls.querySelector('#tp-phase-lbl').textContent = `${marsPhaseDeg.toFixed(1)}°`;
+
+    let shapiroText = 'N/A (same side)';
+    let shapiroSub = 'Sun is not between Earth & Mars';
+    let shapiroRes = lightRes;
+    if (passesSolarSide && b_m > rSun) {
+      shapiroRes = engine.gr.shapiroDelay(rE, rM, b_m);
+      shapiroText = `+${(shapiroRes.value.roundTrip_s * 1e6).toFixed(1)} us`;
+      shapiroSub = `Round-trip delay (b = ${(b_m / rSun).toFixed(2)} R_sun)`;
+    } else if (blackout) {
+      shapiroText = 'BLACKOUT';
+      shapiroSub = `Ray hits Sun (b = ${(b_m / rSun).toFixed(2)} R_sun)`;
+    }
+
+    badgeSlot.appendChild(inspector.makeBadgeButton(shapiroRes, 'Shapiro Solar Conjunction Delay'));
+    metrics.append(
+      makeMetricCard('Earth–Mars Dist', `${(dist_m / AU).toFixed(3)} AU`, `b = ${(b_m / rSun).toFixed(2)} R_sun`, '', lightRes),
+      makeMetricCard('1-Way Light Time', `${(lightRes.value / 60).toFixed(2)} min`, `RT: ${((lightRes.value * 2) / 60).toFixed(2)} min`, 'exact', lightRes),
+      makeMetricCard('Shapiro GR Delay', shapiroText, shapiroSub, blackout ? 'warn' : passesSolarSide ? 'gr' : '', shapiroRes),
+    );
+    pingControls.querySelector('#tp-callout').innerHTML = blackout
+      ? `<strong>Solar Conjunction Blackout:</strong> Radio signal intersects the solar limb — real Mars rovers pause commands during blackout!`
+      : `<strong>Simplified Circular Plane:</strong> Drag toward <span class="mono">179°</span> to watch gravity near the Sun add <strong>~215–240 µs</strong> of extra round-trip travel time (measured by Viking &amp; Cassini).`;
+  }
+
+  // --- Sub-tab 4: Saved Runs (IndexedDB) ---
+  async function renderSaved() {
+    const rows = await runsStore.list();
+    savedEl.innerHTML = `
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Saved Experiment Runs (${rows.length})</h2>
+          <span class="mono muted-note">Store: ${escapeHtml(runsStore.backend)}</span>
+        </div>
+        <div class="btn-row" style="margin-bottom:10px;">
+          <button type="button" class="btn btn-sm" id="ts-export">Export Runs JSON</button>
+          <button type="button" class="btn btn-sm" id="ts-import">Import Runs JSON</button>
+        </div>
+        <input id="ts-import-file" type="file" accept="application/json,.json" style="display:none;" />
+        <div class="list-stack" id="ts-list"></div>
+      </div>
+    `;
+    const listEl = savedEl.querySelector('#ts-list');
+    if (rows.length === 0) {
+      listEl.innerHTML = `<p class="muted-note">No saved runs yet. Save a mission snapshot from the <strong>Voyages</strong> tab!</p>`;
+    } else {
+      for (const r of rows) {
+        const card = document.createElement('div');
+        card.className = 'bench-row';
+        card.innerHTML = `
+          <div class="bench-top">
+            <span class="bench-title">${escapeHtml(r.title)}</span>
+            <span class="badge-btn badge-${escapeHtml(r.tier)}" style="pointer-events:none;">${escapeHtml(engine.accuracy.ACCURACY_TIER_META[r.tier]?.label ?? r.tier)}</span>
+          </div>
+          <div class="muted-note mono">${escapeHtml(r.summary)}</div>
+          <div class="btn-row" style="margin-top:6px;">
+            <button type="button" class="btn btn-sm btn-sr" data-load="${escapeHtml(r.id)}">Load</button>
+            <button type="button" class="btn btn-sm btn-danger" data-del="${escapeHtml(r.id)}">Delete</button>
+          </div>
+        `;
+        card.querySelector('[data-load]').addEventListener('click', () => {
+          if (r.context?.destId && engine.cosmicBodies.destinations.some((d) => d.id === r.context.destId)) {
+            selectedDestId = r.context.destId;
+            tvDestSel.value = selectedDestId;
+          }
+          if (typeof r.metrics?.accelG === 'number') {
+            accelG = r.metrics.accelG;
+            tvAccelInput.value = String(Math.round(accelG * 10));
+          }
+          switchSub('voyages');
+          toast(`Loaded "${r.title}"`);
+        });
+        card.querySelector('[data-del]').addEventListener('click', async () => {
+          await runsStore.remove(r.id);
+          toast('Deleted saved run');
+          renderSaved();
+        });
+        listEl.appendChild(card);
+      }
+    }
+
+    savedEl.querySelector('#ts-export').addEventListener('click', async () => {
+      const json = await runsStore.exportAllJson();
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'relativmap-saved-runs.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      toast('Exported saved runs JSON');
+    });
+    const impFile = savedEl.querySelector('#ts-import-file');
+    savedEl.querySelector('#ts-import').addEventListener('click', () => impFile.click());
+    impFile.addEventListener('change', async () => {
+      const f = impFile.files?.[0];
+      if (!f) return;
+      try {
+        const count = await runsStore.importAllJson(await f.text());
+        toast(`Imported ${count} run(s)`);
+        renderSaved();
+      } catch (err) {
+        toast(`Import failed: ${err.message}`);
+      } finally {
+        impFile.value = '';
+      }
+    });
+  }
+
+  function switchSub(name) {
+    activeSub = name;
+    container.querySelectorAll('[data-tsub]').forEach((b) => b.classList.toggle('active', b.dataset.tsub === name));
+    voyagesEl.style.display = name === 'voyages' ? 'flex' : 'none';
+    twinPanel.style.display = name === 'twin' ? 'flex' : 'none';
+    pingPanel.style.display = name === 'ping' ? 'flex' : 'none';
+    savedEl.style.display = name === 'saved' ? 'flex' : 'none';
+    if (name === 'voyages') renderVoyages();
+    else if (name === 'twin') { minkowskiRenderer.resize(); renderTwin(); }
+    else if (name === 'ping') { solarRenderer.resize(); renderPing(); }
+    else renderSaved();
+  }
+
+  container.querySelectorAll('[data-tsub]').forEach((btn) => {
+    btn.addEventListener('click', () => switchSub(btn.dataset.tsub));
+  });
+
+  renderVoyages();
+
+  return {
+    onShow() {
+      switchSub(activeSub);
+    },
+    onGazetteerChange() {},
+  };
+}

@@ -9,7 +9,8 @@ import { createInspectorController, createToastController } from './badges.js';
 import { mountAtlasView } from './atlas-view.js';
 import { mountVelocityView } from './velocity-view.js';
 import { mountGravityView } from './gravity-view.js';
-import { mountTransitPreviewView } from './transit-preview-view.js';
+import { mountTransitView } from './transit-view.js';
+import { createRunsStore } from './storage-idb.js';
 import { mountVerifyView } from './verify-view.js';
 
 function createSafeLocalStorageAdapter() {
@@ -88,10 +89,11 @@ async function boot() {
       updateContextPill(engine.bus.getSnapshot());
     };
 
+    const runsStore = await createRunsStore();
     views.atlas = mountAtlasView(document.getElementById('panel-atlas'), { engine, countriesTopo, inspector, toast });
     views.velocity = mountVelocityView(document.getElementById('panel-velocity'), { engine, inspector });
     views.gravity = mountGravityView(document.getElementById('panel-gravity'), { engine, inspector });
-    views.transit = mountTransitPreviewView(document.getElementById('panel-transit'), { engine, inspector });
+    views.transit = mountTransitView(document.getElementById('panel-transit'), { engine, inspector, toast, runsStore });
     views.verify = mountVerifyView(document.getElementById('panel-verify'), {
       engine,
       inspector,
