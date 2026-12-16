@@ -3,7 +3,7 @@
  * Bump CACHE_VERSION whenever static files change so clients update cleanly.
  */
 
-const CACHE_VERSION = 'relativmap-v5.1.0-guides';
+const CACHE_VERSION = 'relativmap-v5.2.0-manual';
 
 const PRECACHE_ASSETS = [
   './',
@@ -52,6 +52,8 @@ const PRECACHE_ASSETS = [
   './ui/gravity-view.js',
   './ui/transit-view.js',
   './ui/verify-view.js',
+  './ui/manual-content.js',
+  './ui/manual-view.js',
   './ui/app.js',
 ];
 

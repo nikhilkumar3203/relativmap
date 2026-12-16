@@ -12,6 +12,7 @@ import { mountGravityView } from './gravity-view.js';
 import { mountTransitView } from './transit-view.js';
 import { createRunsStore } from './storage-idb.js';
 import { mountVerifyView } from './verify-view.js';
+import { mountManualView } from './manual-view.js';
 
 function createSafeLocalStorageAdapter() {
   try {
@@ -89,6 +90,15 @@ async function boot() {
       updateContextPill(engine.bus.getSnapshot());
     };
 
+    const manual = mountManualView({
+      triggerBtn: document.getElementById('manual-open-btn'),
+      dialogEl: document.getElementById('manual-dialog'),
+      engine,
+      onNavigateWorkspace(name) {
+        engine.bus.publish({ activeWorkspace: name });
+      },
+    });
+
     const runsStore = await createRunsStore();
     views.atlas = mountAtlasView(document.getElementById('panel-atlas'), { engine, countriesTopo, inspector, toast });
     views.velocity = mountVelocityView(document.getElementById('panel-velocity'), { engine, inspector });
@@ -99,6 +109,7 @@ async function boot() {
       inspector,
       toast,
       onGazetteerChange: notifyGazetteerChange,
+      onOpenManual: (chapterId) => manual.open(chapterId || 'all'),
     });
 
     const tabButtons = Array.from(document.querySelectorAll('.tab-btn'));

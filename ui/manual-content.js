@@ -1,0 +1,547 @@
+/**
+ * RelativMap User Manual content data (pure ES module, zero DOM, zero external URLs).
+ * Organized into 8 browsable & searchable chapters covering all 5 workspaces,
+ * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
+ */
+
+export const MANUAL_VERSION = '1.1.0';
+
+export const MANUAL_REPRESENTATIONS = Object.freeze([
+  Object.freeze({
+    id: 'MEASUREMENT',
+    colorClass: 'sr',
+    summary: 'Equal-time coordinate measurement made by synchronized rulers/clocks in a chosen reference frame (e.g., Lorentz length L0/γ).',
+  }),
+  Object.freeze({
+    id: 'OPTICAL',
+    colorClass: 'exact',
+    summary: 'What a pinhole camera or eye actually sees from photons arriving simultaneously (e.g., Terrell–Penrose rotation, Doppler shift, lensing).',
+  }),
+  Object.freeze({
+    id: 'GEOMETRIC',
+    colorClass: 'gr',
+    summary: 'Pure spatial or cartographic projection geometry (e.g., Tissot distortion circles, Flamm embedding slice) — never confuse with physical gravity.',
+  }),
+  Object.freeze({
+    id: 'REFERENCE',
+    colorClass: 'warn',
+    summary: 'Published baseline constants, historical observations, or target benchmarks used for live verification.',
+  }),
+]);
+
+export const MANUAL_MISCONCEPTIONS = Object.freeze([
+  Object.freeze({
+    myth: 'Mercator pole blow-up represents relativity or gravity.',
+    reality: 'It is pure 2D map projection stretching. Turn on Tissot Shield in Atlas to prove it.',
+  }),
+  Object.freeze({
+    myth: 'A fast cube photographs squished flat along its motion.',
+    reality: 'A camera sees Terrell–Penrose rotation (and spheres stay circular). Squishing is Ruler-Frame MEASUREMENT only.',
+  }),
+  Object.freeze({
+    myth: 'Flamm’s paraboloid is a real funnel pulling planets down.',
+    reality: 'It only maps stretched radial rulers (dr / √(1 − r_s/r)) at one instant; gravity comes from spacetime time-rate curvature.',
+  }),
+  Object.freeze({
+    myth: 'Equatorial spin slows sea-level clocks relative to the poles.',
+    reality: 'On the rotating sea-level geoid (W0), centrifugal SR slowdown cancels oblate GR depth, so sea-level clocks agree worldwide.',
+  }),
+  Object.freeze({
+    myth: '1g brachistochrone trips to Andromeda are practically achievable.',
+    reality: 'The math is exact in flat SR, but omits fuel mass ratios, interstellar dust impacts, radiation, and cosmic expansion.',
+  }),
+]);
+
+export const MANUAL_CHAPTERS = Object.freeze([
+  Object.freeze({
+    id: 'start',
+    label: 'Start',
+    title: 'Quick Start & Navigation',
+    workspace: null,
+    guidePoints: [
+      'Use the bottom 5-tab bar to switch between Atlas, Velocity, Gravity, Transit, and Verify.',
+      'Open this Manual anytime from the top-right Manual button without losing your active simulation.',
+    ],
+    sections: [
+      {
+        heading: 'Interface Overview',
+        items: [
+          {
+            term: 'Top Context Pill',
+            detail: 'Shows your active route (e.g., Jamshedpur ↔ New York City), or your live relativistic speed when inside Velocity.',
+          },
+          {
+            term: 'Offline Status Dot',
+            detail: 'Teal means online with offline cache active; amber means offline mode is active. All physics runs locally either way.',
+          },
+          {
+            term: 'Inline Guide Points',
+            detail: 'Blue-bordered bullets appear right above every control group, slider, and chart to explain what it does before you tap.',
+          },
+          {
+            term: 'Accuracy Badges',
+            detail: 'Every telemetry card carries a badge (EXACT, WEAK-FIELD, NUMERICAL, ILLUSTRATIVE, or HYPOTHETICAL). Tap any badge to open its model inspector.',
+          },
+        ],
+      },
+      {
+        heading: 'Shared Experiment Bus',
+        items: [
+          {
+            term: 'Connected Workspaces',
+            detail: 'Changing Origin/Destination in Atlas automatically updates Velocity’s default baseline length (L0) and Gravity’s Home comparison.',
+          },
+          {
+            term: 'One-Tap Handoffs',
+            detail: 'Use "→ Open in Velocity", "→ Compare in Gravity", and "→ Preview in Transit" to carry values straight into the next lab.',
+          },
+        ],
+      },
+      {
+        heading: 'Suggested First Tour (3 Minutes)',
+        items: [
+          {
+            term: '1. Atlas',
+            detail: 'Pick Jamshedpur → New York City, press Replay Pulse, then toggle GPS Drift (Einstein OFF vs ON).',
+          },
+          {
+            term: '2. Velocity',
+            detail: 'Slide rapidity to 0.99c, then switch between Ruler-Frame (MEASUREMENT) and Camera View (OPTICAL / Terrell–Penrose).',
+          },
+          {
+            term: '3. Gravity & Transit',
+            detail: 'Drag the Clock Ladder from 1 mm to GPS, then scrub Twin Lab past 50% and trigger the 2.56 s Moon ping.',
+          },
+          {
+            term: '4. Verify',
+            detail: 'Tap Re-run Live to watch all 11 published benchmarks pass right on your device.',
+          },
+        ],
+      },
+    ],
+  }),
+
+  Object.freeze({
+    id: 'atlas',
+    label: 'Atlas',
+    title: 'Atlas — Earth Explorer',
+    workspace: 'atlas',
+    guidePoints: [
+      'Drag the globe to rotate; tap any city pin to set Destination (B). Zero GPS or location permission is ever used.',
+      'Use the + / − / Home buttons in the bottom-right corner of the canvas to zoom or re-center on Origin (A).',
+    ],
+    sections: [
+      {
+        heading: 'Corridor & Map Projections',
+        items: [
+          {
+            term: 'Origin (A) & Destination (B)',
+            detail: 'Choose any two ground entries (13 surface locations out of 16 built-in entries, plus your custom cities). Great-circle distance and deltas update live.',
+          },
+          {
+            term: 'Globe / Equal Earth / Mercator',
+            detail: 'Compare a 3D orthographic view, an area-preserving flat map (Equal Earth), and a conformal navigation map (Mercator).',
+          },
+          {
+            term: 'Tissot Shield',
+            detail: 'Draws equal-sized 5° spherical circles onto the map so polar stretching is clearly exposed as cartographic distortion — not physics.',
+          },
+          {
+            term: '50m Map (Optional)',
+            detail: 'Starts with fast 110m offline borders (177 regions, 106 KB). Tap "50m Map" to lazy-load finer 241-region borders (739 KB raw) on demand.',
+          },
+        ],
+      },
+      {
+        heading: 'Active Physics Layers',
+        items: [
+          {
+            term: 'Light vs Fiber',
+            detail: 'Races vacuum light (c, teal dot) against silica fiber (~0.67c, cyan dot) along the surface arc, plus shows straight-tunnel Earth chord travel time. Tap Replay Pulse to re-run.',
+          },
+          {
+            term: 'GPS Drift',
+            detail: 'Shows why GPS clocks tick +38.574 µs/day faster vs the rotating geoid (W0): +45.787 µs/d GR gain minus 7.214 µs/d SR loss. Slide Days (1–30) and toggle Einstein OFF/ON to inspect the true-scale local range-error inset (11.56 km/day).',
+          },
+          {
+            term: 'Height & Spin',
+            detail: 'Compares elevation clock shift (g0·Δh/c² in ns/day and ns/year) separately from latitude Earth spin speed (m/s), with a Geoid Paradox reminder.',
+          },
+        ],
+      },
+      {
+        heading: 'Tips & Caveats',
+        items: [
+          {
+            term: 'Slowed Pulse Playback',
+            detail: 'Real Earth-crossing light takes milliseconds, so the pulse animation is deliberately slowed down for visual clarity.',
+          },
+          {
+            term: 'Single-Range GPS Error',
+            detail: 'The 11.56 km/day figure is c × Δt for an uncompensated clock; real GPS accuracy also depends on atmosphere, ephemeris, and satellite geometry.',
+          },
+        ],
+      },
+    ],
+  }),
+
+  Object.freeze({
+    id: 'velocity',
+    label: 'Velocity',
+    title: 'Velocity — SR & Optical Lab',
+    workspace: 'velocity',
+    guidePoints: [
+      'Use the top toggle to separate Ruler-Frame MEASUREMENT (equal-time Lorentz contraction) from Camera View OPTICAL (Terrell–Penrose appearance).',
+      'Rapidity (η = artanh β) replaces raw β so one slider works smoothly from walking speed (1.4 m/s) up to γ > 10⁶.',
+    ],
+    sections: [
+      {
+        heading: 'Representation Toggle',
+        items: [
+          {
+            term: 'Ruler-Frame (MEASUREMENT)',
+            detail: 'Plots Lorentz factor γ and contracted length L = L0 / γ measured simultaneously by a grid of synchronized lab rulers.',
+          },
+          {
+            term: 'Camera View (OPTICAL / Terrell–Penrose)',
+            detail: 'Ray-traces equal arrival time at a pinhole camera. Switches in Wireframe Cube or Wireframe Sphere toggles: spheres stay circular, cubes appear rotated, and colors show Doppler blueshift (cyan) vs redshift (amber/crimson).',
+          },
+        ],
+      },
+      {
+        heading: 'Controls & Presets',
+        items: [
+          {
+            term: 'Rapidity Slider & − / + Steppers',
+            detail: 'Uses a non-linear curve spanning η = 0 to 15 (Float64-safe via sinh/exp formulas so 1 − β never rounds falsely to 0 at extreme speeds). Steppers adjust by 0.01 (slow) or 0.05 (fast).',
+          },
+          {
+            term: 'Quick Presets',
+            detail: 'Jump straight to 0c, Walk 1.4 m/s, 0.1c, 0.5c, 0.866c (γ = 2), 0.99c, or Muon 0.994c.',
+          },
+          {
+            term: 'Baseline Length (L0) & Mass',
+            detail: 'Choose Active Atlas Route, Earth Diameter, 1 AU, 1 km, or 1 m stick. Mass (0.1 kg to 100,000 kg) updates kinetic-energy reality checks in Joules and TNT equivalent.',
+          },
+        ],
+      },
+      {
+        heading: 'Six Live Readouts',
+        items: [
+          {
+            term: 'γ, L, Time Dilation (1 hr)',
+            detail: 'Exact Lorentz factor, contracted parallel length, and how long 1.00 hour of moving proper time lasts in the rest frame.',
+          },
+          {
+            term: 'Doppler Shift',
+            detail: 'Exact longitudinal factor exp(±η) for approaching vs receding light sources.',
+          },
+          {
+            term: 'Kinetic Energy & K/c²',
+            detail: 'Relativistic kinetic energy (2·sinh²(η/2)·m·c²) and equivalent mass-energy to illustrate why accelerating real objects near c is astronomically costly.',
+          },
+        ],
+      },
+    ],
+  }),
+
+  Object.freeze({
+    id: 'gravity',
+    label: 'Gravity',
+    title: 'Gravity & Spacetime Lab',
+    workspace: 'gravity',
+    guidePoints: [
+      'Use the 7 sub-tabs at the top of Gravity to jump between weak-field Earth clocks, black holes, historical tests, lensing, and strong-field orbits.',
+      'Sliders update in place so touch dragging stays smooth on Android screens.',
+    ],
+    sections: [
+      {
+        heading: '1. Clock Ladder & Geoid Paradox',
+        items: [
+          {
+            term: 'Log Altitude Slider & Presets',
+            detail: 'Sweeps from 1 mm (JILA) and 33 cm (NIST) up through Burj Khalifa, Everest, Jet (10 km), ISS (408 km), GP-A (10,224 km), GPS (20,189 km), and GEO (35,793 km).',
+          },
+          {
+            term: 'Circular Orbit vs Static Hover',
+            detail: 'Circular Orbit adds SR orbital-speed slowdown (cyan) against GR gravitational speedup (amber); Static Hover isolates GR potential alone.',
+          },
+          {
+            term: 'Sea-Level Geoid Paradox (W0)',
+            detail: 'Compares Equator, your Home city, London, and North Pole: spin speeds differ wildly yet clocks agree to 0.000 ns/d on the IAG 2015 rotating geoid.',
+          },
+        ],
+      },
+      {
+        heading: '2. Spacetime (Flamm’s Paraboloid)',
+        items: [
+          {
+            term: '6 Compact Objects',
+            detail: 'Compare Earth, Sun, White Dwarf (0.6 M☉), Neutron Star (1.4 M☉, 10 km), Sagittarius A*, and M87* with plain-language size analogies.',
+          },
+          {
+            term: 'Observer Radius & Markers',
+            detail: 'Slide from 1.01 r_s to 100 r_s to track dτ/dt∞ and gravitational redshift z alongside the photon sphere (1.5 r_s), shadow edge (~2.6 r_s), and ISCO (3.0 r_s).',
+          },
+        ],
+      },
+      {
+        heading: '3. Hafele–Keating (1971 Flights)',
+        items: [
+          {
+            term: 'Eastward vs Westward',
+            detail: 'Adjust altitude and airspeed to see why flying East with Earth’s spin yields a net negative clock offset while flying West yields a large positive gain.',
+          },
+          {
+            term: 'USNO Reference Bands',
+            detail: 'Compare the idealized equatorial lap against actual 1971 observed values (−59 ± 10 ns East, +273 ± 7 ns West).',
+          },
+        ],
+      },
+      {
+        heading: '4. Atmospheric Muons (Frisch–Smith 1963)',
+        items: [
+          {
+            term: 'Survival Shaft',
+            detail: 'Pick Mt. Washington (1,917 m), Everest, or Upper Atmosphere (15 km) and adjust speed to compare classical no-dilation survival (crimson) against relativistic survival (teal).',
+          },
+        ],
+      },
+      {
+        heading: '5. Weak-Field Lensing',
+        items: [
+          {
+            term: 'Interactive Drag Canvas',
+            detail: 'Drag the background star directly behind the amber lens mass — or tap "Align Einstein Ring (u = 0)" — to watch double images stretch into an Einstein ring and track magnification μ.',
+          },
+        ],
+      },
+      {
+        heading: '6. Eclipse 1919 Test',
+        items: [
+          {
+            term: 'GR vs Newton Toggle',
+            detail: 'Toggle Einstein’s outward shift (1.7512″) against Newtonian half-deflection (0.8756″). Arrows use 600× ILLUSTRATIVE magnification because true bending is ~1/550 of the Sun’s radius.',
+          },
+        ],
+      },
+      {
+        heading: '7. Orbits & Neutron Star Bending',
+        items: [
+          {
+            term: 'Schwarzschild RK4 Precession',
+            detail: 'Adjust angular momentum ℓ̃ and eccentricity e to watch the amber GR rosette precess relative to the dashed Newtonian ellipse — or plunge inside r_s. Energy drift |ΔE| verifies integrator stability.',
+          },
+          {
+            term: 'Beloborodov (2002) Neutron Star',
+            detail: 'Shows why ~85.2% of a 1.4 M☉, 10 km neutron star surface (ψ_max = 134.8°) is visible from a single side instead of flat-space 50%.',
+          },
+        ],
+      },
+    ],
+  }),
+
+  Object.freeze({
+    id: 'transit',
+    label: 'Transit',
+    title: 'Transit — Voyages, Twins & Pings',
+    workspace: 'transit',
+    guidePoints: [
+      'Explore 4 sub-tabs: Voyages (constant-g star trips), Twin Lab (Minkowski diagram), Shapiro/Ping (solar delay & live Moon echo), and Saved (offline IndexedDB snapshots).',
+      'Export any Voyage as a 1080×1920 vertical PNG poster card ready for sharing or explainer videos.',
+    ],
+    sections: [
+      {
+        heading: '1. Voyages (Brachistochrone Mission Board)',
+        items: [
+          {
+            term: 'Flip-and-Burn Model',
+            detail: 'Select any of 10 cosmic targets (Moon → Andromeda Galaxy) and proper acceleration (0.1g–5.0g). Accelerates halfway and brakes halfway to stop at the destination.',
+          },
+          {
+            term: 'Save Snapshot & Export 1080×1920 Card',
+            detail: 'Save runs locally into IndexedDB or generate a clean dark-mode PNG summary card with accuracy tier label, peak γ, and energy-per-kg sanity check.',
+          },
+          {
+            term: 'Sanity Warning',
+            detail: 'All Voyages carry a HYPOTHETICAL badge: flat-SR kinematics omit propellant mass ratios, dust drag, radiation shielding, and cosmic expansion at Mly scale.',
+          },
+        ],
+      },
+      {
+        heading: '2. Twin Lab (Minkowski Diagram)',
+        items: [
+          {
+            term: 'Distance, Cruise β & Progress Slider',
+            detail: 'Scrub Trip Progress smoothly across 50% to watch the dashed amber "Earth Now" simultaneity slice jump forward abruptly by 2βD at the turnaround kink.',
+          },
+          {
+            term: '45° Light Pings',
+            detail: 'Teal dashed diagonals show annual light pulses from Earth: redshifted slow pings outbound and blueshifted fast pings inbound.',
+          },
+        ],
+      },
+      {
+        heading: '3. Shapiro / Ping',
+        items: [
+          {
+            term: 'Mars Conjunction (Shapiro Delay)',
+            detail: 'Slide Earth–Sun–Mars angle toward 175°–179.5° to see extra GR round-trip light delay (~215–240 µs) or solar-limb blackout when rays hit the Sun.',
+          },
+          {
+            term: 'Moon Real-Time Ping (2.56 s)',
+            detail: 'Tap Send Ping to watch a live 1:1 real-time radio echo (1.282 s one-way / 2.564 s round trip) across Earth–Moon distance.',
+          },
+        ],
+      },
+      {
+        heading: '4. Saved Runs (IndexedDB Offline Store)',
+        items: [
+          {
+            term: 'Load / Delete',
+            detail: 'Tap Load on any saved voyage to restore its exact destination and acceleration in Voyages, or Delete to clear it.',
+          },
+          {
+            term: 'Export / Import Runs JSON',
+            detail: 'Back up saved experiments to a local JSON file or restore them on another phone/browser.',
+          },
+        ],
+      },
+    ],
+  }),
+
+  Object.freeze({
+    id: 'verify',
+    label: 'Verify',
+    title: 'Verify, Home City & Constants',
+    workspace: 'verify',
+    guidePoints: [
+      'Verify lets you independently check RelativMap’s live pure core/ physics engine against 11 published scientific benchmarks.',
+      'Customize your Home city and personal gazetteer right here without granting location permission.',
+    ],
+    sections: [
+      {
+        heading: 'Published Experiment Benchmarks',
+        items: [
+          {
+            term: 'Re-run Live (11 Checks)',
+            detail: 'Recalculates GPS, ISS, JILA 1 mm, NIST 33 cm, Everest, Gravity Probe A, Eddington 1919, Mercury precession, Frisch–Smith muons, and Hafele–Keating East/West right in your browser.',
+          },
+          {
+            term: 'PASS / FAIL Tags',
+            detail: 'Green PASS confirms the computed result agrees with the published reference within the stated numerical tolerance.',
+          },
+        ],
+      },
+      {
+        heading: 'Editable Home City & Gazetteer',
+        items: [
+          {
+            term: 'Set Home',
+            detail: 'Sets your default reference city for Atlas and Gravity’s Geoid table. Ships with Jamshedpur as an editable starting anchor.',
+          },
+          {
+            term: 'Add / Edit / Delete',
+            detail: 'Enter decimal degrees (negative = South latitude or West longitude) and elevation in meters. Items marked (Ref) are protected scientific/orbital baselines.',
+          },
+          {
+            term: 'Export / Import JSON',
+            detail: 'Save or restore your custom location list offline as a portable JSON file.',
+          },
+        ],
+      },
+      {
+        heading: 'Legend & Scientific Constants',
+        items: [
+          {
+            term: 'Five Accuracy Tiers',
+            detail: 'Quick reference legend for every badge used across the app, with an Open Manual button that jumps straight to the Tiers chapter.',
+          },
+          {
+            term: 'Frozen Constants Registry',
+            detail: 'Read-only SI, CODATA 2022, WGS84, IAG 2015 (W0), and IAU 2015 constants locked against accidental runtime modification.',
+          },
+        ],
+      },
+    ],
+  }),
+
+  Object.freeze({
+    id: 'tiers',
+    label: 'Tiers',
+    title: 'Accuracy Tiers & Scientific Honesty',
+    workspace: null,
+    guidePoints: [
+      'RelativMap never presents an artistic exaggeration or weak-field approximation as an exact physical measurement.',
+      'Tap any tier badge anywhere in the app to open its exact model, valid range, assumptions, and citation.',
+    ],
+    showLiveTiers: true,
+    showRepresentations: true,
+    showMisconceptions: true,
+    sections: [],
+  }),
+
+  Object.freeze({
+    id: 'offline',
+    label: 'Offline & FAQ',
+    title: 'Offline, Privacy & FAQ',
+    workspace: null,
+    guidePoints: [
+      'RelativMap runs 100% locally after first load — zero accounts, zero cloud AI APIs, zero CDNs, and zero location permissions.',
+      'Check the tips below if an update looks stale or if file downloads behave differently inside an Android APK WebView.',
+    ],
+    sections: [
+      {
+        heading: 'Privacy & Architecture Guarantees',
+        items: [
+          {
+            term: 'Zero Network Dependency',
+            detail: 'Physics, geodesy, 110m map borders, and D3/TopoJSON libraries are all self-hosted and precached by the Service Worker. Only the optional 50m map loads on demand (then caches locally).',
+          },
+          {
+            term: 'Zero Permissions & Tracking',
+            detail: 'No GPS/location API, no camera/mic requests, no analytics, and no external scripts or fonts.',
+          },
+          {
+            term: 'Local Data Storage',
+            detail: 'Custom Home city/gazetteer uses localStorage; Saved Voyages use IndexedDB. Export JSON backups before clearing browser/app storage.',
+          },
+        ],
+      },
+      {
+        heading: 'Android & Mobile Tips (Realme 12x / PWA)',
+        items: [
+          {
+            term: 'App Feels Smooth Without WebGL',
+            detail: 'All visualizations use crisp 2D Canvas and CSS transitions — light on RAM and battery.',
+          },
+          {
+            term: 'Exporting PNG Cards & JSON',
+            detail: 'Standard browser downloads work in Chrome/PWA. Inside a Capacitor Android APK WebView, browser blob downloads may require sharing/filesystem hooks if a file does not appear in Downloads.',
+          },
+          {
+            term: 'Updates Not Showing?',
+            detail: 'Close all open RelativMap tabs, reopen online once so the new Service Worker activates, and hard-refresh. Clearing site data removes custom cities unless exported first.',
+          },
+        ],
+      },
+      {
+        heading: 'Quick FAQ',
+        items: [
+          {
+            term: 'Why are Earth map borders slightly simplified?',
+            detail: 'The default 110m map is tiny (106 KB raw) for instant offline boot. Tap "50m Map" in Atlas whenever you want sharper coastlines.',
+          },
+          {
+            term: 'Why does the GPS clock error use 38.574 µs/day instead of 38.64 µs/day?',
+            detail: 'Using the exact IAG 2015 rotating geoid W0 and nominal GPS orbit (r = 26,560 km) yields +38.574 µs/d, matching the real IS-GPS-200 factory offset (+38.575 µs/d) to 0.002 µs/d.',
+          },
+          {
+            term: 'Does RelativMap need an internet AI API to explain results?',
+            detail: 'No. Every calculation uses deterministic Float64 physics modules inside core/ with verified equations and built-in inline guides.',
+          },
+        ],
+      },
+    ],
+  }),
+]);

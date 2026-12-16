@@ -4,7 +4,7 @@
 
 import { escapeHtml } from './badges.js';
 
-export function mountVerifyView(container, { engine, inspector, toast, onGazetteerChange }) {
+export function mountVerifyView(container, { engine, inspector, toast, onGazetteerChange, onOpenManual }) {
   container.innerHTML = `
     <div class="card">
       <div class="card-header">
@@ -72,6 +72,7 @@ export function mountVerifyView(container, { engine, inspector, toast, onGazette
     <div class="card">
       <div class="card-header">
         <h2 class="card-title">Five Accuracy Tiers</h2>
+        <button type="button" class="btn btn-sm btn-sr" id="ver-open-manual">Open Manual</button>
       </div>
       <ul class="guide-points">
         <li>Every calculation card displays one of these badges — tap any badge anywhere in the app to inspect its exact model assumptions.</li>
@@ -261,6 +262,10 @@ export function mountVerifyView(container, { engine, inspector, toast, onGazette
   container.querySelector('#ver-rerun-btn').addEventListener('click', () => {
     renderBenchmarks();
     toast('Benchmarks re-verified live');
+  });
+
+  container.querySelector('#ver-open-manual').addEventListener('click', () => {
+    onOpenManual?.('tiers');
   });
 
   container.querySelector('#ver-export-btn').addEventListener('click', () => {

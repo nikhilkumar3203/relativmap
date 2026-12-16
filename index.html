@@ -21,6 +21,10 @@
         </div>
         <div class="topbar-meta">
           <span id="context-pill" class="context-pill" title="Active Experiment Context">Loading...</span>
+          <button id="manual-open-btn" class="manual-trigger-btn" type="button" aria-haspopup="dialog" aria-controls="manual-dialog" aria-label="Open User Manual">
+            <span aria-hidden="true">?</span>
+            <span>Manual</span>
+          </button>
           <span id="offline-dot" class="status-dot" title="Checking offline cache..."></span>
         </div>
       </header>
@@ -66,6 +70,29 @@
         <button id="inspector-close" class="btn btn-sm" type="button">Close</button>
       </div>
       <div id="inspector-body"></div>
+    </dialog>
+
+    <dialog id="manual-dialog" class="manual-dialog" aria-labelledby="manual-title">
+      <div class="manual-header">
+        <div class="manual-title-wrap">
+          <h2 id="manual-title" class="manual-title">User Manual</h2>
+          <span id="manual-version" class="overlay-chip">v1.1.0</span>
+        </div>
+        <button id="manual-close-btn" class="btn btn-sm" type="button">Close</button>
+      </div>
+      <div class="manual-controls">
+        <ul class="guide-points">
+          <li><strong>Search</strong> any tool, formula, or term (e.g., <span class="mono">GPS</span>, <span class="mono">Terrell</span>, <span class="mono">muon</span>, <span class="mono">50m</span>).</li>
+          <li><strong>Tap a chapter pill</strong> to browse one section, or use <strong>Open &rarr;</strong> inside a chapter to jump straight to that workspace.</li>
+        </ul>
+        <div class="manual-search-row">
+          <input id="manual-search" type="text" placeholder="Search manual topics..." aria-label="Search user manual" autocomplete="off" />
+          <button id="manual-search-clear" class="btn btn-sm" type="button" style="display:none;">Clear</button>
+        </div>
+        <div class="manual-nav" id="manual-nav" role="group" aria-label="User Manual chapters"></div>
+        <div id="manual-match-count" class="muted-note mono manual-match-count"></div>
+      </div>
+      <div id="manual-body" class="manual-body"></div>
     </dialog>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
