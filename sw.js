@@ -3,7 +3,7 @@
  * Bump CACHE_VERSION whenever static files change so clients update cleanly.
  */
 
-const CACHE_VERSION = 'relativmap-v3.0.0-stage3';
+const CACHE_VERSION = 'relativmap-v4.0.0-stage4';
 
 const PRECACHE_ASSETS = [
   './',
@@ -32,13 +32,18 @@ const PRECACHE_ASSETS = [
   './core/physics/sr.js',
   './core/physics/gr.js',
   './core/physics/journeys.js',
+  './core/physics/terrell.js',
+  './core/physics/lensing.js',
+  './core/physics/orbits.js',
   './core/geo/geodesics.js',
   './render/projections.js',
   './render/globe-canvas.js',
   './render/velocity-canvas.js',
+  './render/terrell-canvas.js',
   './render/spacetime-canvas.js',
   './render/minkowski-canvas.js',
   './render/solar-canvas.js',
+  './render/optics-canvas.js',
   './render/card-exporter.js',
   './ui/badges.js',
   './ui/storage-idb.js',

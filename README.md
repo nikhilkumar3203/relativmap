@@ -1,7 +1,7 @@
 # RelativMap
 
 > **Precision Spacetime Cartography & Relativity Instrument**  
-> **Current milestone:** Stage 3 (`v0.4.0-stage3`) — Full Transit Lab (Brachistochrone Mission Board, Twin Paradox Minkowski Diagram, Mars Shapiro Conjunction & Real-Time Moon Ping, IndexedDB Saved Runs, 1080×1920 PNG Card Exporter).
+> **Current milestone:** Stage 4 (`v0.5.0-stage4`) — Full Optical Relativity & Strong-Field Lab (Terrell–Penrose Camera View, Weak-Field Einstein Ring Lensing, Eddington 1919 Eclipse Plate, RK4 Schwarzschild Precession, Beloborodov Neutron Star Sky Bending).
 
 RelativMap anchors Special Relativity, General Relativity, astronomy, and Earth geodesy onto real coordinates, altitudes, and published experiments. Every quantitative output carries a formal **5-tier epistemic accuracy envelope** (`ScienceResult`) separating exact models, weak-field approximations, numerical simulations, illustrative visuals, and hypothetical thought experiments.
 

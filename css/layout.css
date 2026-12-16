@@ -862,6 +862,10 @@ dialog.inspector::backdrop {
   gap: 5px;
 }
 
+.subtab-row.wrap-7 {
+  grid-template-columns: repeat(auto-fit, minmax(78px, 1fr));
+}
+
 .subtab-btn {
   min-height: 38px;
   padding: 4px 4px;

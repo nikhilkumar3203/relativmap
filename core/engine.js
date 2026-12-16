@@ -10,6 +10,9 @@ import { PhysicsValidationError } from './errors.js';
 import { createSrModule } from './physics/sr.js';
 import { createGrModule } from './physics/gr.js';
 import { createJourneysModule } from './physics/journeys.js';
+import { createTerrellModule } from './physics/terrell.js';
+import { createLensingModule } from './physics/lensing.js';
+import { createOrbitsModule } from './physics/orbits.js';
 import { createGeodesicsModule } from './geo/geodesics.js';
 import { createGazetteerStore } from './gazetteer.js';
 import { createExperimentBus } from './bus.js';
@@ -28,6 +31,9 @@ export function createRelativEngine(dataBundle, options = {}) {
   const sr = createSrModule(constants);
   const gr = createGrModule(constants);
   const journeys = createJourneysModule(constants, sr);
+  const terrell = createTerrellModule();
+  const lensing = createLensingModule(constants);
+  const orbits = createOrbitsModule();
   const geo = createGeodesicsModule(constants);
   const gazetteer = createGazetteerStore(rawGazetteer, options.storageAdapter ?? null);
 
@@ -44,6 +50,9 @@ export function createRelativEngine(dataBundle, options = {}) {
     sr,
     gr,
     journeys,
+    terrell,
+    lensing,
+    orbits,
     geo,
     gazetteer,
     bus,

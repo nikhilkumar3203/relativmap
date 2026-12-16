@@ -8,6 +8,7 @@
  */
 
 import { createSpacetimeRenderer } from '../render/spacetime-canvas.js';
+import { createOpticsRenderer } from '../render/optics-canvas.js';
 import { escapeHtml } from './badges.js';
 
 const LADDER_PRESETS = [
@@ -33,11 +34,14 @@ const SCALE_COMPARISONS = {
 
 export function mountGravityView(container, { engine, inspector }) {
   container.innerHTML = `
-    <div class="subtab-row" role="tablist" aria-label="Gravity Lab modules">
+    <div class="subtab-row wrap-7" role="tablist" aria-label="Gravity Lab modules">
       <button type="button" class="subtab-btn active" data-gsub="ladder">Clock Ladder</button>
       <button type="button" class="subtab-btn" data-gsub="spacetime">Spacetime</button>
       <button type="button" class="subtab-btn" data-gsub="hk">Hafele-Keat.</button>
       <button type="button" class="subtab-btn" data-gsub="muons">Muons</button>
+      <button type="button" class="subtab-btn" data-gsub="lensing">Lensing</button>
+      <button type="button" class="subtab-btn" data-gsub="eclipse">Eclipse 1919</button>
+      <button type="button" class="subtab-btn" data-gsub="orbits">Orbits &amp; NS</button>
     </div>
 
     <div id="g-panel-ladder" class="list-stack"></div>
@@ -54,6 +58,24 @@ export function mountGravityView(container, { engine, inspector }) {
       <div id="g-hk-controls" class="list-stack"></div>
     </div>
     <div id="g-panel-muons" class="list-stack" style="display:none;"></div>
+    <div id="g-panel-lensing" class="list-stack" style="display:none;">
+      <div class="canvas-stage spacetime-stage">
+        <canvas id="lensing-canvas" aria-label="Draggable point-mass weak-field gravitational lensing grid"></canvas>
+      </div>
+      <div id="g-lensing-controls" class="list-stack"></div>
+    </div>
+    <div id="g-panel-eclipse" class="list-stack" style="display:none;">
+      <div class="canvas-stage spacetime-stage">
+        <canvas id="eclipse-canvas" aria-label="Eddington 1919 solar eclipse star shift comparison"></canvas>
+      </div>
+      <div id="g-eclipse-controls" class="list-stack"></div>
+    </div>
+    <div id="g-panel-orbits" class="list-stack" style="display:none;">
+      <div class="canvas-stage spacetime-stage">
+        <canvas id="orbits-canvas" aria-label="Schwarzschild RK4 rosette orbit precession vs Newtonian ellipse"></canvas>
+      </div>
+      <div id="g-orbits-controls" class="list-stack"></div>
+    </div>
   `;
 
   const ladderEl = container.querySelector('#g-panel-ladder');
@@ -62,9 +84,30 @@ export function mountGravityView(container, { engine, inspector }) {
   const hkPanel = container.querySelector('#g-panel-hk');
   const hkControls = container.querySelector('#g-hk-controls');
   const muonsEl = container.querySelector('#g-panel-muons');
+  const lensingPanel = container.querySelector('#g-panel-lensing');
+  const lensingControls = container.querySelector('#g-lensing-controls');
+  const eclipsePanel = container.querySelector('#g-panel-eclipse');
+  const eclipseControls = container.querySelector('#g-eclipse-controls');
+  const orbitsPanel = container.querySelector('#g-panel-orbits');
+  const orbitsControls = container.querySelector('#g-orbits-controls');
 
   const flammRenderer = createSpacetimeRenderer(container.querySelector('#spacetime-canvas'));
   const hkRenderer = createSpacetimeRenderer(container.querySelector('#hk-canvas'));
+  let lensSrcX = 0.45;
+  let lensSrcY = 0.0;
+  let showEclipseGR = true;
+  let showEclipseNewton = true;
+  let orbitEll = 3.8;
+  let orbitEcc = 0.3;
+  const lensingRenderer = createOpticsRenderer(container.querySelector('#lensing-canvas'), engine.lensing, {
+    onLensDrag(sx, sy) {
+      lensSrcX = sx;
+      lensSrcY = sy;
+      renderLensing();
+    },
+  });
+  const eclipseRenderer = createOpticsRenderer(container.querySelector('#eclipse-canvas'), engine.lensing);
+  const orbitsRenderer = createOpticsRenderer(container.querySelector('#orbits-canvas'), engine.lensing);
 
   let activeSub = 'ladder';
   let ladderHeight_m = 20189000; // start on GPS
@@ -466,6 +509,148 @@ export function mountGravityView(container, { engine, inspector }) {
     );
   }
 
+  // Stage 4: Lensing, Eclipse 1919, RK4 Orbits + Neutron Star Visibility
+  lensingControls.innerHTML = `
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Weak-Field Point-Mass Lensing</h2>
+        <span id="glens-badge"></span>
+      </div>
+      <div class="pill-row">
+        <button type="button" class="pill-btn" id="glens-ring">Align Einstein Ring (u = 0)</button>
+        <button type="button" class="pill-btn" id="glens-offset">Offset Double Image</button>
+      </div>
+      <div class="metric-grid" id="glens-metrics" style="margin-top:10px;"></div>
+      <p class="muted-note" style="margin-top:8px;">Drag anywhere on the canvas to move the background source star behind the amber lens mass.</p>
+    </div>
+  `;
+  lensingControls.querySelector('#glens-ring').addEventListener('click', () => { lensSrcX = 0; lensSrcY = 0; renderLensing(); });
+  lensingControls.querySelector('#glens-offset').addEventListener('click', () => { lensSrcX = 0.65; lensSrcY = 0.25; renderLensing(); });
+
+  function renderLensing() {
+    const betaNorm = Math.hypot(lensSrcX, lensSrcY);
+    const res = engine.lensing.pointMassImages(betaNorm, 1.0);
+    lensingRenderer.setLensing({ srcX: lensSrcX, srcY: lensSrcY, thetaE: 1.0 });
+    const badge = lensingControls.querySelector('#glens-badge');
+    badge.innerHTML = '';
+    badge.appendChild(inspector.makeBadgeButton(res, 'Point-Mass Thin-Lens Equation'));
+    const metrics = lensingControls.querySelector('#glens-metrics');
+    metrics.innerHTML = '';
+    metrics.append(
+      makeMetricCard('Source Offset (u)', `${betaNorm.toFixed(3)} θE`, res.value.isEinsteinRing ? 'Einstein Ring!' : 'Double image regime', res.value.isEinsteinRing ? 'exact' : 'sr', res),
+      makeMetricCard('Total Mag. (μ)', res.value.totalMagnification >= 999 ? '≫100×*' : `${res.value.totalMagnification.toFixed(2)}×`, `θ+=${res.value.thetaPlus.toFixed(2)} θE, θ−=${res.value.thetaMinus.toFixed(2)} θE`, 'gr', res),
+    );
+  }
+
+  eclipseControls.innerHTML = `
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Eddington 1919 Solar Limb Test</h2>
+        <span id="gecl-badge"></span>
+      </div>
+      <div class="pill-row">
+        <button type="button" class="pill-btn active active-exact" id="gecl-gr">Show GR (1.7512")</button>
+        <button type="button" class="pill-btn active active-sr" id="gecl-nw">Show Newton (0.8756")</button>
+      </div>
+      <div class="metric-grid" id="gecl-metrics" style="margin-top:10px;"></div>
+    </div>
+  `;
+  const geclGrBtn = eclipseControls.querySelector('#gecl-gr');
+  const geclNwBtn = eclipseControls.querySelector('#gecl-nw');
+  geclGrBtn.addEventListener('click', () => { showEclipseGR = !showEclipseGR; renderEclipse(); });
+  geclNwBtn.addEventListener('click', () => { showEclipseNewton = !showEclipseNewton; renderEclipse(); });
+
+  function renderEclipse() {
+    const defl = engine.gr.solarLightDeflection();
+    eclipseRenderer.setEclipse({ showGR: showEclipseGR, showNewton: showEclipseNewton, exag: 600 });
+    geclGrBtn.className = `pill-btn ${showEclipseGR ? 'active active-exact' : ''}`;
+    geclNwBtn.className = `pill-btn ${showEclipseNewton ? 'active active-sr' : ''}`;
+    const badge = eclipseControls.querySelector('#gecl-badge');
+    badge.innerHTML = '';
+    badge.appendChild(
+      inspector.makeBadgeButton(
+        engine.accuracy.createScienceResult({
+          value: 600,
+          unit: 'x',
+          tier: engine.accuracy.ACCURACY_TIERS.EDUCATIONAL_VISUAL,
+          model: 'eddington-1919-plate-magnified',
+          validRange: 'Illustrative 600x radial displacement exaggeration',
+          approximationNote: 'True 1.7512" deflection is ~1/550 of the Sun radius and invisible without magnification.',
+          sourceRef: 'Dyson/Eddington/Davidson (1919); IAU 2015',
+          representation: engine.accuracy.REPRESENTATIONS.OPTICAL,
+          exaggerationFactor: 600,
+        }),
+        'Eddington 1919 Magnified Plate',
+      ),
+    );
+    const metrics = eclipseControls.querySelector('#gecl-metrics');
+    metrics.innerHTML = '';
+    metrics.append(
+      makeMetricCard('GR Deflection', `${defl.value.deflection_arcsec.toFixed(4)}"`, '4GM / (c^2 R_sun)', 'exact', defl),
+      makeMetricCard('Newtonian Half', `${defl.value.newtonian_arcsec.toFixed(4)}"`, '2GM / (c^2 R_sun)', 'sr', defl),
+    );
+  }
+
+  orbitsControls.innerHTML = `
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Schwarzschild RK4 Orbit Precession</h2>
+        <span id="gorb-badge"></span>
+      </div>
+      <div class="field-grid">
+        <div class="field">
+          <label for="gorb-ell">Ang. Momentum ℓ̃: <span id="gorb-ell-lbl" class="mono">3.8</span></label>
+          <input id="gorb-ell" type="range" min="25" max="120" step="1" value="38" />
+        </div>
+        <div class="field">
+          <label for="gorb-ecc">Eccentricity e: <span id="gorb-ecc-lbl" class="mono">0.30</span></label>
+          <input id="gorb-ecc" type="range" min="5" max="60" step="1" value="30" />
+        </div>
+      </div>
+      <div class="metric-grid" id="gorb-metrics" style="margin-top:10px;"></div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Neutron Star Sky Bending (Beloborodov 2002)</h2>
+        <span id="gns-badge"></span>
+      </div>
+      <div class="metric-grid" id="gns-metrics"></div>
+    </div>
+  `;
+  const gorbEll = orbitsControls.querySelector('#gorb-ell');
+  const gorbEcc = orbitsControls.querySelector('#gorb-ecc');
+  gorbEll.addEventListener('input', () => { orbitEll = Number(gorbEll.value) / 10; renderOrbits(); });
+  gorbEcc.addEventListener('input', () => { orbitEcc = Number(gorbEcc.value) / 100; renderOrbits(); });
+
+  function renderOrbits() {
+    const grOrb = engine.orbits.integrateSchwarzschildOrbit({ ellTilde: orbitEll, eccentricity: orbitEcc, orbits: 4, dPhi: 0.015, includeGR: true });
+    const nwOrb = engine.orbits.integrateSchwarzschildOrbit({ ellTilde: orbitEll, eccentricity: orbitEcc, orbits: 1, dPhi: 0.02, includeGR: false });
+    orbitsRenderer.setOrbits({ points: grOrb.value.points, newtonPoints: nwOrb.value.points, ellTilde: orbitEll, plunged: grOrb.value.plunged });
+    orbitsControls.querySelector('#gorb-ell-lbl').textContent = orbitEll.toFixed(1);
+    orbitsControls.querySelector('#gorb-ecc-lbl').textContent = orbitEcc.toFixed(2);
+    const badge = orbitsControls.querySelector('#gorb-badge');
+    badge.innerHTML = '';
+    badge.appendChild(inspector.makeBadgeButton(grOrb, 'Schwarzschild Binet RK4 Orbit'));
+    const metrics = orbitsControls.querySelector('#gorb-metrics');
+    metrics.innerHTML = '';
+    metrics.append(
+      makeMetricCard('RK4 Shift / Orbit', grOrb.value.plunged ? 'PLUNGED' : `${grOrb.value.measuredShift_deg.toFixed(2)}°`, `1PN: ${grOrb.value.weakField1PN_deg.toFixed(2)}°`, grOrb.value.plunged ? 'warn' : 'gr', grOrb),
+      makeMetricCard('Energy Drift |ΔE|', grOrb.value.maxEnergyDrift.toExponential(2), 'Conserved integral check', 'exact', grOrb),
+    );
+
+    const rsNS = engine.gr.schwarzschildRadiusFromGM(1.4 * engine.constants.GM_sun.value).value;
+    const vis = engine.lensing.neutronStarSurfaceVisibility(10000, rsNS);
+    const nsBadge = orbitsControls.querySelector('#gns-badge');
+    nsBadge.innerHTML = '';
+    nsBadge.appendChild(inspector.makeBadgeButton(vis, 'Beloborodov (2002) Neutron Star Bending'));
+    const nsMetrics = orbitsControls.querySelector('#gns-metrics');
+    nsMetrics.innerHTML = '';
+    nsMetrics.append(
+      makeMetricCard('Visible Surface', `${(vis.value.visibleFraction * 100).toFixed(1)}%`, 'Flat space = 50.0%', 'gr', vis),
+      makeMetricCard('Max Polar Angle', `${vis.value.psiMax_deg.toFixed(1)}°`, `+${vis.value.extraHorizonDeg.toFixed(1)}° past equator!`, 'exact', vis),
+    );
+  }
+
   function switchSub(name) {
     activeSub = name;
     container.querySelectorAll('[data-gsub]').forEach((b) => b.classList.toggle('active', b.dataset.gsub === name));
@@ -473,10 +658,16 @@ export function mountGravityView(container, { engine, inspector }) {
     spacetimePanel.style.display = name === 'spacetime' ? 'flex' : 'none';
     hkPanel.style.display = name === 'hk' ? 'flex' : 'none';
     muonsEl.style.display = name === 'muons' ? 'flex' : 'none';
+    lensingPanel.style.display = name === 'lensing' ? 'flex' : 'none';
+    eclipsePanel.style.display = name === 'eclipse' ? 'flex' : 'none';
+    orbitsPanel.style.display = name === 'orbits' ? 'flex' : 'none';
     if (name === 'ladder') renderLadder();
     else if (name === 'spacetime') { flammRenderer.resize(); renderSpacetime(); }
     else if (name === 'hk') { hkRenderer.resize(); renderHk(); }
-    else renderMuons();
+    else if (name === 'muons') renderMuons();
+    else if (name === 'lensing') { lensingRenderer.resize(); renderLensing(); }
+    else if (name === 'eclipse') { eclipseRenderer.resize(); renderEclipse(); }
+    else { orbitsRenderer.resize(); renderOrbits(); }
   }
 
   container.querySelectorAll('[data-gsub]').forEach((btn) => {

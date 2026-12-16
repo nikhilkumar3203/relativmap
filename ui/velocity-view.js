@@ -4,6 +4,7 @@
  */
 
 import { createVelocityRenderer } from '../render/velocity-canvas.js';
+import { createTerrellRenderer } from '../render/terrell-canvas.js';
 
 const MAX_ETA = 15; // cosh(15) ~ 1.63e6 (above Andromeda 1g peak ~14.78)
 
@@ -11,11 +12,22 @@ export function mountVelocityView(container, { engine, inspector }) {
   container.innerHTML = `
     <div class="split-layout">
       <div>
-        <div class="canvas-stage velocity-stage">
+        <div class="pill-row" style="margin-bottom:8px;" role="group" aria-label="Velocity representation mode">
+          <button type="button" class="pill-btn active active-sr" id="vel-mode-meas">Ruler-Frame (MEASUREMENT)</button>
+          <button type="button" class="pill-btn" id="vel-mode-opt">Camera View (OPTICAL / Terrell–Penrose)</button>
+        </div>
+        <div id="vel-shape-row" class="pill-row" style="display:none;margin-bottom:8px;">
+          <button type="button" class="pill-btn active active-exact" id="vel-shape-cube">Wireframe Cube</button>
+          <button type="button" class="pill-btn" id="vel-shape-sphere">Wireframe Sphere</button>
+        </div>
+        <div class="canvas-stage velocity-stage" id="vel-meas-stage">
           <canvas id="velocity-canvas" aria-label="Ruler-frame Lorentz contraction and gamma curve"></canvas>
         </div>
-        <div class="callout" style="margin-top:8px;">
-          <strong>MEASUREMENT Mode Only:</strong> This shows coordinate ruler contraction (<span class="mono">L0 / gamma</span>) measured by synchronized clocks. Actual camera optical appearance (<strong>Terrell&ndash;Penrose rotation</strong> + aberration) arrives in Stage 4.
+        <div class="canvas-stage velocity-stage" id="vel-opt-stage" style="display:none;">
+          <canvas id="terrell-canvas" aria-label="Terrell-Penrose optical appearance vs Lorentz contraction"></canvas>
+        </div>
+        <div class="callout" id="vel-mode-callout" style="margin-top:8px;">
+          <strong>MEASUREMENT Mode:</strong> Equal-time coordinate ruler contraction (<span class="mono">L0 / gamma</span>) measured by synchronized clocks. Switch to <strong>Camera View</strong> to see what a pinhole lens actually photographs.
         </div>
       </div>
 
@@ -76,6 +88,15 @@ export function mountVelocityView(container, { engine, inspector }) {
   `;
 
   const canvas = container.querySelector('#velocity-canvas');
+  const terrellCanvas = container.querySelector('#terrell-canvas');
+  const measStage = container.querySelector('#vel-meas-stage');
+  const optStage = container.querySelector('#vel-opt-stage');
+  const shapeRow = container.querySelector('#vel-shape-row');
+  const modeCallout = container.querySelector('#vel-mode-callout');
+  const modeMeasBtn = container.querySelector('#vel-mode-meas');
+  const modeOptBtn = container.querySelector('#vel-mode-opt');
+  const shapeCubeBtn = container.querySelector('#vel-shape-cube');
+  const shapeSphereBtn = container.querySelector('#vel-shape-sphere');
   const slider = container.querySelector('#vel-eta-slider');
   const speedReadout = container.querySelector('#vel-speed-readout');
   const baselineSel = container.querySelector('#vel-baseline');
@@ -83,6 +104,8 @@ export function mountVelocityView(container, { engine, inspector }) {
   const metricsEl = container.querySelector('#vel-metrics');
 
   const renderer = createVelocityRenderer(canvas);
+  const terrellRenderer = createTerrellRenderer(terrellCanvas, engine.terrell);
+  let terrellShape = 'cube';
 
   // Non-linear slider curve gives fine control at everyday/moderate AND extreme gamma
   const sliderToEta = (s) => MAX_ETA * Math.pow(s / 1000, 2.2);
@@ -242,6 +265,25 @@ export function mountVelocityView(container, { engine, inspector }) {
       engine.journeys.energyEquivalency(ke_J),
     );
 
+    const isOptical = snap.representationMode === 'OPTICAL';
+    modeMeasBtn.className = `pill-btn ${!isOptical ? 'active active-sr' : ''}`;
+    modeOptBtn.className = `pill-btn ${isOptical ? 'active active-exact' : ''}`;
+    measStage.style.display = isOptical ? 'none' : 'block';
+    optStage.style.display = isOptical ? 'block' : 'none';
+    shapeRow.style.display = isOptical ? 'flex' : 'none';
+    shapeCubeBtn.className = `pill-btn ${terrellShape === 'cube' ? 'active active-exact' : ''}`;
+    shapeSphereBtn.className = `pill-btn ${terrellShape === 'sphere' ? 'active active-exact' : ''}`;
+    if (isOptical) {
+      const optRes = engine.terrell.projectMesh({ shape: terrellShape, beta: Math.min(0.985, beta), mode: 'OPTICAL', cameraDist: 22 });
+      modeCallout.className = 'callout exact';
+      modeCallout.innerHTML = `<strong>OPTICAL (Terrell&ndash;Penrose):</strong> Simultaneous light arrival rotates the ${terrellShape} by <strong>${optRes.value.terrellRotation_deg.toFixed(1)}&deg;</strong> and keeps spheres circular (cyan = blueshift, amber/crimson = redshift).`;
+      terrellRenderer.setState({ shape: terrellShape, beta });
+      terrellRenderer.resize();
+    } else {
+      modeCallout.className = 'callout';
+      modeCallout.innerHTML = `<strong>MEASUREMENT Mode:</strong> Equal-time coordinate ruler contraction (<span class="mono">L0 / gamma</span>) measured by synchronized clocks. Switch to <strong>Camera View</strong> to see what a pinhole lens actually photographs.`;
+    }
+
     renderer.setState({
       beta,
       gamma,
@@ -251,6 +293,11 @@ export function mountVelocityView(container, { engine, inspector }) {
       contractedLabel,
     });
   }
+
+  modeMeasBtn.addEventListener('click', () => engine.bus.publish({ representationMode: 'MEASUREMENT' }));
+  modeOptBtn.addEventListener('click', () => engine.bus.publish({ representationMode: 'OPTICAL' }));
+  shapeCubeBtn.addEventListener('click', () => { terrellShape = 'cube'; update(); });
+  shapeSphereBtn.addEventListener('click', () => { terrellShape = 'sphere'; update(); });
 
   function setEta(nextEta) {
     engine.bus.publish({ rapidity: Math.max(0, Math.min(MAX_ETA, nextEta)) });
@@ -284,7 +331,7 @@ export function mountVelocityView(container, { engine, inspector }) {
   });
 
   engine.bus.subscribe((_, patch) => {
-    if ('rapidity' in patch || 'distance_m' in patch || 'originId' in patch || 'destId' in patch) {
+    if ('rapidity' in patch || 'distance_m' in patch || 'originId' in patch || 'destId' in patch || 'representationMode' in patch) {
       update();
     }
   });
@@ -294,6 +341,7 @@ export function mountVelocityView(container, { engine, inspector }) {
   return {
     onShow() {
       renderer.resize();
+      terrellRenderer.resize();
       update();
     },
     onGazetteerChange() {
