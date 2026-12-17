@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '1.3.0';
+export const MANUAL_VERSION = '1.4.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -135,8 +135,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: 'Corridor & Map Projections',
         items: [
           {
-            term: 'Origin (A) & Destination (B) — or Tap Anywhere',
-            detail: 'Choose any built-in/custom location, tap a pin, OR tap empty land/ocean anywhere on Earth to drop a custom coordinate Pin (B) with editable elevation (m) and one-tap Save to Gazetteer.',
+            term: 'Origin (A), Destination (B) — Tap Anywhere & Swap A ↔ B',
+            detail: 'Choose any built-in/custom location, tap a pin, OR tap anywhere on empty land/ocean to drop a custom coordinate Pin (B) with editable elevation (m) and Save to Gazetteer. Tap Swap A ↔ B to reverse saved corridors in one tap.',
           },
           {
             term: 'Globe / Equal Earth / Mercator',
@@ -166,6 +166,10 @@ export const MANUAL_CHAPTERS = Object.freeze([
           {
             term: 'Height & Spin',
             detail: 'Compares elevation clock shift (g0·Δh/c² in ns/day and ns/year) separately from latitude Earth spin speed (m/s), with a Geoid Paradox reminder.',
+          },
+          {
+            term: 'Export 1080×1920 Card',
+            detail: 'Every science workspace (Atlas, Velocity, Gravity, and Transit) includes an Export 1080×1920 Card button to generate clean dark-mode PNG cards for Shorts or study notes.',
           },
         ],
       },
@@ -284,8 +288,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Compare stretched radial rulers (ds_r = dr/√(1−r_s/r)) or switch to Scale-Shadow Overlay to view r_s, Photon Sphere (1.5 r_s), and EHT Shadow (2.6 r_s) beside familiar objects or Mercury/Neptune orbits (size intuition only).',
           },
           {
-            term: '6 Compact Objects',
-            detail: 'Compare Earth, Sun, White Dwarf (0.6 M☉), Neutron Star (1.4 M☉, 10 km), Sagittarius A*, and M87* with plain-language size analogies.',
+            term: '6 Compact Objects + Custom BH (M☉)',
+            detail: 'Compare Earth, Sun, White Dwarf (0.6 M☉), Neutron Star (1.4 M☉, 10 km), Sagittarius A*, M87*, OR switch to Custom BH to slide any black-hole mass from 0.5 M☉ up to 10¹⁰ M☉.',
           },
           {
             term: 'Observer Radius & Markers',
@@ -294,15 +298,15 @@ export const MANUAL_CHAPTERS = Object.freeze([
         ],
       },
       {
-        heading: '3. Hafele–Keating (1971 Flights)',
+        heading: '3. Hafele–Keating (East, West & Polar)',
         items: [
           {
-            term: 'Eastward vs Westward',
-            detail: 'Adjust altitude and airspeed to see why flying East with Earth’s spin yields a net negative clock offset while flying West yields a large positive gain.',
+            term: 'Eastward vs Westward vs Polar Meridian',
+            detail: 'Adjust altitude and airspeed to see why flying East with Earth’s spin yields a net negative clock offset, Westward yields a strong gain, and Polar Meridian (90°) eliminates the Earth-spin cross-term cleanly at the exact midpoint.',
           },
           {
             term: 'USNO Reference Bands',
-            detail: 'Compare the idealized equatorial lap against actual 1971 observed values (−59 ± 10 ns East, +273 ± 7 ns West).',
+            detail: 'Eastward and Westward views show actual 1971 observed values (−59 ± 10 ns East, +273 ± 7 ns West).',
           },
         ],
       },
@@ -337,8 +341,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: '7. Orbits & Neutron Star Bending',
         items: [
           {
-            term: 'Schwarzschild RK4 Precession',
-            detail: 'Adjust angular momentum ℓ̃ and eccentricity e to watch the amber GR rosette precess relative to the dashed Newtonian ellipse — or plunge inside r_s. Energy drift |ΔE| verifies integrator stability.',
+            term: 'Schwarzschild RK4 Precession & Playback',
+            detail: 'Adjust angular momentum ℓ̃ and eccentricity e, and tap "▶ Animate" to watch a test particle trace the amber GR rosette vs the dashed Newtonian ellipse (or plunge inside r_s). Energy drift |ΔE| verifies integrator stability.',
           },
           {
             term: 'Beloborodov (2002) Neutron Star',
@@ -380,8 +384,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: '2. Twin Lab (Minkowski Diagram)',
         items: [
           {
-            term: 'Distance, Cruise β & Progress Slider',
-            detail: 'Scrub Trip Progress smoothly across 50% to watch the dashed amber "Earth Now" simultaneity slice jump forward abruptly by 2βD at the turnaround kink.',
+            term: 'Distance, Cruise β & Animate Trip',
+            detail: 'Scrub Trip Progress manually OR tap "▶ Animate Trip" to watch the dashed amber "Earth Now" simultaneity slice leap forward by 2βD at the turnaround kink. Includes a dedicated 1080×1920 PNG card export.',
           },
           {
             term: '45° Light Pings',
@@ -397,8 +401,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Slide Earth–Sun–Mars angle toward 175°–179.5° to see extra GR round-trip light delay (~215–240 µs) or solar-limb blackout when rays hit the Sun.',
           },
           {
-            term: 'Moon Real-Time Ping (2.56 s)',
-            detail: 'Tap Send Ping to watch a live 1:1 real-time radio echo (1.282 s one-way / 2.564 s round trip) across Earth–Moon distance.',
+            term: 'Moon Real-Time Ping (2.56 s) & Card Export',
+            detail: 'Tap Send Ping to watch a live 1:1 real-time radio echo (1.282 s one-way / 2.564 s round trip) across Earth–Moon distance, or export a 1080×1920 card for either Mars Shapiro or Moon ping.',
           },
         ],
       },
@@ -528,8 +532,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Browser/PWA downloads use a delayed blob release for Android Chrome reliability. Capacitor APKs built via GitHub Actions bundle native Filesystem + Share plugins so Share taps open Android’s native share sheet directly (alongside an in-app Preview / Copy JSON fallback).',
           },
           {
-            term: 'Updates Not Showing?',
-            detail: 'Close all open RelativMap tabs, reopen online once so the new Service Worker activates, and hard-refresh. Clearing site data removes custom cities unless exported first.',
+            term: 'Updates & Signed Release APKs',
+            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs, use signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
           },
         ],
       },

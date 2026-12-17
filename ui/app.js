@@ -109,9 +109,10 @@ async function boot() {
       inspector,
       toast,
       onGazetteerChange: notifyGazetteerChange,
+      exportDialog,
     });
-    views.velocity = mountVelocityView(document.getElementById('panel-velocity'), { engine, inspector });
-    views.gravity = mountGravityView(document.getElementById('panel-gravity'), { engine, inspector });
+    views.velocity = mountVelocityView(document.getElementById('panel-velocity'), { engine, inspector, toast, exportDialog });
+    views.gravity = mountGravityView(document.getElementById('panel-gravity'), { engine, inspector, toast, exportDialog });
     views.transit = mountTransitView(document.getElementById('panel-transit'), { engine, inspector, toast, runsStore, exportDialog });
     views.verify = mountVerifyView(document.getElementById('panel-verify'), {
       engine,
@@ -145,6 +146,9 @@ async function boot() {
     }
 
     function activateWorkspace(name) {
+      for (const [key, view] of Object.entries(views)) {
+        if (key !== name) view?.onHide?.();
+      }
       for (const btn of tabButtons) {
         const isActive = btn.dataset.workspace === name;
         btn.classList.toggle('active', isActive);

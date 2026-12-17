@@ -281,20 +281,25 @@ export function createGrModule(constants) {
   function hafeleKeatingIdealized({ altitude_m = 10000, airspeed_ms = 250, direction = 'east' } = {}) {
     assertPositive(altitude_m, 'altitude_m');
     assertPositive(airspeed_ms, 'airspeed_ms');
-    if (direction !== 'east' && direction !== 'west') {
+    if (direction !== 'east' && direction !== 'west' && direction !== 'polar') {
       throw new PhysicsValidationError(
         'INVALID_DIRECTION',
-        `direction must be 'east' or 'west' (received ${String(direction)})`,
-        { field: 'direction', value: direction, constraint: 'east|west' },
+        `direction must be 'east', 'west', or 'polar' (received ${String(direction)})`,
+        { field: 'direction', value: direction, constraint: 'east|west|polar' },
       );
     }
     const rFlight = rEarthEq + altitude_m;
     const lapTime_s = (2 * Math.PI * rFlight) / airspeed_ms;
     const vEq = omegaEarth * rEarthEq;
-    const vInertial = direction === 'east' ? vEq + airspeed_ms : vEq - airspeed_ms;
-
     const grFrac = (muEarth / rEarthEq - muEarth / rFlight) / c2;
-    const srFrac = -(vInertial * vInertial - vEq * vEq) / (2 * c2);
+    let srFrac;
+    if (direction === 'polar') {
+      // Flying perpendicular to Earth's spin eliminates the +/- 2*vEq*airspeed Sagnac cross-term vs rotating W0 geoid
+      srFrac = -(airspeed_ms * airspeed_ms) / (2 * c2);
+    } else {
+      const vInertial = direction === 'east' ? vEq + airspeed_ms : vEq - airspeed_ms;
+      srFrac = -(vInertial * vInertial - vEq * vEq) / (2 * c2);
+    }
     const netFrac = grFrac + srFrac;
 
     return createScienceResult({
@@ -307,8 +312,11 @@ export function createGrModule(constants) {
       unit: 'ns',
       tier: ACCURACY_TIERS.WEAK_FIELD_APPROX,
       model: 'gr-sr-hafele-keating-idealized-equatorial',
-      validRange: 'Single constant-altitude equatorial lap (order-of-magnitude comparison only)',
-      approximationNote: 'Idealized equatorial path; real 1971 Hafele-Keating flights followed multi-leg mid-latitude commercial routes.',
+      validRange: 'Single constant-altitude circular lap (east, west, or meridian polar track)',
+      approximationNote:
+        direction === 'polar'
+          ? 'Polar track perpendicular to Earth spin removes Sagnac cross-term relative to rotating geoid W0.'
+          : 'Idealized equatorial path; real 1971 Hafele-Keating flights followed multi-leg mid-latitude commercial routes.',
       sourceRef: 'Hafele & Keating (1972), Science 177, 166–170',
       representation: REPRESENTATIONS.MEASUREMENT,
     });

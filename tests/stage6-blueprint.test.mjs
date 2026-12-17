@@ -70,14 +70,14 @@ test('Experiment Bus accepts custom tap destLabel string/null and rejects invali
   assert.throws(() => engine.bus.publish({ destLabel: 42 }), (e) => e.code === 'INVALID_DEST_LABEL');
 });
 
-test('v1.3.0 UI, User Manual, CI Capacitor Share/Filesystem plugins, and SW precache parity', () => {
+test('v1.3+ UI, User Manual, CI Capacitor Share/Filesystem plugins, and SW precache parity', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.3.0');
-  assert.equal(MANUAL_VERSION, '1.3.0');
+  assert.equal(pkg.version, MANUAL_VERSION);
+  assert.match(pkg.version, /^1\.(3|[4-9]|\d{2,})\.\d+$/);
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   assert.ok(sw.includes("'./render/andromeda-canvas.js'"), 'sw.js must precache andromeda-canvas.js');
-  assert.ok(sw.includes('relativmap-v5.4.0-andromeda'), 'sw.js CACHE_VERSION mismatch');
+  assert.match(sw, /const CACHE_VERSION = 'relativmap-v\d+\.\d+\.\d+-[a-z0-9-]+';/, 'sw.js CACHE_VERSION invalid');
 
   const buildApk = fs.readFileSync(path.join(ROOT, '.github/workflows/build-apk.yml'), 'utf8');
   assert.ok(buildApk.includes('actions/setup-java@v5'), 'Expected updated setup-java@v5');

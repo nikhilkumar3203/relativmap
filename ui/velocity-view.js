@@ -6,10 +6,11 @@
 import { createVelocityRenderer } from '../render/velocity-canvas.js';
 import { createTerrellRenderer } from '../render/terrell-canvas.js';
 import { createAndromedaRenderer } from '../render/andromeda-canvas.js';
+import { exportVerticalCardPng } from '../render/card-exporter.js';
 
 const MAX_ETA = 15; // cosh(15) ~ 1.63e6 (above Andromeda 1g peak ~14.78)
 
-export function mountVelocityView(container, { engine, inspector }) {
+export function mountVelocityView(container, { engine, inspector, toast, exportDialog }) {
   container.innerHTML = `
     <div class="split-layout">
       <div>
@@ -116,11 +117,12 @@ export function mountVelocityView(container, { engine, inspector }) {
           </div>
           <ul class="guide-points">
             <li><strong>Tap any accuracy badge</strong> (<span class="mono">EXACT</span>, <span class="mono">WEAK-FIELD</span>, etc.) to inspect model limits, assumptions, and citations.</li>
-            <li><strong>Preview in Transit:</strong> passes your current speed directly into the Twin Paradox comparison.</li>
+            <li><strong>Preview in Transit / Export Card:</strong> send speed to the Twin Paradox, or export a 1080&times;1920 PNG explainer card.</li>
           </ul>
           <div class="metric-grid" id="vel-metrics"></div>
           <div class="btn-row" style="margin-top:10px;">
             <button type="button" class="btn" id="vel-send-transit">&rarr; Preview in Transit</button>
+            <button type="button" class="btn btn-primary" id="vel-export-card">Export 1080×1920 Card</button>
           </div>
         </div>
       </div>
@@ -483,6 +485,70 @@ export function mountVelocityView(container, { engine, inspector }) {
   massSel.addEventListener('change', update);
   container.querySelector('#vel-send-transit').addEventListener('click', () => {
     engine.bus.publish({ activeWorkspace: 'transit' });
+  });
+  container.querySelector('#vel-export-card').addEventListener('click', async () => {
+    try {
+      const snap = engine.bus.getSnapshot();
+      let cardSpec;
+      if (andromedaActive) {
+        const c = engine.constants.c.value;
+        const dayS = engine.constants.day_s.value;
+        const lyM = engine.constants.ly.value;
+        const dAndr = engine.cosmicBodies.destinations.find((d) => d.id === 'andromeda')?.distance_m ?? 2.537e6 * lyM;
+        const dSgr = engine.cosmicBodies.destinations.find((d) => d.id === 'sgr-a-star')?.distance_m ?? 26673 * lyM;
+        const andrDays = -engine.sr.simultaneityShift(dAndr, walkSpeed_ms / c).value / dayS;
+        const sgrHr = -engine.sr.simultaneityShift(dSgr, walkSpeed_ms / c).value / 3600;
+        cardSpec = {
+          title: 'The Andromeda Paradox',
+          subtitle: `Strolling at ${walkSpeed_ms >= 0 ? '+' : ''}${walkSpeed_ms.toFixed(1)} m/s tilts simultaneous "now" across 2.537 Mly`,
+          tierLabel: 'EXACT',
+          tierColor: '#2DD4BF',
+          rows: [
+            { label: 'Walking Velocity', value: `${walkSpeed_ms >= 0 ? '+' : ''}${walkSpeed_ms.toFixed(1)} m/s`, color: '#E6EDF5' },
+            { label: 'Andromeda "Now" Shift', value: `${andrDays >= 0 ? '+' : ''}${andrDays.toFixed(3)} days`, color: '#2DD4BF' },
+            { label: 'Opposite Passersby Conflict', value: `${(Math.abs(andrDays) * 2).toFixed(3)} days`, color: '#F43F5E' },
+            { label: 'Sgr A* (26.7 kly) Shift', value: `${sgrHr >= 0 ? '+' : ''}${sgrHr.toFixed(2)} hr`, color: '#38BDF8' },
+          ],
+          footerNote: `Flat Minkowski slice t = (v/c^2)*D. No causal signal travels faster than light (2.537 Myr).`,
+          sourceText: 'RelativMap · Penrose (1989) / Flat SR Lorentz Boost',
+          filename: 'relativmap-andromeda-paradox.png',
+        };
+      } else {
+        const eta = Math.max(0, Math.min(MAX_ETA, snap.rapidity || 0));
+        const gamma = engine.sr.gammaFromRapidity(eta).value.gamma;
+        const beta = engine.sr.betaFromRapidity(eta).value.beta;
+        const baseline = getActiveBaseline();
+        const distOpts = { auM: engine.constants.AU.value, lyM: engine.constants.ly.value };
+        const keJ = engine.sr.gammaFromRapidity(eta).value.gammaMinusOne * Number(massSel.value) * engine.constants.c.value ** 2;
+        const isOpt = snap.representationMode === 'OPTICAL';
+        cardSpec = {
+          title: isOpt ? 'Terrell–Penrose Camera View' : 'Special Relativity Lab',
+          subtitle: `${baseline.label} at ${engine.units.formatBetaFromRapidity(eta)}`,
+          tierLabel: 'EXACT',
+          tierColor: '#2DD4BF',
+          rows: [
+            { label: 'Lorentz Factor (gamma)', value: gamma >= 1e4 ? gamma.toExponential(3) : gamma.toFixed(4), color: '#38BDF8' },
+            { label: 'Contracted Length (L)', value: engine.units.formatDistance(baseline.length_m / gamma, distOpts), color: '#2DD4BF' },
+            { label: '1 hr Proper Time -> Rest', value: engine.units.formatDuration(gamma * 3600), color: '#E6EDF5' },
+            { label: `Kinetic Energy (${massSel.value} kg)`, value: keJ === 0 ? '0 J' : `${keJ.toExponential(2)} J`, color: '#F59E0B' },
+          ],
+          footerNote: isOpt
+            ? `OPTICAL camera rotation = ${(Math.asin(Math.min(0.985, beta)) * (180 / Math.PI)).toFixed(1)} deg; spheres stay circular.`
+            : 'Coordinate ruler contraction L0/gamma vs rest frame (cancellation-free rapidity math).',
+          sourceText: 'RelativMap · Terrell (1959) / Penrose (1959) / SI 2019',
+          filename: 'relativmap-velocity.png',
+        };
+      }
+      const info = await exportVerticalCardPng({
+        ...cardSpec,
+        exporter: exportDialog ? (opts) => exportDialog.exportFile(opts) : null,
+      });
+      if (info.method === 'download') {
+        toast?.(`Exported ${info.width}×${info.height} PNG (${Math.round(info.bytes / 1024)} KB)`);
+      }
+    } catch (err) {
+      toast?.(`Export failed: ${err.message}`);
+    }
   });
 
   engine.bus.subscribe((_, patch) => {

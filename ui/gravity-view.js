@@ -9,6 +9,7 @@
 
 import { createSpacetimeRenderer } from '../render/spacetime-canvas.js';
 import { createOpticsRenderer } from '../render/optics-canvas.js';
+import { exportVerticalCardPng } from '../render/card-exporter.js';
 import { escapeHtml } from './badges.js';
 
 const LADDER_PRESETS = [
@@ -30,6 +31,7 @@ const SCALE_COMPARISONS = {
   'neutron-star-ref': 'r_s = 4.13 km inside a 10 km star (compactness ~41%!).',
   'sgr-a-star': 'r_s ~ 0.085 AU (~12.7M km) — fits inside Mercury’s orbit (~0.39 AU).',
   'm87-star': 'r_s ~ 128 AU — over 4× wider than Neptune’s orbit (~30 AU)!',
+  'custom-bh': 'Custom Schwarzschild mass scaled against Solar GM (e.g. 10^8 M_sun ≈ Interstellar Gargantua scale!).',
 };
 
 function getShadowScaleReference(bodyId, rs_m, constants) {
@@ -47,12 +49,16 @@ function getShadowScaleReference(bodyId, rs_m, constants) {
       return { refRatio: (0.387 * AU) / rs_m, refLabel: 'Mercury orbit (~0.39 AU ~ 4.55 r_s)' };
     case 'm87-star':
       return { refRatio: (30.07 * AU) / rs_m, refLabel: 'Neptune orbit (~30.1 AU ~ 0.23 r_s)' };
+    case 'custom-bh':
+      return rs_m > AU * 0.05
+        ? { refRatio: AU / rs_m, refLabel: `1 AU Earth orbit (${(AU / rs_m).toFixed(2)} r_s)` }
+        : { refRatio: 5000 / rs_m, refLabel: `5 km city ring (${(5000 / rs_m).toFixed(2)} r_s)` };
     default:
       return { refRatio: 2.5, refLabel: '2.5 r_s reference' };
   }
 }
 
-export function mountGravityView(container, { engine, inspector }) {
+export function mountGravityView(container, { engine, inspector, toast, exportDialog }) {
   container.innerHTML = `
     <ul class="guide-points">
       <li><strong>Choose a Gravity tool:</strong> Clock Ladder (Earth heights &amp; orbits), Spacetime (black holes), Hafele&ndash;Keating (1971 flights), Muons (cosmic rays), Lensing, Eclipse 1919, or Orbits &amp; Neutron Star bending.</li>
@@ -99,6 +105,10 @@ export function mountGravityView(container, { engine, inspector }) {
       </div>
       <div id="g-orbits-controls" class="list-stack"></div>
     </div>
+
+    <div class="btn-row">
+      <button type="button" class="btn btn-primary" id="g-export-card">Export Active Sub-Tab Card (1080×1920)</button>
+    </div>
   `;
 
   const ladderEl = container.querySelector('#g-panel-ladder');
@@ -134,6 +144,7 @@ export function mountGravityView(container, { engine, inspector }) {
 
   let activeSub = 'ladder';
   let spacetimeVisualMode = 'flamm'; // 'flamm' | 'shadow'
+  let customBhMassSolar = 1e8; // 100M solar masses (supermassive BH preset)
   let ladderHeight_m = 20189000; // start on GPS
   let ladderMode = 'orbital'; // 'static' | 'orbital'
   let selectedBodyId = 'neutron-star-ref';
@@ -353,13 +364,17 @@ export function mountGravityView(container, { engine, inspector }) {
       </div>
       <ul class="guide-points">
         <li><strong>Flamm Slice vs Scale-Shadow:</strong> switch views to compare curved spatial rulers against the <span class="mono">2.6 r_s</span> EHT shadow disk scaled beside real objects.</li>
-        <li><strong>Pick an object &amp; slide radius:</strong> teal dot shows your hovering observer outside <span class="mono">r_s</span>.</li>
+        <li><strong>Pick an object (or Custom M<sub>&odot;</sub>) &amp; slide radius:</strong> teal dot shows your hovering observer outside <span class="mono">r_s</span>.</li>
       </ul>
       <div class="pill-row" style="margin-bottom:8px;">
         <button type="button" class="pill-btn active active-gr" id="st-mode-flamm">Flamm Spatial Slice</button>
         <button type="button" class="pill-btn" id="st-mode-shadow">Scale-Shadow Overlay</button>
       </div>
       <div class="pill-row" id="st-body-pills"></div>
+      <div class="field" id="st-custom-mass-wrap" style="display:none;margin-top:10px;">
+        <label for="st-custom-mass">Custom BH Mass: <span id="st-custom-mass-lbl" class="mono" style="color:var(--color-gr);">1.00e+8 M<sub>&odot;</sub></span></label>
+        <input id="st-custom-mass" type="range" min="-30" max="1000" step="1" value="800" />
+      </div>
       <div class="field" style="margin-top:10px;">
         <label for="st-radius-slider">Observer Radius: <span id="st-radius-label" class="mono" style="color:var(--color-exact);"></span></label>
         <input id="st-radius-slider" type="range" min="0" max="1000" value="${radiusSliderVal}" />
@@ -378,15 +393,47 @@ export function mountGravityView(container, { engine, inspector }) {
     btn.addEventListener('click', () => { selectedBodyId = b.id; renderSpacetime(); });
     stBodyPills.appendChild(btn);
   }
+  const customBhBtn = document.createElement('button');
+  customBhBtn.type = 'button';
+  customBhBtn.className = 'pill-btn';
+  customBhBtn.dataset.bid = 'custom-bh';
+  customBhBtn.textContent = 'Custom BH';
+  customBhBtn.addEventListener('click', () => { selectedBodyId = 'custom-bh'; renderSpacetime(); });
+  stBodyPills.appendChild(customBhBtn);
+
   const stSlider = spacetimeControls.querySelector('#st-radius-slider');
+  const stCustomWrap = spacetimeControls.querySelector('#st-custom-mass-wrap');
+  const stCustomSlider = spacetimeControls.querySelector('#st-custom-mass');
+  const stCustomLbl = spacetimeControls.querySelector('#st-custom-mass-lbl');
   const stModeFlammBtn = spacetimeControls.querySelector('#st-mode-flamm');
   const stModeShadowBtn = spacetimeControls.querySelector('#st-mode-shadow');
   stModeFlammBtn.addEventListener('click', () => { spacetimeVisualMode = 'flamm'; renderSpacetime(); });
   stModeShadowBtn.addEventListener('click', () => { spacetimeVisualMode = 'shadow'; renderSpacetime(); });
+  stCustomSlider.addEventListener('input', () => {
+    customBhMassSolar = Math.pow(10, Number(stCustomSlider.value) / 100);
+    renderSpacetime();
+  });
   stSlider.addEventListener('input', () => { radiusSliderVal = Number(stSlider.value); renderSpacetime(); });
 
+  function getActiveSpacetimeBody() {
+    if (selectedBodyId === 'custom-bh') {
+      return {
+        id: 'custom-bh',
+        name: `Custom BH (${customBhMassSolar >= 1e3 ? customBhMassSolar.toExponential(1) : customBhMassSolar.toFixed(2)} Msun)`,
+        gm_m3s2: customBhMassSolar * engine.constants.GM_sun.value,
+        radius_m: null,
+      };
+    }
+    return engine.cosmicBodies.bodies.find((b) => b.id === selectedBodyId) ?? engine.cosmicBodies.bodies[0];
+  }
+
   function renderSpacetime() {
-    const body = engine.cosmicBodies.bodies.find((b) => b.id === selectedBodyId) ?? engine.cosmicBodies.bodies[0];
+    const body = getActiveSpacetimeBody();
+    stCustomWrap.style.display = body.id === 'custom-bh' ? 'flex' : 'none';
+    stCustomLbl.textContent =
+      customBhMassSolar >= 1e3
+        ? `${customBhMassSolar.toExponential(2)} Msun`
+        : `${customBhMassSolar.toFixed(2)} Msun`;
     const rsRes = engine.gr.schwarzschildRadiusFromGM(body.gm_m3s2);
     const rs_m = rsRes.value;
     const rRatio = 1.01 * Math.pow(100 / 1.01, radiusSliderVal / 1000);
@@ -461,12 +508,13 @@ export function mountGravityView(container, { engine, inspector }) {
         <span id="hk-badge"></span>
       </div>
       <ul class="guide-points">
-        <li><strong>Eastward vs Westward:</strong> flying with Earth&rsquo;s spin increases SR loss (net negative!); flying west lowers inertial speed so both GR and SR make the clock run faster.</li>
-        <li><strong>Reading the chart:</strong> compare the bold Net line against the shaded teal band (actual 1971 USNO measurement uncertainty).</li>
+        <li><strong>East vs West vs Polar:</strong> Eastward flies with Earth spin (net negative!); Westward flies against spin (+ gain); <strong>Polar</strong> cancels spin cross-term cleanly at the exact midpoint.</li>
+        <li><strong>Reading the chart:</strong> East/West show the shaded teal 1971 USNO observation band for comparison.</li>
       </ul>
       <div class="pill-row">
-        <button type="button" class="pill-btn" id="hk-east">Eastward (with Earth spin)</button>
-        <button type="button" class="pill-btn" id="hk-west">Westward (against spin)</button>
+        <button type="button" class="pill-btn" id="hk-east">Eastward (+ spin)</button>
+        <button type="button" class="pill-btn" id="hk-polar">Polar Meridian (90&deg;)</button>
+        <button type="button" class="pill-btn" id="hk-west">Westward (&minus; spin)</button>
       </div>
       <div class="field-grid" style="margin-top:10px;">
         <div class="field">
@@ -487,30 +535,38 @@ export function mountGravityView(container, { engine, inspector }) {
   const hkAlt = hkControls.querySelector('#hk-alt');
   const hkSpd = hkControls.querySelector('#hk-spd');
   hkControls.querySelector('#hk-east').addEventListener('click', () => { hkDirection = 'east'; renderHk(); });
+  hkControls.querySelector('#hk-polar').addEventListener('click', () => { hkDirection = 'polar'; renderHk(); });
   hkControls.querySelector('#hk-west').addEventListener('click', () => { hkDirection = 'west'; renderHk(); });
   hkAlt.addEventListener('input', () => { hkAltitude_m = Number(hkAlt.value); renderHk(); });
   hkSpd.addEventListener('input', () => { hkAirspeed_ms = Number(hkSpd.value); renderHk(); });
 
   function renderHk() {
     const res = engine.gr.hafeleKeatingIdealized({ altitude_m: hkAltitude_m, airspeed_ms: hkAirspeed_ms, direction: hkDirection });
-    const observedNs = hkDirection === 'east' ? -59 : 273;
-    const observedErrNs = hkDirection === 'east' ? 10 : 7;
+    const observedNs = hkDirection === 'east' ? -59 : hkDirection === 'west' ? 273 : null;
+    const observedErrNs = hkDirection === 'east' ? 10 : hkDirection === 'west' ? 7 : null;
 
     hkRenderer.setHafeleKeating({ direction: hkDirection, lapHours: res.value.lapTime_s / 3600, grNs: res.value.grNs, srNs: res.value.srNs, netNs: res.value.netNs, observedNs, observedErrNs });
     hkControls.querySelector('#hk-east').className = `pill-btn ${hkDirection === 'east' ? 'active active-warn' : ''}`;
+    hkControls.querySelector('#hk-polar').className = `pill-btn ${hkDirection === 'polar' ? 'active active-sr' : ''}`;
     hkControls.querySelector('#hk-west').className = `pill-btn ${hkDirection === 'west' ? 'active active-exact' : ''}`;
     hkControls.querySelector('#hk-alt-lbl').textContent = `${(hkAltitude_m / 1000).toFixed(1)} km`;
     hkControls.querySelector('#hk-spd-lbl').textContent = `${hkAirspeed_ms} m/s`;
     const badgeSlot = hkControls.querySelector('#hk-badge');
     badgeSlot.innerHTML = '';
-    badgeSlot.appendChild(inspector.makeBadgeButton(res, 'Hafele-Keating Idealized Equatorial Model'));
+    badgeSlot.appendChild(inspector.makeBadgeButton(res, 'Hafele-Keating Idealized Model'));
     const metrics = hkControls.querySelector('#hk-metrics');
     metrics.innerHTML = '';
     metrics.append(
-      makeMetricCard('GR Altitude Gain', `+${res.value.grNs.toFixed(1)} ns`, 'Both directions gain', 'gr', res),
-      makeMetricCard('SR Velocity Term', `${res.value.srNs >= 0 ? '+' : ''}${res.value.srNs.toFixed(1)} ns`, hkDirection === 'east' ? 'Faster than ground' : 'Slower than ground', 'sr', res),
+      makeMetricCard('GR Altitude Gain', `+${res.value.grNs.toFixed(1)} ns`, 'Height speedup (all routes)', 'gr', res),
+      makeMetricCard('SR Velocity Term', `${res.value.srNs >= 0 ? '+' : ''}${res.value.srNs.toFixed(1)} ns`, hkDirection === 'east' ? 'Faster than ground' : hkDirection === 'polar' ? 'Pure airspeed (no cross-term)' : 'Slower than ground', 'sr', res),
       makeMetricCard('Net Idealized Lap', `${res.value.netNs >= 0 ? '+' : ''}${res.value.netNs.toFixed(1)} ns`, `${(res.value.lapTime_s / 3600).toFixed(1)} hr duration`, res.value.netNs < 0 ? 'warn' : 'exact', res),
-      makeMetricCard('1971 Observed', `${observedNs >= 0 ? '+' : ''}${observedNs} ± ${observedErrNs} ns`, 'USNO cesium clocks', 'exact', res),
+      makeMetricCard(
+        observedNs !== null ? '1971 Observed' : 'Midpoint Check',
+        observedNs !== null ? `${observedNs >= 0 ? '+' : ''}${observedNs} ± ${observedErrNs} ns` : 'Zero Sagnac Offset',
+        observedNs !== null ? 'USNO cesium clocks' : 'Exact mean of East & West',
+        'exact',
+        res,
+      ),
     );
   }
 
@@ -684,7 +740,10 @@ export function mountGravityView(container, { engine, inspector }) {
     <div class="card">
       <div class="card-header">
         <h2 class="card-title">Schwarzschild RK4 Orbit Precession</h2>
-        <span id="gorb-badge"></span>
+        <div class="btn-row">
+          <button type="button" class="btn btn-sm btn-primary" id="gorb-anim-btn">&#9654; Animate</button>
+          <span id="gorb-badge"></span>
+        </div>
       </div>
       <ul class="guide-points">
         <li><strong>Lower angular momentum (<span class="mono">&ell;&#x0303;</span>):</strong> orbits swing closer to <span class="mono">r_s</span>, creating dramatic amber rosette precession vs the dashed closed Newtonian ellipse (or plunge inside <span class="mono">r_s</span>!).</li>
@@ -715,8 +774,18 @@ export function mountGravityView(container, { engine, inspector }) {
   `;
   const gorbEll = orbitsControls.querySelector('#gorb-ell');
   const gorbEcc = orbitsControls.querySelector('#gorb-ecc');
+  const gorbAnimBtn = orbitsControls.querySelector('#gorb-anim-btn');
   gorbEll.addEventListener('input', () => { orbitEll = Number(gorbEll.value) / 10; renderOrbits(); });
   gorbEcc.addEventListener('input', () => { orbitEcc = Number(gorbEcc.value) / 100; renderOrbits(); });
+  gorbAnimBtn.addEventListener('click', () => {
+    if (orbitsRenderer.isOrbitAnimating()) {
+      orbitsRenderer.stopOrbitAnim();
+      gorbAnimBtn.innerHTML = '&#9654; Animate';
+    } else {
+      const started = orbitsRenderer.startOrbitAnim(8000);
+      gorbAnimBtn.textContent = started ? 'Pause' : 'Step';
+    }
+  });
 
   function renderOrbits() {
     const grOrb = engine.orbits.integrateSchwarzschildOrbit({ ellTilde: orbitEll, eccentricity: orbitEcc, orbits: 4, dPhi: 0.015, includeGR: true });
@@ -747,8 +816,170 @@ export function mountGravityView(container, { engine, inspector }) {
     );
   }
 
+  container.querySelector('#g-export-card').addEventListener('click', async () => {
+    try {
+      const dOpts = { auM: engine.constants.AU.value, lyM: engine.constants.ly.value };
+      let spec;
+      if (activeSub === 'spacetime') {
+        const b = getActiveSpacetimeBody();
+        const rs_m = engine.gr.schwarzschildRadiusFromGM(b.gm_m3s2).value;
+        const rRatio = 1.01 * Math.pow(100 / 1.01, radiusSliderVal / 1000);
+        const clk = engine.gr.schwarzschildClockRate(rRatio * rs_m, rs_m).value;
+        const z = engine.gr.schwarzschildRedshift(rRatio * rs_m, rs_m).value;
+        spec = {
+          title: b.name,
+          subtitle: `Schwarzschild curvature & gravitational time dilation at ${rRatio.toFixed(2)} r_s`,
+          tierLabel: spacetimeVisualMode === 'shadow' ? 'HYPOTHETICAL' : 'EXACT',
+          tierColor: spacetimeVisualMode === 'shadow' ? '#F43F5E' : '#2DD4BF',
+          rows: [
+            { label: 'Event Horizon (r_s)', value: engine.units.formatDistance(rs_m, dOpts), color: '#F43F5E' },
+            { label: 'Apparent Shadow (2.6 r_s)', value: engine.units.formatDistance(2.598 * rs_m, dOpts), color: '#F59E0B' },
+            { label: 'Clock Rate d_tau / dt_inf', value: clk.dtauOverDt.toFixed(5), color: '#2DD4BF' },
+            { label: 'Gravitational Redshift z', value: z >= 1e-3 ? z.toFixed(4) : z.toExponential(3), color: '#38BDF8' },
+          ],
+          footerNote: SCALE_COMPARISONS[b.id] ?? '',
+          sourceText: 'RelativMap · Schwarzschild Metric (1916) / EHT Collaboration',
+          filename: `relativmap-${b.id}.png`,
+        };
+      } else if (activeSub === 'hk') {
+        const res = engine.gr.hafeleKeatingIdealized({ altitude_m: hkAltitude_m, airspeed_ms: hkAirspeed_ms, direction: hkDirection }).value;
+        spec = {
+          title: `Hafele–Keating (${hkDirection.toUpperCase()})`,
+          subtitle: `Circular lap at ${(hkAltitude_m / 1000).toFixed(1)} km & ${hkAirspeed_ms} m/s (${(res.lapTime_s / 3600).toFixed(1)} hr)`,
+          tierLabel: 'WEAK-FIELD',
+          tierColor: '#F59E0B',
+          rows: [
+            { label: 'GR Altitude Gain', value: `+${res.grNs.toFixed(1)} ns`, color: '#F59E0B' },
+            { label: 'SR Velocity Shift', value: `${res.srNs >= 0 ? '+' : ''}${res.srNs.toFixed(1)} ns`, color: '#38BDF8' },
+            { label: 'Net Idealized Offset', value: `${res.netNs >= 0 ? '+' : ''}${res.netNs.toFixed(1)} ns`, color: res.netNs < 0 ? '#F43F5E' : '#2DD4BF' },
+            { label: '1971 Observed Band', value: hkDirection === 'east' ? '-59 ± 10 ns' : hkDirection === 'west' ? '+273 ± 7 ns' : 'No Sagnac bias', color: '#E6EDF5' },
+          ],
+          footerNote: 'Eastward loses to Earth spin; Westward & Polar gain against ground clocks.',
+          sourceText: 'RelativMap · Hafele & Keating (1972)',
+          filename: `relativmap-hk-${hkDirection}.png`,
+        };
+      } else if (activeSub === 'muons') {
+        const res = engine.sr.muonSurvival(muonHeight_m, muonBeta).value;
+        spec = {
+          title: 'Cosmic-Ray Muons Prove Relativity',
+          subtitle: `${Math.round(muonHeight_m)} m atmospheric drop at ${muonBeta.toFixed(3)}c (gamma = ${res.gamma.toFixed(2)})`,
+          tierLabel: 'EXACT',
+          tierColor: '#2DD4BF',
+          rows: [
+            { label: 'Classical Survival (No SR)', value: `${(res.classicalSurvivalFraction * 100).toFixed(2)}%`, color: '#F43F5E' },
+            { label: 'Relativistic Survival', value: `${(res.relativisticSurvivalFraction * 100).toFixed(2)}%`, color: '#2DD4BF' },
+            { label: 'Classical Mean Range', value: `${res.classicalMeanRange_m.toFixed(1)} m`, color: '#9FB0C4' },
+            { label: 'Relativistic Mean Range', value: `${res.relativisticMeanRange_m.toFixed(1)} m`, color: '#38BDF8' },
+          ],
+          footerNote: 'Frisch & Smith (1963): 563/hr on Mt. Washington -> 412/hr at sea level (~27 expected classically).',
+          sourceText: 'RelativMap · Frisch & Smith (1963)',
+          filename: 'relativmap-muons.png',
+        };
+      } else if (activeSub === 'lensing') {
+        const u = Math.hypot(lensSrcX, lensSrcY);
+        const res = engine.lensing.pointMassImages(u, 1.0).value;
+        spec = {
+          title: 'Gravitational Lensing & Einstein Rings',
+          subtitle: `Point-mass thin lens at normalized source offset u = ${u.toFixed(3)} theta_E`,
+          tierLabel: 'WEAK-FIELD',
+          tierColor: '#F59E0B',
+          rows: [
+            { label: 'Source Alignment (u)', value: `${u.toFixed(3)} theta_E`, color: '#38BDF8' },
+            { label: 'Primary Image (theta+)', value: `${res.thetaPlus.toFixed(3)} theta_E`, color: '#2DD4BF' },
+            { label: 'Secondary Image (theta-)', value: `${res.thetaMinus.toFixed(3)} theta_E`, color: '#F59E0B' },
+            { label: 'Total Magnification', value: res.totalMagnification >= 999 ? '>>100x*' : `${res.totalMagnification.toFixed(2)}x`, color: '#E6EDF5' },
+          ],
+          footerNote: 'Aligning background source behind the mass (u -> 0) stretches images into a symmetric Einstein Ring.',
+          sourceText: 'RelativMap · Weak-Field Thin-Lens Equation',
+          filename: 'relativmap-lensing.png',
+        };
+      } else if (activeSub === 'eclipse') {
+        const defl = engine.gr.solarLightDeflection().value;
+        spec = {
+          title: 'Eddington 1919 Solar Eclipse Test',
+          subtitle: 'Einstein GR star deflection is double Newton’s weak-field prediction',
+          tierLabel: 'WEAK-FIELD',
+          tierColor: '#F59E0B',
+          rows: [
+            { label: 'GR Solar Limb Deflection', value: `${defl.deflection_arcsec.toFixed(4)}"`, color: '#2DD4BF' },
+            { label: 'Newtonian Half Prediction', value: `${defl.newtonian_arcsec.toFixed(4)}"`, color: '#38BDF8' },
+            { label: 'Ratio (GR / Newton)', value: '2.000x', color: '#F59E0B' },
+            { label: 'Formula @ Limb', value: '4GM / (c^2 * R_sun)', color: '#E6EDF5' },
+          ],
+          footerNote: 'On-screen arrows are magnified 600x purely for visibility (~1/550 of Sun radius in reality).',
+          sourceText: 'RelativMap · Dyson/Eddington/Davidson (1919) / IAU 2015',
+          filename: 'relativmap-eclipse-1919.png',
+        };
+      } else if (activeSub === 'orbits') {
+        const grOrb = engine.orbits.integrateSchwarzschildOrbit({ ellTilde: orbitEll, eccentricity: orbitEcc, orbits: 4, dPhi: 0.015, includeGR: true }).value;
+        const rsNS = engine.gr.schwarzschildRadiusFromGM(1.4 * engine.constants.GM_sun.value).value;
+        const vis = engine.lensing.neutronStarSurfaceVisibility(10000, rsNS).value;
+        spec = {
+          title: 'Strong-Field Orbits & Sky Bending',
+          subtitle: `Schwarzschild RK4 geodesic (l_tilde = ${orbitEll.toFixed(1)}, e = ${orbitEcc.toFixed(2)})`,
+          tierLabel: 'NUMERICAL',
+          tierColor: '#38BDF8',
+          rows: [
+            { label: 'RK4 Precession / Orbit', value: grOrb.plunged ? 'PLUNGED' : `${grOrb.measuredShift_deg.toFixed(2)} deg`, color: '#F59E0B' },
+            { label: 'Integrator |Delta E|', value: grOrb.maxEnergyDrift.toExponential(2), color: '#2DD4BF' },
+            { label: '1.4 M_sun NS Visibility', value: `${(vis.visibleFraction * 100).toFixed(1)}% (vs 50%)`, color: '#38BDF8' },
+            { label: 'NS Max Viewing Angle', value: `${vis.psiMax_deg.toFixed(1)} deg`, color: '#E6EDF5' },
+          ],
+          footerNote: 'General relativity closes Mercury by +42.98"/century and lets you see past a neutron star horizon.',
+          sourceText: 'RelativMap · Binet RK4 Geodesic / Beloborodov (2002)',
+          filename: 'relativmap-orbits-ns.png',
+        };
+      } else {
+        const mu = engine.constants.GM_earth.value;
+        const rMean = engine.constants.R_earth_mean.value;
+        const rTarget = rMean + ladderHeight_m;
+        let grUs = 0;
+        let srUs = 0;
+        let netUs = 0;
+        if (ladderMode === 'orbital' && ladderHeight_m >= 100000) {
+          const r = engine.gr.orbitalClockBreakdown({ orbitalRadius_m: rTarget, orbitalSpeed_ms: Math.sqrt(mu / rTarget), referencePotential_m2s2: engine.constants.W0_geoid.value, mu_m3s2: mu }).value;
+          grUs = r.grUsPerDay; srUs = r.srUsPerDay; netUs = r.netUsPerDay;
+        } else if (ladderHeight_m <= 50000) {
+          netUs = grUs = engine.gr.weakFieldHeightClockShift(ladderHeight_m).value.nsPerDay / 1000;
+        } else {
+          netUs = grUs = engine.gr.gravitationalPotentialDiff(rMean, rTarget, mu).value.fractionalShift * engine.constants.day_s.value * 1e6;
+        }
+        const fmt = (u) => (Math.abs(u) < 0.01 ? `${(u * 1000).toFixed(3)} ns/d` : `${u.toFixed(3)} us/d`);
+        spec = {
+          title: `Gravity Clock Ladder: ${engine.units.formatDistance(ladderHeight_m)}`,
+          subtitle: `${ladderMode === 'orbital' && ladderHeight_m >= 100000 ? 'Circular Orbit (GR+SR)' : 'Static Hover (GR only)'} vs sea-level geoid W0`,
+          tierLabel: 'WEAK-FIELD',
+          tierColor: '#F59E0B',
+          rows: [
+            { label: 'Altitude Above Surface', value: engine.units.formatDistance(ladderHeight_m), color: '#E6EDF5' },
+            { label: 'GR Potential Gain', value: `+${fmt(grUs)}`, color: '#F59E0B' },
+            { label: 'SR Velocity Shift', value: srUs === 0 ? '0' : fmt(srUs), color: '#38BDF8' },
+            { label: 'Net Clock Rate', value: `${netUs >= 0 ? '+' : ''}${fmt(netUs)}`, color: netUs >= 0 ? '#2DD4BF' : '#F43F5E' },
+          ],
+          footerNote: 'Sea-level clocks on rotating W0 tick identically across Equator and North Pole.',
+          sourceText: 'RelativMap · IAG 2015 W0 / JILA / NIST / GPS',
+          filename: 'relativmap-clock-ladder.png',
+        };
+      }
+
+      const info = await exportVerticalCardPng({
+        ...spec,
+        exporter: exportDialog ? (opts) => exportDialog.exportFile(opts) : null,
+      });
+      if (info.method === 'download') {
+        toast?.(`Exported ${info.width}×${info.height} PNG (${Math.round(info.bytes / 1024)} KB)`);
+      }
+    } catch (err) {
+      toast?.(`Export failed: ${err.message}`);
+    }
+  });
+
   function switchSub(name) {
     activeSub = name;
+    if (name !== 'orbits') {
+      orbitsRenderer.stopOrbitAnim();
+      gorbAnimBtn.innerHTML = '&#9654; Animate';
+    }
     container.querySelectorAll('[data-gsub]').forEach((b) => b.classList.toggle('active', b.dataset.gsub === name));
     ladderEl.style.display = name === 'ladder' ? 'flex' : 'none';
     spacetimePanel.style.display = name === 'spacetime' ? 'flex' : 'none';
@@ -775,6 +1006,10 @@ export function mountGravityView(container, { engine, inspector }) {
   return {
     onShow() {
       switchSub(activeSub);
+    },
+    onHide() {
+      orbitsRenderer.stopOrbitAnim();
+      gorbAnimBtn.innerHTML = '&#9654; Animate';
     },
     onGazetteerChange() {
       if (activeSub === 'ladder') renderLadder();

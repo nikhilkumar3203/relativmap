@@ -6,9 +6,10 @@
 
 import { decodeWorldCountries } from '../render/projections.js';
 import { createGlobeRenderer } from '../render/globe-canvas.js';
+import { exportVerticalCardPng } from '../render/card-exporter.js';
 import { escapeHtml } from './badges.js';
 
-export function mountAtlasView(container, { engine, countriesTopo, inspector, toast, onGazetteerChange }) {
+export function mountAtlasView(container, { engine, countriesTopo, inspector, toast, onGazetteerChange, exportDialog }) {
   const countriesGeo = decodeWorldCountries(countriesTopo);
 
   container.innerHTML = `
@@ -61,6 +62,7 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
             <button type="button" class="pill-btn" data-proj="mercator">Mercator</button>
             <button type="button" class="pill-btn" id="atlas-tissot-btn">Tissot Shield</button>
             <button type="button" class="pill-btn" id="atlas-50m-btn" title="Lazy-load optional 50m detailed borders (739 KB raw)">50m Map</button>
+            <button type="button" class="pill-btn" id="atlas-swap-btn" title="Swap Origin (A) and Destination (B)">Swap A&harr;B</button>
           </div>
           <div id="atlas-tap-card" style="display:none; margin-top:10px;">
             <hr class="divider" />
@@ -93,7 +95,7 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
             <li><strong>Light vs Fiber:</strong> watch vacuum light (<span class="mono">c</span>) race silica fiber (<span class="mono">~0.67c</span>) — tap <em>Replay Pulse</em> to re-run.</li>
             <li><strong>GPS Drift:</strong> toggle Einstein OFF/ON and slide days to see uncorrected clock error in the top-right true-scale inset.</li>
             <li><strong>Height &amp; Spin:</strong> compares elevation clock rate (<span class="mono">g&Delta;h/c&sup2;</span>) separately from Earth spin speed at each latitude.</li>
-            <li><strong>Send buttons below:</strong> jump straight to <em>Velocity</em> or <em>Gravity</em> with this exact route preloaded.</li>
+            <li><strong>Send / Export below:</strong> jump straight to <em>Velocity</em> or <em>Gravity</em>, or export a 1080&times;1920 explainer card for this corridor.</li>
           </ul>
           <div class="pill-row" role="group" aria-label="Physics layer">
             <button type="button" class="pill-btn active-exact active" data-layer="light">Light vs Fiber</button>
@@ -115,6 +117,7 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
           <div class="btn-row" style="margin-top:10px;">
             <button type="button" class="btn btn-sr" id="atlas-send-velocity">&rarr; Open in Velocity</button>
             <button type="button" class="btn" id="atlas-send-gravity">&rarr; Compare in Gravity</button>
+            <button type="button" class="btn btn-primary" id="atlas-export-card">Export 1080×1920 Card</button>
           </div>
         </div>
       </div>
@@ -577,6 +580,94 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
   });
   container.querySelector('#atlas-send-gravity').addEventListener('click', () => {
     engine.bus.publish({ activeWorkspace: 'gravity' });
+  });
+  container.querySelector('#atlas-swap-btn').addEventListener('click', () => {
+    const snap = engine.bus.getSnapshot();
+    if (droppedDest && snap.destId === droppedDest.id) {
+      toast('Save Custom Pin to Gazetteer before setting it as Origin (A)');
+      return;
+    }
+    const a = engine.gazetteer.getById(snap.originId);
+    const b = engine.gazetteer.getById(snap.destId);
+    if (!a || !b || a.id === b.id) return;
+    engine.bus.publish({ originId: b.id, destId: a.id, destLabel: null, altA_m: b.elevation_m, altB_m: a.elevation_m });
+    renderer.focusOn(b.lon, b.lat);
+    if (layer === 'light') renderer.replayPulse();
+    toast(`Swapped: ${b.name} ↔ ${a.name}`);
+  });
+  container.querySelector('#atlas-export-card').addEventListener('click', async () => {
+    try {
+      const origin = engine.gazetteer.getById(originSel.value);
+      const dest = droppedDest && destSel.value === droppedDest.id ? droppedDest : engine.gazetteer.getById(destSel.value);
+      if (!origin || !dest) return;
+      const paths = engine.geo.lightPathComparison(origin, dest).value;
+      const gps = engine.gr.gpsClockComparison().value;
+      const dh = Math.max(-450000, Math.min(450000, dest.elevation_m - origin.elevation_m));
+      const hShift = engine.gr.weakFieldHeightClockShift(dh).value;
+      const rotA = engine.geo.earthRotationSpeedAtLat(origin.lat).value;
+
+      let cardSpec;
+      if (layer === 'gps') {
+        const driftKm = (gps.netUsPerDay * 1e-6 * engine.constants.c.value * gpsDays) / 1000;
+        cardSpec = {
+          title: `GPS Needs Einstein at ${origin.name}`,
+          subtitle: `Without GR+SR clock tuning, GPS range error grows by 11.56 km every day`,
+          tierLabel: 'WEAK-FIELD',
+          tierColor: '#F59E0B',
+          rows: [
+            { label: 'GR Altitude Gain', value: `+${gps.grUsPerDay.toFixed(3)} us/d`, color: '#F59E0B' },
+            { label: 'SR Orbital Slowdown', value: `${gps.srUsPerDay.toFixed(3)} us/d`, color: '#38BDF8' },
+            { label: 'Net Satellite Drift', value: `+${gps.netUsPerDay.toFixed(3)} us/d`, color: '#2DD4BF' },
+            { label: `${gpsDays}-Day Uncorrected Error`, value: `${driftKm.toFixed(2)} km`, color: '#F43F5E' },
+          ],
+          footerNote: `Factory offset -4.4647e-10 cancels +38.575 us/d against the rotating WGS84/IAG W0 geoid.`,
+          sourceText: 'RelativMap · Ashby (2003) · IS-GPS-200 / IAG 2015 W0',
+          filename: `relativmap-gps-${origin.id}.png`,
+        };
+      } else if (layer === 'height') {
+        cardSpec = {
+          title: `Height Clock Delta: ${origin.name} ↔ ${dest.name}`,
+          subtitle: `Gravitational time speedup between ${origin.elevation_m} m and ${dest.elevation_m} m`,
+          tierLabel: 'WEAK-FIELD',
+          tierColor: '#F59E0B',
+          rows: [
+            { label: 'Elevation Difference', value: `${dh >= 0 ? '+' : ''}${dh.toFixed(2)} m`, color: '#E6EDF5' },
+            { label: 'Clock Rate (B vs A)', value: `${hShift.nsPerDay >= 0 ? '+' : ''}${hShift.nsPerDay.toFixed(3)} ns/d`, color: '#F59E0B' },
+            { label: 'Annual Drift', value: `${hShift.nsPerYear >= 0 ? '+' : ''}${hShift.nsPerYear.toFixed(1)} ns/yr`, color: '#2DD4BF' },
+            { label: `Earth Spin @ ${origin.name}`, value: `${rotA.toFixed(1)} m/s`, color: '#38BDF8' },
+          ],
+          footerNote: `Sea-level clocks on Earth's rotating geoid (W0) stay synchronized across latitudes.`,
+          sourceText: 'RelativMap · Weak-field g*dh/c^2 · WGS84',
+          filename: `relativmap-height-${origin.id}.png`,
+        };
+      } else {
+        cardSpec = {
+          title: `Light vs Earth: ${origin.name} ↔ ${dest.name}`,
+          subtitle: `Surface great-circle fiber compared with vacuum light & straight-Earth chord`,
+          tierLabel: 'EXACT',
+          tierColor: '#2DD4BF',
+          rows: [
+            { label: 'Surface Great-Circle Arc', value: `${(paths.arcDistance_m / 1000).toFixed(2)} km`, color: '#E6EDF5' },
+            { label: 'Vacuum Light (Surface)', value: `${(paths.arcLight_s * 1000).toFixed(3)} ms`, color: '#2DD4BF' },
+            { label: 'Silica Fiber (~0.67c)', value: `${(paths.fiberSurface_s * 1000).toFixed(2)} ms`, color: '#38BDF8' },
+            { label: 'Chord Through Earth', value: `${(paths.chordLight_s * 1000).toFixed(3)} ms`, color: '#F43F5E' },
+          ],
+          footerNote: `Chord distance = ${(paths.chordDistance_m / 1000).toFixed(2)} km. Real fiber networks add routing & routers.`,
+          sourceText: 'RelativMap · Spherical Haversine & Chord Geometry',
+          filename: `relativmap-atlas-${origin.id}.png`,
+        };
+      }
+
+      const info = await exportVerticalCardPng({
+        ...cardSpec,
+        exporter: exportDialog ? (opts) => exportDialog.exportFile(opts) : null,
+      });
+      if (info.method === 'download') {
+        toast(`Exported ${info.width}×${info.height} PNG (${Math.round(info.bytes / 1024)} KB)`);
+      }
+    } catch (err) {
+      toast(`Export failed: ${err.message}`);
+    }
   });
 
   engine.bus.subscribe((_, patch) => {

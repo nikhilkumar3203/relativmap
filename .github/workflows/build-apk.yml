@@ -40,6 +40,7 @@ jobs:
         run: |
           npx cap add android
           npx cap sync android
+          node tools/configure-android-release.mjs android/app/build.gradle package.json
 
       - name: Build sideloadable Debug APK
         working-directory: android
@@ -85,6 +86,27 @@ jobs:
             -Pandroid.injected.signing.key.password="$KEY_PASS"
           rm -f app/release.keystore
 
+      - name: Cleanup temporary keystore file
+        if: always()
+        run: rm -f android/app/release.keystore
+
+      - name: Verify Signed Release APK signature
+        if: steps.signing_check.outputs.enabled == 'true'
+        run: |
+          APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            ls -la android/app/build/outputs/apk/release/ || true
+            echo "ERROR: Expected signed release APK at $APK_PATH"
+            exit 1
+          fi
+          APKSIGNER=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs "$APK_PATH"
+          else
+            keytool -printcert -jarfile "$APK_PATH"
+          fi
+          sha256sum "$APK_PATH"
+
       - name: Upload Signed Release APK artifact
         if: steps.signing_check.outputs.enabled == 'true'
         uses: actions/upload-artifact@v4
@@ -92,3 +114,4 @@ jobs:
           name: relativmap-release-apk
           path: android/app/build/outputs/apk/release/app-release.apk
           retention-days: 90
+          if-no-files-found: error

@@ -192,7 +192,10 @@ export function createSpacetimeRenderer(canvas) {
     const pw = Math.max(80, width - padL - padR);
     const ph = Math.max(90, height - padT - padB);
 
-    const vals = [0, hkState.grNs, hkState.srNs, hkState.netNs, hkState.observedNs + hkState.observedErrNs, hkState.observedNs - hkState.observedErrNs];
+    const hasObs = typeof hkState.observedNs === 'number' && typeof hkState.observedErrNs === 'number';
+    const vals = hasObs
+      ? [0, hkState.grNs, hkState.srNs, hkState.netNs, hkState.observedNs + hkState.observedErrNs, hkState.observedNs - hkState.observedErrNs]
+      : [0, hkState.grNs, hkState.srNs, hkState.netNs];
     const minV = Math.min(...vals) * 1.18 - 20;
     const maxV = Math.max(...vals) * 1.18 + 20;
     const mapX = (frac) => padL + frac * pw;
@@ -202,7 +205,9 @@ export function createSpacetimeRenderer(canvas) {
     ctx.fillStyle = '#9FB0C4';
     ctx.textAlign = 'left';
     ctx.fillText(
-      `HAFELE-KEATING ${hkState.direction.toUpperCase()}  ·  IDEALIZED EQUATORIAL LAP (${hkState.lapHours.toFixed(1)} h)`,
+      hkState.direction === 'polar'
+        ? `POLAR MERIDIAN LAP  ·  NO SPIN CROSS-TERM (${hkState.lapHours.toFixed(1)} h)`
+        : `HAFELE-KEATING ${hkState.direction.toUpperCase()}  ·  IDEALIZED EQUATORIAL LAP (${hkState.lapHours.toFixed(1)} h)`,
       12,
       17,
     );
@@ -222,18 +227,20 @@ export function createSpacetimeRenderer(canvas) {
     ctx.lineTo(padL, padT + ph);
     ctx.stroke();
 
-    // Real 1971 observed uncertainty band at end of lap
-    const obsTop = mapY(hkState.observedNs + hkState.observedErrNs);
-    const obsBot = mapY(hkState.observedNs - hkState.observedErrNs);
-    ctx.fillStyle = 'rgba(45, 212, 191, 0.16)';
-    ctx.fillRect(padL, obsTop, pw, Math.max(3, obsBot - obsTop));
-    ctx.strokeStyle = 'rgba(45, 212, 191, 0.65)';
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    ctx.moveTo(padL, mapY(hkState.observedNs));
-    ctx.lineTo(padL + pw, mapY(hkState.observedNs));
-    ctx.stroke();
-    ctx.setLineDash([]);
+    // Real 1971 observed uncertainty band at end of lap (East/West only)
+    if (hasObs) {
+      const obsTop = mapY(hkState.observedNs + hkState.observedErrNs);
+      const obsBot = mapY(hkState.observedNs - hkState.observedErrNs);
+      ctx.fillStyle = 'rgba(45, 212, 191, 0.16)';
+      ctx.fillRect(padL, obsTop, pw, Math.max(3, obsBot - obsTop));
+      ctx.strokeStyle = 'rgba(45, 212, 191, 0.65)';
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(padL, mapY(hkState.observedNs));
+      ctx.lineTo(padL + pw, mapY(hkState.observedNs));
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
 
     const drawLine = (endVal, color, lineW = 2) => {
       ctx.strokeStyle = color;
@@ -263,7 +270,9 @@ export function createSpacetimeRenderer(canvas) {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#9FB0C4';
     ctx.fillText(
-      `Amber: GR  ·  Cyan: SR  ·  Bold: Net (${hkState.netNs.toFixed(1)} ns)  ·  Band: 1971 Obs (${hkState.observedNs}±${hkState.observedErrNs} ns)`,
+      hasObs
+        ? `Amber: GR  ·  Cyan: SR  ·  Bold: Net (${hkState.netNs.toFixed(1)} ns)  ·  Band: 1971 Obs (${hkState.observedNs}±${hkState.observedErrNs} ns)`
+        : `Amber: GR  ·  Cyan: SR  ·  Bold: Net (${hkState.netNs.toFixed(1)} ns)  ·  Midpoint of East & West!`,
       width / 2,
       height - 10,
     );

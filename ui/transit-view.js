@@ -231,10 +231,13 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     <div class="card">
       <div class="card-header">
         <h2 class="card-title">Twin Paradox Controls</h2>
-        <span id="tw-badge"></span>
+        <div class="btn-row">
+          <button type="button" class="btn btn-sm btn-primary" id="tw-play-btn">&#9654; Animate Trip</button>
+          <span id="tw-badge"></span>
+        </div>
       </div>
       <ul class="guide-points">
-        <li><strong>Scrub Trip Progress across 50%:</strong> watch the dashed amber line (<em>Earth &ldquo;Now&rdquo; slice</em>) jump forward abruptly at the red turnaround kink!</li>
+        <li><strong>Scrub Trip Progress or tap Animate Trip:</strong> watch the dashed amber line (<em>Earth &ldquo;Now&rdquo; slice</em>) jump forward abruptly at the red turnaround kink!</li>
         <li><strong>45&deg; teal dashed rays:</strong> annual light pings sent from Earth showing slow redshifted pings outbound and fast blueshifted pings inbound.</li>
       </ul>
       <div class="field-grid">
@@ -253,14 +256,94 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       </div>
       <div class="metric-grid" id="tw-metrics" style="margin-top:10px;"></div>
       <div class="callout gr" id="tw-callout" style="margin-top:10px;"></div>
+      <div class="btn-row" style="margin-top:10px;">
+        <button type="button" class="btn btn-sr" id="tw-export-card">Export 1080×1920 Card</button>
+      </div>
     </div>
   `;
   const twDist = twinControls.querySelector('#tw-dist');
   const twBeta = twinControls.querySelector('#tw-beta');
   const twProg = twinControls.querySelector('#tw-prog');
+  const twPlayBtn = twinControls.querySelector('#tw-play-btn');
+  let twinRafId = null;
+  let twinAnimating = false;
+  let twinAnimStartMs = 0;
+  let twinAnimBaseProg = 0;
+
+  function stopTwinAnim() {
+    if (twinRafId !== null) {
+      cancelAnimationFrame(twinRafId);
+      twinRafId = null;
+    }
+    twinAnimating = false;
+    twPlayBtn.innerHTML = '&#9654; Animate Trip';
+  }
+
+  function startTwinAnim() {
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      twinProgress = twinProgress < 0.5 ? 0.55 : 0.95;
+      twProg.value = String(Math.round(twinProgress * 100));
+      renderTwin();
+      return;
+    }
+    stopTwinAnim();
+    twinAnimating = true;
+    twinAnimStartMs = performance.now();
+    twinAnimBaseProg = twinProgress >= 0.99 ? 0 : twinProgress;
+    twPlayBtn.textContent = 'Pause';
+    const loopMs = 6500;
+    const tick = (now) => {
+      if (!twinAnimating || activeSub !== 'twin') {
+        stopTwinAnim();
+        return;
+      }
+      const next = twinAnimBaseProg + (now - twinAnimStartMs) / loopMs;
+      twinProgress = next >= 1 ? 1 : next;
+      twProg.value = String(Math.round(twinProgress * 100));
+      renderTwin();
+      if (twinProgress >= 1) {
+        stopTwinAnim();
+        return;
+      }
+      twinRafId = requestAnimationFrame(tick);
+    };
+    twinRafId = requestAnimationFrame(tick);
+  }
+
+  twPlayBtn.addEventListener('click', () => {
+    if (twinAnimating) stopTwinAnim();
+    else startTwinAnim();
+  });
   twDist.addEventListener('input', () => { twinDistLy = Number(twDist.value); renderTwin(); });
   twBeta.addEventListener('input', () => { twinBeta = Number(twBeta.value) / 1000; renderTwin(); });
-  twProg.addEventListener('input', () => { twinProgress = Number(twProg.value) / 100; renderTwin(); });
+  twProg.addEventListener('input', () => { stopTwinAnim(); twinProgress = Number(twProg.value) / 100; renderTwin(); });
+  twinControls.querySelector('#tw-export-card').addEventListener('click', async () => {
+    try {
+      const res = engine.journeys.twinParadoxRoundTrip(twinDistLy * engine.constants.ly.value, twinBeta).value;
+      const earthYr = engine.units.sToYears(res.earthTime_s);
+      const shipYr = engine.units.sToYears(res.travelerTime_s);
+      const jumpYr = 2 * twinBeta * twinDistLy;
+      const info = await exportVerticalCardPng({
+        title: `Twin Paradox: ${twinDistLy.toFixed(1)} ly @ ${twinBeta.toFixed(3)}c`,
+        subtitle: 'Instant turnaround switches inertial frames and ages Earth vs Ship asymmetrically',
+        tierLabel: 'EXACT',
+        tierColor: '#2DD4BF',
+        rows: [
+          { label: 'Earth Calendar Time', value: `${earthYr.toFixed(3)} yr`, color: '#E6EDF5' },
+          { label: 'Ship Cabin Time (Proper)', value: `${shipYr.toFixed(3)} yr`, color: '#2DD4BF' },
+          { label: 'Final Age Gap', value: `${(earthYr - shipYr).toFixed(3)} yr`, color: '#38BDF8' },
+          { label: 'Now-Slice Jump (2*beta*D)', value: `+${jumpYr.toFixed(2)} yr`, color: '#F59E0B' },
+        ],
+        footerNote: `Lorentz gamma = ${res.gamma.toFixed(4)}. Proper time equals worldline geometric length.`,
+        sourceText: 'RelativMap · Flat Minkowski SR',
+        filename: 'relativmap-twin-paradox.png',
+        exporter: exportDialog ? (opts) => exportDialog.exportFile(opts) : null,
+      });
+      if (info.method === 'download') toast(`Exported ${info.width}×${info.height} PNG`);
+    } catch (err) {
+      toast(`Export failed: ${err.message}`);
+    }
+  });
 
   function renderTwin() {
     const res = engine.journeys.twinParadoxRoundTrip(twinDistLy * engine.constants.ly.value, twinBeta);
@@ -312,6 +395,9 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       </div>
       <div class="metric-grid" id="tp-metrics" style="margin-top:10px;"></div>
       <div class="callout" id="tp-callout" style="margin-top:10px;"></div>
+      <div class="btn-row" style="margin-top:10px;">
+        <button type="button" class="btn btn-sr" id="tp-export-card">Export 1080×1920 Card</button>
+      </div>
     </div>
   `;
   const tpPhase = pingControls.querySelector('#tp-phase');
@@ -326,6 +412,65 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     } else {
       toast('Sending slowed Mars radar pulse...');
       solarRenderer.triggerPing(1800, () => toast('Mars echo returned!'));
+    }
+  });
+  pingControls.querySelector('#tp-export-card').addEventListener('click', async () => {
+    try {
+      let spec;
+      if (pingMode === 'moon') {
+        const lt = engine.journeys.lightTravelTime(384400000).value;
+        spec = {
+          title: 'Moon Radio Lag: Wait 2.56 Seconds',
+          subtitle: 'Exact finite light-speed round-trip delay at 384,400 km',
+          tierLabel: 'EXACT',
+          tierColor: '#2DD4BF',
+          rows: [
+            { label: 'Mean Earth–Moon Distance', value: '384,400 km', color: '#E6EDF5' },
+            { label: 'One-Way Light Travel', value: `${lt.toFixed(3)} s`, color: '#2DD4BF' },
+            { label: 'Round-Trip Radio Echo', value: `${(lt * 2).toFixed(3)} s`, color: '#38BDF8' },
+            { label: 'Signal Speed', value: '299,792.458 km/s', color: '#F59E0B' },
+          ],
+          footerNote: 'Every Apollo voice exchange carried this built-in 2.56-second pause.',
+          sourceText: 'RelativMap · NASA Earth Fact Sheet / SI 2019',
+          filename: 'relativmap-moon-ping.png',
+        };
+      } else {
+        const AU = engine.constants.AU.value;
+        const rSun = engine.constants.R_sun.value;
+        const rE = AU;
+        const rM = 1.524 * AU;
+        const phi = (marsPhaseDeg * Math.PI) / 180;
+        const dx = rM * Math.cos(phi) - rE;
+        const dy = rM * Math.sin(phi);
+        const dist_m = Math.hypot(dx, dy);
+        const tProj = -(rE * dx) / (dist_m * dist_m);
+        const b_m = Math.abs(rE * dy) / dist_m;
+        const passesSolar = tProj > 0 && tProj < 1;
+        const lt = engine.journeys.lightTravelTime(dist_m).value;
+        const sh = passesSolar && b_m > rSun ? engine.gr.shapiroDelay(rE, rM, b_m).value : null;
+        spec = {
+          title: `Mars Conjunction (${marsPhaseDeg.toFixed(1)} deg)`,
+          subtitle: 'Shapiro gravitational time delay bends radio clocks near the Sun',
+          tierLabel: 'WEAK-FIELD',
+          tierColor: '#F59E0B',
+          rows: [
+            { label: 'Earth–Mars Distance', value: `${(dist_m / AU).toFixed(3)} AU`, color: '#E6EDF5' },
+            { label: '1-Way Light Time', value: `${(lt / 60).toFixed(2)} min`, color: '#2DD4BF' },
+            { label: 'Impact Parameter b', value: `${(b_m / rSun).toFixed(2)} R_sun`, color: '#38BDF8' },
+            { label: 'Shapiro GR Round-Trip', value: sh ? `+${(sh.roundTrip_s * 1e6).toFixed(1)} us` : passesSolar ? 'SOLAR BLACKOUT' : 'Same side (N/A)', color: '#F59E0B' },
+          ],
+          footerNote: 'Grazing signals near the solar limb pick up ~200+ us of extra spacetime delay.',
+          sourceText: 'RelativMap · Shapiro (1964) / Viking & Cassini Tests',
+          filename: 'relativmap-shapiro-mars.png',
+        };
+      }
+      const info = await exportVerticalCardPng({
+        ...spec,
+        exporter: exportDialog ? (opts) => exportDialog.exportFile(opts) : null,
+      });
+      if (info.method === 'download') toast(`Exported ${info.width}×${info.height} PNG`);
+    } catch (err) {
+      toast(`Export failed: ${err.message}`);
     }
   });
 
@@ -497,6 +642,8 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
 
   function switchSub(name) {
     activeSub = name;
+    if (name !== 'twin') stopTwinAnim();
+    if (name !== 'ping') solarRenderer.stopPing();
     container.querySelectorAll('[data-tsub]').forEach((b) => b.classList.toggle('active', b.dataset.tsub === name));
     voyagesEl.style.display = name === 'voyages' ? 'flex' : 'none';
     twinPanel.style.display = name === 'twin' ? 'flex' : 'none';
@@ -517,6 +664,10 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   return {
     onShow() {
       switchSub(activeSub);
+    },
+    onHide() {
+      stopTwinAnim();
+      solarRenderer.stopPing();
     },
     onGazetteerChange() {},
   };

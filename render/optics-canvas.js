@@ -13,7 +13,14 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag } = {})
 
   let lensState = { srcX: 0.45, srcY: 0.0, thetaE: 1.0 };
   let eclipseState = { showGR: true, showNewton: true, exag: 600 };
-  let orbitState = { points: [], newtonPoints: [], ellTilde: 3.8, plunged: false };
+  let orbitState = { points: [], newtonPoints: [], ellTilde: 3.8, plunged: false, cursorFrac: -1 };
+  let orbitRafId = null;
+  let orbitAnimRunning = false;
+  let orbitAnimStartMs = 0;
+
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   function resize() {
     const rect = canvas.parentElement?.getBoundingClientRect();
@@ -27,13 +34,46 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag } = {})
     draw();
   }
 
+  function stopOrbitAnim() {
+    if (orbitRafId !== null) {
+      cancelAnimationFrame(orbitRafId);
+      orbitRafId = null;
+    }
+    orbitAnimRunning = false;
+  }
+
+  function startOrbitAnim(durationMs = 8000) {
+    stopOrbitAnim();
+    if (prefersReducedMotion || mode !== 'orbits' || orbitState.points.length < 2) {
+      orbitState.cursorFrac = 0.25;
+      draw();
+      return false;
+    }
+    orbitAnimRunning = true;
+    orbitAnimStartMs = performance.now();
+    const tick = (now) => {
+      if (!orbitAnimRunning || mode !== 'orbits') {
+        stopOrbitAnim();
+        return;
+      }
+      const p = ((now - orbitAnimStartMs) % durationMs) / durationMs;
+      orbitState.cursorFrac = p;
+      draw();
+      orbitRafId = requestAnimationFrame(tick);
+    };
+    orbitRafId = requestAnimationFrame(tick);
+    return true;
+  }
+
   function setLensing(patch) {
+    stopOrbitAnim();
     mode = 'lensing';
     lensState = { ...lensState, ...patch };
     draw();
   }
 
   function setEclipse(patch) {
+    stopOrbitAnim();
     mode = 'eclipse';
     eclipseState = { ...eclipseState, ...patch };
     draw();
@@ -266,6 +306,19 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag } = {})
         else ctx.lineTo(px, py);
       });
       ctx.stroke();
+
+      // Animated particle cursor tracing the rosette when active
+      if (orbitState.cursorFrac >= 0) {
+        const idx = Math.min(pts.length - 1, Math.max(0, Math.floor(orbitState.cursorFrac * (pts.length - 1))));
+        const pt = pts[idx];
+        ctx.fillStyle = '#2DD4BF';
+        ctx.beginPath();
+        ctx.arc(cx + pt.x * scale, cy - pt.y * scale, 4.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#080B10';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
     }
 
     // Central event horizon (1 r_s)
@@ -325,7 +378,11 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag } = {})
     setLensing,
     setEclipse,
     setOrbits,
+    startOrbitAnim,
+    stopOrbitAnim,
+    isOrbitAnimating: () => orbitAnimRunning,
     destroy() {
+      stopOrbitAnim();
       ro?.disconnect();
     },
   };

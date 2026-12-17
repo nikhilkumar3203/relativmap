@@ -25,22 +25,23 @@ git bundle create ../relativmap-backup.bundle --all
 6. Open the Pages URL in Chrome on your phone → **Add to Home screen / Install app** → works fully offline (even in Airplane Mode)!
 
 ## 4. Build an Installable Android APK (Zero Laptop SDK)
-1. In GitHub **Actions → Build Android APK (Capacitor)**, tap **Run workflow** (or push a tag like `v1.3.0`).
-2. The Ubuntu cloud runner temporarily installs Capacitor 6 (`@capacitor/core`, `@capacitor/cli`, `@capacitor/android`, `@capacitor/filesystem`, `@capacitor/share` with `--no-save`, never committed to the repo), runs `node --test`, stages `www/`, runs `npx cap sync android`, and compiles **`app-debug.apk`** with Java 17.
-3. Download the **`relativmap-debug-apk`** artifact from the workflow run right onto your phone and install it.
+1. In GitHub **Actions → Build Android APK (Capacitor)**, tap **Run workflow** (or push a tag like `v1.4.0`).
+2. The Ubuntu cloud runner temporarily installs Capacitor 6 (`@capacitor/core`, `@capacitor/cli`, `@capacitor/android`, `@capacitor/filesystem`, `@capacitor/share` with `--no-save`, never committed to the repo), runs `node --test`, stages `www/`, runs `npx cap sync android`, sets monotonic `versionCode` / `versionName` via `tools/configure-android-release.mjs`, and builds APKs with Java 17.
+3. Download **`relativmap-release-apk`** (`app-release.apk`) when signing secrets are configured, or `relativmap-debug-apk` (`app-debug.apk`) otherwise.
 
-### Optional Signed Release APK
-If you want a signed release APK (for long-term updates or distribution), add these 4 **GitHub Repository Secrets** (never commit `.jks`/`.keystore` files!):
-- `ANDROID_KEYSTORE_BASE64` — base64-encoded keystore file
+### Optional Persistent Signed Release APK
+When you're ready for seamless in-place APK upgrades, add these 4 encrypted **GitHub Repository Secrets** (keep your `.jks`/`.keystore` backup outside the git repo, never commit keystores!):
+- `ANDROID_KEYSTORE_BASE64` — base64-encoded PKCS12 keystore
 - `ANDROID_KEYSTORE_PASS` — keystore password
 - `ANDROID_KEY_ALIAS` — key alias
 - `ANDROID_KEY_PASS` — key password
 
-When all 4 secrets are present, `build-apk.yml` automatically builds, signs, and uploads `relativmap-release-apk` too (deleting the temporary decoded keystore immediately after Gradle finishes).
+Whenever all 4 secrets are set, `build-apk.yml` automatically signs **`app-release.apk`**, checks its signature with `apksigner verify --print-certs`, wipes the temporary keystore file immediately (`if: always()`), and uploads `relativmap-release-apk` with monotonic `versionCode` (`MAJOR*10000 + MINOR*100 + PATCH`, e.g., `1.4.0` → `10400`).
 
-## 5. Offline-Hardened History (`v1.2.0` → `v1.3.0`)
+## 5. Offline-Hardened History (`v1.2.0` → `v1.4.0`)
 - **`v1.2.0` Pre-APK Hardening (`ui/export-helper.js`):** Hardens PNG card (`1080×1920`) and JSON backups across desktop Chrome, Android Chrome PWAs (delayed `URL.revokeObjectURL`), native Android Share/Filesystem plugins, and in-app Preview / Copy JSON fallback; `core/gazetteer.js` safely recovers if `localStorage` contains malformed JSON.
 - **`v1.3.0` Blueprint Finale (`Stage 6`):** Adds Velocity's **Andromeda Paradox Simultaneity Sweeper** (`-10 ↔ +10 m/s`), **Tap-Anywhere Atlas Custom Pin** with editable elevation and one-tap Save to Gazetteer, Gravity's **Black Hole Scale-Shadow Overlay**, `@capacitor/filesystem` + `@capacitor/share` APK CI linking, `actions/setup-java@v5`, and synced **User Manual** documentation.
+- **`v1.4.0` Motion, Custom BH & Universal Cards (`Stage 7`):** Adds `Polar` Hafele–Keating meridian track (`gr.hafeleKeatingIdealized`), Custom Black Hole mass slider (`0.5 M☉ ↔ 10¹⁰ M☉`), `▶ Animate` orbit & Twin Paradox playback, `Swap A ↔ B` corridor reversal in Atlas, universal `1080×1920` PNG Explainer Card buttons across **all 4 science workspaces**, `tools/configure-android-release.mjs` monotonic `versionCode`/`versionName` + `apksigner` CI readiness, and synced `v1.4.0` User Manual.
 
 ## 6. Offline Map Packs
 - **Default (`110m`, 177 features):** ~106 KB raw (~39 KB gzipped), precached immediately in `sw.js`.
