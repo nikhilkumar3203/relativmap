@@ -25,8 +25,8 @@ git bundle create ../relativmap-backup.bundle --all
 6. Open the Pages URL in Chrome on your phone → **Add to Home screen / Install app** → works fully offline (even in Airplane Mode)!
 
 ## 4. Build an Installable Android APK (Zero Laptop SDK)
-1. In GitHub **Actions → Build Android APK (Capacitor)**, tap **Run workflow** (or push a tag like `v1.0.0`).
-2. The Ubuntu cloud runner temporarily installs Capacitor 6 (`--no-save`, never committed to the repo), runs `node --test`, stages `www/`, runs `npx cap sync android`, and compiles **`app-debug.apk`** with Java 17.
+1. In GitHub **Actions → Build Android APK (Capacitor)**, tap **Run workflow** (or push a tag like `v1.3.0`).
+2. The Ubuntu cloud runner temporarily installs Capacitor 6 (`@capacitor/core`, `@capacitor/cli`, `@capacitor/android`, `@capacitor/filesystem`, `@capacitor/share` with `--no-save`, never committed to the repo), runs `node --test`, stages `www/`, runs `npx cap sync android`, and compiles **`app-debug.apk`** with Java 17.
 3. Download the **`relativmap-debug-apk`** artifact from the workflow run right onto your phone and install it.
 
 ### Optional Signed Release APK
@@ -38,10 +38,9 @@ If you want a signed release APK (for long-term updates or distribution), add th
 
 When all 4 secrets are present, `build-apk.yml` automatically builds, signs, and uploads `relativmap-release-apk` too (deleting the temporary decoded keystore immediately after Gradle finishes).
 
-## 5. Pre-APK Hardening (`v1.2.0`)
-- **`ui/export-helper.js`:** Hardens PNG card (`1080×1920`) and JSON backups across desktop Chrome, Android Chrome PWAs (delayed `URL.revokeObjectURL`), and Capacitor Android WebViews (optional native `Filesystem`/`Share`, Web Share Level 2, and in-app Preview / Copy JSON fallback dialog).
-- **Resilient storage:** `core/gazetteer.js` safely recovers to the built-in 16-entry gazetteer if `localStorage` contains malformed JSON.
-- **Version parity:** `package.json` and the searchable in-app **User Manual** (`ui/manual-content.js`) are both synced to `v1.2.0`.
+## 5. Offline-Hardened History (`v1.2.0` → `v1.3.0`)
+- **`v1.2.0` Pre-APK Hardening (`ui/export-helper.js`):** Hardens PNG card (`1080×1920`) and JSON backups across desktop Chrome, Android Chrome PWAs (delayed `URL.revokeObjectURL`), native Android Share/Filesystem plugins, and in-app Preview / Copy JSON fallback; `core/gazetteer.js` safely recovers if `localStorage` contains malformed JSON.
+- **`v1.3.0` Blueprint Finale (`Stage 6`):** Adds Velocity's **Andromeda Paradox Simultaneity Sweeper** (`-10 ↔ +10 m/s`), **Tap-Anywhere Atlas Custom Pin** with editable elevation and one-tap Save to Gazetteer, Gravity's **Black Hole Scale-Shadow Overlay**, `@capacitor/filesystem` + `@capacitor/share` APK CI linking, `actions/setup-java@v5`, and synced **User Manual** documentation.
 
 ## 6. Offline Map Packs
 - **Default (`110m`, 177 features):** ~106 KB raw (~39 KB gzipped), precached immediately in `sw.js`.

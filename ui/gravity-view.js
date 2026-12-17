@@ -24,13 +24,33 @@ const LADDER_PRESETS = [
 ];
 
 const SCALE_COMPARISONS = {
-  earth: 'Coin-sized (~8.9 mm marble) — Earth compressed into a pea!',
+  earth: 'Coin-sized (~8.87 mm radius) — Earth compressed smaller than a marble!',
   sun: 'Town-sized (~2.95 km radius) — fits inside a single city district.',
   'white-dwarf-ref': 'Small-hill radius (~1.77 km) — packed inside 7,000 km sphere.',
   'neutron-star-ref': 'r_s = 4.13 km inside a 10 km star (compactness ~41%!).',
   'sgr-a-star': 'r_s ~ 0.085 AU (~12.7M km) — fits inside Mercury’s orbit (~0.39 AU).',
   'm87-star': 'r_s ~ 128 AU — over 4× wider than Neptune’s orbit (~30 AU)!',
 };
+
+function getShadowScaleReference(bodyId, rs_m, constants) {
+  const AU = constants.AU.value;
+  switch (bodyId) {
+    case 'earth':
+      return { refRatio: 0.012 / rs_m, refLabel: 'Standard coin (~12 mm half-width)' };
+    case 'sun':
+      return { refRatio: 5000 / rs_m, refLabel: 'City sector (5 km ring)' };
+    case 'white-dwarf-ref':
+      return { refRatio: 5000 / rs_m, refLabel: 'City sector (5 km vs 1.77 km r_s)' };
+    case 'neutron-star-ref':
+      return { refRatio: 10000 / rs_m, refLabel: '10 km NS surface (~2.42 r_s)' };
+    case 'sgr-a-star':
+      return { refRatio: (0.387 * AU) / rs_m, refLabel: 'Mercury orbit (~0.39 AU ~ 4.55 r_s)' };
+    case 'm87-star':
+      return { refRatio: (30.07 * AU) / rs_m, refLabel: 'Neptune orbit (~30.1 AU ~ 0.23 r_s)' };
+    default:
+      return { refRatio: 2.5, refLabel: '2.5 r_s reference' };
+  }
+}
 
 export function mountGravityView(container, { engine, inspector }) {
   container.innerHTML = `
@@ -113,6 +133,7 @@ export function mountGravityView(container, { engine, inspector }) {
   const orbitsRenderer = createOpticsRenderer(container.querySelector('#orbits-canvas'), engine.lensing);
 
   let activeSub = 'ladder';
+  let spacetimeVisualMode = 'flamm'; // 'flamm' | 'shadow'
   let ladderHeight_m = 20189000; // start on GPS
   let ladderMode = 'orbital'; // 'static' | 'orbital'
   let selectedBodyId = 'neutron-star-ref';
@@ -331,8 +352,13 @@ export function mountGravityView(container, { engine, inspector }) {
         <span id="st-flamm-badge"></span>
       </div>
       <ul class="guide-points">
-        <li><strong>Pick an object &amp; slide radius:</strong> teal dot shows your hovering observer outside the event horizon (<span class="mono">r_s</span>); markers show photon sphere (<span class="mono">1.5</span>), apparent shadow (<span class="mono">2.6*</span>), and ISCO (<span class="mono">3.0</span>).</li>
+        <li><strong>Flamm Slice vs Scale-Shadow:</strong> switch views to compare curved spatial rulers against the <span class="mono">2.6 r_s</span> EHT shadow disk scaled beside real objects.</li>
+        <li><strong>Pick an object &amp; slide radius:</strong> teal dot shows your hovering observer outside <span class="mono">r_s</span>.</li>
       </ul>
+      <div class="pill-row" style="margin-bottom:8px;">
+        <button type="button" class="pill-btn active active-gr" id="st-mode-flamm">Flamm Spatial Slice</button>
+        <button type="button" class="pill-btn" id="st-mode-shadow">Scale-Shadow Overlay</button>
+      </div>
       <div class="pill-row" id="st-body-pills"></div>
       <div class="field" style="margin-top:10px;">
         <label for="st-radius-slider">Observer Radius: <span id="st-radius-label" class="mono" style="color:var(--color-exact);"></span></label>
@@ -353,6 +379,10 @@ export function mountGravityView(container, { engine, inspector }) {
     stBodyPills.appendChild(btn);
   }
   const stSlider = spacetimeControls.querySelector('#st-radius-slider');
+  const stModeFlammBtn = spacetimeControls.querySelector('#st-mode-flamm');
+  const stModeShadowBtn = spacetimeControls.querySelector('#st-mode-shadow');
+  stModeFlammBtn.addEventListener('click', () => { spacetimeVisualMode = 'flamm'; renderSpacetime(); });
+  stModeShadowBtn.addEventListener('click', () => { spacetimeVisualMode = 'shadow'; renderSpacetime(); });
   stSlider.addEventListener('input', () => { radiusSliderVal = Number(stSlider.value); renderSpacetime(); });
 
   function renderSpacetime() {
@@ -368,16 +398,51 @@ export function mountGravityView(container, { engine, inspector }) {
     const shadowRes = engine.gr.shadowCriticalImpactParameter(rs_m);
     const flammRes = engine.gr.flammEmbeddingZ(r_m, rs_m);
     const dOpts = { auM: engine.constants.AU.value, lyM: engine.constants.ly.value };
+    const scaleRef = getShadowScaleReference(body.id, rs_m, engine.constants);
 
-    flammRenderer.setFlamm({ bodyName: body.name, rRatio, dtauOverDt: clockRes.value.dtauOverDt, surfaceRatio });
+    stModeFlammBtn.className = `pill-btn ${spacetimeVisualMode === 'flamm' ? 'active active-gr' : ''}`;
+    stModeShadowBtn.className = `pill-btn ${spacetimeVisualMode === 'shadow' ? 'active active-warn' : ''}`;
+
+    if (spacetimeVisualMode === 'shadow') {
+      flammRenderer.setShadowOverlay({
+        bodyId: body.id,
+        bodyName: body.name,
+        rRatio,
+        rsLabel: engine.units.formatDistance(rs_m, dOpts),
+        shadowLabel: engine.units.formatDistance(shadowRes.value, dOpts),
+        refLabel: scaleRef.refLabel,
+        refRatio: scaleRef.refRatio,
+      });
+    } else {
+      flammRenderer.setFlamm({ bodyName: body.name, rRatio, dtauOverDt: clockRes.value.dtauOverDt, surfaceRatio });
+    }
     stBodyPills.querySelectorAll('button').forEach((btn) => {
       btn.className = `pill-btn ${btn.dataset.bid === body.id ? 'active active-gr' : ''}`;
     });
     spacetimeControls.querySelector('#st-radius-label').textContent = `${rRatio.toFixed(2)} r_s (${engine.units.formatDistance(r_m, dOpts)})`;
     const badgeSlot = spacetimeControls.querySelector('#st-flamm-badge');
     badgeSlot.innerHTML = '';
-    badgeSlot.appendChild(inspector.makeBadgeButton(flammRes, "Flamm's Paraboloid Embedding"));
-    spacetimeControls.querySelector('#st-callout').innerHTML = `<strong>Scale Intuition:</strong> ${escapeHtml(SCALE_COMPARISONS[body.id] ?? '')}<br /><em>Flamm&rsquo;s paraboloid visualizes stretched radial rulers (<span class="mono">ds_r = dr/&radic;(1&minus;r_s/r)</span>), <strong>not</strong> a physical funnel pulling masses downward.</em>`;
+    const scaleOverlayBadge = engine.accuracy.createScienceResult({
+      value: shadowRes.value,
+      unit: 'm',
+      tier: engine.accuracy.ACCURACY_TIERS.HYPOTHETICAL,
+      model: 'gr-black-hole-scale-shadow-comparison',
+      validRange: 'Scale size intuition only (no physical Earth/Sun collapse simulated)',
+      approximationNote: 'Compares analytical Schwarzschild r_s and 2.598 r_s shadow radius against familiar objects or planetary orbits.',
+      sourceRef: 'Schwarzschild (1916); EHT Collaboration (2019, 2022)',
+      representation: engine.accuracy.REPRESENTATIONS.GEOMETRIC,
+    });
+    badgeSlot.appendChild(
+      spacetimeVisualMode === 'shadow'
+        ? inspector.makeBadgeButton(scaleOverlayBadge, 'Black Hole Scale-Shadow Overlay')
+        : inspector.makeBadgeButton(flammRes, "Flamm's Paraboloid Embedding"),
+    );
+    const calloutEl = spacetimeControls.querySelector('#st-callout');
+    calloutEl.className = `callout ${spacetimeVisualMode === 'shadow' ? 'warn' : 'gr'}`;
+    calloutEl.innerHTML =
+      spacetimeVisualMode === 'shadow'
+        ? `<strong>Scale Comparison Only (Hypothetical):</strong> ${escapeHtml(SCALE_COMPARISONS[body.id] ?? '')}<br /><em>Shows geometric sizes side-by-side (<span class="mono">${escapeHtml(scaleRef.refLabel)}</span>) — does <strong>not</strong> imply Earth or the Sun can collapse into black holes.</em>`
+        : `<strong>Scale Intuition:</strong> ${escapeHtml(SCALE_COMPARISONS[body.id] ?? '')}<br /><em>Flamm&rsquo;s paraboloid visualizes stretched radial rulers (<span class="mono">ds_r = dr/&radic;(1&minus;r_s/r)</span>), <strong>not</strong> a physical funnel pulling masses downward.</em>`;
 
     const metrics = spacetimeControls.querySelector('#st-metrics');
     metrics.innerHTML = '';

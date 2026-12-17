@@ -14,6 +14,7 @@ const ALLOWED_KEYS = new Set([
   'activeWorkspace',
   'originId',
   'destId',
+  'destLabel',
   'distance_m',
   'altA_m',
   'altB_m',
@@ -30,6 +31,7 @@ export function createExperimentBus(initialOverrides = {}) {
     activeWorkspace: 'atlas',
     originId: 'in-jamshedpur',
     destId: 'us-new-york',
+    destLabel: null,
     distance_m: 12661540,
     altA_m: 159,
     altB_m: 10,
@@ -69,6 +71,12 @@ export function createExperimentBus(initialOverrides = {}) {
       }
       if (key === 'representationMode' && !REP_MODES.includes(value)) {
         throw new PhysicsValidationError('INVALID_REP_MODE', `Invalid representationMode "${String(value)}"`, {
+          field: key,
+          value,
+        });
+      }
+      if (key === 'destLabel' && value !== null && typeof value !== 'string') {
+        throw new PhysicsValidationError('INVALID_DEST_LABEL', 'destLabel must be a string or null', {
           field: key,
           value,
         });

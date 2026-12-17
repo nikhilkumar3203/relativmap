@@ -8,7 +8,7 @@ import { decodeWorldCountries } from '../render/projections.js';
 import { createGlobeRenderer } from '../render/globe-canvas.js';
 import { escapeHtml } from './badges.js';
 
-export function mountAtlasView(container, { engine, countriesTopo, inspector, toast }) {
+export function mountAtlasView(container, { engine, countriesTopo, inspector, toast, onGazetteerChange }) {
   const countriesGeo = decodeWorldCountries(countriesTopo);
 
   container.innerHTML = `
@@ -16,7 +16,7 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
       <div>
         <ul class="guide-points">
           <li><strong>Drag</strong> the globe to rotate; use <strong>+ / &minus; / Home</strong> buttons to zoom or re-center on Origin (A).</li>
-          <li><strong>Tap any pin</strong> on the map to set it as Destination (B). No GPS or location permission is ever used.</li>
+          <li><strong>Tap any pin OR tap anywhere on Earth</strong> to place Destination (B) — custom map taps let you tweak elevation or save to your Gazetteer.</li>
         </ul>
         <div class="canvas-stage globe-stage">
           <canvas id="atlas-canvas" aria-label="Interactive offline Earth globe and map"></canvas>
@@ -61,6 +61,26 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
             <button type="button" class="pill-btn" data-proj="mercator">Mercator</button>
             <button type="button" class="pill-btn" id="atlas-tissot-btn">Tissot Shield</button>
             <button type="button" class="pill-btn" id="atlas-50m-btn" title="Lazy-load optional 50m detailed borders (739 KB raw)">50m Map</button>
+          </div>
+          <div id="atlas-tap-card" style="display:none; margin-top:10px;">
+            <hr class="divider" />
+            <ul class="guide-points" style="margin-top:8px;">
+              <li><strong>Custom Tapped Destination:</strong> set its altitude in meters above sea level to check elevation clock shifts, or save it permanently into <em>Verify</em>.</li>
+            </ul>
+            <div class="field-grid">
+              <div class="field">
+                <label for="atlas-tap-name">Pin Label</label>
+                <input id="atlas-tap-name" type="text" placeholder="Dropped Pin" />
+              </div>
+              <div class="field">
+                <label for="atlas-tap-elev">Elevation (m, sea level)</label>
+                <input id="atlas-tap-elev" type="number" step="any" min="-11000" max="100000" value="0" />
+              </div>
+            </div>
+            <div class="btn-row" style="margin-top:8px;">
+              <button type="button" class="btn btn-sm btn-primary" id="atlas-tap-save">Save to Gazetteer</button>
+              <button type="button" class="btn btn-sm" id="atlas-tap-clear">Clear Custom Pin</button>
+            </div>
           </div>
         </div>
 
@@ -117,6 +137,11 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
   const metricsEl = container.querySelector('#atlas-metrics');
   const calloutEl = container.querySelector('#atlas-callout');
   const projBadgeSlot = container.querySelector('#atlas-proj-badge-slot');
+  const tapCard = container.querySelector('#atlas-tap-card');
+  const tapNameInput = container.querySelector('#atlas-tap-name');
+  const tapElevInput = container.querySelector('#atlas-tap-elev');
+  const tapSaveBtn = container.querySelector('#atlas-tap-save');
+  const tapClearBtn = container.querySelector('#atlas-tap-clear');
 
   let projMode = 'orthographic';
   let showTissot = false;
@@ -125,6 +150,7 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
   let layer = 'light';
   let gpsDays = 1;
   let gpsEinsteinOff = true;
+  let droppedDest = null;
 
   const renderer = createGlobeRenderer(canvas, countriesGeo, {
     onSelectEntry(entry) {
@@ -133,8 +159,27 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
         toast(`${entry.name} is already Origin (A)`);
         return;
       }
-      engine.bus.publish({ destId: entry.id, altB_m: entry.elevation_m });
+      if (entry.id !== 'custom-tap-pin') droppedDest = null;
+      engine.bus.publish({ destId: entry.id, destLabel: null, altB_m: entry.elevation_m });
       toast(`Destination set to ${entry.name}`);
+      if (layer === 'light') renderer.replayPulse();
+    },
+    onTapCoordinates({ lat, lon }) {
+      const label = `Pin (${lat.toFixed(2)}°, ${lon.toFixed(2)}°)`;
+      droppedDest = {
+        id: 'custom-tap-pin',
+        name: label,
+        region: 'Map Tap',
+        country: 'Custom',
+        kind: 'custom',
+        lat,
+        lon,
+        elevation_m: Number.isFinite(Number(tapElevInput.value)) ? Number(tapElevInput.value) : 0,
+      };
+      tapNameInput.value = label;
+      tapElevInput.value = String(droppedDest.elevation_m);
+      engine.bus.publish({ destId: droppedDest.id, destLabel: droppedDest.name, altB_m: droppedDest.elevation_m });
+      toast(`Dropped pin at ${lat.toFixed(2)}°, ${lon.toFixed(2)}°`);
       if (layer === 'light') renderer.replayPulse();
     },
   });
@@ -145,15 +190,22 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
     const home = engine.gazetteer.getHomeCity();
 
     let originId = surfaceEntries.some((e) => e.id === snap.originId) ? snap.originId : home?.id;
-    let destId = surfaceEntries.some((e) => e.id === snap.destId && e.id !== originId)
-      ? snap.destId
-      : surfaceEntries.find((e) => e.id !== originId)?.id;
+    let destId;
+    if (droppedDest && snap.destId === droppedDest.id) {
+      destId = droppedDest.id;
+    } else {
+      destId = surfaceEntries.some((e) => e.id === snap.destId && e.id !== originId)
+        ? snap.destId
+        : surfaceEntries.find((e) => e.id !== originId)?.id;
+    }
 
-    const optionsHtml = surfaceEntries
+    const baseOptions = surfaceEntries
       .map((e) => `<option value="${escapeHtml(e.id)}">${escapeHtml(e.name)} (${escapeHtml(e.country)})</option>`)
       .join('');
-    originSel.innerHTML = optionsHtml;
-    destSel.innerHTML = optionsHtml;
+    originSel.innerHTML = baseOptions;
+    destSel.innerHTML = droppedDest
+      ? `${baseOptions}<option value="${escapeHtml(droppedDest.id)}">${escapeHtml(droppedDest.name)} (Tapped Pin)</option>`
+      : baseOptions;
     if (originId) originSel.value = originId;
     if (destId) destSel.value = destId;
     return { originId, destId, surfaceEntries };
@@ -182,29 +234,36 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
   function update() {
     const { originId, destId, surfaceEntries } = populateSelects();
     const origin = engine.gazetteer.getById(originId);
-    const dest = engine.gazetteer.getById(destId);
+    const dest = droppedDest && destId === droppedDest.id ? droppedDest : engine.gazetteer.getById(destId);
     if (!origin || !dest) return;
+
+    tapCard.style.display = droppedDest && dest.id === droppedDest.id ? 'block' : 'none';
 
     const pathRes = engine.geo.lightPathComparison(origin, dest);
     const paths = pathRes.value;
     const arcRes = engine.geo.interpolateGreatCircle(origin, dest, 48);
     const gpsRes = engine.gr.gpsClockComparison();
     const driftRes = engine.geo.gpsDriftRadius(gpsRes.value.netUsPerDay, gpsDays);
-    const dh = dest.elevation_m - origin.elevation_m;
+    const dhRaw = dest.elevation_m - origin.elevation_m;
+    const dh = Math.max(-450000, Math.min(450000, dhRaw));
     const hShiftRes = engine.gr.weakFieldHeightClockShift(dh);
     const rotARes = engine.geo.earthRotationSpeedAtLat(origin.lat);
     const rotBRes = engine.geo.earthRotationSpeedAtLat(dest.lat);
 
     // Sync shared distance quietly if changed
     const snap = engine.bus.getSnapshot();
+    const nextDestLabel = droppedDest && dest.id === droppedDest.id ? droppedDest.name : null;
     if (
       snap.originId !== origin.id ||
       snap.destId !== dest.id ||
-      Math.abs(snap.distance_m - paths.arcDistance_m) > 1
+      snap.destLabel !== nextDestLabel ||
+      Math.abs(snap.distance_m - paths.arcDistance_m) > 1 ||
+      snap.altB_m !== dest.elevation_m
     ) {
       engine.bus.publish({
         originId: origin.id,
         destId: dest.id,
+        destLabel: nextDestLabel,
         distance_m: paths.arcDistance_m,
         altA_m: origin.elevation_m,
         altB_m: dest.elevation_m,
@@ -367,10 +426,62 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
   });
 
   destSel.addEventListener('change', () => {
+    if (droppedDest && destSel.value === droppedDest.id) {
+      engine.bus.publish({ destId: droppedDest.id, destLabel: droppedDest.name, altB_m: droppedDest.elevation_m });
+      return;
+    }
     const e = engine.gazetteer.getById(destSel.value);
     if (!e) return;
-    engine.bus.publish({ destId: e.id, altB_m: e.elevation_m });
+    droppedDest = null;
+    engine.bus.publish({ destId: e.id, destLabel: null, altB_m: e.elevation_m });
     if (layer === 'light') renderer.replayPulse();
+  });
+
+  tapElevInput.addEventListener('input', () => {
+    if (!droppedDest) return;
+    const val = Number(tapElevInput.value);
+    if (!Number.isFinite(val)) return;
+    droppedDest.elevation_m = val;
+    update();
+  });
+
+  tapNameInput.addEventListener('input', () => {
+    if (!droppedDest) return;
+    droppedDest.name = tapNameInput.value.trim() || `Pin (${droppedDest.lat.toFixed(2)}°, ${droppedDest.lon.toFixed(2)}°)`;
+  });
+
+  tapSaveBtn.addEventListener('click', () => {
+    if (!droppedDest) return;
+    try {
+      const name = tapNameInput.value.trim() || droppedDest.name;
+      const elev = Number(tapElevInput.value);
+      const id = `custom-tap-${Date.now().toString(36).slice(-5)}`;
+      const saved = engine.gazetteer.addCustomEntry({
+        id,
+        name,
+        region: 'Map Tap',
+        country: 'Custom',
+        kind: 'custom',
+        lat: droppedDest.lat,
+        lon: droppedDest.lon,
+        elevation_m: Number.isFinite(elev) ? elev : 0,
+      });
+      droppedDest = null;
+      engine.bus.publish({ destId: saved.id, destLabel: null, altB_m: saved.elevation_m });
+      onGazetteerChange?.();
+      toast(`Saved "${saved.name}" to Gazetteer`);
+    } catch (err) {
+      toast(err.message);
+    }
+  });
+
+  tapClearBtn.addEventListener('click', () => {
+    droppedDest = null;
+    const fallback = engine.gazetteer.list().find((e) => e.kind !== 'orbit' && e.id !== originSel.value);
+    if (fallback) {
+      engine.bus.publish({ destId: fallback.id, destLabel: null, altB_m: fallback.elevation_m });
+    }
+    update();
   });
 
   container.querySelectorAll('[data-proj]').forEach((btn) => {
@@ -469,7 +580,7 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
   });
 
   engine.bus.subscribe((_, patch) => {
-    if ('originId' in patch || 'destId' in patch) update();
+    if ('originId' in patch || 'destId' in patch || 'destLabel' in patch) update();
   });
 
   update();

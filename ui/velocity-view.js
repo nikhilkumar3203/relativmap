@@ -5,6 +5,7 @@
 
 import { createVelocityRenderer } from '../render/velocity-canvas.js';
 import { createTerrellRenderer } from '../render/terrell-canvas.js';
+import { createAndromedaRenderer } from '../render/andromeda-canvas.js';
 
 const MAX_ETA = 15; // cosh(15) ~ 1.63e6 (above Andromeda 1g peak ~14.78)
 
@@ -15,10 +16,12 @@ export function mountVelocityView(container, { engine, inspector }) {
         <ul class="guide-points">
           <li><strong>Ruler-Frame (MEASUREMENT):</strong> equal-time length measured by synchronized lab rulers (<span class="mono">L0/&gamma;</span>).</li>
           <li><strong>Camera View (OPTICAL):</strong> what a pinhole lens actually photographs (Terrell&ndash;Penrose rotation + Doppler colors).</li>
+          <li><strong>Andromeda Paradox:</strong> stroll at <span class="mono">&plusmn;1.4 m/s</span> and watch your tilted &ldquo;Now&rdquo; plane jump by <strong>&plusmn;4.33 days</strong> at Andromeda!</li>
         </ul>
         <div class="pill-row" style="margin-bottom:8px;" role="group" aria-label="Velocity representation mode">
           <button type="button" class="pill-btn active active-sr" id="vel-mode-meas">Ruler-Frame (MEASUREMENT)</button>
           <button type="button" class="pill-btn" id="vel-mode-opt">Camera View (OPTICAL / Terrell–Penrose)</button>
+          <button type="button" class="pill-btn" id="vel-mode-andromeda">Andromeda Paradox (Simultaneity)</button>
         </div>
         <div id="vel-shape-row" class="pill-row" style="display:none;margin-bottom:8px;">
           <button type="button" class="pill-btn active active-exact" id="vel-shape-cube">Wireframe Cube</button>
@@ -30,13 +33,16 @@ export function mountVelocityView(container, { engine, inspector }) {
         <div class="canvas-stage velocity-stage" id="vel-opt-stage" style="display:none;">
           <canvas id="terrell-canvas" aria-label="Terrell-Penrose optical appearance vs Lorentz contraction"></canvas>
         </div>
+        <div class="canvas-stage velocity-stage" id="vel-andromeda-stage" style="display:none;">
+          <canvas id="andromeda-canvas" aria-label="Andromeda Paradox simultaneity slice across cosmic distances"></canvas>
+        </div>
         <div class="callout" id="vel-mode-callout" style="margin-top:8px;">
           <strong>MEASUREMENT Mode:</strong> Equal-time coordinate ruler contraction (<span class="mono">L0 / gamma</span>) measured by synchronized clocks. Switch to <strong>Camera View</strong> to see what a pinhole lens actually photographs.
         </div>
       </div>
 
       <div class="list-stack">
-        <div class="card">
+        <div class="card" id="vel-rapidity-card">
           <div class="card-header">
             <h2 class="card-title">Rapidity Control (&eta; = artanh &beta;)</h2>
             <span id="vel-speed-readout" class="mono" style="color:var(--color-exact);font-weight:700;">0.000000c</span>
@@ -82,6 +88,28 @@ export function mountVelocityView(container, { engine, inspector }) {
           </div>
         </div>
 
+        <div class="card" id="vel-andromeda-card" style="display:none;">
+          <div class="card-header">
+            <h2 class="card-title">Walking Speed vs Andromeda (2.537 Mly)</h2>
+            <span id="vel-walk-readout" class="mono" style="color:var(--color-exact);font-weight:700;">+1.4 m/s</span>
+          </div>
+          <ul class="guide-points">
+            <li><strong>Positive (+ m/s)</strong> = walking <em>toward</em> Andromeda; <strong>Negative (&minus; m/s)</strong> = walking <em>away</em>. Notice &gamma; stays essentially <span class="mono">1.000000</span>, yet huge distance <span class="mono">D</span> magnifies <span class="mono">v&middot;D/c&sup2;</span> into days!</li>
+          </ul>
+          <div class="slider-row">
+            <button type="button" class="stepper-btn" id="vel-walk-minus" aria-label="Decrease walking speed">&minus;</button>
+            <input id="vel-walk-slider" type="range" min="-100" max="100" step="1" value="14" aria-label="Walking speed slider (tenths of m/s)" />
+            <button type="button" class="stepper-btn" id="vel-walk-plus" aria-label="Increase walking speed">+</button>
+          </div>
+          <div class="pill-row" style="margin-top:8px;">
+            <button type="button" class="pill-btn" data-walkms="-10">Sprint Away (&minus;10 m/s)</button>
+            <button type="button" class="pill-btn" data-walkms="-1.4">Walk Away (&minus;1.4 m/s)</button>
+            <button type="button" class="pill-btn" data-walkms="0">Stand Still (0)</button>
+            <button type="button" class="pill-btn active active-exact" data-walkms="1.4">Walk Toward (+1.4 m/s)</button>
+            <button type="button" class="pill-btn" data-walkms="10">Sprint Toward (+10 m/s)</button>
+          </div>
+        </div>
+
         <div class="card">
           <div class="card-header">
             <h2 class="card-title">Relativistic Readouts</h2>
@@ -101,23 +129,33 @@ export function mountVelocityView(container, { engine, inspector }) {
 
   const canvas = container.querySelector('#velocity-canvas');
   const terrellCanvas = container.querySelector('#terrell-canvas');
+  const andromedaCanvas = container.querySelector('#andromeda-canvas');
   const measStage = container.querySelector('#vel-meas-stage');
   const optStage = container.querySelector('#vel-opt-stage');
+  const andromedaStage = container.querySelector('#vel-andromeda-stage');
+  const rapidityCard = container.querySelector('#vel-rapidity-card');
+  const andromedaCard = container.querySelector('#vel-andromeda-card');
   const shapeRow = container.querySelector('#vel-shape-row');
   const modeCallout = container.querySelector('#vel-mode-callout');
   const modeMeasBtn = container.querySelector('#vel-mode-meas');
   const modeOptBtn = container.querySelector('#vel-mode-opt');
+  const modeAndrBtn = container.querySelector('#vel-mode-andromeda');
   const shapeCubeBtn = container.querySelector('#vel-shape-cube');
   const shapeSphereBtn = container.querySelector('#vel-shape-sphere');
   const slider = container.querySelector('#vel-eta-slider');
   const speedReadout = container.querySelector('#vel-speed-readout');
+  const walkSlider = container.querySelector('#vel-walk-slider');
+  const walkReadout = container.querySelector('#vel-walk-readout');
   const baselineSel = container.querySelector('#vel-baseline');
   const massSel = container.querySelector('#vel-mass');
   const metricsEl = container.querySelector('#vel-metrics');
 
   const renderer = createVelocityRenderer(canvas);
   const terrellRenderer = createTerrellRenderer(terrellCanvas, engine.terrell);
+  const andromedaRenderer = createAndromedaRenderer(andromedaCanvas);
   let terrellShape = 'cube';
+  let andromedaActive = false;
+  let walkSpeed_ms = 1.4;
 
   // Non-linear slider curve gives fine control at everyday/moderate AND extreme gamma
   const sliderToEta = (s) => MAX_ETA * Math.pow(s / 1000, 2.2);
@@ -137,7 +175,8 @@ export function mountVelocityView(container, { engine, inspector }) {
       default: {
         const a = engine.gazetteer.getById(snap.originId);
         const b = engine.gazetteer.getById(snap.destId);
-        const label = a && b ? `${a.name} -> ${b.name}` : 'Atlas Route';
+        const bName = b?.name ?? snap.destLabel;
+        const label = a && bName ? `${a.name} -> ${bName}` : 'Atlas Route';
         return { label, length_m: Math.max(1, snap.distance_m) };
       }
     }
@@ -277,15 +316,83 @@ export function mountVelocityView(container, { engine, inspector }) {
       engine.journeys.energyEquivalency(ke_J),
     );
 
-    const isOptical = snap.representationMode === 'OPTICAL';
-    modeMeasBtn.className = `pill-btn ${!isOptical ? 'active active-sr' : ''}`;
+    const isOptical = !andromedaActive && snap.representationMode === 'OPTICAL';
+    const isMeas = !andromedaActive && !isOptical;
+    modeMeasBtn.className = `pill-btn ${isMeas ? 'active active-sr' : ''}`;
     modeOptBtn.className = `pill-btn ${isOptical ? 'active active-exact' : ''}`;
-    measStage.style.display = isOptical ? 'none' : 'block';
+    modeAndrBtn.className = `pill-btn ${andromedaActive ? 'active active-exact' : ''}`;
+
+    measStage.style.display = isMeas ? 'block' : 'none';
     optStage.style.display = isOptical ? 'block' : 'none';
+    andromedaStage.style.display = andromedaActive ? 'block' : 'none';
     shapeRow.style.display = isOptical ? 'flex' : 'none';
+    rapidityCard.style.display = andromedaActive ? 'none' : 'block';
+    andromedaCard.style.display = andromedaActive ? 'block' : 'none';
     shapeCubeBtn.className = `pill-btn ${terrellShape === 'cube' ? 'active active-exact' : ''}`;
     shapeSphereBtn.className = `pill-btn ${terrellShape === 'sphere' ? 'active active-exact' : ''}`;
-    if (isOptical) {
+
+    if (andromedaActive) {
+      const dayS = engine.constants.day_s.value;
+      const lyM = engine.constants.ly.value;
+      const dAndromeda = engine.cosmicBodies.destinations.find((d) => d.id === 'andromeda')?.distance_m ?? 2.537e6 * lyM;
+      const dSgr = engine.cosmicBodies.destinations.find((d) => d.id === 'sgr-a-star')?.distance_m ?? 26673 * lyM;
+      const dSun = engine.constants.AU.value;
+      const walkBeta = walkSpeed_ms / c;
+      const simAndrRes = engine.sr.simultaneityShift(dAndromeda, walkBeta);
+      const simSgrRes = engine.sr.simultaneityShift(dSgr, walkBeta);
+      const simSunRes = engine.sr.simultaneityShift(dSun, walkBeta);
+      const andrDays = -simAndrRes.value / dayS;
+      const oppositeGapDays = Math.abs(andrDays) * 2;
+      const sgrSec = -simSgrRes.value;
+      const sunUs = -simSunRes.value * 1e6;
+
+      walkReadout.textContent = `${walkSpeed_ms >= 0 ? '+' : ''}${walkSpeed_ms.toFixed(1)} m/s`;
+      walkSlider.value = String(Math.round(walkSpeed_ms * 10));
+      container.querySelectorAll('[data-walkms]').forEach((btn) => {
+        const w = Number(btn.dataset.walkms);
+        btn.className = `pill-btn ${Math.abs(w - walkSpeed_ms) < 0.05 ? (w < 0 ? 'active active-gr' : 'active active-exact') : ''}`;
+      });
+
+      metricsEl.innerHTML = '';
+      addMetric(
+        'Andromeda "Now" Shift',
+        `${andrDays >= 0 ? '+' : ''}${andrDays.toFixed(3)} d`,
+        `${(andrDays * 24).toFixed(1)} hr vs stationary Earth`,
+        walkSpeed_ms >= 0 ? 'exact' : 'gr',
+        simAndrRes,
+      );
+      addMetric(
+        'Passersby Disagreement',
+        `${oppositeGapDays.toFixed(3)} d`,
+        `Between ±${Math.abs(walkSpeed_ms).toFixed(1)} m/s walkers`,
+        'warn',
+        simAndrRes,
+      );
+      addMetric(
+        'Sgr A* (26.7 kly)',
+        Math.abs(sgrSec) >= 3600 ? `${(sgrSec / 3600).toFixed(2)} hr` : `${(sgrSec / 60).toFixed(1)} min`,
+        'Galactic Center slice tilt',
+        'sr',
+        simSgrRes,
+      );
+      addMetric(
+        'Sun (1 AU)',
+        `${sunUs >= 0 ? '+' : ''}${sunUs.toFixed(3)} us`,
+        'Unnoticeable locally!',
+        '',
+        simSunRes,
+      );
+
+      andromedaRenderer.setState({
+        walkSpeed_ms,
+        andromedaShift_days: andrDays,
+        oppositeGap_days: oppositeGapDays,
+      });
+      andromedaRenderer.resize();
+
+      modeCallout.className = 'callout exact';
+      modeCallout.innerHTML = `<strong>Andromeda Paradox:</strong> At just <span class="mono">±${Math.abs(walkSpeed_ms).toFixed(1)} m/s</span>, two passersby disagree on Andromeda&rsquo;s simultaneous &ldquo;present&rdquo; by <strong>${oppositeGapDays.toFixed(2)} days</strong> — though no signal can reach Andromeda faster than <span class="mono">2.537 Myr</span>.`;
+    } else if (isOptical) {
       const optRes = engine.terrell.projectMesh({ shape: terrellShape, beta: Math.min(0.985, beta), mode: 'OPTICAL', cameraDist: 22 });
       modeCallout.className = 'callout exact';
       modeCallout.innerHTML = `<strong>OPTICAL (Terrell&ndash;Penrose):</strong> Simultaneous light arrival rotates the ${terrellShape} by <strong>${optRes.value.terrellRotation_deg.toFixed(1)}&deg;</strong> and keeps spheres circular (cyan = blueshift, amber/crimson = redshift).`;
@@ -306,8 +413,44 @@ export function mountVelocityView(container, { engine, inspector }) {
     });
   }
 
-  modeMeasBtn.addEventListener('click', () => engine.bus.publish({ representationMode: 'MEASUREMENT' }));
-  modeOptBtn.addEventListener('click', () => engine.bus.publish({ representationMode: 'OPTICAL' }));
+  modeMeasBtn.addEventListener('click', () => {
+    andromedaActive = false;
+    if (engine.bus.getSnapshot().representationMode !== 'MEASUREMENT') {
+      engine.bus.publish({ representationMode: 'MEASUREMENT' });
+    } else {
+      update();
+    }
+  });
+  modeOptBtn.addEventListener('click', () => {
+    andromedaActive = false;
+    if (engine.bus.getSnapshot().representationMode !== 'OPTICAL') {
+      engine.bus.publish({ representationMode: 'OPTICAL' });
+    } else {
+      update();
+    }
+  });
+  modeAndrBtn.addEventListener('click', () => {
+    andromedaActive = true;
+    update();
+  });
+  walkSlider.addEventListener('input', () => {
+    walkSpeed_ms = Number(walkSlider.value) / 10;
+    update();
+  });
+  container.querySelector('#vel-walk-minus').addEventListener('click', () => {
+    walkSpeed_ms = Math.max(-10, Math.round((walkSpeed_ms - 0.1) * 10) / 10);
+    update();
+  });
+  container.querySelector('#vel-walk-plus').addEventListener('click', () => {
+    walkSpeed_ms = Math.min(10, Math.round((walkSpeed_ms + 0.1) * 10) / 10);
+    update();
+  });
+  container.querySelectorAll('[data-walkms]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      walkSpeed_ms = Number(btn.dataset.walkms);
+      update();
+    });
+  });
   shapeCubeBtn.addEventListener('click', () => { terrellShape = 'cube'; update(); });
   shapeSphereBtn.addEventListener('click', () => { terrellShape = 'sphere'; update(); });
 
@@ -343,7 +486,10 @@ export function mountVelocityView(container, { engine, inspector }) {
   });
 
   engine.bus.subscribe((_, patch) => {
-    if ('rapidity' in patch || 'distance_m' in patch || 'originId' in patch || 'destId' in patch || 'representationMode' in patch) {
+    if ('activeWorkspace' in patch && patch.activeWorkspace === 'velocity' && 'representationMode' in patch) {
+      andromedaActive = false;
+    }
+    if ('rapidity' in patch || 'distance_m' in patch || 'originId' in patch || 'destId' in patch || 'destLabel' in patch || 'representationMode' in patch) {
       update();
     }
   });
@@ -354,6 +500,7 @@ export function mountVelocityView(container, { engine, inspector }) {
     onShow() {
       renderer.resize();
       terrellRenderer.resize();
+      andromedaRenderer.resize();
       update();
     },
     onGazetteerChange() {

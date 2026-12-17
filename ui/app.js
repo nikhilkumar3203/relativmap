@@ -103,7 +103,13 @@ async function boot() {
     const exportDialog = createExportDialogController(document.getElementById('export-dialog'), { toast });
 
     const runsStore = await createRunsStore();
-    views.atlas = mountAtlasView(document.getElementById('panel-atlas'), { engine, countriesTopo, inspector, toast });
+    views.atlas = mountAtlasView(document.getElementById('panel-atlas'), {
+      engine,
+      countriesTopo,
+      inspector,
+      toast,
+      onGazetteerChange: notifyGazetteerChange,
+    });
     views.velocity = mountVelocityView(document.getElementById('panel-velocity'), { engine, inspector });
     views.gravity = mountGravityView(document.getElementById('panel-gravity'), { engine, inspector });
     views.transit = mountTransitView(document.getElementById('panel-transit'), { engine, inspector, toast, runsStore, exportDialog });
@@ -128,10 +134,11 @@ async function boot() {
     function updateContextPill(snap) {
       const a = engine.gazetteer.getById(snap.originId);
       const b = engine.gazetteer.getById(snap.destId);
+      const destName = b?.name ?? snap.destLabel;
       if (snap.activeWorkspace === 'velocity') {
         contextPill.textContent = engine.units.formatBetaFromRapidity(snap.rapidity || 0);
-      } else if (a && b) {
-        contextPill.textContent = `${a.name} ↔ ${b.name}`;
+      } else if (a && destName) {
+        contextPill.textContent = `${a.name} ↔ ${destName}`;
       } else {
         contextPill.textContent = engine.gazetteer.getHomeCity()?.name ?? 'Ready';
       }

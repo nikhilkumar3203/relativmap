@@ -65,3 +65,27 @@ export function isPointVisible(projection, mode, lon, lat) {
   const center = [-rot[0], -rot[1]];
   return d3.geoDistance([lon, lat], center) < Math.PI / 2 - 0.01;
 }
+
+/**
+ * Safely convert a tapped screen pixel [px, py] into geographic { lat, lon } using
+ * round-trip validation so taps off the Earth globe or outside Equal Earth return null.
+ */
+export function invertProjectionPoint(projection, mode, width, height, px, py) {
+  if (!projection || typeof projection.invert !== 'function') return null;
+  if (!Number.isFinite(px) || !Number.isFinite(py) || px < 0 || py < 0 || px > width || py > height) {
+    return null;
+  }
+  const ll = projection.invert([px, py]);
+  if (!ll || !Number.isFinite(ll[0]) || !Number.isFinite(ll[1])) return null;
+  const lon = ((ll[0] + 180) % 360 + 360) % 360 - 180;
+  const lat = ll[1];
+  const maxLat = mode === 'mercator' ? 85 : 89.5;
+  if (Math.abs(lat) > maxLat || Math.abs(lon) > 180) return null;
+  const back = projection([lon, lat]);
+  if (!back || !Number.isFinite(back[0]) || !Number.isFinite(back[1])) return null;
+  if (Math.hypot(back[0] - px, back[1] - py) > 3) return null;
+  return {
+    lat: Math.round(lat * 10000) / 10000,
+    lon: Math.round(lon * 10000) / 10000,
+  };
+}

@@ -144,16 +144,15 @@ test('gazetteer store recovers cleanly from corrupted localStorage JSON', () => 
   assert.equal(store.getHomeCity().id, gazData.defaultHomeCityId);
 });
 
-test('v1.2.0 version parity, export-dialog markup, and Service Worker precache entry', () => {
+test('version parity, export-dialog markup, and Service Worker precache entry', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(pkg.version, MANUAL_VERSION);
-  assert.equal(pkg.version, '1.2.0');
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   assert.ok(html.includes('id="export-dialog"'), 'Missing export-dialog in index.html');
-  assert.ok(html.includes('v1.2.0'), 'index.html manual version badge not bumped');
+  assert.ok(html.includes(`v${pkg.version}`), 'index.html manual version badge out of sync with package.json');
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   assert.ok(sw.includes("'./ui/export-helper.js'"), 'sw.js missing export-helper.js');
-  assert.ok(sw.includes('relativmap-v5.3.0-preapk'), 'sw.js CACHE_VERSION not bumped');
+  assert.match(sw, /const CACHE_VERSION = 'relativmap-v\d+\.\d+\.\d+-[a-z0-9-]+';/, 'sw.js CACHE_VERSION invalid');
 });

@@ -19,6 +19,15 @@ export function createSpacetimeRenderer(canvas) {
     dtauOverDt: 0.77,
     surfaceRatio: null, // r_surface / r_s if physical surface exists
   };
+  let shadowState = {
+    bodyId: 'neutron-star-ref',
+    bodyName: 'Neutron Star',
+    rRatio: 2.5,
+    rsLabel: '4.13 km',
+    shadowLabel: '10.74 km',
+    refLabel: '10 km NS surface (~2.42 r_s)',
+    refRatio: 2.42,
+  };
   let hkState = {
     direction: 'east',
     lapHours: 44.6,
@@ -50,6 +59,12 @@ export function createSpacetimeRenderer(canvas) {
   function setHafeleKeating(patch) {
     mode = 'hk';
     hkState = { ...hkState, ...patch };
+    draw();
+  }
+
+  function setShadowOverlay(patch) {
+    mode = 'shadow';
+    shadowState = { ...shadowState, ...patch };
     draw();
   }
 
@@ -254,10 +269,80 @@ export function createSpacetimeRenderer(canvas) {
     );
   }
 
+  function drawShadowOverlay() {
+    const cx = width / 2;
+    const cy = height * 0.52;
+    const maxPlotR = Math.max(3.2, Math.min(8, Math.max(shadowState.rRatio, shadowState.refRatio ?? 2.8, 3.0)) * 1.08);
+    const maxPx = Math.min(width * 0.38, height * 0.34);
+    const pxPerRs = maxPx / maxPlotR;
+
+    ctx.font = '600 10px ui-monospace, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#9FB0C4';
+    ctx.fillText(`SCALE-SHADOW RING  ·  ${shadowState.bodyName} (HYPOTHETICAL SCALE ONLY)`, 12, 17);
+
+    // Apparent EHT shadow capture disk (b_crit = 2.598 r_s)
+    const rShadowPx = 2.598 * pxPerRs;
+    ctx.fillStyle = 'rgba(244, 63, 94, 0.14)';
+    ctx.strokeStyle = 'rgba(244, 63, 94, 0.72)';
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([5, 3]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, rShadowPx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Photon sphere (1.5 r_s)
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 1.5 * pxPerRs, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Horizon disk (1.0 r_s)
+    ctx.fillStyle = '#04060A';
+    ctx.strokeStyle = '#F59E0B';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, Math.max(3, 1.0 * pxPerRs), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Reference comparison orbit or real surface ring
+    if (typeof shadowState.refRatio === 'number' && shadowState.refRatio > 0 && shadowState.refRatio <= maxPlotR * 1.1) {
+      const refPx = Math.min(maxPx * 1.05, Math.max(4, shadowState.refRatio * pxPerRs));
+      ctx.strokeStyle = '#2DD4BF';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, refPx, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Active observer radius ring
+    if (shadowState.rRatio <= maxPlotR * 1.08) {
+      const obsPx = Math.max(4, shadowState.rRatio * pxPerRs);
+      ctx.fillStyle = '#2DD4BF';
+      ctx.beginPath();
+      ctx.arc(cx + obsPx, cy, 4.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.font = '600 9.5px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#F59E0B';
+    ctx.fillText(`r_s = ${shadowState.rsLabel}   |   Shadow (2.6 r_s) = ${shadowState.shadowLabel}`, cx, height - 22);
+    ctx.fillStyle = '#2DD4BF';
+    ctx.fillText(`Ref: ${shadowState.refLabel}`, cx, height - 8);
+  }
+
   function draw() {
     if (width < 10 || height < 10) return;
     ctx.clearRect(0, 0, width, height);
     if (mode === 'hk') drawHafeleKeating();
+    else if (mode === 'shadow') drawShadowOverlay();
     else drawFlamm();
   }
 
@@ -267,6 +352,7 @@ export function createSpacetimeRenderer(canvas) {
   return {
     resize,
     setFlamm,
+    setShadowOverlay,
     setHafeleKeating,
     destroy() {
       ro?.disconnect();

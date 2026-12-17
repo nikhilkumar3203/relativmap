@@ -7,10 +7,11 @@ import {
   buildGeoCircle,
   buildTissotCircles,
   createProjection,
+  invertProjectionPoint,
   isPointVisible,
 } from './projections.js';
 
-export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry } = {}) {
+export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, onTapCoordinates } = {}) {
   const ctx = canvas.getContext('2d');
   const d3 = globalThis.d3;
   const graticule = d3.geoGraticule10();
@@ -295,8 +296,15 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry } 
       ctx.stroke();
     }
 
-    // Gazetteer pins
-    for (const entry of state.entries) {
+    // Gazetteer pins (plus active ephemeral custom destination if present)
+    const drawEntries =
+      state.dest &&
+      state.dest.lat !== null &&
+      state.dest.lon !== null &&
+      !state.entries.some((e) => e.id === state.dest.id)
+        ? [...state.entries, state.dest]
+        : state.entries;
+    for (const entry of drawEntries) {
       if (entry.kind === 'orbit' || entry.lat === null || entry.lon === null) continue;
       if (!isPointVisible(projection, state.mode, entry.lon, entry.lat)) continue;
       const xy = projection([entry.lon, entry.lat]);
@@ -389,7 +397,7 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry } 
   canvas.addEventListener('pointerup', (e) => {
     if (!dragging) return;
     dragging = false;
-    if (moved < 8 && currentProjection && typeof onSelectEntry === 'function') {
+    if (moved < 8 && currentProjection) {
       const rect = canvas.getBoundingClientRect();
       const px = e.clientX - rect.left;
       const py = e.clientY - rect.top;
@@ -406,7 +414,12 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry } 
           best = entry;
         }
       }
-      if (best) onSelectEntry(best);
+      if (best && typeof onSelectEntry === 'function') {
+        onSelectEntry(best);
+      } else if (!best && typeof onTapCoordinates === 'function') {
+        const coords = invertProjectionPoint(currentProjection, state.mode, width, height, px, py);
+        if (coords) onTapCoordinates(coords);
+      }
     }
   });
 

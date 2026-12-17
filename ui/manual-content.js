@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '1.2.0';
+export const MANUAL_VERSION = '1.3.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -135,8 +135,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: 'Corridor & Map Projections',
         items: [
           {
-            term: 'Origin (A) & Destination (B)',
-            detail: 'Choose any two ground entries (13 surface locations out of 16 built-in entries, plus your custom cities). Great-circle distance and deltas update live.',
+            term: 'Origin (A) & Destination (B) — or Tap Anywhere',
+            detail: 'Choose any built-in/custom location, tap a pin, OR tap empty land/ocean anywhere on Earth to drop a custom coordinate Pin (B) with editable elevation (m) and one-tap Save to Gazetteer.',
           },
           {
             term: 'Globe / Equal Earth / Mercator',
@@ -196,7 +196,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
     ],
     sections: [
       {
-        heading: 'Representation Toggle',
+        heading: 'Representation & Paradox Modes',
         items: [
           {
             term: 'Ruler-Frame (MEASUREMENT)',
@@ -205,6 +205,10 @@ export const MANUAL_CHAPTERS = Object.freeze([
           {
             term: 'Camera View (OPTICAL / Terrell–Penrose)',
             detail: 'Ray-traces equal arrival time at a pinhole camera. Switches in Wireframe Cube or Wireframe Sphere toggles: spheres stay circular, cubes appear rotated, and colors show Doppler blueshift (cyan) vs redshift (amber/crimson).',
+          },
+          {
+            term: 'Andromeda Paradox (Simultaneity)',
+            detail: 'Reveals how slow walking (−10 to +10 m/s) tilts your flat "Now" slice across 2.537 Mly: strolling at ±1.4 m/s creates a 4.33-day single shift and an 8.65-day disagreement between two passersby.',
           },
         ],
       },
@@ -273,8 +277,12 @@ export const MANUAL_CHAPTERS = Object.freeze([
         ],
       },
       {
-        heading: '2. Spacetime (Flamm’s Paraboloid)',
+        heading: '2. Spacetime (Flamm Slice & Scale-Shadow)',
         items: [
+          {
+            term: 'Flamm Spatial Slice vs Scale-Shadow Overlay',
+            detail: 'Compare stretched radial rulers (ds_r = dr/√(1−r_s/r)) or switch to Scale-Shadow Overlay to view r_s, Photon Sphere (1.5 r_s), and EHT Shadow (2.6 r_s) beside familiar objects or Mercury/Neptune orbits (size intuition only).',
+          },
           {
             term: '6 Compact Objects',
             detail: 'Compare Earth, Sun, White Dwarf (0.6 M☉), Neutron Star (1.4 M☉, 10 km), Sagittarius A*, and M87* with plain-language size analogies.',
@@ -517,7 +525,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Exporting PNG Cards & JSON',
-            detail: 'Browser/PWA downloads use a delayed blob release for Android Chrome reliability. Inside a Capacitor Android APK, exports automatically try native Share/Filesystem (when installed), Web Share, or an in-app Preview / Copy JSON dialog.',
+            detail: 'Browser/PWA downloads use a delayed blob release for Android Chrome reliability. Capacitor APKs built via GitHub Actions bundle native Filesystem + Share plugins so Share taps open Android’s native share sheet directly (alongside an in-app Preview / Copy JSON fallback).',
           },
           {
             term: 'Updates Not Showing?',
