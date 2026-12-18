@@ -21,5 +21,6 @@ export function loadDataBundleFromDisk(dataDir = DEFAULT_DATA_DIR) {
     cosmicBodiesData: readJson(join(dataDir, 'cosmic-bodies.json')),
     cosmologyPresetsData: readJson(join(dataDir, 'cosmology-presets.json')),
     observatoryCatalogData: readJson(join(dataDir, 'observatory-catalog.json')),
+    timeflowCatalogData: readJson(join(dataDir, 'timeflow-catalog.json')),
   };
 }

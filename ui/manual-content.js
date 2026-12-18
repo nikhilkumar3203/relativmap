@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '4.1.0';
+export const MANUAL_VERSION = '4.2.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -637,7 +637,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
     title: 'Verify, Home City & Constants',
     workspace: 'verify',
       guidePoints: [
-        'Verify lets you independently check RelativMap’s live pure core/ physics engine against 46 published and analytical benchmarks across SR, GR, Strong-Field Kerr/NS/GW, Cosmology (FLRW & Horizons), Astrophysics, Timeflow Core (UTC/TAI/TT/TDB, J2000 Frames & Kepler Conics), and WGS84 Geodesy.',
+        'Verify lets you independently check RelativMap’s live pure core/ physics engine against 50 published and analytical benchmarks across SR, GR, Strong-Field Kerr/NS/GW, Cosmology (FLRW & Horizons), Astrophysics, Timeflow Ephemeris/SGP4 (UTC/TAI/TT/TDB, J2000 Frames, Kepler Conics, Standish/ELP2000, Vallado SGP4), and WGS84 Geodesy.',
         'Customize your Home city and personal gazetteer right here without granting location permission.',
       ],
     sections: [
@@ -645,8 +645,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: 'Published Experiment Benchmarks',
         items: [
           {
-            term: 'Re-run Live (46 Checks + Bias Diagnostics)',
-            detail: 'Recalculates GPS, ISS, JILA 1 mm, NIST 33 cm, Everest, Gravity Probe A, Eddington 1919, Mercury precession, muons, equatorial AND 38°N multi-leg Hafele–Keating flights, SR velocity addition, transverse Doppler, relativistic aberration/headlight cone, 3-phase spacecraft proper time, Kerr ISCO, Schwarzschild proper radial distance stretch, GW150914 quadrupole chirp frequency, Beloborodov NS bending, RK4 orbit convergence, Moon echo, WGS84 spin, Vincenty ellipsoidal geodesy, Somigliana polar normal gravity, FLRW Cosmology & Lensing, 6 Astrophysics checks, AND 6 Timeflow Stage TF-1 core checks (J2000 JD, TT−UTC leap offset, TDB−TT quadrature term, Mercury Vis-Viva speed, 1I/′Oumuamua hyperbolic v_inf, and J2000 obliquity norm preservation) right in your browser.',
+            term: 'Re-run Live (50 Checks + Bias Diagnostics)',
+            detail: 'Recalculates GPS, ISS, JILA 1 mm, NIST 33 cm, Everest, Gravity Probe A, Eddington 1919, Mercury precession, muons, equatorial AND 38°N multi-leg Hafele–Keating flights, SR velocity addition, transverse Doppler, relativistic aberration/headlight cone, 3-phase spacecraft proper time, Kerr ISCO, Schwarzschild proper radial distance stretch, GW150914 quadrupole chirp frequency, Beloborodov NS bending, RK4 orbit convergence, Moon echo, WGS84 spin, Vincenty ellipsoidal geodesy, Somigliana polar normal gravity, FLRW Cosmology & Lensing, 6 Astrophysics checks, AND 10 Timeflow Stage TF-1/TF-2 checks (J2000 JD, TT−UTC, TDB−TT, Mercury Vis-Viva, 1I/′Oumuamua v_inf, J2000 obliquity norm, 2020 Jupiter-Saturn Great Conjunction, 2024 Solar Eclipse lunar alignment, Voyager 1 165 AU range, and Vallado SGP4 reference vector) right in your browser.',
           },
           {
             term: 'PASS / FAIL Tags',
@@ -685,7 +685,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
         items: [
           {
             term: 'Interactive Equation & Numerical Reference Sheet',
-            detail: 'Filter 26 fundamental RelativMap formulas (Lorentz rapidity, Doppler spectrum, Minkowski interval s², Terrell rotation, Geoid W0, Kerr ZAMO ω(r), horizon tides, Ackeret rocket mass ratios, FLRW Cosmology, AND Timeflow UTC/TAI/TT/TDB scales, Kepler Universal Stumpff orbits & J2000 Frame transforms) alongside their Float64 cancellation notes.',
+            detail: 'Filter 28 fundamental RelativMap formulas (Lorentz rapidity, Doppler spectrum, Minkowski interval s², Terrell rotation, Geoid W0, Kerr ZAMO ω(r), horizon tides, Ackeret rocket mass ratios, FLRW Cosmology, AND Timeflow UTC/TAI/TT/TDB scales, Kepler Universal Stumpff orbits, J2000 Frame transforms, Standish/ELP2000 Barycentric Ephemeris & Vallado SGP4) alongside their Float64 cancellation notes.',
           },
           {
             term: 'Five Accuracy Tiers',

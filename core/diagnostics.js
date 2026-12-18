@@ -49,6 +49,7 @@ export function buildDiagnosticsReport(engine, runtimeEnv = {}) {
       obsExtremesCount: engine.astrophysics?.extremes?.length ?? 0,
       obsEventsCount: engine.astrophysics?.events?.length ?? 0,
       obsDatasetsCount: engine.astrophysics?.datasets?.length ?? 0,
+      timeflowBodiesCount: engine.ephemeris?.listBodies().length ?? 0,
     }),
     runtime: Object.freeze({
       storageBackend: runtimeEnv.storageBackend ?? 'memory',

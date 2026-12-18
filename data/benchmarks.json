@@ -601,6 +601,58 @@
       "comparisonMode": "exact-match",
       "note": "Exact 3D Euclidean length sqrt(1 + 0.25^2 + 0.1^2) = 1.03561575886 AU preserved under R_x(84381.448\") rotation.",
       "sourceRef": "IAU 1976 / USNO Circular 179"
+    },
+    {
+      "id": "tf-2020-great-conjunction",
+      "title": "2020-12-21 Great Conjunction Jupiter-Saturn Geocentric Separation",
+      "category": "Timeflow",
+      "benchmarkOrigin": "historical-observation",
+      "publishedValue": 0.105,
+      "uncertainty": 0.03,
+      "toleranceAbs": 0.06,
+      "unit": "deg",
+      "comparisonMode": "exact-match",
+      "note": "Standish J2000 elements with b,c,s,f Fourier terms reproduce the Dec 21, 2020 Jupiter-Saturn ~0.1 deg conjunction.",
+      "sourceRef": "NASA JPL Solar System Dynamics / Standish (1992)"
+    },
+    {
+      "id": "tf-2024-total-eclipse-align",
+      "title": "2024-04-08 Total Solar Eclipse Moon-Sun Geocentric Conjunction",
+      "category": "Timeflow",
+      "benchmarkOrigin": "historical-observation",
+      "publishedValue": 0.45,
+      "uncertainty": 0.25,
+      "toleranceAbs": 0.5,
+      "unit": "deg",
+      "comparisonMode": "exact-match",
+      "note": "Meeus Ch. 47 / ELP2000-82 truncated lunar series aligns Moon within ~0.5 deg geocentric parallax of Sun at 18:17 UTC totality peak.",
+      "sourceRef": "NASA Eclipse Archive / Meeus Ch. 47"
+    },
+    {
+      "id": "tf-voyager1-2025-distance",
+      "title": "Voyager 1 Interstellar Escape Range (~165 AU in 2025.0)",
+      "category": "Timeflow",
+      "benchmarkOrigin": "theoretical-reference",
+      "publishedValue": 165.3,
+      "uncertainty": 1.5,
+      "toleranceAbs": 2.0,
+      "unit": "AU",
+      "comparisonMode": "exact-match",
+      "note": "Post-Saturn escape hyperbola reaches ~165.3 AU in early 2025, matching Transit's DSN radio lag benchmark.",
+      "sourceRef": "NASA JPL Voyager Interstellar Mission"
+    },
+    {
+      "id": "tf-sgp4-vallado-00005-x",
+      "title": "Vallado Spacetrack #3 SGP4 Reference Vector (SATNO 00005, t=0 TEME X)",
+      "category": "Timeflow",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 7022.465293,
+      "uncertainty": null,
+      "toleranceAbs": 0.002,
+      "unit": "km",
+      "comparisonMode": "exact-match",
+      "note": "Official Vallado (2006) AIAA Spacetrack #3 WGS-72 SGP4 verification vector for NORAD 00005 at t = 0 min.",
+      "sourceRef": "Vallado et al. (2006) AIAA 2006-6753"
     }
   ]
 }

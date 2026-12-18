@@ -6,7 +6,7 @@
 import { deepFreeze } from './accuracy.js';
 
 export function runAllBenchmarks(engine, benchmarksData) {
-  const { constants, sr, gr, journeys, lensing, orbits, cosmology, astrophysics, time, frames, kepler, geo } = engine;
+  const { constants, sr, gr, journeys, lensing, orbits, cosmology, astrophysics, time, frames, kepler, sgp4, ephemeris, geo } = engine;
   const rEq = constants.R_earth_eq.value;
   const rMean = constants.R_earth_mean.value;
   const muEarth = constants.GM_earth.value;
@@ -247,6 +247,29 @@ export function runAllBenchmarks(engine, benchmarksData) {
       const res = frames.eclipticToEquatorial({ rVec: [constants.AU.value, 0.25 * constants.AU.value, -0.1 * constants.AU.value] });
       const normAU = Math.hypot(...res.value.rVec) / constants.AU.value;
       return { computed: normAU, result: res };
+    },
+    'tf-2020-great-conjunction': () => {
+      const ep = time.calendarToSplitJD({ year: 2020, month: 12, day: 21, hour: 18, minute: 20 });
+      const res = ephemeris.evaluateRelativeGeometry('jupiter', 'saturn', ep, { observerId: 'earth' });
+      return { computed: res.value.angularSep_deg, result: res };
+    },
+    'tf-2024-total-eclipse-align': () => {
+      const ep = time.calendarToSplitJD({ year: 2024, month: 4, day: 8, hour: 18, minute: 17 });
+      const res = ephemeris.evaluateRelativeGeometry('moon', 'sun', ep, { observerId: 'earth' });
+      return { computed: res.value.angularSep_deg, result: res };
+    },
+    'tf-voyager1-2025-distance': () => {
+      const ep = time.calendarToSplitJD({ year: 2025, month: 1, day: 1, hour: 0 });
+      const res = ephemeris.getAllStatesAtEpoch(ep);
+      return { computed: res.value.bodies['voyager-1'].heliocentricDist_AU, result: res };
+    },
+    'tf-sgp4-vallado-00005-x': () => {
+      const rec = sgp4.parseTle(
+        '1 00005U 58002B   00179.78495062  .00000023  00000-0  28098-4 0  4753',
+        '2 00005  34.2682 348.7242 1859667 331.7664  19.3264 10.82419157413667',
+      );
+      const res = sgp4.propagate(rec, 0);
+      return { computed: res.value.rVecTeme_m[0] / 1000, result: res };
     },
   };
 

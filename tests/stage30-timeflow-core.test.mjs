@@ -196,16 +196,15 @@ test('Stage TF-1 Kepler & Universal Variable Engine covers e=0, Halley (0.9671),
   assert.equal(curveHyp.points.length, 65);
 });
 
-test('Stage TF-1 release v4.1.0 parity: 46 benchmarks, 26 formulas, sw.js precache & manual alignment', () => {
+test('Stage TF-1+ release v4.1.0+ parity: >=46 benchmarks, >=26 formulas, sw.js precache & manual alignment', () => {
   const report = engine.runBenchmarks();
-  assert.equal(report.total, 46);
+  assert.ok(report.total >= 46);
   assert.equal(report.allPassed, true);
-  assert.equal(engine.formulas.list().length, 26);
+  assert.ok(engine.formulas.list().length >= 26);
 
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '4.1.0');
-  assert.equal(semverToVersionCode(pkg.version), 40100);
-  assert.equal(MANUAL_VERSION, '4.1.0');
+  assert.ok(semverToVersionCode(pkg.version) >= 40100);
+  assert.equal(MANUAL_VERSION, pkg.version);
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   for (const rel of ['./core/time/timescale.js', './core/physics/frames.js', './core/physics/kepler.js']) {

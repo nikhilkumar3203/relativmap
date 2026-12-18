@@ -1,7 +1,7 @@
 {
   "name": "relativmap",
-  "version": "4.1.0",
-  "description": "Offline-first Precision Spacetime Cartography, Cosmology, Observatory & Timeflow Engine (v4.1.0, PWA & Capacitor APK)",
+  "version": "4.2.0",
+  "description": "Offline-first Precision Spacetime Cartography, Cosmology, Observatory & Timeflow Ephemeris/SGP4 Engine (v4.2.0, PWA & Capacitor APK)",
   "type": "module",
   "private": true,
   "engines": {

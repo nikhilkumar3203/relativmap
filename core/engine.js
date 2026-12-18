@@ -29,6 +29,8 @@ import { createAstrophysicsModule } from './physics/astrophysics.js';
 import { createTimeModule } from './time/timescale.js';
 import { createFramesModule } from './physics/frames.js';
 import { createKeplerModule } from './physics/kepler.js';
+import { createSgp4Module } from './physics/sgp4.js';
+import { createEphemerisModule } from './physics/ephemeris.js';
 import { createChallengesModule } from './physics/challenges.js';
 import { createFormulasModule } from './physics/formulas.js';
 import { createGeodesicsModule } from './geo/geodesics.js';
@@ -58,6 +60,14 @@ export function createRelativEngine(dataBundle, options = {}) {
       },
     ),
   );
+  const timeflowCatalog = deepFreeze(
+    structuredClone(
+      dataBundle.timeflowCatalogData ?? {
+        schemaVersion: '1.0.0',
+        bodies: [],
+      },
+    ),
+  );
   const benchmarksData = deepFreeze(structuredClone(dataBundle.benchmarksData ?? { benchmarks: [] }));
   const rawGazetteer = dataBundle.gazetteerData ?? { schemaVersion: '1.0.0', defaultHomeCityId: null, entries: [] };
 
@@ -72,6 +82,8 @@ export function createRelativEngine(dataBundle, options = {}) {
   const time = createTimeModule(constants);
   const frames = createFramesModule(constants);
   const kepler = createKeplerModule(constants);
+  const sgp4 = createSgp4Module(constants, frames);
+  const ephemeris = createEphemerisModule(constants, timeflowCatalog, { time, kepler, sgp4, frames });
   const geo = createGeodesicsModule(constants);
   const gazetteer = createGazetteerStore(rawGazetteer, options.storageAdapter ?? null);
 
@@ -90,6 +102,7 @@ export function createRelativEngine(dataBundle, options = {}) {
     cosmicBodies,
     cosmologyPresets,
     observatoryCatalog,
+    timeflowCatalog,
     sr,
     gr,
     journeys,
@@ -101,6 +114,8 @@ export function createRelativEngine(dataBundle, options = {}) {
     time,
     frames,
     kepler,
+    sgp4,
+    ephemeris,
     challenges,
     formulas,
     geo,

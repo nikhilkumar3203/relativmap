@@ -921,6 +921,24 @@ export const MODEL_PROVENANCE = Object.freeze({
     numericalMethod: 'Laguerre-Conway (n=5) root solver + Stumpff Maclaurin transition at |z| < 1e-6',
     uncertainty: '~1e-13 relative state and angular-momentum invariance over forward/backward propagation.',
   },
+  'ephem-standish-elp-hybrid': {
+    scientificLevel: 2,
+    formula: 'Standish J2000 elements + rates + Fourier (b,c,s,f) + Meeus Ch. 47 ELP2000 lunar series + SGP4',
+    variables: 'JD_TDB, T = Julian centuries, heliocentric/barycentric HEJ2000 (x, y, z, vx, vy, vz)',
+    constantsUsed: 'GM_sun, GM_earth, GM_moon, AU, c, day_s',
+    assumptions: 'Hybrid offline analytic ephemeris: planets via Standish, Moon via truncated ELP2000-82, comets/NEAs via unperturbed Kepler osculation, LEO craft via SGP4.',
+    numericalMethod: 'Kepler solver + 30-term lunar trigonometric synthesis + EMB/SSB mass-weighted barycentric offset',
+    uncertainty: '~arcminutes on planets over 1800-2050 CE, ~10" on Moon; osculating comets degrade across close planetary passages.',
+  },
+  'sgp4-leo-wgs72': {
+    scientificLevel: 2,
+    formula: 'Brouwer gravitational J2/J3/J4 + BSTAR atmospheric drag secular & short-periodic TEME propagation',
+    variables: 'TLE mean motion, eccentricity, inclination, RAAN, argp, M0, bstar -> r_TEME(t), v_TEME(t)',
+    constantsUsed: 'WGS-72 GM_earth (398600.8 km^3/s^2), R_e = 6378.135 km, J2, J3, J4',
+    assumptions: 'Near-Earth orbits only (period < 225 min); deep-space resonance SDP4 not modeled.',
+    numericalMethod: 'Vallado Revisiting Spacetrack Report #3 SGP4 solver + Lieske/GMST TEME -> J2000 rotation',
+    uncertainty: '~1 km near TLE epoch; grows tens to hundreds of km after > 7-14 days from epoch.',
+  },
 });
 
 export function resolveModelProvenance({

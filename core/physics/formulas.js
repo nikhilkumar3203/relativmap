@@ -240,6 +240,24 @@ const FORMULA_ENTRIES = Object.freeze([
     caveat: 'Fixed-epoch J2000 obliquity ties ecliptic planes accurately; LEO satellite SGP4 TEME transforms omit small nutation (~17″).',
     tier: ACCURACY_TIERS.EXACT_MODEL,
   },
+  {
+    id: 'tf-ephemeris-barycenter',
+    category: 'Timeflow',
+    name: 'Planetary Barycenter Offset & Standish/ELP2000 Synthesis',
+    equation: 'r_Earth = r_EMB − (μ_moon/(μ_E+μ_moon))·r_Moon,   r_SSB = Σ(μ_i r_i)/Σμ_i',
+    variables: 'r_EMB = Earth-Moon Barycenter, SSB = Solar System Barycenter (~1–2 R☉ wobble)',
+    caveat: 'Analytical Standish elements span ~3000 BCE–3000 CE; Moon ELP principal terms achieve ~10″ accuracy without full numerical JPL DE440.',
+    tier: ACCURACY_TIERS.WEAK_FIELD_APPROX,
+  },
+  {
+    id: 'tf-sgp4-leo-drag',
+    category: 'Timeflow',
+    name: 'Vallado SGP4 LEO Secular Precession & BSTAR Drag',
+    equation: 'ṅ, Ω̇_J2 = −(3/2) J₂ (R_e/p)² n cos(i),   a(t) = a₀(1 − C₁ Δt)²',
+    variables: 'WGS-72 J2/J3/J4, BSTAR drag term, TLE/OMM epoch age Δt',
+    caveat: 'Near-Earth (< 225 min period) only; atmospheric density shifts rapidly degrade LEO TLEs past ±7–14 days.',
+    tier: ACCURACY_TIERS.WEAK_FIELD_APPROX,
+  },
 ]);
 
 export function createFormulasModule() {

@@ -1,0 +1,706 @@
+{
+  "schemaVersion": "1.0.0",
+  "attribution": "NASA JPL Solar System Dynamics (Standish 1992), IAU 2015 Nominal Constants, Meeus/ELP2000-82 Lunar Principal Series, JPL Small-Body Database, and CelesTrak/NORAD Public Epoch OMM Reference Elements.",
+  "bodies": [
+    {
+      "id": "sun",
+      "name": "Sun",
+      "kind": "star",
+      "parentId": null,
+      "gm_m3s2": 1.3271244e20,
+      "mass_kg": 1.988409870698051e30,
+      "radius_m": 695700000,
+      "axialTilt_deg": 7.25,
+      "tiltNodeLon_deg": 75.77,
+      "rotationPeriod_hr": 609.12,
+      "colorHex": "#FDB813",
+      "propagator": "central-body",
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "IAU 2015 Resolution B3"
+    },
+    {
+      "id": "mercury",
+      "name": "Mercury",
+      "kind": "planet",
+      "parentId": "sun",
+      "gm_m3s2": 2.2031868551e13,
+      "mass_kg": 3.30103e23,
+      "radius_m": 2439700,
+      "axialTilt_deg": 0.034,
+      "tiltNodeLon_deg": 0,
+      "rotationPeriod_hr": 1407.6,
+      "colorHex": "#B7B8B9",
+      "propagator": "standish",
+      "elements": {
+        "a_AU": 0.38709927, "aDot": 0.00000037,
+        "e": 0.20563593, "eDot": 0.00001906,
+        "i_deg": 7.00497902, "iDot": -0.00594749,
+        "L_deg": 252.25032350, "LDot": 149472.67411175,
+        "varpi_deg": 77.45779628, "varpiDot": 0.16047689,
+        "Omega_deg": 48.33076593, "OmegaDot": -0.12534081
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "Standish (1992) / NASA JPL Solar System Dynamics"
+    },
+    {
+      "id": "venus",
+      "name": "Venus",
+      "kind": "planet",
+      "parentId": "sun",
+      "gm_m3s2": 3.24858592e14,
+      "mass_kg": 4.86731e24,
+      "radius_m": 6051800,
+      "axialTilt_deg": 177.36,
+      "tiltNodeLon_deg": 0,
+      "rotationPeriod_hr": -5832.5,
+      "colorHex": "#E3BB76",
+      "propagator": "standish",
+      "elements": {
+        "a_AU": 0.72333566, "aDot": 0.00000390,
+        "e": 0.00677672, "eDot": -0.00004107,
+        "i_deg": 3.39467605, "iDot": -0.00078890,
+        "L_deg": 181.97909950, "LDot": 58517.81538729,
+        "varpi_deg": 131.60246718, "varpiDot": 0.00268329,
+        "Omega_deg": 76.67984255, "OmegaDot": -0.27769418
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "Standish (1992) / NASA JPL Solar System Dynamics"
+    },
+    {
+      "id": "earth",
+      "name": "Earth",
+      "kind": "planet",
+      "parentId": "sun",
+      "gm_m3s2": 3.986004418e14,
+      "mass_kg": 5.97217e24,
+      "radius_m": 6371000,
+      "axialTilt_deg": 23.439291,
+      "tiltNodeLon_deg": 90.0,
+      "rotationPeriod_hr": 23.9345,
+      "colorHex": "#38BDF8",
+      "propagator": "standish-emb",
+      "elements": {
+        "a_AU": 1.00000261, "aDot": 0.00000562,
+        "e": 0.01671123, "eDot": -0.00004392,
+        "i_deg": -0.00001531, "iDot": -0.01294668,
+        "L_deg": 100.46457166, "LDot": 35999.37244981,
+        "varpi_deg": 102.93768193, "varpiDot": 0.32327364,
+        "Omega_deg": 0.0, "OmegaDot": 0.0
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "Standish (1992) EMB corrected by DE440 Earth/Moon mass ratio"
+    },
+    {
+      "id": "mars",
+      "name": "Mars",
+      "kind": "planet",
+      "parentId": "sun",
+      "gm_m3s2": 4.2828375816e13,
+      "mass_kg": 6.4169e23,
+      "radius_m": 3389500,
+      "axialTilt_deg": 25.19,
+      "tiltNodeLon_deg": 82.9,
+      "rotationPeriod_hr": 24.6229,
+      "colorHex": "#E27B58",
+      "propagator": "standish",
+      "elements": {
+        "a_AU": 1.52371034, "aDot": 0.00001847,
+        "e": 0.09339410, "eDot": 0.00007882,
+        "i_deg": 1.84969142, "iDot": -0.00813131,
+        "L_deg": -4.55343205, "LDot": 19140.30268499,
+        "varpi_deg": -23.94362959, "varpiDot": 0.44441088,
+        "Omega_deg": 49.55953891, "OmegaDot": -0.29257343
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "Standish (1992) / NASA JPL Solar System Dynamics"
+    },
+    {
+      "id": "jupiter",
+      "name": "Jupiter",
+      "kind": "planet",
+      "parentId": "sun",
+      "gm_m3s2": 1.26686534e17,
+      "mass_kg": 1.89813e27,
+      "radius_m": 69911000,
+      "axialTilt_deg": 3.13,
+      "tiltNodeLon_deg": 357.8,
+      "rotationPeriod_hr": 9.925,
+      "colorHex": "#D8CA9D",
+      "propagator": "standish-fourier",
+      "elements": {
+        "a_AU": 5.20288700, "aDot": -0.00011607,
+        "e": 0.04838624, "eDot": -0.00013253,
+        "i_deg": 1.30439695, "iDot": -0.00183714,
+        "L_deg": 34.39644051, "LDot": 3034.74612775,
+        "varpi_deg": 14.72847983, "varpiDot": 0.21252668,
+        "Omega_deg": 100.47390909, "OmegaDot": 0.20469106,
+        "b": -0.00012452, "c": 0.06064060, "s": -0.35635438, "f": 38.35125000
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "Standish (1992) Table 2a+2b (-3000 to +3000)"
+    },
+    {
+      "id": "saturn",
+      "name": "Saturn",
+      "kind": "planet",
+      "parentId": "sun",
+      "gm_m3s2": 3.79312077e16,
+      "mass_kg": 5.6832e26,
+      "radius_m": 58232000,
+      "ringInnerRadius_m": 74500000,
+      "ringOuterRadius_m": 136775000,
+      "axialTilt_deg": 26.73,
+      "tiltNodeLon_deg": 169.5,
+      "rotationPeriod_hr": 10.656,
+      "colorHex": "#EAD6B8",
+      "propagator": "standish-fourier",
+      "elements": {
+        "a_AU": 9.53667594, "aDot": -0.00125060,
+        "e": 0.05386179, "eDot": -0.00050991,
+        "i_deg": 2.48599187, "iDot": 0.00193609,
+        "L_deg": 49.95424423, "LDot": 1222.49362201,
+        "varpi_deg": 92.59887831, "varpiDot": -0.41897216,
+        "Omega_deg": 113.66242448, "OmegaDot": -0.28867794,
+        "b": 0.00025899, "c": -0.13434469, "s": 0.87320147, "f": 38.35125000
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "Standish (1992) Table 2a+2b (-3000 to +3000)"
+    },
+    {
+      "id": "uranus",
+      "name": "Uranus",
+      "kind": "planet",
+      "parentId": "sun",
+      "gm_m3s2": 5.7939513e15,
+      "mass_kg": 8.6810e25,
+      "radius_m": 25362000,
+      "axialTilt_deg": 97.77,
+      "tiltNodeLon_deg": 167.4,
+      "rotationPeriod_hr": -17.24,
+      "colorHex": "#80D8E6",
+      "propagator": "standish-fourier",
+      "elements": {
+        "a_AU": 19.18916464, "aDot": -0.00196176,
+        "e": 0.04725744, "eDot": -0.00004397,
+        "i_deg": 0.77263783, "iDot": -0.00242939,
+        "L_deg": 313.23810451, "LDot": 428.48202785,
+        "varpi_deg": 170.95427630, "varpiDot": 0.40805281,
+        "Omega_deg": 74.01692503, "OmegaDot": 0.04240589,
+        "b": 0.00058331, "c": -0.97731848, "s": 0.17689245, "f": 7.67025000
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "Standish (1992) Table 2a+2b (-3000 to +3000)"
+    },
+    {
+      "id": "neptune",
+      "name": "Neptune",
+      "kind": "planet",
+      "parentId": "sun",
+      "gm_m3s2": 6.8350995e15,
+      "mass_kg": 1.02409e26,
+      "radius_m": 24622000,
+      "axialTilt_deg": 28.32,
+      "tiltNodeLon_deg": 221.6,
+      "rotationPeriod_hr": 16.11,
+      "colorHex": "#5B84F6",
+      "propagator": "standish-fourier",
+      "elements": {
+        "a_AU": 30.06992276, "aDot": 0.00026291,
+        "e": 0.00859048, "eDot": 0.00005105,
+        "i_deg": 1.77004347, "iDot": 0.00035372,
+        "L_deg": -55.12002969, "LDot": 218.45945325,
+        "varpi_deg": 44.96476227, "varpiDot": -0.32241464,
+        "Omega_deg": 131.78422574, "OmegaDot": -0.00508664,
+        "b": -0.00041348, "c": 0.68346318, "s": -0.10162547, "f": 7.67025000
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "Standish (1992) Table 2a+2b (-3000 to +3000)"
+    },
+    {
+      "id": "moon",
+      "name": "Moon",
+      "kind": "moon",
+      "parentId": "earth",
+      "gm_m3s2": 4.902800066e12,
+      "mass_kg": 7.3458e22,
+      "radius_m": 1737400,
+      "colorHex": "#CBD5E1",
+      "propagator": "lunar-elp-truncated",
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "Meeus Ch. 47 / ELP2000-82 Truncated Principal Series"
+    },
+    {
+      "id": "io",
+      "name": "Io",
+      "kind": "moon",
+      "parentId": "jupiter",
+      "gm_m3s2": 5.959916e12,
+      "mass_kg": 8.9319e22,
+      "radius_m": 1821600,
+      "colorHex": "#FCD34D",
+      "propagator": "planetocentric-kepler",
+      "resonanceLabel": "Laplace 4:2:1 inner moon",
+      "elements": {
+        "epochJD": 2451545.0, "a_km": 421700, "e": 0.0041, "i_deg": 0.050,
+        "Omega_deg": 43.977, "omega_deg": 84.129, "M0_deg": 342.021, "period_days": 1.769137786
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "JPL Planetary Satellite Mean Elements"
+    },
+    {
+      "id": "europa",
+      "name": "Europa",
+      "kind": "moon",
+      "parentId": "jupiter",
+      "gm_m3s2": 3.202739e12,
+      "mass_kg": 4.7998e22,
+      "radius_m": 1560800,
+      "colorHex": "#E2E8F0",
+      "propagator": "planetocentric-kepler",
+      "resonanceLabel": "Laplace 2:1 with Io",
+      "elements": {
+        "epochJD": 2451545.0, "a_km": 671034, "e": 0.0094, "i_deg": 0.471,
+        "Omega_deg": 219.106, "omega_deg": 88.970, "M0_deg": 171.016, "period_days": 3.551181
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "JPL Planetary Satellite Mean Elements"
+    },
+    {
+      "id": "ganymede",
+      "name": "Ganymede",
+      "kind": "moon",
+      "parentId": "jupiter",
+      "gm_m3s2": 9.887834e12,
+      "mass_kg": 1.4819e23,
+      "radius_m": 2634100,
+      "colorHex": "#94A3B8",
+      "propagator": "planetocentric-kepler",
+      "resonanceLabel": "Laplace 1:2:4 outer resonant moon",
+      "elements": {
+        "epochJD": 2451545.0, "a_km": 1070412, "e": 0.0013, "i_deg": 0.204,
+        "Omega_deg": 63.552, "omega_deg": 192.417, "M0_deg": 317.540, "period_days": 7.15455296
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "JPL Planetary Satellite Mean Elements"
+    },
+    {
+      "id": "callisto",
+      "name": "Callisto",
+      "kind": "moon",
+      "parentId": "jupiter",
+      "gm_m3s2": 7.179289e12,
+      "mass_kg": 1.0759e23,
+      "radius_m": 2410300,
+      "colorHex": "#64748B",
+      "propagator": "planetocentric-kepler",
+      "elements": {
+        "epochJD": 2451545.0, "a_km": 1882709, "e": 0.0074, "i_deg": 0.192,
+        "Omega_deg": 298.848, "omega_deg": 52.643, "M0_deg": 181.408, "period_days": 16.6890184
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "JPL Planetary Satellite Mean Elements"
+    },
+    {
+      "id": "enceladus",
+      "name": "Enceladus",
+      "kind": "moon",
+      "parentId": "saturn",
+      "gm_m3s2": 7.211292e9,
+      "mass_kg": 1.0802e20,
+      "radius_m": 252100,
+      "colorHex": "#F8FAFC",
+      "propagator": "planetocentric-kepler",
+      "elements": {
+        "epochJD": 2451545.0, "a_km": 238020, "e": 0.0047, "i_deg": 0.019,
+        "Omega_deg": 169.5, "omega_deg": 0.0, "M0_deg": 25.0, "period_days": 1.370218
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "JPL Planetary Satellite Mean Elements"
+    },
+    {
+      "id": "titan",
+      "name": "Titan",
+      "kind": "moon",
+      "parentId": "saturn",
+      "gm_m3s2": 8.978138e12,
+      "mass_kg": 1.3452e23,
+      "radius_m": 2574730,
+      "colorHex": "#F59E0B",
+      "propagator": "planetocentric-kepler",
+      "elements": {
+        "epochJD": 2451545.0, "a_km": 1221870, "e": 0.0288, "i_deg": 0.3485,
+        "Omega_deg": 28.06, "omega_deg": 180.53, "M0_deg": 163.31, "period_days": 15.945421
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "JPL Planetary Satellite Mean Elements"
+    },
+    {
+      "id": "triton",
+      "name": "Triton",
+      "kind": "moon",
+      "parentId": "neptune",
+      "gm_m3s2": 1.428495e12,
+      "mass_kg": 2.1389e22,
+      "radius_m": 1353400,
+      "colorHex": "#CBD5E1",
+      "propagator": "planetocentric-kepler",
+      "resonanceLabel": "Retrograde captured KBO moon (i=156.885 deg)",
+      "elements": {
+        "epochJD": 2451545.0, "a_km": 354759, "e": 0.000016, "i_deg": 156.885,
+        "Omega_deg": 177.608, "omega_deg": 66.142, "M0_deg": 120.0, "period_days": 5.876854
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "JPL Planetary Satellite Mean Elements"
+    },
+    {
+      "id": "pluto",
+      "name": "Pluto",
+      "kind": "dwarf-planet",
+      "parentId": "sun",
+      "gm_m3s2": 8.696e11,
+      "mass_kg": 1.303e22,
+      "radius_m": 1188300,
+      "colorHex": "#C8B39B",
+      "propagator": "standish-fourier",
+      "resonanceLabel": "3:2 Mean-Motion Resonance with Neptune",
+      "elements": {
+        "a_AU": 39.48211675, "aDot": -0.00031596,
+        "e": 0.24882730, "eDot": 0.00005170,
+        "i_deg": 17.14001206, "iDot": 0.00004818,
+        "L_deg": 238.92903833, "LDot": 145.20780515,
+        "varpi_deg": 224.06891629, "varpiDot": -0.04062942,
+        "Omega_deg": 110.30393684, "OmegaDot": -0.01183482,
+        "b": -0.01262724, "c": 0, "s": 0, "f": 0
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "Standish (1992) Table 2b / JPL Pluto Barycenter"
+    },
+    {
+      "id": "ceres",
+      "name": "(1) Ceres",
+      "kind": "dwarf-planet",
+      "parentId": "sun",
+      "gm_m3s2": 6.26284e10,
+      "mass_kg": 9.3835e20,
+      "radius_m": 469730,
+      "colorHex": "#9CA3AF",
+      "propagator": "kepler-osculating",
+      "elements": {
+        "epochJD": 2460400.5, "a_AU": 2.7675059, "e": 0.0758228, "i_deg": 10.59339,
+        "Omega_deg": 80.30553, "omega_deg": 73.59769, "M0_deg": 147.6203
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "JPL Small-Body Database (1 Ceres)"
+    },
+    {
+      "id": "eris",
+      "name": "(136199) Eris",
+      "kind": "dwarf-planet",
+      "parentId": "sun",
+      "gm_m3s2": 1.108e12,
+      "mass_kg": 1.6466e22,
+      "radius_m": 1163000,
+      "colorHex": "#E2E8F0",
+      "propagator": "kepler-osculating",
+      "elements": {
+        "epochJD": 2460400.5, "a_AU": 67.864, "e": 0.43607, "i_deg": 44.040,
+        "Omega_deg": 35.951, "omega_deg": 151.639, "M0_deg": 208.15
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "JPL Small-Body Database (136199 Eris)"
+    },
+    {
+      "id": "haumea",
+      "name": "(136108) Haumea",
+      "kind": "dwarf-planet",
+      "parentId": "sun",
+      "gm_m3s2": 2.674e11,
+      "mass_kg": 4.006e21,
+      "radius_m": 780000,
+      "colorHex": "#D1D5DB",
+      "propagator": "kepler-osculating",
+      "elements": {
+        "epochJD": 2460400.5, "a_AU": 43.116, "e": 0.19642, "i_deg": 28.214,
+        "Omega_deg": 122.167, "omega_deg": 239.041, "M0_deg": 220.4
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "JPL Small-Body Database (136108 Haumea)"
+    },
+    {
+      "id": "makemake",
+      "name": "(136472) Makemake",
+      "kind": "dwarf-planet",
+      "parentId": "sun",
+      "gm_m3s2": 2.1e11,
+      "mass_kg": 3.1e21,
+      "radius_m": 715000,
+      "colorHex": "#E6B89C",
+      "propagator": "kepler-osculating",
+      "elements": {
+        "epochJD": 2460400.5, "a_AU": 45.430, "e": 0.16126, "i_deg": 28.983,
+        "Omega_deg": 79.620, "omega_deg": 294.834, "M0_deg": 168.9
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "JPL Small-Body Database (136472 Makemake)"
+    },
+    {
+      "id": "vesta",
+      "name": "(4) Vesta",
+      "kind": "asteroid",
+      "parentId": "sun",
+      "gm_m3s2": 1.728824e10,
+      "mass_kg": 2.5903e20,
+      "radius_m": 262700,
+      "colorHex": "#9CA3AF",
+      "propagator": "kepler-osculating",
+      "elements": {
+        "epochJD": 2460400.5, "a_AU": 2.36179, "e": 0.08874, "i_deg": 7.1404,
+        "Omega_deg": 103.851, "omega_deg": 151.198, "M0_deg": 351.8
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "JPL Small-Body Database (4 Vesta)"
+    },
+    {
+      "id": "pallas",
+      "name": "(2) Pallas",
+      "kind": "asteroid",
+      "parentId": "sun",
+      "gm_m3s2": 1.36e10,
+      "mass_kg": 2.04e20,
+      "radius_m": 256000,
+      "colorHex": "#6B7280",
+      "propagator": "kepler-osculating",
+      "elements": {
+        "epochJD": 2460400.5, "a_AU": 2.7722, "e": 0.2305, "i_deg": 34.93,
+        "Omega_deg": 172.9, "omega_deg": 310.9, "M0_deg": 62.5
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "JPL Small-Body Database (2 Pallas)"
+    },
+    {
+      "id": "hygiea",
+      "name": "(10) Hygiea",
+      "kind": "asteroid",
+      "parentId": "sun",
+      "gm_m3s2": 5.83e9,
+      "mass_kg": 8.74e19,
+      "radius_m": 217000,
+      "colorHex": "#64748B",
+      "propagator": "kepler-osculating",
+      "elements": {
+        "epochJD": 2460400.5, "a_AU": 3.1415, "e": 0.1125, "i_deg": 3.831,
+        "Omega_deg": 283.2, "omega_deg": 312.3, "M0_deg": 195.2
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "JPL Small-Body Database (10 Hygiea)"
+    },
+    {
+      "id": "eros",
+      "name": "(433) Eros (NEO)",
+      "kind": "asteroid",
+      "parentId": "sun",
+      "gm_m3s2": 4.463e5,
+      "mass_kg": 6.687e15,
+      "radius_m": 8420,
+      "colorHex": "#F59E0B",
+      "propagator": "kepler-osculating",
+      "elements": {
+        "epochJD": 2460400.5, "a_AU": 1.4582, "e": 0.2227, "i_deg": 10.828,
+        "Omega_deg": 304.30, "omega_deg": 178.89, "M0_deg": 212.1
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "JPL Small-Body Database (433 Eros) NEAR target"
+    },
+    {
+      "id": "bennu",
+      "name": "(101955) Bennu (PHA)",
+      "kind": "asteroid",
+      "parentId": "sun",
+      "gm_m3s2": 4.892,
+      "mass_kg": 7.329e10,
+      "radius_m": 245,
+      "colorHex": "#FB923C",
+      "propagator": "kepler-osculating",
+      "moid_AU": 0.0032,
+      "elements": {
+        "epochJD": 2460400.5, "a_AU": 1.12639, "e": 0.20375, "i_deg": 6.0349,
+        "Omega_deg": 2.0609, "omega_deg": 66.223, "M0_deg": 101.70
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "JPL Small-Body Database (101955 Bennu) OSIRIS-REx"
+    },
+    {
+      "id": "apophis",
+      "name": "(99942) Apophis (2029 Flyby)",
+      "kind": "asteroid",
+      "parentId": "sun",
+      "gm_m3s2": 2.7,
+      "mass_kg": 4.0e10,
+      "radius_m": 185,
+      "colorHex": "#F43F5E",
+      "propagator": "kepler-osculating",
+      "moid_AU": 0.00025,
+      "perturbationWarning": "Pre-2029 osculating solution only: 2029-04-13 Earth flyby (~38,012 km geocentric) strongly alters post-2029 semi-major axis from 0.922 AU to 1.108 AU; pure 2-body Kepler propagation is invalid across the flyby encounter.",
+      "elements": {
+        "epochJD": 2462228.5, "a_AU": 0.9224383, "e": 0.1911953, "i_deg": 3.33137,
+        "Omega_deg": 204.4460, "omega_deg": 126.4019, "M0_deg": 238.8036
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "JPL Small-Body Database pre-2029 Solution (99942 Apophis)"
+    },
+    {
+      "id": "halley",
+      "name": "1P/Halley",
+      "kind": "comet",
+      "parentId": "sun",
+      "gm_m3s2": 1.47e4,
+      "mass_kg": 2.2e14,
+      "radius_m": 5500,
+      "colorHex": "#2DD4BF",
+      "propagator": "kepler-osculating",
+      "perturbationWarning": "Planetary perturbations (mainly Jupiter/Saturn) + outgassing non-gravitational forces cause ~1-3 year orbital period variations; 1986->2061 cycle shifts slightly vs unperturbed 2-body elements.",
+      "elements": {
+        "epochJD": 2449400.5, "a_AU": 17.834144, "e": 0.9671429, "i_deg": 162.2627,
+        "Omega_deg": 58.42008, "omega_deg": 111.33249, "M0_deg": 38.38426
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "JPL Small-Body Database (1P/Halley)"
+    },
+    {
+      "id": "comet-67p",
+      "name": "67P/Churyumov-Gerasimenko",
+      "kind": "comet",
+      "parentId": "sun",
+      "gm_m3s2": 666.0,
+      "mass_kg": 9.98e12,
+      "radius_m": 1700,
+      "colorHex": "#38BDF8",
+      "propagator": "kepler-osculating",
+      "perturbationWarning": "Jupiter-family comet perturbed during close Jovian passages; unperturbed elements accurate mainly within one 6.44 yr apparition.",
+      "elements": {
+        "epochJD": 2459500.5, "a_AU": 3.4628, "e": 0.64097, "i_deg": 7.0402,
+        "Omega_deg": 50.135, "omega_deg": 12.785, "M0_deg": 356.1
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "JPL Small-Body Database / ESA Rosetta"
+    },
+    {
+      "id": "neowise",
+      "name": "C/2020 F3 (NEOWISE)",
+      "kind": "comet",
+      "parentId": "sun",
+      "gm_m3s2": 1000.0,
+      "mass_kg": 1.5e13,
+      "radius_m": 2500,
+      "colorHex": "#A78BFA",
+      "propagator": "kepler-osculating",
+      "elements": {
+        "epochJD": 2459033.5, "a_AU": 358.2, "e": 0.999177, "i_deg": 128.937,
+        "Omega_deg": 61.010, "omega_deg": 37.279, "M0_deg": 0.0
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "JPL Small-Body Database (C/2020 F3)"
+    },
+    {
+      "id": "oumuamua",
+      "name": "1I/'Oumuamua (Interstellar)",
+      "kind": "comet",
+      "parentId": "sun",
+      "gm_m3s2": 0.001,
+      "mass_kg": 1e9,
+      "radius_m": 115,
+      "colorHex": "#F43F5E",
+      "propagator": "kepler-hyperbolic",
+      "elements": {
+        "perihelionJD": 2458006.007, "a_AU": -1.2798, "e": 1.20113, "i_deg": 122.742,
+        "Omega_deg": 24.599, "omega_deg": 241.702
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "JPL Small-Body Database (A/2017 U1)"
+    },
+    {
+      "id": "iss",
+      "name": "ISS (ZARYA)",
+      "kind": "spacecraft",
+      "isArtificial": true,
+      "parentId": "earth",
+      "gm_m3s2": 0.028,
+      "mass_kg": 420000,
+      "radius_m": 54,
+      "colorHex": "#2DD4BF",
+      "propagator": "sgp4-leo",
+      "maxValidDays": 10,
+      "tle": {
+        "noradId": "25544",
+        "epochJD": 2460400.5,
+        "line1": "1 25544U 98067A   24092.50000000  .00016717  00000-0  10270-3 0  9009",
+        "line2": "2 25544  51.6416 247.4627 0006703 130.5360 325.0288 15.49500000563535"
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "SGP4 Vallado (Spacetrack #3) / CelesTrak Reference ISS TLE Format"
+    },
+    {
+      "id": "hubble",
+      "name": "Hubble Space Telescope (HST)",
+      "kind": "spacecraft",
+      "isArtificial": true,
+      "parentId": "earth",
+      "gm_m3s2": 0.00074,
+      "mass_kg": 11110,
+      "radius_m": 6.6,
+      "colorHex": "#38BDF8",
+      "propagator": "sgp4-leo",
+      "maxValidDays": 14,
+      "tle": {
+        "noradId": "20580",
+        "epochJD": 2460400.5,
+        "line1": "1 20580U 90037B   24092.50000000  .00004521  00000-0  21450-3 0  9993",
+        "line2": "2 20580  28.4698 112.4210 0002850  84.2100 275.9400 15.09120000100001"
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "SGP4 Vallado (Spacetrack #3) / Reference HST LEO Parameters"
+    },
+    {
+      "id": "jwst",
+      "name": "James Webb Space Telescope (L2 Halo)",
+      "kind": "spacecraft",
+      "isArtificial": true,
+      "parentId": "earth",
+      "gm_m3s2": 0.0004,
+      "mass_kg": 6161,
+      "radius_m": 10.1,
+      "colorHex": "#F59E0B",
+      "propagator": "l2-halo-approx",
+      "maxValidDays": 3650,
+      "perturbationWarning": "Sun-Earth L2 unstable halo regime cannot be propagated by LEO SGP4. Uses analytical collinear L2 offset (~1.50M km anti-sunward) + schematic ~180 d halo Lissajous ellipse; import Horizons packs for precision station-keeping tracks.",
+      "elements": {
+        "epochJD": 2460400.5,
+        "l2Offset_AU": 0.010037,
+        "haloAmpInPlane_km": 250000,
+        "haloAmpCross_km": 780000,
+        "haloAmpZ_km": 320000,
+        "period_days": 179.0
+      },
+      "qualityTag": "EDUCATIONAL_APPROX",
+      "sourceRef": "NASA/ESA/CSA Sun-Earth L2 Station-Keeping Halo Geometry"
+    },
+    {
+      "id": "voyager-1",
+      "name": "Voyager 1 (Interstellar Escape)",
+      "kind": "spacecraft",
+      "isArtificial": true,
+      "parentId": "sun",
+      "gm_m3s2": 5e-5,
+      "mass_kg": 721.9,
+      "radius_m": 1.85,
+      "colorHex": "#E6EDF5",
+      "propagator": "kepler-hyperbolic",
+      "elements": {
+        "perihelionJD": 2444555.5, "a_AU": -3.088, "e": 4.093, "i_deg": 35.7,
+        "Omega_deg": 178.4, "omega_deg": 337.9
+      },
+      "qualityTag": "MODEL_DEPENDENT",
+      "sourceRef": "NASA JPL Voyager Interstellar Mission Escape Hyperbola (~16.9 km/s v_inf)"
+    }
+  ]
+}
