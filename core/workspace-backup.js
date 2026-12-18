@@ -13,6 +13,7 @@ export function serializeWorkspaceBackup({
   homeCityId = null,
   gazetteerPayload = null,
   runs = [],
+  datasets = [],
   challengeProgress = {},
   busContext = {},
   exportedAt = new Date().toISOString(),
@@ -39,6 +40,7 @@ export function serializeWorkspaceBackup({
       homeCityId: homeCityId ? String(homeCityId) : null,
       gazetteer: gaz,
       runs: Array.isArray(runs) ? runs : [],
+      datasets: Array.isArray(datasets) ? datasets : [],
       challengeProgress: cleanProgress,
       busContext: busContext && typeof busContext === 'object' && !Array.isArray(busContext) ? busContext : {},
     },
@@ -64,6 +66,9 @@ export function parseWorkspaceBackup(jsonString) {
   if (parsed.runs !== undefined && !Array.isArray(parsed.runs)) {
     throw new PhysicsValidationError('INVALID_BACKUP_SCHEMA', 'Workspace backup runs field must be an array');
   }
+  if (parsed.datasets !== undefined && !Array.isArray(parsed.datasets)) {
+    throw new PhysicsValidationError('INVALID_BACKUP_SCHEMA', 'Workspace backup datasets field must be an array');
+  }
 
   const cleanProgress = {};
   if (parsed.challengeProgress && typeof parsed.challengeProgress === 'object' && !Array.isArray(parsed.challengeProgress)) {
@@ -78,6 +83,7 @@ export function parseWorkspaceBackup(jsonString) {
     homeCityId: typeof parsed.homeCityId === 'string' && parsed.homeCityId ? parsed.homeCityId : null,
     gazetteer: parsed.gazetteer,
     runs: (parsed.runs ?? []).filter((r) => r && typeof r === 'object' && !Array.isArray(r)),
+    datasets: (parsed.datasets ?? []).filter((d) => d && typeof d === 'object' && !Array.isArray(d)),
     challengeProgress: cleanProgress,
     busContext:
       parsed.busContext && typeof parsed.busContext === 'object' && !Array.isArray(parsed.busContext)

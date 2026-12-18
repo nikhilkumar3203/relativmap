@@ -607,13 +607,24 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
   const backupFileInput = container.querySelector('#ver-backup-file');
 
   async function renderDiagnostics() {
+    const hasLocalStorage = typeof window !== 'undefined' && Boolean(window.localStorage);
+    const hasServiceWorker = typeof navigator !== 'undefined' && 'serviceWorker' in navigator;
+    const caps = detectExportCapabilities();
+
     let runsCount = 0;
+    let datasetsCount = 0;
     try {
       if (runsStore) {
-        runsCount = (await runsStore.list()).length;
+        const [runs, datasets] = await Promise.all([
+          runsStore.list(),
+          runsStore.listDatasets ? runsStore.listDatasets() : Promise.resolve([]),
+        ]);
+        runsCount = runs.length;
+        datasetsCount = datasets.length;
       }
     } catch {
       runsCount = 0;
+      datasetsCount = 0;
     }
     let has50mCached = false;
     try {
@@ -623,7 +634,6 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
     } catch {
       has50mCached = false;
     }
-    const caps = detectExportCapabilities();
     const exportCapabilityLabel = caps.hasCapacitorShareFs
       ? 'Capacitor Native Share'
       : caps.isCapacitorNative
@@ -635,8 +645,8 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
             : 'Browser Blob';
     const report = buildDiagnosticsReport(engine, {
       storageBackend: runsStore?.backend ?? 'memory',
-      hasLocalStorage: Boolean(window.localStorage),
-      hasServiceWorker: 'serviceWorker' in navigator,
+      hasLocalStorage,
+      hasServiceWorker,
       has50mCached,
       exportCapabilityLabel,
     });
@@ -656,8 +666,8 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       },
       {
         label: 'Offline Catalog & Storage',
-        val: `${runsCount} Saved Runs`,
-        sub: `${report.runtime.storageBackend} · ${report.catalog.gazetteerCount} places · ${report.catalog.cosmoPresetsCount} cosmologies`,
+        val: `${runsCount} Runs · ${datasetsCount} Packs`,
+        sub: `${report.runtime.storageBackend} · ${report.catalog.gazetteerCount} places · ${report.catalog.cosmoPresetsCount} cosmo · ${report.catalog.obsStarsCount}★/${report.catalog.obsExoplanetsCount}🪐/${report.catalog.obsGalaxiesCount}🌌`,
         cls: 'sr',
       },
       {
@@ -667,9 +677,11 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
         cls: report.runtime.hasServiceWorker ? 'exact' : '',
       },
     ];
+    const doc = container.ownerDocument ?? (typeof document !== 'undefined' ? document : null);
+    if (!doc) return;
     diagGrid.innerHTML = '';
     for (const d of diagItems) {
-      const box = document.createElement('div');
+      const box = doc.createElement('div');
       box.className = 'metric-box';
       box.innerHTML = `
         <div class="metric-top"><span class="metric-label">${escapeHtml(d.label)}</span></div>
@@ -688,12 +700,14 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
   async function handleWorkspaceBackupExport(preferPreview = false) {
     try {
       const runs = runsStore ? await runsStore.list() : [];
-      const verBadge = document.getElementById('manual-version')?.textContent?.replace(/^v/, '') || '3.0.0';
+      const datasets = runsStore?.listDatasets ? await runsStore.listDatasets() : [];
+      const verBadge = document.getElementById('manual-version')?.textContent?.replace(/^v/, '') || '3.6.0';
       const json = serializeWorkspaceBackup({
         appVersion: verBadge,
         homeCityId: engine.gazetteer.getHomeCity()?.id ?? null,
         gazetteerPayload: JSON.parse(engine.gazetteer.exportJson()),
         runs,
+        datasets,
         challengeProgress: solvedMap,
         busContext: engine.bus.getSnapshot(),
       });
@@ -736,13 +750,18 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
           await runsStore.save(r);
         }
       }
+      if (runsStore?.saveDataset && backup.datasets?.length > 0) {
+        for (const d of backup.datasets) {
+          await runsStore.saveDataset(d);
+        }
+      }
       if (Object.keys(backup.challengeProgress).length > 0) {
         solvedMap = { ...solvedMap, ...backup.challengeProgress };
         saveChallengeProgress();
       }
       if (backup.busContext && Object.keys(backup.busContext).length > 0) {
         const safePatch = {};
-        for (const k of ['originId', 'destId', 'destLabel', 'distance_m', 'altA_m', 'altB_m', 'rapidity', 'mass_kg', 'bodyId', 'radius_m', 'referenceClock', 'representationMode', 'cosmoModelId', 'cosmoRedshift', 'cosmoCustomParams']) {
+        for (const k of ['originId', 'destId', 'destLabel', 'distance_m', 'altA_m', 'altB_m', 'rapidity', 'mass_kg', 'bodyId', 'radius_m', 'referenceClock', 'representationMode', 'cosmoModelId', 'cosmoRedshift', 'cosmoCustomParams', 'obsStarId', 'obsCompareStarId', 'obsPlanetId', 'obsGalaxyId', 'obsExtremeId', 'obsEventId']) {
           if (k in backup.busContext) safePatch[k] = backup.busContext[k];
         }
         try {
@@ -756,7 +775,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       onGazetteerChange();
       onRunsChange?.();
       await renderDiagnostics();
-      toast(`Restored backup (${backup.runs.length} runs, home: ${engine.gazetteer.getHomeCity()?.name ?? 'default'})`);
+      toast(`Restored backup (${backup.runs.length} runs, ${backup.datasets?.length ?? 0} packs, home: ${engine.gazetteer.getHomeCity()?.name ?? 'default'})`);
     } catch (err) {
       toast(`Restore failed: ${err.message}`);
     } finally {

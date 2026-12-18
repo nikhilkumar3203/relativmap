@@ -43,6 +43,12 @@ export function buildDiagnosticsReport(engine, runtimeEnv = {}) {
       cosmoPresetsCount: engine.cosmology?.presets?.length ?? 0,
       cosmoMilestonesCount: engine.cosmology?.milestones?.length ?? 0,
       cosmoTargetsCount: engine.cosmology?.referenceObjects?.length ?? 0,
+      obsStarsCount: engine.astrophysics?.stars?.length ?? 0,
+      obsExoplanetsCount: engine.astrophysics?.exoplanets?.length ?? 0,
+      obsGalaxiesCount: engine.astrophysics?.galaxies?.length ?? 0,
+      obsExtremesCount: engine.astrophysics?.extremes?.length ?? 0,
+      obsEventsCount: engine.astrophysics?.events?.length ?? 0,
+      obsDatasetsCount: engine.astrophysics?.datasets?.length ?? 0,
     }),
     runtime: Object.freeze({
       storageBackend: runtimeEnv.storageBackend ?? 'memory',

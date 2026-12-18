@@ -12,7 +12,7 @@ export function createObservatoryRenderer(canvas) {
   let height = 0;
 
   let state = {
-    mode: 'hr', // 'hr' | 'evolution' | 'exoplanets' | 'galaxies' | 'extremes' | 'multimessenger'
+    mode: 'hr', // 'hr' | 'evolution' | 'exoplanets' | 'galaxies' | 'extremes' | 'multimessenger' | 'datapacks'
     stars: [],
     starAId: 'sun',
     starBId: 'sirius-a',
@@ -33,6 +33,7 @@ export function createObservatoryRenderer(canvas) {
     mmEvent: null,
     mmChannelKey: 'gw',
     mmPhoton: null,
+    dpSummary: null,
   };
 
   function resize() {
@@ -811,6 +812,58 @@ export function createObservatoryRenderer(canvas) {
     ctx.fillText('Explicit non-detections distinguish missing instruments, beamed off-axis jets, or pure vacuum mergers', width * 0.5, height - 8);
   }
 
+  function drawDataPacksSummary() {
+    ctx.fillStyle = '#08101C';
+    ctx.fillRect(0, 0, width, height);
+    const s = state.dpSummary;
+    if (!s) return;
+
+    ctx.fillStyle = '#9FB1C8';
+    ctx.font = '700 10px ui-monospace, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText('OFFLINE CATALOG PACKS & INDEXEDDB USER IMPORTS', 18, 22);
+
+    const bars = [
+      { label: 'Stars (Gaia/HIP2)', count: s.starsCount, color: '#38BDF8' },
+      { label: 'Exoplanets (NASA)', count: s.exoplanetsCount, color: '#2DD4BF' },
+      { label: 'Galaxies/AGN (NED)', count: s.galaxiesCount, color: '#A855F7' },
+      { label: 'Extremes (BH/NS/WD)', count: s.extremesCount, color: '#F59E0B' },
+      { label: 'Multi-Messenger', count: s.eventsCount, color: '#EC4899' },
+      { label: 'User Packs (IDB)', count: s.userRecordsCount, color: '#10B981' },
+    ];
+    const maxCount = Math.max(26, ...bars.map((b) => b.count));
+    const startY = 48;
+    const rowH = Math.min(38, Math.round((height - 90) / bars.length));
+    const labelX = 18;
+    const barX = 165;
+    const maxBarW = Math.max(80, width - barX - 64);
+
+    bars.forEach((b, i) => {
+      const y = startY + i * rowH;
+      ctx.fillStyle = '#E6EDF5';
+      ctx.font = '600 9.5px ui-monospace, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(b.label, labelX, y + 14);
+
+      const bw = b.count > 0 ? Math.max(6, (b.count / maxCount) * maxBarW) : 0;
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.12)';
+      ctx.fillRect(barX, y + 4, maxBarW, 14);
+      if (bw > 0) {
+        ctx.fillStyle = b.color;
+        ctx.fillRect(barX, y + 4, bw, 14);
+      }
+
+      ctx.fillStyle = b.color;
+      ctx.font = '700 9.5px ui-monospace, monospace';
+      ctx.fillText(String(b.count), barX + maxBarW + 10, y + 15);
+    });
+
+    ctx.fillStyle = '#7A8CA3';
+    ctx.textAlign = 'center';
+    ctx.font = '600 8.5px ui-monospace, monospace';
+    ctx.fillText(`Zero background network requests · User packs stored locally in IndexedDB (${s.userPacksCount} pack(s))`, width * 0.5, height - 10);
+  }
+
   function draw() {
     if (width < 10 || height < 10) return;
     ctx.clearRect(0, 0, width, height);
@@ -819,6 +872,7 @@ export function createObservatoryRenderer(canvas) {
     else if (state.mode === 'galaxies') drawGalaxiesChart();
     else if (state.mode === 'extremes') drawExtremesDiagram();
     else if (state.mode === 'multimessenger') drawMultiMessengerBoard();
+    else if (state.mode === 'datapacks') drawDataPacksSummary();
     else drawHrDiagram();
   }
 

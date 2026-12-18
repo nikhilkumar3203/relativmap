@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '3.5.0';
+export const MANUAL_VERSION = '3.6.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -612,6 +612,19 @@ export const MANUAL_CHAPTERS = Object.freeze([
           {
             term: '8-Channel Multi-Messenger Matrix & Photon Energy Lab',
             detail: 'Inspect GW170817, SN 1987A (3-hour early neutrino arrival), TXS 0506+056, GW150914, and the Crab Nebula across GW, Neutrinos, and 6 EM bands — showing explicit scientific reasons for every non-detection — plus exact E = hν = hc/λ photon energy conversion.',
+          },
+        ],
+      },
+      {
+        heading: '6. Astronomical Data Packs & Cross-Workspace Bridges',
+        items: [
+          {
+            term: 'Bundled Provenance, IndexedDB Custom Packs & ADQL Query Builder',
+            detail: 'Inspect all 4 bundled catalog manifests (Gaia DR3, NASA Exoplanet Archive, SIMBAD/NED/JWST, LVK/IceCube/Fermi), import/export custom JSON data packs offline in IndexedDB v2, or copy TAP/ADQL query templates — with zero background network calls or external URLs.',
+          },
+          {
+            term: 'Cross-Workspace Bridges (Transit, Cosmos, Gravity & Backup Sync)',
+            detail: 'Send any star or exoplanet distance straight to Transit (Visit Star in Transit), launch high-z galaxies into Cosmos FLRW expansion, open Black Holes/Neutron Stars inside Gravity Spacetime, and include custom Data Packs inside Verify → Full Workspace Backup.',
           },
         ],
       },

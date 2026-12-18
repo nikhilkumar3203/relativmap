@@ -12,16 +12,17 @@ import { createObservatoryRenderer } from '../render/observatory-canvas.js';
 import { exportVerticalCardPng } from '../render/card-exporter.js';
 import { escapeHtml } from './badges.js';
 
-export function mountObservatoryView(container, { engine, inspector, toast, exportDialog }) {
+export function mountObservatoryView(container, { engine, inspector, toast, runsStore, exportDialog }) {
   const stars = engine.astrophysics.stars;
   const exoplanets = engine.astrophysics.exoplanets;
   const galaxies = engine.astrophysics.galaxies;
   const extremes = engine.astrophysics.extremes;
   const mmEvents = engine.astrophysics.events;
+  const bundledDatasets = engine.astrophysics.datasets;
 
   container.innerHTML = `
     <ul class="guide-points">
-      <li><strong>Choose an Observatory lab:</strong> <em>Stars &amp; HR</em> (real catalog stars), <em>Evolution Sim</em>, <em>Exoplanets</em>, <em>Galaxies &amp; Obs</em>, <em>Extremes</em> (BHs, pulsars, magnetars &amp; WDs via <span class="mono">gr.js</span>), or <em>Multi-Messenger</em> (8-channel events &amp; photon energies).</li>
+      <li><strong>Choose an Observatory lab:</strong> explore <em>Stars &amp; HR</em>, <em>Evolution Sim</em>, <em>Exoplanets</em>, <em>Galaxies &amp; Obs</em>, <em>Extremes</em>, <em>Multi-Messenger</em>, or inspect offline <em>Data Packs</em> &amp; custom IndexedDB imports.</li>
     </ul>
     <div class="subtab-row wrap-5" role="tablist" aria-label="Observatory modules">
       <button type="button" class="subtab-btn active" data-osub="stars">Stars &amp; HR</button>
@@ -30,6 +31,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
       <button type="button" class="subtab-btn" data-osub="galaxies">Galaxies &amp; Obs</button>
       <button type="button" class="subtab-btn" data-osub="extremes">Extremes</button>
       <button type="button" class="subtab-btn" data-osub="multimessenger">Multi-Messenger</button>
+      <button type="button" class="subtab-btn" data-osub="datapacks">Data Packs</button>
     </div>
 
     <div class="split-layout">
@@ -82,6 +84,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
             <div class="callout" id="obs-star-note" style="margin-top:10px;"></div>
             <div class="btn-row" style="margin-top:10px;">
               <button type="button" class="btn btn-primary" id="obs-export-star">Export 1080&times;1920 Star Card</button>
+              <button type="button" class="btn" id="obs-star-transit-btn">Visit Star in Transit &rarr;</button>
             </div>
           </div>
 
@@ -175,6 +178,9 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
             <span id="obs-exo-badge" style="display:inline-block;margin-top:6px;"></span>
             <div class="metric-grid" id="obs-exo-metrics" style="margin-top:10px;"></div>
             <div class="callout warn" id="obs-exo-habitability-callout" style="margin-top:10px;"></div>
+            <div class="btn-row" style="margin-top:10px;">
+              <button type="button" class="btn btn-primary" id="obs-exo-transit-btn">Plot System Voyage in Transit &rarr;</button>
+            </div>
           </div>
 
           <div class="card">
@@ -342,6 +348,46 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
             <div class="metric-grid" id="obs-mm-photon-metrics" style="margin-top:10px;"></div>
           </div>
         </div>
+
+        <div id="obs-panel-datapacks" class="list-stack" style="display:none;">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Bundled Scientific Catalog Attribution</h2>
+              <span class="badge-btn" style="pointer-events:none;border-color:#2DD4BF;color:#2DD4BF;">OFFLINE SEED</span>
+            </div>
+            <ul class="guide-points">
+              <li><strong>Zero Network Dependencies:</strong> all 74 curated stars, exoplanets, galaxies, compact extremes, and multi-messenger records ship inside the offline app bundle with explicit catalog releases and licenses.</li>
+            </ul>
+            <div class="list-stack" id="obs-dp-manifests"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Custom Local Data Packs &amp; ADQL Query Builder</h2>
+            </div>
+            <ul class="guide-points">
+              <li><strong>Import JSON Packs Offline:</strong> load custom star/exoplanet JSON packs (e.g. exported TAP/ADQL table JSON) directly into your device&rsquo;s IndexedDB <span class="mono">datasets</span> store, or add the built-in solar-neighborhood demo pack.</li>
+              <li><strong>Include in Backups:</strong> imported packs are automatically bundled inside <em>Verify &rarr; Full Workspace Backup</em>.</li>
+            </ul>
+            <div class="btn-row" style="margin-bottom:10px;">
+              <button type="button" class="btn btn-primary" id="obs-dp-import-btn">Import Catalog JSON</button>
+              <button type="button" class="btn" id="obs-dp-demo-btn">Add Sample Mini-Pack</button>
+              <input id="obs-dp-file" type="file" accept=".json,application/json" style="display:none;" />
+            </div>
+            <div class="list-stack" id="obs-dp-user-list"></div>
+            <div class="field" style="margin-top:12px;">
+              <label for="obs-dp-query-sel">Copy-Ready Offline ADQL / TAP Query Template</label>
+              <select id="obs-dp-query-sel">
+                <option value="exoplanets">NASA Exoplanet Archive (pscomppars — Top 25 Confirmed)</option>
+                <option value="gaia">Gaia DR3 (gaiadr3.gaia_source — Nearby Bright Stars &lt; 10 pc)</option>
+              </select>
+            </div>
+            <pre id="obs-dp-query-out" class="mono" style="margin-top:8px;padding:10px;border-radius:8px;background:rgba(8,16,28,0.85);border:1px solid rgba(148,163,184,0.2);font-size:11px;white-space:pre-wrap;overflow-x:auto;"></pre>
+            <div class="btn-row" style="margin-top:8px;">
+              <button type="button" class="btn btn-sm" id="obs-dp-copy-query">Copy ADQL Query</button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   `;
@@ -354,6 +400,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
   const galPanel = container.querySelector('#obs-panel-galaxies');
   const extPanel = container.querySelector('#obs-panel-extremes');
   const mmPanel = container.querySelector('#obs-panel-multimessenger');
+  const dpPanel = container.querySelector('#obs-panel-datapacks');
   const starASel = container.querySelector('#obs-star-a');
   const starBSel = container.querySelector('#obs-star-b');
   const tracksChk = container.querySelector('#obs-hr-tracks');
@@ -376,9 +423,12 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
   const extSpinWrap = container.querySelector('#obs-ext-spin-wrap');
   const mmEventSel = container.querySelector('#obs-mm-event');
   const mmWaveInput = container.querySelector('#obs-mm-wave-input');
+  const dpQuerySel = container.querySelector('#obs-dp-query-sel');
+  const dpQueryOut = container.querySelector('#obs-dp-query-out');
+  const dpFileInput = container.querySelector('#obs-dp-file');
   const visualCallout = container.querySelector('#obs-visual-callout');
 
-  let activeSub = 'stars'; // 'stars' | 'evolution' | 'exoplanets' | 'galaxies' | 'extremes' | 'multimessenger'
+  let activeSub = 'stars'; // 'stars' | 'evolution' | 'exoplanets' | 'galaxies' | 'extremes' | 'multimessenger' | 'datapacks'
   let starFilter = 'all';
   let showTracks = true;
   let evoMassSolar = 1.0;
@@ -1068,6 +1118,87 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
     }
   }
 
+  async function updateDataPacks() {
+    const manifestEl = container.querySelector('#obs-dp-manifests');
+    manifestEl.innerHTML = bundledDatasets.map((ds) => `
+      <div class="callout" style="margin:0;">
+        <strong>${escapeHtml(ds.name)}</strong> (<span class="mono">${escapeHtml(ds.releaseVersion)}</span> · ${ds.recordCount} records)<br />
+        <span class="muted-note">Source: ${escapeHtml(ds.sourceOrg)} · License: ${escapeHtml(ds.license)} · Epoch: ${escapeHtml(ds.epoch)}</span><br />
+        ${escapeHtml(ds.notes)}
+      </div>
+    `).join('');
+
+    const qKind = dpQuerySel.value;
+    dpQueryOut.textContent = qKind === 'gaia'
+      ? `SELECT TOP 25 source_id, ra, dec, parallax, phot_g_mean_mag, bp_rp, teff_gspphot\nFROM gaiadr3.gaia_source\nWHERE parallax > 100 AND phot_g_mean_mag < 12\nORDER BY parallax DESC`
+      : `SELECT TOP 25 pl_name, hostname, discoverymethod, disc_year, pl_orbper, pl_rade, pl_bmasse, pl_orbsmax, st_teff, sy_dist\nFROM pscomppars\nWHERE sy_dist IS NOT NULL\nORDER BY sy_dist ASC`;
+
+    const userListEl = container.querySelector('#obs-dp-user-list');
+    const packs = runsStore?.listDatasets ? await runsStore.listDatasets() : [];
+    const doc = container.ownerDocument ?? (typeof document !== 'undefined' ? document : null);
+    if (!doc) return;
+    if (packs.length === 0) {
+      userListEl.innerHTML = '<div class="callout warn">No custom IndexedDB catalog packs imported yet. Tap <strong>Add Sample Mini-Pack</strong> or <strong>Import Catalog JSON</strong> to test local dataset expansion.</div>';
+    } else {
+      userListEl.innerHTML = '';
+      packs.forEach((p) => {
+        const card = doc.createElement('div');
+        card.className = 'callout';
+        card.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div>
+              <strong>${escapeHtml(p.name)}</strong> (<span class="mono">${p.recordCount} records · ${(p.byteSize / 1024).toFixed(1)} KB</span>)<br />
+              <span class="muted-note">${escapeHtml(p.sourceOrg)} · ${escapeHtml(p.releaseVersion)} · category: ${escapeHtml(p.category)}</span>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-sm" data-dp-export="${escapeHtml(p.datasetId)}">Export</button>
+              <button type="button" class="btn btn-sm" data-dp-del="${escapeHtml(p.datasetId)}">Delete</button>
+            </div>
+          </div>
+        `;
+        card.querySelector('[data-dp-export]').addEventListener('click', async () => {
+          const json = JSON.stringify(p, null, 2);
+          if (exportDialog) {
+            await exportDialog.exportFile({
+              blob: new Blob([json], { type: 'application/json' }),
+              filename: `${p.datasetId}.json`,
+              mimeType: 'application/json',
+              title: p.name,
+              textContent: json,
+              preferPreview: true,
+            });
+          } else {
+            toast?.(`Prepared pack JSON (${p.recordCount} records)`);
+          }
+        });
+        card.querySelector('[data-dp-del]').addEventListener('click', async () => {
+          await runsStore.removeDataset(p.datasetId);
+          toast?.(`Removed dataset pack "${p.name}"`);
+          await updateDataPacks();
+        });
+        userListEl.appendChild(card);
+      });
+    }
+
+    const userRecordsCount = packs.reduce((acc, p) => acc + (p.recordCount || 0), 0);
+    if (activeSub === 'datapacks') {
+      visualCallout.className = 'callout';
+      visualCallout.innerHTML = `<strong>Offline Catalog &amp; IndexedDB Packs:</strong> ${bundledDatasets.length} bundled manifests (${stars.length + exoplanets.length + galaxies.length + extremes.length + mmEvents.length} records) + ${packs.length} user pack(s) (${userRecordsCount} records).`;
+      renderer.setState({
+        mode: 'datapacks',
+        dpSummary: {
+          starsCount: stars.length,
+          exoplanetsCount: exoplanets.length,
+          galaxiesCount: galaxies.length,
+          extremesCount: extremes.length,
+          eventsCount: mmEvents.length,
+          userPacksCount: packs.length,
+          userRecordsCount,
+        },
+      });
+    }
+  }
+
   function update() {
     updateStars();
     updateEvolution();
@@ -1075,6 +1206,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
     updateGalaxies();
     updateExtremes();
     updateMultiMessenger();
+    updateDataPacks();
   }
 
   function switchSub(sub) {
@@ -1086,6 +1218,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
     galPanel.style.display = sub === 'galaxies' ? 'flex' : 'none';
     extPanel.style.display = sub === 'extremes' ? 'flex' : 'none';
     mmPanel.style.display = sub === 'multimessenger' ? 'flex' : 'none';
+    dpPanel.style.display = sub === 'datapacks' ? 'flex' : 'none';
     update();
   }
 
@@ -1125,6 +1258,28 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
       evoMassSolar = Number(btn.dataset.emass);
       evoStageIdx = 1;
       updateEvolution();
+    });
+  });
+
+  container.querySelector('#obs-star-transit-btn').addEventListener('click', () => {
+    const s = engine.astrophysics.getStar(engine.bus.getSnapshot().obsStarId) ?? stars[0];
+    if (s.distance_pc <= 0) {
+      toast?.('Select an extra-solar star (e.g., Proxima Centauri or Sirius A) for interstellar Transit.');
+      return;
+    }
+    engine.bus.publish({
+      activeWorkspace: 'transit',
+      destLabel: `${s.name} (Observatory)`,
+      distance_m: s.distance_pc * engine.constants.pc.value,
+    });
+  });
+
+  container.querySelector('#obs-exo-transit-btn').addEventListener('click', () => {
+    const p = engine.astrophysics.getExoplanet(engine.bus.getSnapshot().obsPlanetId) ?? exoplanets[0];
+    engine.bus.publish({
+      activeWorkspace: 'transit',
+      destLabel: `${p.name} (${p.distance_pc} pc)`,
+      distance_m: p.distance_pc * engine.constants.pc.value,
     });
   });
 
@@ -1287,6 +1442,65 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
     if (Number.isFinite(parsed) && parsed > 0) {
       mmWavelength_m = parsed;
       updateMultiMessenger();
+    }
+  });
+
+  dpQuerySel.addEventListener('change', () => updateDataPacks());
+
+  container.querySelector('#obs-dp-copy-query').addEventListener('click', async () => {
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(dpQueryOut.textContent);
+        toast?.('Copied ADQL query to clipboard');
+      } else {
+        toast?.('Select and copy ADQL query text manually');
+      }
+    } catch {
+      toast?.('Select and copy ADQL query text manually');
+    }
+  });
+
+  container.querySelector('#obs-dp-demo-btn').addEventListener('click', async () => {
+    if (!runsStore?.saveDataset) return;
+    const saved = await runsStore.saveDataset({
+      datasetId: 'sample-gaia-local-mini',
+      name: 'Gaia DR3 Solar-Neighborhood Demo Pack',
+      sourceOrg: 'ESA Gaia DPAC (Offline Demo)',
+      releaseVersion: 'DR3-demo-1.0',
+      category: 'stars',
+      records: [
+        { name: 'Barnard Star', parallax_mas: 546.9759, teff_K: 3134, dist_pc: 1.8282 },
+        { name: 'Wolf 359', parallax_mas: 415.1794, teff_K: 2800, dist_pc: 2.4086 },
+        { name: 'Lalande 21185', parallax_mas: 392.7529, teff_K: 3547, dist_pc: 2.5461 },
+      ],
+    });
+    toast?.(`Saved "${saved.name}" (${saved.recordCount} records)`);
+    await updateDataPacks();
+  });
+
+  container.querySelector('#obs-dp-import-btn').addEventListener('click', () => dpFileInput.click());
+
+  dpFileInput.addEventListener('change', async () => {
+    const f = dpFileInput.files?.[0];
+    if (!f || !runsStore?.saveDataset) return;
+    try {
+      const parsed = JSON.parse(await f.text());
+      const records = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.records) ? parsed.records : null;
+      if (!records) throw new Error('Expected JSON array or { name, records: [...] }');
+      const saved = await runsStore.saveDataset({
+        datasetId: parsed?.datasetId ?? `user-${f.name.replace(/[^a-z0-9_-]/gi, '-').toLowerCase()}`,
+        name: parsed?.name ?? f.name,
+        sourceOrg: parsed?.sourceOrg ?? 'Local JSON Import',
+        releaseVersion: parsed?.releaseVersion ?? 'user-import',
+        category: parsed?.category ?? 'exoplanets',
+        records,
+      });
+      toast?.(`Imported "${saved.name}" (${saved.recordCount} records)`);
+      await updateDataPacks();
+    } catch (err) {
+      toast?.(`Dataset import failed: ${err.message}`);
+    } finally {
+      dpFileInput.value = '';
     }
   });
 

@@ -52,6 +52,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
 
   let activeSub = 'voyages';
   let selectedDestId = 'proxima-centauri';
+  let customBridgeDest = null;
   let selectedTripMode = 'brach';
   let accelG = 1.0;
   let maxCruiseBeta = 0.5;
@@ -199,7 +200,9 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   tvDriveSel.addEventListener('change', () => { selectedDriveId = tvDriveSel.value; renderVoyages(); });
 
   function getSelectedVoyageData() {
-    const dest = engine.cosmicBodies.destinations.find((d) => d.id === selectedDestId) ?? engine.cosmicBodies.destinations[0];
+    const dest = selectedDestId === 'obs-bridge' && customBridgeDest
+      ? customBridgeDest
+      : engine.cosmicBodies.destinations.find((d) => d.id === selectedDestId) ?? engine.cosmicBodies.destinations[0];
     const light = engine.journeys.lightTravelTime(dest.distance_m);
     const drive = DRIVES.find((d) => d.id === selectedDriveId) ?? DRIVES[0];
     const c = engine.constants.c.value;
@@ -913,6 +916,28 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
 
   container.querySelectorAll('[data-tsub]').forEach((btn) => {
     btn.addEventListener('click', () => switchSub(btn.dataset.tsub));
+  });
+
+  engine.bus.subscribe((snap, patch) => {
+    if (('destLabel' in patch || 'distance_m' in patch) && snap.destLabel && Number.isFinite(snap.distance_m) && snap.distance_m >= 1e12) {
+      customBridgeDest = {
+        id: 'obs-bridge',
+        name: snap.destLabel,
+        distance_m: snap.distance_m,
+        category: 'observatory',
+        note: 'Direct interstellar transfer distance bridged from RelativMap Observatory catalog.',
+      };
+      let opt = tvDestSel.querySelector('option[value="obs-bridge"]');
+      if (!opt) {
+        opt = document.createElement('option');
+        opt.value = 'obs-bridge';
+        tvDestSel.appendChild(opt);
+      }
+      opt.textContent = `★ ${snap.destLabel}`;
+      selectedDestId = 'obs-bridge';
+      tvDestSel.value = 'obs-bridge';
+      renderVoyages();
+    }
   });
 
   renderVoyages();
