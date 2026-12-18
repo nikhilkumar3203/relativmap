@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '2.8.0';
+export const MANUAL_VERSION = '2.9.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -528,6 +528,19 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
         ],
       },
+      {
+        heading: '5. Custom FLRW Comparison & Cross-Workspace Bridges',
+        items: [
+          {
+            term: 'Custom H0, Ωm, ΩΛ, w0 & Flatness Toggle',
+            detail: 'Customize cosmological density parameters with constrained flatness (Ωk = 0 locks ΩΛ = 1−Ωm−Ωr) or free spatial curvature, halting safely if H² ≤ 0 produces an unphysical bounce/turnaround.',
+          },
+          {
+            term: 'Velocity, Gravity (Hogg 1999 Lensing), Transit & Atlas Bridges',
+            detail: 'Test naive Minkowski Doppler velocity β_naive in Velocity, evaluate exact curved/expanding FLRW angular-diameter lensing D_A(zL, zS) in Gravity, compare Andromeda 1g voyages against the Event Horizon in Transit, and contrast Atlas Earth scales.',
+          },
+        ],
+      },
     ],
   }),
 
@@ -545,8 +558,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: 'Published Experiment Benchmarks',
         items: [
           {
-            term: 'Re-run Live (33 Checks + Bias Diagnostics)',
-            detail: 'Recalculates GPS, ISS, JILA 1 mm, NIST 33 cm, Everest, Gravity Probe A, Eddington 1919, Mercury precession, muons, equatorial AND 38°N multi-leg Hafele–Keating flights, SR velocity addition, transverse Doppler, relativistic aberration/headlight cone, 3-phase spacecraft proper time, Kerr ISCO, Schwarzschild proper radial distance stretch, GW150914 quadrupole chirp frequency, Beloborodov NS bending, RK4 orbit convergence, Moon echo, WGS84 spin, Vincenty ellipsoidal geodesy, Somigliana polar normal gravity, AND FLRW Cosmology (EdS age, Planck 2018 age, z=1 comoving distance, Particle/Event Horizons, and open-FLRW Etherington duality) right in your browser.',
+            term: 'Re-run Live (34 Checks + Bias Diagnostics)',
+            detail: 'Recalculates GPS, ISS, JILA 1 mm, NIST 33 cm, Everest, Gravity Probe A, Eddington 1919, Mercury precession, muons, equatorial AND 38°N multi-leg Hafele–Keating flights, SR velocity addition, transverse Doppler, relativistic aberration/headlight cone, 3-phase spacecraft proper time, Kerr ISCO, Schwarzschild proper radial distance stretch, GW150914 quadrupole chirp frequency, Beloborodov NS bending, RK4 orbit convergence, Moon echo, WGS84 spin, Vincenty ellipsoidal geodesy, Somigliana polar normal gravity, AND FLRW Cosmology (EdS age, Planck 2018 age, z=1 comoving distance, Particle/Event Horizons, FLRW Einstein ring lensing, and open-FLRW Etherington duality) right in your browser.',
           },
           {
             term: 'PASS / FAIL Tags',

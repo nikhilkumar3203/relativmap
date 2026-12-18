@@ -164,6 +164,13 @@ export function runAllBenchmarks(engine, benchmarksData) {
       const res = cosmology.cosmicAgeAndHorizons(0, cosmology.getPreset('planck-2018'));
       return { computed: res.value.properEventHorizon_Gly, result: res };
     },
+    'cosmo-flrw-lensing-einstein-ring': () => {
+      const res = cosmology.cosmologicalEinsteinLens(0.5, 2.0, {
+        lensSolarMass: 1e12,
+        rawParams: cosmology.getPreset('planck-2018'),
+      });
+      return { computed: res.value.thetaE_arcsec, result: res };
+    },
   };
 
   const results = (benchmarksData.benchmarks ?? []).map((spec) => {

@@ -156,6 +156,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
         <button type="button" class="btn btn-primary" id="tv-save-btn">Save Snapshot</button>
         <button type="button" class="btn btn-sr" id="tv-export-card">Export 1080×1920 Card</button>
         <button type="button" class="btn" id="tv-share-card">Share / Preview</button>
+        <button type="button" class="btn" id="tv-cosmos-btn">Cosmos Horizons &rarr;</button>
       </div>
     </div>
     <div class="card">
@@ -327,6 +328,9 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
 
   voyagesEl.querySelector('#tv-export-card').addEventListener('click', () => buildAndExportCard());
   voyagesEl.querySelector('#tv-share-card').addEventListener('click', () => buildAndExportCard({ preferPreview: true }));
+  voyagesEl.querySelector('#tv-cosmos-btn').addEventListener('click', () => {
+    engine.bus.publish({ activeWorkspace: 'cosmos' });
+  });
 
   function renderVoyages() {
     const v = getSelectedVoyageData();

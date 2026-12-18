@@ -432,6 +432,19 @@
       "comparisonMode": "exact-match",
       "note": "Furthest future reachable emission boundary a0*D_H*int_{a0}^inf da/(a^2*E(a)) in flat Planck 2018 ΛCDM.",
       "sourceRef": "Davis & Lineweaver (2004), PASA 21, 97; Planck 2018"
+    },
+    {
+      "id": "cosmo-flrw-lensing-einstein-ring",
+      "title": "Cosmological Galaxy Einstein Ring (1e12 Msun @ zL=0.5, zS=2.0)",
+      "category": "Cosmology+Gravity",
+      "benchmarkOrigin": "theoretical-reference",
+      "publishedValue": 1.9895,
+      "uncertainty": null,
+      "toleranceAbs": 0.002,
+      "unit": "arcsec",
+      "comparisonMode": "exact-match",
+      "note": "Uses exact Hogg (1999) FLRW angular-diameter distances (D_L=1301.50, D_S=1771.00, D_LS=1120.25 Mpc) instead of naive flat D_S - D_L.",
+      "sourceRef": "Hogg (1999) Eq. 20; Schneider, Ehlers & Falco (1992)"
     }
   ]
 }

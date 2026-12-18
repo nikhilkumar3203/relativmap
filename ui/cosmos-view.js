@@ -20,13 +20,14 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
 
   container.innerHTML = `
     <ul class="guide-points">
-      <li><strong>Choose a Cosmos tool:</strong> <em>Expansion</em> (comoving grid), <em>Distances</em> (6 FLRW measures &amp; redshift contrast), <em>Horizons</em> (Particle vs Event vs Hubble sphere), or <em>Timeline</em> (cosmic epochs from BBN to future).</li>
+      <li><strong>Choose a Cosmos tool:</strong> <em>Expansion</em> (comoving grid), <em>Distances</em> (6 FLRW measures &amp; redshift contrast), <em>Horizons</em> (Particle vs Event vs Hubble sphere), <em>Timeline</em> (cosmic epochs), or <em>Compare &amp; Bridges</em> (custom FLRW + Velocity/Gravity/Transit links).</li>
     </ul>
-    <div class="subtab-row" role="tablist" aria-label="Cosmos Lab modules">
+    <div class="subtab-row wrap-5" role="tablist" aria-label="Cosmos Lab modules">
       <button type="button" class="subtab-btn active" data-csub="expansion">Expansion</button>
       <button type="button" class="subtab-btn" data-csub="distances">Distances</button>
       <button type="button" class="subtab-btn" data-csub="horizons">Horizons</button>
       <button type="button" class="subtab-btn" data-csub="timeline">Timeline</button>
+      <button type="button" class="subtab-btn" data-csub="compare">Compare</button>
     </div>
 
     <div class="split-layout">
@@ -149,6 +150,65 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
           </div>
         </div>
 
+        <div id="cos-panel-compare" class="list-stack" style="display:none;">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Custom FLRW Parameters &amp; Model B Comparison</h2>
+              <span id="cos-cmp-badge"></span>
+            </div>
+            <ul class="guide-points">
+              <li><strong>Constrained vs. Independent Parameters:</strong> toggle <em>Enforce Flatness</em> to automatically lock <span class="mono">&Omega;<sub>&Lambda;</sub> = 1 &minus; &Omega;<sub>m</sub> &minus; &Omega;<sub>r</sub></span> (<span class="mono">&Omega;<sub>k</sub> = 0</span>), or uncheck it to unlock arbitrary spatial curvature (<span class="mono">&Omega;<sub>k</sub></span>) and test open/closed universes.</li>
+              <li><strong>Physical consistency check:</strong> combinations with <span class="mono">H&sup2; &le; 0</span> along the light trajectory (bounce/turnaround) halt safely with an explicit notice rather than producing fake distances.</li>
+            </ul>
+            <div class="field-grid">
+              <div class="field">
+                <label for="cos-cust-h0">Hubble H<sub>0</sub>: <span id="cos-cust-h0-lbl" class="mono">67.4</span> km/s/Mpc</label>
+                <input id="cos-cust-h0" type="range" min="40" max="100" step="0.2" value="67.4" />
+              </div>
+              <div class="field">
+                <label for="cos-cust-om">Matter &Omega;<sub>m</sub>: <span id="cos-cust-om-lbl" class="mono">0.315</span></label>
+                <input id="cos-cust-om" type="range" min="0" max="150" step="1" value="32" />
+              </div>
+              <div class="field">
+                <label for="cos-cust-ol">Dark Energy &Omega;<sub>&Lambda;</sub>: <span id="cos-cust-ol-lbl" class="mono">0.685</span></label>
+                <input id="cos-cust-ol" type="range" min="-50" max="150" step="1" value="68" />
+              </div>
+              <div class="field">
+                <label for="cos-cust-w0">DE Equation w<sub>0</sub>: <span id="cos-cust-w0-lbl" class="mono">-1.00</span></label>
+                <input id="cos-cust-w0" type="range" min="-180" max="-34" step="2" value="-100" />
+              </div>
+            </div>
+            <div class="pill-row" style="margin-top:8px;">
+              <label class="toggle-chip" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;">
+                <input id="cos-cust-flat" type="checkbox" checked />
+                <span>Enforce Flatness (&Omega;<sub>k</sub> = 0)</span>
+              </label>
+              <label class="toggle-chip" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;">
+                <input id="cos-cust-rad" type="checkbox" checked />
+                <span>Include CMB+&nu; Radiation</span>
+              </label>
+              <button type="button" class="btn btn-sm" id="cos-cust-reset">Reset to Planck 2018</button>
+            </div>
+            <div class="field" style="margin-top:10px;">
+              <label for="cos-cmp-preset">Reference Model B (Overlay Curve)</label>
+              <select id="cos-cmp-preset"></select>
+            </div>
+            <div class="metric-grid" id="cos-cmp-metrics" style="margin-top:10px;"></div>
+            <div class="callout" id="cos-cmp-callout" style="margin-top:10px;"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Cross-Workspace Physics Bridges</h2>
+              <span class="badge-btn badge-EXACT_MODEL" style="pointer-events:none;">INTEGRATED</span>
+            </div>
+            <ul class="guide-points">
+              <li><strong>Jump without losing scientific boundaries:</strong> send the active redshift&rsquo;s naive SR velocity to <em>Velocity</em>, test Hogg (1999) FLRW lensing distances in <em>Gravity</em>, contrast Andromeda <span class="mono">1g</span> trips in <em>Transit</em>, or compare Earth scale in <em>Atlas</em>.</li>
+            </ul>
+            <div class="list-stack" id="cos-bridge-list"></div>
+          </div>
+        </div>
+
         <div class="btn-row">
           <button type="button" class="btn btn-primary" id="cos-export-card">Export 1080&times;1920 Card</button>
         </div>
@@ -170,24 +230,38 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
   const distPanel = container.querySelector('#cos-panel-distances');
   const horPanel = container.querySelector('#cos-panel-horizons');
   const tlPanel = container.querySelector('#cos-panel-timeline');
+  const cmpPanel = container.querySelector('#cos-panel-compare');
   const tlSlider = container.querySelector('#cos-tl-slider');
   const tlNameEl = container.querySelector('#cos-tl-name');
   const tlPillsEl = container.querySelector('#cos-tl-pills');
   const tlJumpBtn = container.querySelector('#cos-tl-jump');
+  const cmpPresetSel = container.querySelector('#cos-cmp-preset');
+  const custH0 = container.querySelector('#cos-cust-h0');
+  const custOm = container.querySelector('#cos-cust-om');
+  const custOl = container.querySelector('#cos-cust-ol');
+  const custW0 = container.querySelector('#cos-cust-w0');
+  const custFlat = container.querySelector('#cos-cust-flat');
+  const custRad = container.querySelector('#cos-cust-rad');
   const visualCallout = container.querySelector('#cos-visual-callout');
 
-  let activeSub = 'expansion'; // 'expansion' | 'distances' | 'horizons' | 'timeline'
+  let activeSub = 'expansion'; // 'expansion' | 'distances' | 'horizons' | 'timeline' | 'compare'
   let simProgress = 1.0;
   let restWavelength_nm = 121.6;
   let animating = false;
   let milestoneIdx = Math.max(0, milestones.findIndex((m) => m.id === 'recombination'));
+  let compareModelBId = 'shoes-2022';
 
   const sliderToZ = (s) => Z_SLIDER_MAX * Math.pow(s / 1000, 2.5);
   const zToSlider = (z) => Math.round(1000 * Math.pow(Math.max(0, Math.min(Z_SLIDER_MAX, z)) / Z_SLIDER_MAX, 1 / 2.5));
 
-  presetSel.innerHTML = presets
+  presetSel.innerHTML = `${presets
+    .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`)
+    .join('')}<option value="custom-flrw">Custom FLRW Lab (User Tuned)</option>`;
+
+  cmpPresetSel.innerHTML = presets
     .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`)
     .join('');
+  cmpPresetSel.value = compareModelBId;
 
   for (const t of targets) {
     const btn = document.createElement('button');
@@ -266,13 +340,177 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
     return { curves: pts, zMaxCurve };
   }
 
+  function resolveActiveSpec(snap) {
+    if (snap.cosmoModelId === 'custom-flrw' && snap.cosmoCustomParams) {
+      return {
+        id: 'custom-flrw',
+        name: 'Custom FLRW Lab',
+        sourceRef: 'User Custom FLRW Parameters',
+        ...snap.cosmoCustomParams,
+      };
+    }
+    return engine.cosmology.getPreset(snap.cosmoModelId || 'planck-2018') ?? presets[0];
+  }
+
+  function syncCustomSlidersFromParams(p) {
+    custH0.value = String(p.H0_km_s_Mpc.toFixed(1));
+    custOm.value = String(Math.round(p.omegaM * 100));
+    custOl.value = String(Math.round(p.omegaLambda * 100));
+    custW0.value = String(Math.round(p.w0 * 100));
+    custFlat.checked = Boolean(p.enforceFlatness);
+    custRad.checked = Boolean(p.includeRadiation);
+    custOl.disabled = Boolean(p.enforceFlatness);
+
+    container.querySelector('#cos-cust-h0-lbl').textContent = p.H0_km_s_Mpc.toFixed(1);
+    container.querySelector('#cos-cust-om-lbl').textContent = p.omegaM.toFixed(3);
+    container.querySelector('#cos-cust-ol-lbl').textContent = p.omegaLambda.toFixed(3);
+    container.querySelector('#cos-cust-w0-lbl').textContent = p.w0.toFixed(2);
+  }
+
+  function renderCompareAndBridges(rawSpecA, z, hubResA, distResA, horResA, redResA) {
+    const modelBSpec = engine.cosmology.getPreset(compareModelBId) ?? presets[1] ?? presets[0];
+    const cmpRes = engine.cosmology.compareCosmologies(rawSpecA, modelBSpec, {
+      z,
+      zMaxCurve: z > 6 && z <= 25 ? Math.ceil(z + 1) : 6,
+      curveSteps: 28,
+    });
+    const cmp = cmpRes.value;
+    const cmpBadge = container.querySelector('#cos-cmp-badge');
+    cmpBadge.innerHTML = '';
+    cmpBadge.appendChild(inspector.makeBadgeButton(cmpRes, 'Dual FLRW Model Comparison'));
+
+    const cmpMetrics = container.querySelector('#cos-cmp-metrics');
+    cmpMetrics.innerHTML = '';
+    const cmpCallout = container.querySelector('#cos-cmp-callout');
+
+    if (!cmp.modelA.valid) {
+      cmpCallout.className = 'callout warn';
+      cmpCallout.innerHTML = `<strong>Unphysical Expansion Trajectory Halted:</strong> ${escapeHtml(cmp.modelA.errorMessage)} Adjust <span class="mono">&Omega;<sub>m</sub></span> / <span class="mono">&Omega;<sub>&Lambda;</sub></span> or enable <em>Enforce Flatness</em>.`;
+    } else if (!cmp.modelB.valid) {
+      cmpCallout.className = 'callout warn';
+      cmpCallout.innerHTML = `<strong>Reference Model B Invalid at z=${zLabels(z)}:</strong> ${escapeHtml(cmp.modelB.errorMessage)}`;
+    } else {
+      const a = cmp.modelA;
+      const b = cmp.modelB;
+      const d = cmp.deltas;
+      cmpMetrics.append(
+        makeMetricCard(
+          'Cosmic Age t0 (A vs B)',
+          `${fmtAge(a.hor.presentAge_Gyr)} vs ${fmtAge(b.hor.presentAge_Gyr)}`,
+          d.presentAgeDiff_Gyr !== null ? `Δt0 = ${d.presentAgeDiff_Gyr >= 0 ? '+' : ''}${d.presentAgeDiff_Gyr.toFixed(3)} Gyr` : 'No Big Bang singularity in one model',
+          'exact',
+          cmpRes,
+        ),
+        makeMetricCard(
+          `Proper D_C(z=${zLabels(z)})`,
+          `${fmtLenGly(a.dist.comovingDistance_Gly)} vs ${fmtLenGly(b.dist.comovingDistance_Gly)}`,
+          `ΔD_C = ${d.dcDiff_Gly >= 0 ? '+' : ''}${d.dcDiff_Gly.toFixed(3)} Gly`,
+          'sr',
+          cmpRes,
+        ),
+        makeMetricCard(
+          'Curvature Geometry (A)',
+          `${a.params.geometry.toUpperCase()} (Ωk=${a.params.omegaK.toFixed(4)})`,
+          `Ωm=${a.params.omegaM.toFixed(2)} · ΩΛ=${a.params.omegaLambda.toFixed(2)} · w0=${a.params.w0.toFixed(2)}`,
+          Math.abs(a.params.omegaK) < 1e-4 ? 'exact' : 'gr',
+          cmpRes,
+        ),
+        makeMetricCard(
+          'Hubble Split (H0)',
+          `${a.params.H0_km_s_Mpc.toFixed(1)} vs ${b.params.H0_km_s_Mpc.toFixed(1)}`,
+          `ΔH0 = ${d.h0Diff_km_s_Mpc >= 0 ? '+' : ''}${d.h0Diff_km_s_Mpc.toFixed(1)} km/s/Mpc (${d.h0PctDiff >= 0 ? '+' : ''}${d.h0PctDiff.toFixed(1)}%)`,
+          'warn',
+          cmpRes,
+        ),
+      );
+      cmpCallout.className = 'callout exact';
+      cmpCallout.innerHTML = `<strong>Model Delta Summary:</strong> Shifting cosmology from <strong>${escapeHtml(b.params.modelName)}</strong> to <strong>${escapeHtml(a.params.modelName)}</strong> changes today&rsquo;s distance at <span class="mono">z=${zLabels(z)}</span> by <strong>${d.dcDiff_Gly >= 0 ? '+' : ''}${d.dcDiff_Gly.toFixed(3)} Gly</strong> and luminosity distance <span class="mono">D<sub>L</sub></span> by <strong>${d.dlDiff_Gly >= 0 ? '+' : ''}${d.dlDiff_Gly.toFixed(3)} Gly</strong>.`;
+    }
+
+    // Cross-Workspace Bridges
+    const bridgesEl = container.querySelector('#cos-bridge-list');
+    bridgesEl.innerHTML = '';
+    if (cmp.modelA.valid && distResA && horResA && redResA) {
+      const distA = distResA.value;
+      const horA = horResA.value;
+      const redA = redResA.value;
+      const snap = engine.bus.getSnapshot();
+      const zSourceLens = Math.max(0.8, Math.min(10, z || 1.5));
+      const zLens = Math.min(0.5, zSourceLens * 0.45);
+      const lensBridge = engine.cosmology.cosmologicalEinsteinLens(zLens, zSourceLens, {
+        lensSolarMass: 1e12,
+        rawParams: rawSpecA,
+      });
+      const andrDist_m = engine.cosmicBodies.destinations.find((d) => d.id === 'andromeda')?.distance_m ?? 2.537e6 * engine.constants.ly.value;
+      const andr1g = engine.journeys.brachistochroneJourney(andrDist_m, engine.constants.g0.value).value;
+      const atlasKm = (snap.distance_m || 12661540) / 1000;
+      const ratioOrders = Math.log10((distA.comovingDistance_Mpc * engine.constants.Mpc.value) / Math.max(1, snap.distance_m || 12661540));
+
+      const bridgeSpecs = [
+        {
+          title: 'Velocity Bridge · Doppler Mechanism Contrast',
+          summary: `Cosmological stretch 1+z=${redA.stretchFactor.toFixed(3)} matches naive Minkowski speed β_naive = ${redA.naiveDopplerBeta.toFixed(5)}c (γ=${redA.naiveDopplerGamma.toFixed(2)}) — test this speed in SR while remembering cosmic redshift is cumulative metric expansion.`,
+          btnLabel: `Test β=${redA.naiveDopplerBeta.toFixed(3)}c in Velocity →`,
+          onClick: () => engine.bus.publish({ activeWorkspace: 'velocity', rapidity: Math.atanh(Math.min(0.999999, redA.naiveDopplerBeta)) }),
+        },
+        {
+          title: 'Gravity Bridge · Hogg (1999) FLRW Lensing',
+          summary: `A 10¹² M☉ galaxy at z=${zLens.toFixed(2)} lensing a z=${zSourceLens.toFixed(2)} source yields D_LS = ${lensBridge.value.dLS_Mpc.toFixed(1)} Mpc (vs naive D_S−D_L = ${(lensBridge.value.dSource_Mpc - lensBridge.value.dLens_Mpc).toFixed(1)} Mpc) and Einstein ring θ_E = ${lensBridge.value.thetaE_arcsec.toFixed(3)}".`,
+          btnLabel: 'Open Lensing Lab in Gravity →',
+          onClick: () => engine.bus.publish({ activeWorkspace: 'gravity' }),
+        },
+        {
+          title: 'Transit Bridge · 1g Ships vs. Event Horizon',
+          summary: `A 1g ship reaches Andromeda (2.54 Mly) in ${engine.units.sToYears(andr1g.properTime_s).toFixed(1)} yr ship time, yet z=${zLabels(z)} is ${fmtLenGly(distA.comovingDistance_Gly)} away (${horA.hasFiniteEventHorizon ? `Event Horizon limit ${fmtLenGly(engine.cosmology.cosmicAgeAndHorizons(0, cmp.modelA.params).value.properEventHorizon_Gly)}` : 'Unbounded horizon'}).`,
+          btnLabel: 'Open 1g Voyages in Transit →',
+          onClick: () => engine.bus.publish({ activeWorkspace: 'transit' }),
+        },
+        {
+          title: 'Atlas Bridge · Earth Corridor vs. Cosmic Scale',
+          summary: `Your active Atlas geodesic (${atlasKm.toFixed(0)} km, ${((snap.distance_m || 12661540) / engine.constants.c.value * 1000).toFixed(1)} light-ms) spans 10^${ratioOrders.toFixed(1)}× smaller scale than Proper Distance D_C(z=${zLabels(z)}) = ${fmtLenGly(distA.comovingDistance_Gly)}.`,
+          btnLabel: 'Return to Atlas Globe →',
+          onClick: () => engine.bus.publish({ activeWorkspace: 'atlas' }),
+        },
+      ];
+
+      for (const b of bridgeSpecs) {
+        const card = document.createElement('div');
+        card.className = 'bench-row';
+        card.innerHTML = `
+          <div class="bench-top">
+            <span class="bench-title">${escapeHtml(b.title)}</span>
+          </div>
+          <div class="muted-note">${escapeHtml(b.summary)}</div>
+          <div class="btn-row" style="margin-top:6px;">
+            <button type="button" class="btn btn-sm btn-sr"></button>
+          </div>
+        `;
+        const btn = card.querySelector('button');
+        btn.textContent = b.btnLabel;
+        btn.addEventListener('click', b.onClick);
+        bridgesEl.appendChild(card);
+      }
+    }
+    return cmp;
+  }
+
   function update() {
     const snap = engine.bus.getSnapshot();
-    const modelId = snap.cosmoModelId || 'planck-2018';
-    const presetObj = engine.cosmology.getPreset(modelId) ?? presets[0];
+    const rawSpec = resolveActiveSpec(snap);
     const z = Math.max(0, Number(snap.cosmoRedshift ?? 1.0));
 
-    presetSel.value = presetObj.id;
+    let presetObj;
+    let modelError = null;
+    try {
+      presetObj = engine.cosmology.normalizeCosmologyParams(rawSpec);
+      syncCustomSlidersFromParams(presetObj);
+    } catch (err) {
+      modelError = err;
+      presetObj = presets[0];
+    }
+
+    presetSel.value = snap.cosmoModelId === 'custom-flrw' ? 'custom-flrw' : presetObj.id;
+    cmpPresetSel.value = compareModelBId;
     zLbl.textContent = z >= 100 ? z.toFixed(2) : z >= 10 ? z.toFixed(2) : z.toFixed(3);
     zSlider.value = String(zToSlider(z));
 
@@ -281,10 +519,34 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
       btn.className = `pill-btn ${Math.abs(tz - z) / Math.max(0.01, tz) < 0.01 ? 'active active-exact' : ''}`;
     });
 
-    const hubRes = engine.cosmology.hubbleAtRedshift(z, presetObj);
-    const distRes = engine.cosmology.cosmologicalDistances(z, presetObj);
-    const horRes = engine.cosmology.cosmicAgeAndHorizons(z, presetObj);
-    const redRes = engine.cosmology.redshiftComparisons(z, { restWavelength_nm, rawParams: presetObj });
+    let hubRes;
+    let distRes;
+    let horRes;
+    let redRes;
+    if (!modelError) {
+      try {
+        hubRes = engine.cosmology.hubbleAtRedshift(z, presetObj);
+        distRes = engine.cosmology.cosmologicalDistances(z, presetObj);
+        horRes = engine.cosmology.cosmicAgeAndHorizons(z, presetObj);
+        redRes = engine.cosmology.redshiftComparisons(z, { restWavelength_nm, rawParams: presetObj });
+      } catch (err) {
+        modelError = err;
+      }
+    }
+
+    if (modelError) {
+      const cmp = renderCompareAndBridges(rawSpec, z, null, null, null, null);
+      if (activeSub === 'compare') {
+        visualCallout.className = 'callout warn';
+        visualCallout.innerHTML = `<strong>Invalid FLRW Domain:</strong> ${escapeHtml(modelError.message)}`;
+        renderer.setState({ mode: 'compare', params: presetObj, zTarget: z, comparison: cmp });
+      } else {
+        visualCallout.className = 'callout warn';
+        visualCallout.innerHTML = `<strong>Custom FLRW Parameter Domain Halted:</strong> ${escapeHtml(modelError.message)} Switch to <em>Compare</em> to adjust parameters or reset to Planck 2018.`;
+      }
+      return;
+    }
+
     const hub = hubRes.value;
     const dist = distRes.value;
     const hor = horRes.value;
@@ -413,6 +675,8 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
       tlJumpBtn.disabled = ms.redshift < 0;
     }
 
+    const cmp = renderCompareAndBridges(rawSpec, z, hubRes, distRes, horRes, redRes);
+
     if (activeSub === 'distances') {
       const { curves, zMaxCurve } = buildCurveSamples(presetObj, z);
       visualCallout.className = 'callout sr';
@@ -444,6 +708,10 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
         presentAge_Gyr: hor.presentAge_Gyr,
         milestone: activeMs ? { age_Gyr: msAge, a: msA, shortLabel: activeMs.name.split(' (')[0] } : null,
       });
+    } else if (activeSub === 'compare') {
+      visualCallout.className = 'callout sr';
+      visualCallout.innerHTML = `<strong>Dual-Model FLRW Overlay:</strong> Teal curve shows active <strong>${escapeHtml(presetObj.modelName)}</strong> (<span class="mono">H<sub>0</sub>=${presetObj.H0_km_s_Mpc.toFixed(1)}</span>) against dashed amber <strong>${escapeHtml(cmp.modelB.params?.modelName ?? 'Reference')}</strong>.`;
+      renderer.setState({ mode: 'compare', params: presetObj, zTarget: z, comparison: cmp });
     } else {
       visualCallout.className = dist.recessionVelocityNow_overC > 1 ? 'callout warn' : 'callout exact';
       visualCallout.innerHTML = `<strong>Cosmological Recession vs. Local SR:</strong> Hubble velocity <span class="mono">v<sub>rec</sub> = H<sub>0</sub>&middot;D<sub>C</sub> = ${dist.recessionVelocityNow_overC.toFixed(3)}c</span> reflects cumulative expansion between comoving coordinates — galaxies never break <span class="mono">c</span> locally!`;
@@ -467,6 +735,7 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
     distPanel.style.display = sub === 'distances' ? 'flex' : 'none';
     horPanel.style.display = sub === 'horizons' ? 'flex' : 'none';
     tlPanel.style.display = sub === 'timeline' ? 'flex' : 'none';
+    cmpPanel.style.display = sub === 'compare' ? 'flex' : 'none';
     update();
   }
 
@@ -475,7 +744,35 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
   });
 
   presetSel.addEventListener('change', () => {
-    engine.bus.publish({ cosmoModelId: presetSel.value });
+    if (presetSel.value === 'custom-flrw') {
+      publishCustomParams();
+    } else {
+      engine.bus.publish({ cosmoModelId: presetSel.value, cosmoCustomParams: null });
+    }
+  });
+
+  function publishCustomParams() {
+    engine.bus.publish({
+      cosmoModelId: 'custom-flrw',
+      cosmoCustomParams: {
+        H0_km_s_Mpc: Number(custH0.value),
+        omegaM: Number(custOm.value) / 100,
+        omegaLambda: Number(custOl.value) / 100,
+        w0: Number(custW0.value) / 100,
+        enforceFlatness: custFlat.checked,
+        includeRadiation: custRad.checked,
+      },
+    });
+  }
+
+  [custH0, custOm, custOl, custW0].forEach((inp) => inp.addEventListener('input', publishCustomParams));
+  [custFlat, custRad].forEach((inp) => inp.addEventListener('change', publishCustomParams));
+  container.querySelector('#cos-cust-reset').addEventListener('click', () => {
+    engine.bus.publish({ cosmoModelId: 'planck-2018', cosmoCustomParams: null });
+  });
+  cmpPresetSel.addEventListener('change', () => {
+    compareModelBId = cmpPresetSel.value;
+    update();
   });
 
   zSlider.addEventListener('input', () => {
@@ -543,7 +840,7 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
   container.querySelector('#cos-export-card').addEventListener('click', async () => {
     try {
       const snap = engine.bus.getSnapshot();
-      const presetObj = engine.cosmology.getPreset(snap.cosmoModelId) ?? presets[0];
+      const presetObj = engine.cosmology.normalizeCosmologyParams(resolveActiveSpec(snap));
       const z = Math.max(0, Number(snap.cosmoRedshift ?? 1.0));
       const d = engine.cosmology.cosmologicalDistances(z, presetObj).value;
       const h = engine.cosmology.hubbleAtRedshift(z, presetObj).value;
@@ -572,7 +869,7 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
   });
 
   engine.bus.subscribe((_, patch) => {
-    if ('cosmoModelId' in patch || 'cosmoRedshift' in patch) {
+    if ('cosmoModelId' in patch || 'cosmoRedshift' in patch || 'cosmoCustomParams' in patch) {
       update();
     }
   });

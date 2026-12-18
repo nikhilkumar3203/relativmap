@@ -946,6 +946,10 @@ input:focus-visible,
   gap: 5px;
 }
 
+.subtab-row.wrap-5 {
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+}
+
 .subtab-row.wrap-7 {
   grid-template-columns: repeat(auto-fit, minmax(78px, 1fr));
 }

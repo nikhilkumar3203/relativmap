@@ -26,6 +26,7 @@ const ALLOWED_KEYS = new Set([
   'representationMode',
   'cosmoModelId',
   'cosmoRedshift',
+  'cosmoCustomParams',
 ]);
 
 export function createExperimentBus(initialOverrides = {}) {
@@ -45,6 +46,7 @@ export function createExperimentBus(initialOverrides = {}) {
     representationMode: 'MEASUREMENT',
     cosmoModelId: 'planck-2018',
     cosmoRedshift: 1.0,
+    cosmoCustomParams: null,
     ...initialOverrides,
   };
 
@@ -94,6 +96,14 @@ export function createExperimentBus(initialOverrides = {}) {
       if (key === 'cosmoRedshift') {
         if (typeof value !== 'number' || !Number.isFinite(value) || value <= -1) {
           throw new PhysicsValidationError('OUT_OF_RANGE', 'cosmoRedshift must be a finite number > -1', {
+            field: key,
+            value,
+          });
+        }
+      }
+      if (key === 'cosmoCustomParams' && value !== null) {
+        if (typeof value !== 'object' || Array.isArray(value)) {
+          throw new PhysicsValidationError('INVALID_VALUE', 'cosmoCustomParams must be an object or null', {
             field: key,
             value,
           });

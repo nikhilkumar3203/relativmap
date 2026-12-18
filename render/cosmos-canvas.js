@@ -22,6 +22,7 @@ export function createCosmosRenderer(canvas, cosmology) {
     history: [],
     presentAge_Gyr: 13.8,
     milestone: null,
+    comparison: null,
   };
 
   function resize() {
@@ -494,12 +495,126 @@ export function createCosmosRenderer(canvas, cosmology) {
     ctx.fillText('Cosmic Time t (Gyr)  ·  Deceleration -> Dark-Energy Acceleration', padL + pw / 2, height - 10);
   }
 
+  function drawComparisonCurves() {
+    const cmp = state.comparison;
+    const padL = 46;
+    const padR = 16;
+    const padT = 28;
+    const padB = 34;
+    const pw = Math.max(80, width - padL - padR);
+    const ph = Math.max(80, height - padT - padB);
+    const zMax = Math.max(1, cmp?.zMaxCurve || 6);
+
+    ctx.font = '600 10px ui-monospace, monospace';
+    ctx.fillStyle = '#9FB0C4';
+    ctx.textAlign = 'left';
+    ctx.fillText(`MODEL COMPARISON: COMOVING D_C(z) IN Gly (0..${zMax})`, 12, 16);
+
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(padL, padT);
+    ctx.lineTo(padL, padT + ph);
+    ctx.lineTo(padL + pw, padT + ph);
+    ctx.stroke();
+
+    const aCurve = cmp?.modelA?.valid ? cmp.modelA.curve : [];
+    const bCurve = cmp?.modelB?.valid ? cmp.modelB.curve : [];
+    if (!aCurve.length && !bCurve.length) {
+      ctx.fillStyle = '#F43F5E';
+      ctx.textAlign = 'center';
+      ctx.font = '600 11px ui-monospace, monospace';
+      ctx.fillText('Invalid FLRW parameter domain (H^2 <= 0 turnaround)', padL + pw / 2, padT + ph / 2);
+      return;
+    }
+
+    const maxY = Math.max(
+      1,
+      ...aCurve.map((pt) => pt.dc_Gly || 0),
+      ...bCurve.map((pt) => pt.dc_Gly || 0),
+    );
+    const mapX = (z) => padL + (z / zMax) * pw;
+    const mapY = (gly) => padT + (1 - gly / (maxY * 1.08)) * ph;
+
+    for (let i = 1; i <= 4; i += 1) {
+      const yVal = (maxY * i) / 4;
+      const py = mapY(yVal);
+      ctx.strokeStyle = 'rgba(122, 140, 163, 0.16)';
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.moveTo(padL, py);
+      ctx.lineTo(padL + pw, py);
+      ctx.stroke();
+      ctx.fillStyle = '#64748B';
+      ctx.textAlign = 'right';
+      ctx.font = '600 8.5px ui-monospace, monospace';
+      ctx.fillText(`${yVal.toFixed(0)}`, padL - 5, py + 3);
+    }
+
+    const strokeCurve = (pts, color, dashed = false) => {
+      if (!pts.length) return;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.2;
+      if (dashed) ctx.setLineDash([5, 3]);
+      ctx.beginPath();
+      pts.forEach((pt, idx) => {
+        const px = mapX(pt.z);
+        const py = mapY(pt.dc_Gly);
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+      ctx.setLineDash([]);
+    };
+
+    strokeCurve(bCurve, '#F59E0B', true);
+    strokeCurve(aCurve, '#2DD4BF', false);
+
+    const zCur = Math.max(0, Math.min(zMax, state.zTarget));
+    const curX = mapX(zCur);
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(curX, padT);
+    ctx.lineTo(curX, padT + ph);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (cmp?.modelA?.valid && zCur <= zMax) {
+      ctx.fillStyle = '#2DD4BF';
+      ctx.beginPath();
+      ctx.arc(curX, mapY(cmp.modelA.dist.comovingDistance_Gly), 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (cmp?.modelB?.valid && zCur <= zMax) {
+      ctx.fillStyle = '#F59E0B';
+      ctx.beginPath();
+      ctx.arc(curX, mapY(cmp.modelB.dist.comovingDistance_Gly), 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.font = '600 9px ui-monospace, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#2DD4BF';
+    ctx.fillRect(padL + 8, padT + 6, 10, 3);
+    ctx.fillText(`Model A: ${cmp?.modelA?.params?.modelName?.split(' (')[0] ?? 'Invalid'}`, padL + 22, padT + 10);
+    ctx.fillStyle = '#F59E0B';
+    ctx.fillRect(padL + 8, padT + 20, 10, 3);
+    ctx.fillText(`Model B: ${cmp?.modelB?.params?.modelName?.split(' (')[0] ?? 'Reference'}`, padL + 22, padT + 24);
+
+    ctx.fillStyle = '#7A8CA3';
+    ctx.textAlign = 'center';
+    ctx.fillText(`Redshift z (0 -> ${zMax})  ·  Compare H0, Ωm, ΩΛ & w0 trajectories`, padL + pw / 2, height - 10);
+  }
+
   function draw() {
     if (width < 10 || height < 10) return;
     ctx.clearRect(0, 0, width, height);
     if (state.mode === 'distances') drawDistanceCurves();
     else if (state.mode === 'horizons') drawHorizonsCone();
     else if (state.mode === 'timeline') drawTimelineCurve();
+    else if (state.mode === 'compare') drawComparisonCurves();
     else drawExpandingGrid();
   }
 

@@ -736,6 +736,135 @@ export function createCosmologyModule(constants, presetsData = {}) {
     });
   }
 
+  function evaluateModelSafe(rawSpec, z, zMaxCurve, curveSteps) {
+    let params;
+    try {
+      params = normalizeCosmologyParams(rawSpec);
+    } catch (err) {
+      return {
+        valid: false,
+        errorCode: err.code || 'INVALID_COSMO_MODEL',
+        errorMessage: err.message,
+        params: null,
+        curve: [],
+      };
+    }
+
+    try {
+      const hub = hubbleAtRedshift(z, params).value;
+      const dist = cosmologicalDistances(z, params).value;
+      const hor = cosmicAgeAndHorizons(z, params).value;
+      const curve = [];
+      for (let i = 0; i <= curveSteps; i += 1) {
+        const zi = (zMaxCurve * i) / curveSteps;
+        const di = cosmologicalDistances(zi, params).value;
+        curve.push({
+          z: zi,
+          dc_Gly: di.comovingDistance_Gly,
+          da_Gly: di.angularDiameterDistance_Gly,
+          dl_Gly: di.luminosityDistance_Gly,
+          H_km_s_Mpc: di.H_km_s_Mpc,
+        });
+      }
+      return {
+        valid: true,
+        params,
+        hub,
+        dist,
+        hor,
+        curve,
+      };
+    } catch (err) {
+      return {
+        valid: false,
+        errorCode: err.code || 'COSMO_INVALID_EXPANSION',
+        errorMessage: err.message,
+        params,
+        curve: [],
+      };
+    }
+  }
+
+  /**
+   * Side-by-side comparison of two FLRW cosmologies across distances, ages, H(z), and horizons.
+   * Gracefully isolates invalid/bounce parameterizations without silent nonsensical outputs.
+   */
+  function compareCosmologies(modelSpecA = 'planck-2018', modelSpecB = 'shoes-2022', { z = 1.0, zMaxCurve = 6, curveSteps = 28 } = {}) {
+    assertRedshift(z);
+    assertPositive(zMaxCurve, 'zMaxCurve');
+    assertRange(curveSteps, 4, 120, 'curveSteps', 'OUT_OF_RANGE');
+
+    const a = evaluateModelSafe(modelSpecA, z, zMaxCurve, curveSteps);
+    const b = evaluateModelSafe(modelSpecB, z, zMaxCurve, curveSteps);
+
+    let deltas = null;
+    if (a.valid && b.valid) {
+      deltas = {
+        h0Diff_km_s_Mpc: a.params.H0_km_s_Mpc - b.params.H0_km_s_Mpc,
+        h0PctDiff: ((a.params.H0_km_s_Mpc - b.params.H0_km_s_Mpc) / b.params.H0_km_s_Mpc) * 100,
+        dcDiff_Gly: a.dist.comovingDistance_Gly - b.dist.comovingDistance_Gly,
+        dlDiff_Gly: a.dist.luminosityDistance_Gly - b.dist.luminosityDistance_Gly,
+        presentAgeDiff_Gyr:
+          a.hor.presentAge_Gyr !== null && b.hor.presentAge_Gyr !== null ? a.hor.presentAge_Gyr - b.hor.presentAge_Gyr : null,
+      };
+    }
+
+    return createScienceResult({
+      value: {
+        z,
+        zMaxCurve,
+        modelA: a,
+        modelB: b,
+        deltas,
+      },
+      unit: 'Gly',
+      tier: ACCURACY_TIERS.NUMERICAL_SIM,
+      scientificLevel: 4,
+      model: 'cosmo-model-comparison',
+      validRange: `z > -1 homogeneous FLRW dual-model quadrature (${a.params?.modelName ?? 'Invalid A'} vs ${b.params?.modelName ?? 'Invalid B'})`,
+      approximationNote: 'Solves Friedmann constraint Omega_k = 1 - Omega_m - Omega_r - Omega_Lambda for both models independently and halts evaluation on turnaround/bounce regimes.',
+      sourceRef: `${a.params?.sourceRef ?? 'Custom FLRW'} vs ${b.params?.sourceRef ?? 'Reference FLRW'}`,
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
+  /**
+   * Bridge between FLRW angular-diameter distance matrix D_A(zL, zS) and physical Einstein radius theta_E.
+   */
+  function cosmologicalEinsteinLens(zLens = 0.5, zSource = 1.5, { lensSolarMass = 1e12, rawParams = {} } = {}) {
+    assertPositive(lensSolarMass, 'lensSolarMass');
+    const p = normalizeCosmologyParams(rawParams);
+    const daRes = angularDiameterDistanceBetween(zLens, zSource, p);
+    const da = daRes.value;
+    const gmSun = constants.GM_sun?.value;
+    assertPositive(gmSun, 'GM_sun');
+    const gm = lensSolarMass * gmSun;
+    const thetaERad = Math.sqrt((4 * gm * da.dLS_m) / (c * c * da.dLens_m * da.dSource_m));
+    const thetaEArcsec = (thetaERad * 180 * 3600) / Math.PI;
+    const einsteinRadiusKpc = (da.dLens_Mpc * 1000) * thetaERad;
+
+    return createScienceResult({
+      value: {
+        zLens,
+        zSource,
+        lensSolarMass,
+        ...da,
+        thetaE_rad: thetaERad,
+        thetaE_arcsec: thetaEArcsec,
+        einsteinRadius_kpc: einsteinRadiusKpc,
+        params: p,
+      },
+      unit: 'arcsec',
+      tier: ACCURACY_TIERS.NUMERICAL_SIM,
+      scientificLevel: 4,
+      model: 'cosmo-flrw-einstein-lens',
+      validRange: `0 <= zLens < zSource (${p.modelName}) in thin point-mass FLRW lens`,
+      approximationNote: 'Combines curved/expanding FLRW angular-diameter distances D_L, D_S, D_LS (Hogg 1999) with weak-field point-mass Einstein ring optics.',
+      sourceRef: `Hogg (1999) Eq. 20; Schneider, Ehlers & Falco (1992); ${p.sourceRef}`,
+      representation: REPRESENTATIONS.OPTICAL,
+    });
+  }
+
   return Object.freeze({
     presets: PRESETS,
     milestones: MILESTONES,
@@ -748,6 +877,8 @@ export function createCosmologyModule(constants, presetsData = {}) {
     cosmicAgeAndHorizons,
     redshiftComparisons,
     sampleExpansionHistory,
+    compareCosmologies,
+    cosmologicalEinsteinLens,
     _math: Object.freeze({
       adaptiveGaussKronrod,
       eSquaredOfA,

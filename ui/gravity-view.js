@@ -131,6 +131,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   let lensAstroId = 'galaxy-macrolens';
   const ASTRO_LENSES = [
     { id: 'galaxy-macrolens', name: 'Galaxy Lens (1e12 Msun @ 1/2 Gpc)', solarMass: 1e12, dL_pc: 1e9, dS_pc: 2e9 },
+    { id: 'flrw-cosmos-lens', name: 'FLRW Cosmological Lens (1e12 M☉ @ zL=0.5, zS=Bus)', solarMass: 1e12, flrw: true },
     { id: 'cluster-abell', name: 'Galaxy Cluster (1e14 Msun @ 0.8/2 Gpc)', solarMass: 1e14, dL_pc: 8e8, dS_pc: 2e9 },
     { id: 'star-microlens', name: 'Solar Star (1 Msun @ 4/8 kpc)', solarMass: 1, dL_pc: 4000, dS_pc: 8000 },
   ];
@@ -948,6 +949,9 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         <select id="glens-astro"></select>
       </div>
       <div class="metric-grid" id="glens-metrics" style="margin-top:10px;"></div>
+      <div class="btn-row" style="margin-top:8px;">
+        <button type="button" class="btn btn-sm" id="glens-cosmos-btn">Compare FLRW in Cosmos &rarr;</button>
+      </div>
       <p class="muted-note" style="margin-top:8px;">Drag anywhere on the canvas to move the background source star behind the amber lens mass.</p>
     </div>
   `;
@@ -957,17 +961,37 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   glensAstroSel.addEventListener('change', () => { lensAstroId = glensAstroSel.value; renderLensing(); });
   lensingControls.querySelector('#glens-ring').addEventListener('click', () => { lensSrcX = 0; lensSrcY = 0; renderLensing(); });
   lensingControls.querySelector('#glens-offset').addEventListener('click', () => { lensSrcX = 0.65; lensSrcY = 0.25; renderLensing(); });
+  lensingControls.querySelector('#glens-cosmos-btn').addEventListener('click', () => {
+    engine.bus.publish({ activeWorkspace: 'cosmos' });
+  });
 
   function renderLensing() {
     const betaNorm = Math.hypot(lensSrcX, lensSrcY);
     const res = engine.lensing.pointMassImages(betaNorm, 1.0);
     const preset = ASTRO_LENSES.find((l) => l.id === lensAstroId) ?? ASTRO_LENSES[0];
+    const snap = engine.bus.getSnapshot();
     const pc = engine.constants.pc.value;
-    const einsteinRes = engine.lensing.einsteinRadiusArcsec({
-      gm_m3s2: preset.solarMass * engine.constants.GM_sun.value,
-      dLens_m: preset.dL_pc * pc,
-      dSource_m: preset.dS_pc * pc,
-    });
+    let einsteinRes;
+    let ringSub;
+    if (preset.flrw) {
+      const zS = Math.max(0.8, Number(snap.cosmoRedshift ?? 1.5));
+      const zL = Math.min(0.5, zS * 0.45);
+      const cosSpec = snap.cosmoModelId === 'custom-flrw' && snap.cosmoCustomParams
+        ? snap.cosmoCustomParams
+        : (snap.cosmoModelId || 'planck-2018');
+      einsteinRes = engine.cosmology.cosmologicalEinsteinLens(zL, zS, {
+        lensSolarMass: preset.solarMass,
+        rawParams: cosSpec,
+      });
+      ringSub = `FLRW zL=${zL.toFixed(2)} -> zS=${zS.toFixed(2)} (D_LS=${einsteinRes.value.dLS_Mpc.toFixed(0)} Mpc)`;
+    } else {
+      einsteinRes = engine.lensing.einsteinRadiusArcsec({
+        gm_m3s2: preset.solarMass * engine.constants.GM_sun.value,
+        dLens_m: preset.dL_pc * pc,
+        dSource_m: preset.dS_pc * pc,
+      });
+      ringSub = preset.name.split(' (')[0];
+    }
     const thArc = einsteinRes.value.thetaE_arcsec;
     lensingRenderer.setLensing({ srcX: lensSrcX, srcY: lensSrcY, thetaE: 1.0 });
     const badge = lensingControls.querySelector('#glens-badge');
@@ -978,7 +1002,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     metrics.append(
       makeMetricCard('Source Offset (u)', `${betaNorm.toFixed(3)} θE`, res.value.isEinsteinRing ? 'Einstein Ring!' : 'Double image regime', res.value.isEinsteinRing ? 'exact' : 'sr', res),
       makeMetricCard('Total Mag. (μ)', res.value.totalMagnification >= 999 ? '≫100×*' : `${res.value.totalMagnification.toFixed(2)}×`, 'u -> 0 amplifies background flux', 'gr', res),
-      makeMetricCard('Physical Ring θE', thArc < 0.01 ? `${(thArc * 1000).toFixed(3)} mas` : `${thArc.toFixed(3)}"`, preset.name.split(' (')[0], 'gr', einsteinRes),
+      makeMetricCard('Physical Ring θE', thArc < 0.01 ? `${(thArc * 1000).toFixed(3)} mas` : `${thArc.toFixed(3)}"`, ringSub, 'gr', einsteinRes),
       makeMetricCard('Image Split (θ±)', `+${res.value.thetaPlus.toFixed(2)} / ${res.value.thetaMinus.toFixed(2)} θE`, '|θ+·θ−| = θE² conserved', 'sr', res),
     );
   }
