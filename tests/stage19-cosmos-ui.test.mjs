@@ -78,10 +78,9 @@ test('Cosmos 6th workspace mounts cleanly in mock DOM across Expansion & Distanc
   });
 });
 
-test('Stage 19 (v2.7.0) index tabbar, CSS grid, precache, manual, and README parity', () => {
+test('Stage 19 (v2.7.0+) index tabbar, CSS grid, precache, manual, and README parity', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(pkg.version, MANUAL_VERSION);
-  assert.equal(pkg.version, '2.7.0');
   assert.ok(semverToVersionCode(pkg.version) >= 20700);
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
@@ -93,7 +92,7 @@ test('Stage 19 (v2.7.0) index tabbar, CSS grid, precache, manual, and README par
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   assert.ok(sw.includes("'./render/cosmos-canvas.js'") && sw.includes("'./ui/cosmos-view.js'"));
-  assert.match(sw, /const CACHE_VERSION = 'relativmap-v2\.7\.0-[a-z0-9-]+';/);
+  assert.match(sw, /const CACHE_VERSION = 'relativmap-v2\.\d+\.\d+-[a-z0-9-]+';/);
 
   const manualText = JSON.stringify(MANUAL_CHAPTERS);
   assert.ok(MANUAL_CHAPTERS.some((c) => c.id === 'cosmos'));
@@ -102,5 +101,5 @@ test('Stage 19 (v2.7.0) index tabbar, CSS grid, precache, manual, and README par
   }
 
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(readme.includes('v2.7.0') && readme.includes('Cosmos'));
+  assert.ok(readme.includes('v2.') && readme.includes('Cosmos'));
 });

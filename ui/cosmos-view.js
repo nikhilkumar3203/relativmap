@@ -16,14 +16,17 @@ const Z_SLIDER_MAX = 20;
 export function mountCosmosView(container, { engine, inspector, toast, exportDialog }) {
   const presets = engine.cosmology.presets;
   const targets = engine.cosmology.referenceObjects;
+  const milestones = engine.cosmology.milestones;
 
   container.innerHTML = `
     <ul class="guide-points">
-      <li><strong>Choose a Cosmos tool:</strong> <em>Expansion &amp; Grid</em> animates how space stretches between comoving galaxies while photons cross it; <em>Distances &amp; Redshift</em> compares cosmological distances and separates expansion from Doppler &amp; gravity shifts.</li>
+      <li><strong>Choose a Cosmos tool:</strong> <em>Expansion</em> (comoving grid), <em>Distances</em> (6 FLRW measures &amp; redshift contrast), <em>Horizons</em> (Particle vs Event vs Hubble sphere), or <em>Timeline</em> (cosmic epochs from BBN to future).</li>
     </ul>
     <div class="subtab-row" role="tablist" aria-label="Cosmos Lab modules">
-      <button type="button" class="subtab-btn active" data-csub="expansion">Expansion &amp; Grid</button>
-      <button type="button" class="subtab-btn" data-csub="distances">Distances &amp; Redshift</button>
+      <button type="button" class="subtab-btn active" data-csub="expansion">Expansion</button>
+      <button type="button" class="subtab-btn" data-csub="distances">Distances</button>
+      <button type="button" class="subtab-btn" data-csub="horizons">Horizons</button>
+      <button type="button" class="subtab-btn" data-csub="timeline">Timeline</button>
     </div>
 
     <div class="split-layout">
@@ -77,9 +80,6 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
               <input id="cos-prog" type="range" min="0" max="100" step="1" value="100" />
             </div>
             <div class="metric-grid" id="cos-exp-metrics" style="margin-top:10px;"></div>
-            <div class="btn-row" style="margin-top:10px;">
-              <button type="button" class="btn btn-primary" id="cos-export-card">Export 1080&times;1920 Card</button>
-            </div>
           </div>
         </div>
 
@@ -112,6 +112,46 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
             <div class="metric-grid" id="cos-red-metrics" style="margin-top:10px;"></div>
           </div>
         </div>
+
+        <div id="cos-panel-horizons" class="list-stack" style="display:none;">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Observable Boundaries &amp; Light Cone (at z)</h2>
+              <span id="cos-hor-badge"></span>
+            </div>
+            <ul class="guide-points">
+              <li><strong>Three distinct boundaries (never interchangeable):</strong> <em>Particle Horizon</em> = furthest past causal signal; <em>Event Horizon</em> = future signals that can still reach us (infinite if expansion never accelerates); <em>Hubble Sphere</em> (<span class="mono">v<sub>rec</sub>=c</span>) is NOT a horizon!</li>
+            </ul>
+            <div class="metric-grid" id="cos-hor-metrics"></div>
+            <div class="callout" id="cos-hor-callout" style="margin-top:10px;"></div>
+          </div>
+        </div>
+
+        <div id="cos-panel-timeline" class="list-stack" style="display:none;">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Cosmic Evolution Timeline Explorer</h2>
+              <span id="cos-tl-badge"></span>
+            </div>
+            <ul class="guide-points">
+              <li><strong>Slide across cosmic epochs:</strong> inspect computed age, scale factor <span class="mono">a</span>, redshift <span class="mono">z</span>, and CMB temperature <span class="mono">T(z)</span> alongside explicit observational vs. theoretical model tags.</li>
+            </ul>
+            <div class="field">
+              <label for="cos-tl-slider">Epoch Milestone: <span id="cos-tl-name" class="mono" style="color:var(--color-exact);"></span></label>
+              <input id="cos-tl-slider" type="range" min="0" max="${Math.max(0, milestones.length - 1)}" step="1" value="${Math.max(0, milestones.findIndex((m) => m.id === 'recombination'))}" />
+            </div>
+            <div class="pill-row" id="cos-tl-pills" style="margin-top:8px;"></div>
+            <div class="metric-grid" id="cos-tl-metrics" style="margin-top:10px;"></div>
+            <div class="callout" id="cos-tl-callout" style="margin-top:10px;"></div>
+            <div class="btn-row" style="margin-top:10px;">
+              <button type="button" class="btn btn-sr" id="cos-tl-jump">Inspect Epoch z in Lab</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" id="cos-export-card">Export 1080&times;1920 Card</button>
+        </div>
       </div>
     </div>
   `;
@@ -128,12 +168,19 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
   const playBtn = container.querySelector('#cos-play-btn');
   const expPanel = container.querySelector('#cos-panel-expansion');
   const distPanel = container.querySelector('#cos-panel-distances');
+  const horPanel = container.querySelector('#cos-panel-horizons');
+  const tlPanel = container.querySelector('#cos-panel-timeline');
+  const tlSlider = container.querySelector('#cos-tl-slider');
+  const tlNameEl = container.querySelector('#cos-tl-name');
+  const tlPillsEl = container.querySelector('#cos-tl-pills');
+  const tlJumpBtn = container.querySelector('#cos-tl-jump');
   const visualCallout = container.querySelector('#cos-visual-callout');
 
-  let activeSub = 'expansion'; // 'expansion' | 'distances'
+  let activeSub = 'expansion'; // 'expansion' | 'distances' | 'horizons' | 'timeline'
   let simProgress = 1.0;
   let restWavelength_nm = 121.6;
   let animating = false;
+  let milestoneIdx = Math.max(0, milestones.findIndex((m) => m.id === 'recombination'));
 
   const sliderToZ = (s) => Z_SLIDER_MAX * Math.pow(s / 1000, 2.5);
   const zToSlider = (z) => Math.round(1000 * Math.pow(Math.max(0, Math.min(Z_SLIDER_MAX, z)) / Z_SLIDER_MAX, 1 / 2.5));
@@ -152,6 +199,20 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
       engine.bus.publish({ cosmoRedshift: t.redshift });
     });
     targetPillsEl.appendChild(btn);
+  }
+
+  for (let idx = 0; idx < milestones.length; idx += 1) {
+    const m = milestones[idx];
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pill-btn';
+    btn.dataset.midx = String(idx);
+    btn.textContent = m.name.split(' (')[0];
+    btn.addEventListener('click', () => {
+      milestoneIdx = idx;
+      update();
+    });
+    tlPillsEl.appendChild(btn);
   }
 
   function makeMetricCard(label, valueText, subText, cls, res) {
@@ -181,7 +242,8 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
 
   function fmtAge(gyr) {
     if (gyr === null || gyr === undefined) return 'Unbounded';
-    if (gyr < 1e-4) return `${(gyr * 1e6).toFixed(1)} kyr`;
+    if (gyr < 1e-6) return engine.units.formatDuration(gyr * engine.constants.Gyr_s.value);
+    if (gyr < 1e-3) return `${(gyr * 1e6).toFixed(1)} kyr`;
     if (gyr < 0.5) return `${(gyr * 1e3).toFixed(1)} Myr`;
     return `${gyr.toFixed(3)} Gyr`;
   }
@@ -221,9 +283,11 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
 
     const hubRes = engine.cosmology.hubbleAtRedshift(z, presetObj);
     const distRes = engine.cosmology.cosmologicalDistances(z, presetObj);
+    const horRes = engine.cosmology.cosmicAgeAndHorizons(z, presetObj);
     const redRes = engine.cosmology.redshiftComparisons(z, { restWavelength_nm, rawParams: presetObj });
     const hub = hubRes.value;
     const dist = distRes.value;
+    const hor = horRes.value;
     const red = redRes.value;
 
     const mainBadge = container.querySelector('#cos-main-badge');
@@ -294,11 +358,92 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
       makeMetricCard('Equiv. Gravity r/r_s', red.equivalentGravityROverRs !== null ? `${red.equivalentGravityROverRs.toFixed(4)} r_s` : '∞ (flat)', 'Static well depth for same 1+z', 'warn', redRes),
     );
 
+    // Sub-tab 3: Horizons & Cone
+    const horBadgeEl = container.querySelector('#cos-hor-badge');
+    horBadgeEl.innerHTML = '';
+    horBadgeEl.appendChild(inspector.makeBadgeButton(horRes, `FLRW Horizons at z=${zLabels(z)}`));
+    const horMetrics = container.querySelector('#cos-hor-metrics');
+    horMetrics.innerHTML = '';
+    horMetrics.append(
+      makeMetricCard(
+        'Particle Horizon D_ph',
+        hor.hasFiniteParticleHorizon ? fmtLenGly(hor.properParticleHorizon_Gly) : 'Unbounded (∞)',
+        hor.hasFiniteParticleHorizon ? `Comoving: ${fmtLenGly(hor.comovingParticleHorizon_Gly)}` : 'No particle horizon in empty/de Sitter model',
+        hor.hasFiniteParticleHorizon ? 'exact' : 'warn',
+        horRes,
+      ),
+      makeMetricCard(
+        'Event Horizon D_eh',
+        hor.hasFiniteEventHorizon ? fmtLenGly(hor.properEventHorizon_Gly) : 'Unbounded (∞)',
+        hor.hasFiniteEventHorizon ? `Comoving: ${fmtLenGly(hor.comovingEventHorizon_Gly)}` : 'All galaxies eventually visible (no Λ acceleration)',
+        hor.hasFiniteEventHorizon ? 'warn' : 'sr',
+        horRes,
+      ),
+      makeMetricCard('Hubble Sphere R_H', fmtLenGly(hor.hubbleRadius_Gly), 'v_rec = c threshold (NOT a horizon)', 'gr', horRes),
+      makeMetricCard('Past Light Cone R_lc', fmtLenGly(dist.angularDiameterDistance_Gly), `Proper emit dist at t=${fmtAge(hor.ageAtZ_Gyr)}`, 'sr', distRes),
+    );
+    container.querySelector('#cos-hor-callout').innerHTML = hor.hasFiniteEventHorizon
+      ? `<strong>Cosmological Event Horizon Active:</strong> Signals emitted today beyond comoving <strong>${fmtLenGly(engine.cosmology.cosmicAgeAndHorizons(0, presetObj).value.comovingEventHorizon_Gly)}</strong> (now <span class="mono">z ≈ 1.8</span> in Planck ΛCDM) can never reach Earth, even though high-<span class="mono">z</span> past light outside <span class="mono">R<sub>H</sub></span> did reach us!`
+      : `<strong>Unbounded Event Horizon:</strong> Without sustained accelerated expansion (<span class="mono">w &lt; −1/3</span>), light from arbitrarily distant galaxies can eventually reach us given infinite future time.`;
+
+    // Sub-tab 4: Timeline
+    const ms = milestones[milestoneIdx] ?? milestones[0];
+    if (ms) {
+      tlSlider.value = String(milestoneIdx);
+      tlNameEl.textContent = ms.name;
+      tlPillsEl.querySelectorAll('button').forEach((b) => {
+        b.className = `pill-btn ${Number(b.dataset.midx) === milestoneIdx ? 'active active-gr' : ''}`;
+      });
+      const msHubRes = engine.cosmology.hubbleAtRedshift(ms.redshift, presetObj);
+      const msHorRes = engine.cosmology.cosmicAgeAndHorizons(ms.redshift, presetObj);
+      const msH = msHubRes.value;
+      const msHor = msHorRes.value;
+      const tlBadgeEl = container.querySelector('#cos-tl-badge');
+      tlBadgeEl.innerHTML = '';
+      tlBadgeEl.appendChild(inspector.makeBadgeButton(msHorRes, ms.name));
+      const tlMetrics = container.querySelector('#cos-tl-metrics');
+      tlMetrics.innerHTML = '';
+      tlMetrics.append(
+        makeMetricCard('Cosmic Age t', fmtAge(msHor.ageAtZ_Gyr), `Redshift z = ${ms.redshift >= 1000 ? ms.redshift.toExponential(2) : ms.redshift}`, 'exact', msHorRes),
+        makeMetricCard('Scale Factor a', msH.a < 1e-3 ? msH.a.toExponential(2) : msH.a.toFixed(4), `Classification: ${ms.classification}`, 'sr', msHubRes),
+        makeMetricCard('CMB Temp T(z)', msH.Tcmb_K >= 1000 ? `${msH.Tcmb_K.toExponential(2)} K` : `${msH.Tcmb_K.toFixed(2)} K`, `H = ${msH.H_km_s_Mpc >= 1e5 ? msH.H_km_s_Mpc.toExponential(2) : msH.H_km_s_Mpc.toFixed(1)} km/s/Mpc`, 'gr', msHubRes),
+        makeMetricCard('Hubble Sphere R_H', msHor.hubbleRadius_Gly < 0.001 ? `${(msHor.hubbleRadius_Gly * 1e6).toExponential(2)} kly` : fmtLenGly(msHor.hubbleRadius_Gly), msHor.hasFiniteParticleHorizon ? `D_ph = ${msHor.properParticleHorizon_Gly < 0.001 ? `${(msHor.properParticleHorizon_Gly * 1e6).toExponential(2)} kly` : fmtLenGly(msHor.properParticleHorizon_Gly)}` : 'D_ph unbounded', '', msHorRes),
+      );
+      container.querySelector('#cos-tl-callout').innerHTML = `<strong>[${escapeHtml(ms.classification.toUpperCase())}]</strong> ${escapeHtml(ms.summary)}<br /><span class="muted-note">Ref: ${escapeHtml(ms.sourceRef)}</span>`;
+      tlJumpBtn.disabled = ms.redshift < 0;
+    }
+
     if (activeSub === 'distances') {
       const { curves, zMaxCurve } = buildCurveSamples(presetObj, z);
       visualCallout.className = 'callout sr';
       visualCallout.innerHTML = `<strong>Distance Divergence (${escapeHtml(presetObj.name)}):</strong> At <span class="mono">z = ${zLabels(z)}</span>, present proper separation is <strong>${fmtLenGly(dist.comovingDistance_Gly)}</strong> while light only crossed <strong>${fmtLenGly(dist.lightTravelDistance_Gly)}</strong> in lookback time.`;
       renderer.setState({ mode: 'distances', params: presetObj, zTarget: z, curves, zMaxCurve });
+    } else if (activeSub === 'horizons') {
+      const histRes = engine.cosmology.sampleExpansionHistory({ aMin: 0.04, aMax: 1.4, steps: 34, rawParams: presetObj });
+      visualCallout.className = 'callout gr';
+      visualCallout.innerHTML = `<strong>Past Light-Cone Teardrop (${escapeHtml(presetObj.name)}):</strong> Light cone <span class="mono">D<sub>lc</sub>(t)</span> turns around precisely where it crosses the Hubble Sphere <span class="mono">R<sub>H</sub>(t)</span>, while the Particle Horizon encloses all light emitted since <span class="mono">t=0</span>.`;
+      renderer.setState({
+        mode: 'horizons',
+        params: presetObj,
+        zTarget: z,
+        history: histRes.value.points,
+        presentAge_Gyr: hor.presentAge_Gyr,
+      });
+    } else if (activeSub === 'timeline') {
+      const histRes = engine.cosmology.sampleExpansionHistory({ aMin: 0.04, aMax: 2.0, steps: 34, rawParams: presetObj });
+      const activeMs = milestones[milestoneIdx] ?? milestones[0];
+      const msAge = activeMs ? engine.cosmology.cosmicAgeAndHorizons(activeMs.redshift, presetObj).value.ageAtZ_Gyr : 0;
+      const msA = activeMs ? 1 / (1 + activeMs.redshift) : 1;
+      visualCallout.className = 'callout exact';
+      visualCallout.innerHTML = `<strong>Expansion Trajectory <span class="mono">a(t)</span>:</strong> Gravity brakes expansion early on (<span class="mono">q &gt; 0</span>) until <span class="mono">&Lambda;</span> drives cosmic acceleration (<span class="mono">q &lt; 0</span>) at late epochs.`;
+      renderer.setState({
+        mode: 'timeline',
+        params: presetObj,
+        zTarget: z,
+        history: histRes.value.points,
+        presentAge_Gyr: hor.presentAge_Gyr,
+        milestone: activeMs ? { age_Gyr: msAge, a: msA, shortLabel: activeMs.name.split(' (')[0] } : null,
+      });
     } else {
       visualCallout.className = dist.recessionVelocityNow_overC > 1 ? 'callout warn' : 'callout exact';
       visualCallout.innerHTML = `<strong>Cosmological Recession vs. Local SR:</strong> Hubble velocity <span class="mono">v<sub>rec</sub> = H<sub>0</sub>&middot;D<sub>C</sub> = ${dist.recessionVelocityNow_overC.toFixed(3)}c</span> reflects cumulative expansion between comoving coordinates — galaxies never break <span class="mono">c</span> locally!`;
@@ -320,6 +465,8 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
     container.querySelectorAll('[data-csub]').forEach((b) => b.classList.toggle('active', b.dataset.csub === sub));
     expPanel.style.display = sub === 'expansion' ? 'flex' : 'none';
     distPanel.style.display = sub === 'distances' ? 'flex' : 'none';
+    horPanel.style.display = sub === 'horizons' ? 'flex' : 'none';
+    tlPanel.style.display = sub === 'timeline' ? 'flex' : 'none';
     update();
   }
 
@@ -378,6 +525,19 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
       restWavelength_nm = Number(btn.dataset.cnm);
       update();
     });
+  });
+
+  tlSlider.addEventListener('input', () => {
+    milestoneIdx = Number(tlSlider.value);
+    update();
+  });
+
+  tlJumpBtn.addEventListener('click', () => {
+    const ms = milestones[milestoneIdx];
+    if (ms && ms.redshift >= 0) {
+      engine.bus.publish({ cosmoRedshift: ms.redshift });
+      switchSub('horizons');
+    }
   });
 
   container.querySelector('#cos-export-card').addEventListener('click', async () => {

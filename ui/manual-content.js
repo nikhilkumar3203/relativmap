@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '2.7.0';
+export const MANUAL_VERSION = '2.8.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -122,7 +122,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: '5. Verify',
-            detail: 'Tap Re-run Live to watch all 31 published benchmarks pass right on your device.',
+            detail: 'Tap Re-run Live to watch all 33 published benchmarks pass right on your device.',
           },
         ],
       },
@@ -510,6 +510,24 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
         ],
       },
+      {
+        heading: '3. Observable Horizons & Light Cone',
+        items: [
+          {
+            term: 'Particle Horizon, Event Horizon & Hubble Sphere (Never Confuse!)',
+            detail: 'Plots our Past Light-Cone teardrop alongside the Particle Horizon (past causal boundary ~46.1 Gly), Event Horizon (future causal limit ~16.7 Gly in Planck ΛCDM, or Unbounded ∞ without accelerated expansion), and the Hubble Sphere R_H = c/H(t) (recession v = c threshold, NOT a horizon!).',
+          },
+        ],
+      },
+      {
+        heading: '4. Cosmic Evolution Timeline',
+        items: [
+          {
+            term: 'BBN → Recombination (CMB) → First Stars → Solar System → Future',
+            detail: 'Scrub cosmic epochs across exact FLRW ages and CMB temperatures with explicit [OBSERVATIONAL] vs. [MODEL-DEPENDENT] vs. [THEORETICAL-EXTRAPOLATION] labels.',
+          },
+        ],
+      },
     ],
   }),
 
@@ -519,7 +537,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
     title: 'Verify, Home City & Constants',
     workspace: 'verify',
       guidePoints: [
-        'Verify lets you independently check RelativMap’s live pure core/ physics engine against 31 published and analytical benchmarks across SR, GR, Strong-Field Kerr/NS/GW, Cosmology (FLRW), Orbits, Astronomy, and WGS84 Geodesy.',
+        'Verify lets you independently check RelativMap’s live pure core/ physics engine against 33 published and analytical benchmarks across SR, GR, Strong-Field Kerr/NS/GW, Cosmology (FLRW & Horizons), Orbits, Astronomy, and WGS84 Geodesy.',
         'Customize your Home city and personal gazetteer right here without granting location permission.',
       ],
     sections: [
@@ -527,8 +545,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: 'Published Experiment Benchmarks',
         items: [
           {
-            term: 'Re-run Live (31 Checks + Bias Diagnostics)',
-            detail: 'Recalculates GPS, ISS, JILA 1 mm, NIST 33 cm, Everest, Gravity Probe A, Eddington 1919, Mercury precession, muons, equatorial AND 38°N multi-leg Hafele–Keating flights, SR velocity addition, transverse Doppler, relativistic aberration/headlight cone, 3-phase spacecraft proper time, Kerr ISCO, Schwarzschild proper radial distance stretch, GW150914 quadrupole chirp frequency, Beloborodov NS bending, RK4 orbit convergence, Moon echo, WGS84 spin, Vincenty ellipsoidal geodesy, Somigliana polar normal gravity, AND FLRW Cosmology (EdS age, Planck 2018 cosmic age & z=1 comoving distance, and open-FLRW Etherington duality) right in your browser.',
+            term: 'Re-run Live (33 Checks + Bias Diagnostics)',
+            detail: 'Recalculates GPS, ISS, JILA 1 mm, NIST 33 cm, Everest, Gravity Probe A, Eddington 1919, Mercury precession, muons, equatorial AND 38°N multi-leg Hafele–Keating flights, SR velocity addition, transverse Doppler, relativistic aberration/headlight cone, 3-phase spacecraft proper time, Kerr ISCO, Schwarzschild proper radial distance stretch, GW150914 quadrupole chirp frequency, Beloborodov NS bending, RK4 orbit convergence, Moon echo, WGS84 spin, Vincenty ellipsoidal geodesy, Somigliana polar normal gravity, AND FLRW Cosmology (EdS age, Planck 2018 age, z=1 comoving distance, Particle/Event Horizons, and open-FLRW Etherington duality) right in your browser.',
           },
           {
             term: 'PASS / FAIL Tags',

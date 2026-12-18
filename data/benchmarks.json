@@ -406,6 +406,32 @@
       "comparisonMode": "exact-match",
       "note": "Reciprocity theorem holds identically in arbitrary spatial curvature (Omega_m=0.3, Omega_k=0.7) at z = 2.5.",
       "sourceRef": "Etherington (1933), Phil. Mag. 15, 761"
+    },
+    {
+      "id": "cosmo-planck18-particle-horizon",
+      "title": "Planck 2018 Proper Particle Horizon Today (D_ph at z = 0)",
+      "category": "Cosmology",
+      "benchmarkOrigin": "theoretical-reference",
+      "publishedValue": 46.1423,
+      "uncertainty": null,
+      "toleranceAbs": 0.05,
+      "unit": "Gly",
+      "comparisonMode": "exact-match",
+      "note": "Present proper particle horizon integral a0*D_H*int da/(a^2*E(a)) in flat Planck 2018 ΛCDM (~46.1–46.3 Gly).",
+      "sourceRef": "Davis & Lineweaver (2004), PASA 21, 97; Planck 2018"
+    },
+    {
+      "id": "cosmo-planck18-event-horizon",
+      "title": "Planck 2018 Proper Cosmological Event Horizon Today (D_eh at z = 0)",
+      "category": "Cosmology",
+      "benchmarkOrigin": "theoretical-reference",
+      "publishedValue": 16.6919,
+      "uncertainty": null,
+      "toleranceAbs": 0.05,
+      "unit": "Gly",
+      "comparisonMode": "exact-match",
+      "note": "Furthest future reachable emission boundary a0*D_H*int_{a0}^inf da/(a^2*E(a)) in flat Planck 2018 ΛCDM.",
+      "sourceRef": "Davis & Lineweaver (2004), PASA 21, 97; Planck 2018"
     }
   ]
 }

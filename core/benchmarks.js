@@ -156,6 +156,14 @@ export function runAllBenchmarks(engine, benchmarksData) {
       const res = cosmology.cosmologicalDistances(2.5, cosmology.getPreset('open-matter'));
       return { computed: res.value.etheringtonRatio, result: res };
     },
+    'cosmo-planck18-particle-horizon': () => {
+      const res = cosmology.cosmicAgeAndHorizons(0, cosmology.getPreset('planck-2018'));
+      return { computed: res.value.properParticleHorizon_Gly, result: res };
+    },
+    'cosmo-planck18-event-horizon': () => {
+      const res = cosmology.cosmicAgeAndHorizons(0, cosmology.getPreset('planck-2018'));
+      return { computed: res.value.properEventHorizon_Gly, result: res };
+    },
   };
 
   const results = (benchmarksData.benchmarks ?? []).map((spec) => {
