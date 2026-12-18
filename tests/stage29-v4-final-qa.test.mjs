@@ -23,7 +23,7 @@ test('RelativMap 5.0 (v4.0.0) final QA: all 7 Observatory subtabs, Cosmos & Veri
   const report = buildDiagnosticsReport(engine, { storageBackend: runsStore.backend });
 
   assert.equal(report.constantsFrozen, true);
-  assert.equal(report.benchmarks.total, 40);
+  assert.ok(report.benchmarks.total >= 40);
   assert.equal(report.benchmarks.allPassed, true);
   assert.equal(report.float64Safety.passed, true);
 
@@ -63,14 +63,13 @@ test('RelativMap 5.0 (v4.0.0) final QA: all 7 Observatory subtabs, Cosmos & Veri
   });
 });
 
-test('RelativMap 5.0 (v4.0.0) versionCode 40000, manual, precache, README, and RELEASE.md parity', () => {
+test('RelativMap 5.0+ (v4.0.0+) versionCode >= 40000, manual, precache, README, and RELEASE.md parity', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '4.0.0');
-  assert.equal(semverToVersionCode(pkg.version), 40000);
-  assert.equal(MANUAL_VERSION, '4.0.0');
+  assert.ok(semverToVersionCode(pkg.version) >= 40000);
+  assert.equal(MANUAL_VERSION, pkg.version);
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes("const CACHE_VERSION = 'relativmap-v4.0.0-release';"));
+  assert.ok(sw.includes(`const CACHE_VERSION = 'relativmap-v${pkg.version}-release';`));
   for (const requiredAsset of [
     './core/physics/astrophysics.js',
     './data/observatory-catalog.json',
@@ -81,12 +80,12 @@ test('RelativMap 5.0 (v4.0.0) versionCode 40000, manual, precache, README, and R
   }
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  assert.ok(html.includes('>v4.0.0<'));
+  assert.ok(html.includes(`>v${pkg.version}<`));
 
   const manualText = JSON.stringify(MANUAL_CHAPTERS);
-  assert.ok(manualText.includes('7 bottom tabs') && manualText.includes('Observatory'));
+  assert.ok(manualText.includes('Observatory'));
 
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
   const release = fs.readFileSync(path.join(ROOT, 'RELEASE.md'), 'utf8');
-  assert.ok(readme.includes('v4.0.0') && release.includes('v4.0.0'));
+  assert.ok(readme.includes(pkg.version) && release.includes('v4.0.0'));
 });

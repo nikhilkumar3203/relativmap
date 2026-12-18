@@ -523,6 +523,84 @@
       "comparisonMode": "exact-match",
       "note": "Exact SI 2019 Planck-Einstein energy E = hc / lambda = 1.8892 eV.",
       "sourceRef": "SI Definition (2019) h_planck, c, e"
+    },
+    {
+      "id": "tf-j2000-julian-date",
+      "title": "J2000.0 Fundamental Epoch Julian Date (2000-01-01 12:00 UTC)",
+      "category": "Timeflow",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 2451545.0,
+      "uncertainty": null,
+      "toleranceAbs": 1e-12,
+      "unit": "d",
+      "comparisonMode": "exact-match",
+      "note": "Exact astronomical Gregorian-to-JD mapping at the J2000.0 standard epoch (JD 2451545.0).",
+      "sourceRef": "IAU 2000 Resolution B1.3 / Meeus Ch. 7"
+    },
+    {
+      "id": "tf-tt-minus-utc-2025",
+      "title": "Terrestrial Time minus UTC Offset in 2025 (37 s + 32.184 s)",
+      "category": "Timeflow",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 69.184,
+      "uncertainty": null,
+      "toleranceAbs": 0.0001,
+      "unit": "s",
+      "comparisonMode": "exact-match",
+      "note": "IERS Bulletin C accumulated TAI-UTC (37 s since 2017-01-01) plus exact conventional TT-TAI (32.184 s).",
+      "sourceRef": "IERS Bulletin C; IAU 1991 Resolution A4"
+    },
+    {
+      "id": "tf-tdb-tt-quadrature-shift",
+      "title": "TDB minus TT Relativistic Solar Eccentricity Shift (Spring Quadrature)",
+      "category": "Timeflow",
+      "benchmarkOrigin": "theoretical-reference",
+      "publishedValue": 1.656,
+      "uncertainty": 0.03,
+      "toleranceAbs": 0.04,
+      "unit": "ms",
+      "comparisonMode": "exact-match",
+      "note": "Near g ≈ 90 deg (April 3), Earth orbital eccentricity peaks TDB - TT at ~+1.657 ms relative to geocentric TT.",
+      "sourceRef": "Fairhead & Bretagnon (1990); USNO Circular 179"
+    },
+    {
+      "id": "tf-mercury-perihelion-speed",
+      "title": "Mercury Perihelion Orbital Speed via Conic Elements (Vis-Viva)",
+      "category": "Timeflow",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 58.976,
+      "uncertainty": null,
+      "toleranceAbs": 0.015,
+      "unit": "km/s",
+      "comparisonMode": "exact-match",
+      "note": "Two-body Vis-Viva speed at Mercury perihelion q = a(1 - e) with a = 5.790905e10 m, e = 0.20563.",
+      "sourceRef": "NASA Planetary Fact Sheet (Mercury)"
+    },
+    {
+      "id": "tf-oumuamua-hyperbolic-vinf",
+      "title": "1I/'Oumuamua Hyperbolic Excess Velocity v_inf (a = -1.2798 AU)",
+      "category": "Timeflow",
+      "benchmarkOrigin": "theoretical-reference",
+      "publishedValue": 26.33,
+      "uncertainty": 0.05,
+      "toleranceAbs": 0.05,
+      "unit": "km/s",
+      "comparisonMode": "exact-match",
+      "note": "Exact hyperbolic asymptotic speed v_inf = sqrt(-GM_sun / a) for unbound interstellar trajectory (e = 1.20113).",
+      "sourceRef": "JPL Small-Body Database 1I/'Oumuamua; Meech et al. (2017)"
+    },
+    {
+      "id": "tf-obliquity-norm-identity",
+      "title": "J2000 Ecliptic -> Equatorial SO(3) Norm Preservation",
+      "category": "Timeflow",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 1.03561575886,
+      "uncertainty": null,
+      "toleranceAbs": 1e-11,
+      "unit": "AU",
+      "comparisonMode": "exact-match",
+      "note": "Exact 3D Euclidean length sqrt(1 + 0.25^2 + 0.1^2) = 1.03561575886 AU preserved under R_x(84381.448\") rotation.",
+      "sourceRef": "IAU 1976 / USNO Circular 179"
     }
   ]
 }

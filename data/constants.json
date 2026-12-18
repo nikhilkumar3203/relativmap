@@ -336,6 +336,46 @@
       "status": "theoretical",
       "source": "Chandrasekhar (1931) ideal relativistic degenerate electron gas limit (mu_e = 2)",
       "year": 1931
+    },
+    "JD_J2000": {
+      "value": 2451545.0,
+      "unit": "d",
+      "uncertainty": 0,
+      "status": "exact",
+      "source": "IAU 2000 Resolution B1.3 (2000-01-01 12:00:00 TT/TDB)",
+      "year": 2000
+    },
+    "MJD_OFFSET": {
+      "value": 2400000.5,
+      "unit": "d",
+      "uncertainty": 0,
+      "status": "exact",
+      "source": "IAU conventional MJD = JD - 2400000.5",
+      "year": 1997
+    },
+    "TT_MINUS_TAI_s": {
+      "value": 32.184,
+      "unit": "s",
+      "uncertainty": 0,
+      "status": "exact",
+      "source": "IAU / BIPM exact conventional Terrestrial Time offset (TAI + 32.184 s)",
+      "year": 1991
+    },
+    "J2000_OBLIQUITY_arcsec": {
+      "value": 84381.448,
+      "unit": "arcsec",
+      "uncertainty": 0,
+      "status": "conventional",
+      "source": "IAU 1976 / J2000.0 mean obliquity of the ecliptic (23d 26m 21.448s)",
+      "year": 1976
+    },
+    "GM_moon": {
+      "value": 4902800066000,
+      "unit": "m^3/s^2",
+      "uncertainty": 100000,
+      "status": "nominal",
+      "source": "NASA JPL DE440/DE421 nominal lunar gravitational parameter",
+      "year": 2021
     }
   }
 }

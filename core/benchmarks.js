@@ -6,7 +6,7 @@
 import { deepFreeze } from './accuracy.js';
 
 export function runAllBenchmarks(engine, benchmarksData) {
-  const { constants, sr, gr, journeys, lensing, orbits, cosmology, astrophysics, geo } = engine;
+  const { constants, sr, gr, journeys, lensing, orbits, cosmology, astrophysics, time, frames, kepler, geo } = engine;
   const rEq = constants.R_earth_eq.value;
   const rMean = constants.R_earth_mean.value;
   const muEarth = constants.GM_earth.value;
@@ -205,6 +205,48 @@ export function runAllBenchmarks(engine, benchmarksData) {
     'astro-h-alpha-photon-ev': () => {
       const res = astrophysics.photonMessengerEnergy({ wavelength_m: 656.28e-9 });
       return { computed: res.value.energy_eV, result: res };
+    },
+    'tf-j2000-julian-date': () => {
+      const res = time.convertFromUtc({ year: 2000, month: 1, day: 1, hour: 12, minute: 0, second: 0 });
+      return { computed: res.value.utc.jd, result: res };
+    },
+    'tf-tt-minus-utc-2025': () => {
+      const res = time.convertFromUtc({ year: 2025, month: 6, day: 15, hour: 12, minute: 0, second: 0 });
+      return { computed: res.value.tt.ttMinusUtcOrUt1_s, result: res };
+    },
+    'tf-tdb-tt-quadrature-shift': () => {
+      const split = time.calendarToSplitJD({ year: 2000, month: 4, day: 3, hour: 12, minute: 0, second: 0 });
+      const res = time.convertFromUtc({ year: 2000, month: 4, day: 3, hour: 12, minute: 0, second: 0 });
+      return { computed: res.value.tdb.tdbMinusTt_s * 1000, result: res };
+    },
+    'tf-mercury-perihelion-speed': () => {
+      const res = kepler.elementsToState({
+        semiMajorAxis_m: constants.mercury_semi_major_axis_m.value,
+        eccentricity: constants.mercury_eccentricity.value,
+        inclination_deg: 7.005,
+        raan_deg: 48.331,
+        argPeriapsis_deg: 29.124,
+        meanAnomaly_deg: 0,
+        mu_m3s2: constants.GM_sun.value,
+      });
+      return { computed: res.value.speed_kms, result: res };
+    },
+    'tf-oumuamua-hyperbolic-vinf': () => {
+      const res = kepler.elementsToState({
+        semiMajorAxis_m: -1.2798 * constants.AU.value,
+        eccentricity: 1.20113,
+        inclination_deg: 122.74,
+        raan_deg: 24.599,
+        argPeriapsis_deg: 241.7,
+        meanAnomaly_deg: 10,
+        mu_m3s2: constants.GM_sun.value,
+      });
+      return { computed: res.value.hyperbolicExcessSpeed_ms / 1000, result: res };
+    },
+    'tf-obliquity-norm-identity': () => {
+      const res = frames.eclipticToEquatorial({ rVec: [constants.AU.value, 0.25 * constants.AU.value, -0.1 * constants.AU.value] });
+      const normAU = Math.hypot(...res.value.rVec) / constants.AU.value;
+      return { computed: normAU, result: res };
     },
   };
 

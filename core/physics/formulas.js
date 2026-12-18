@@ -213,6 +213,33 @@ const FORMULA_ENTRIES = Object.freeze([
     caveat: 'Cumulative scale-factor stretching in expanding space, NOT a local Minkowski velocity boost or static potential well.',
     tier: ACCURACY_TIERS.EXACT_MODEL,
   },
+  {
+    id: 'tf-time-scales',
+    category: 'Timeflow',
+    name: 'Astronomical Time Scales (UTC ↔ TAI ↔ TT ↔ TDB)',
+    equation: 'TAI = UTC + ΔAT,   TT = TAI + 32.184 s,   TDB − TT ≈ 0.001657 sin(g) + 0.000014 sin(2g) s',
+    variables: 'ΔAT = IERS leap seconds, g = Earth solar mean anomaly at Julian century T',
+    caveat: 'Atomic leap seconds exist only from 1972 onward; pre-1972 historical epochs require Earth-rotation ΔT = TT − UT1 fits.',
+    tier: ACCURACY_TIERS.EXACT_MODEL,
+  },
+  {
+    id: 'tf-kepler-universal',
+    category: 'Timeflow',
+    name: 'Kepler Equation, Vis-Viva & Universal Stumpff Transition',
+    equation: 'M = E − e sin(E),   v² = μ(2/r − 1/a),   √μ·Δt = (r₀·v₀/√μ)χ²c₂(z) + (1 − αr₀)χ³c₃(z) + r₀χ',
+    variables: 'α = 1/a, z = αχ², e < 1 elliptic, e = 1 parabolic (Barker), e > 1 hyperbolic (v_∞ = √(−μ/a))',
+    caveat: 'Unperturbed two-body Newtonian conic; mutual planetary perturbations and GR 1PN precession accumulate over time.',
+    tier: ACCURACY_TIERS.EXACT_MODEL,
+  },
+  {
+    id: 'tf-frames-obliquity',
+    category: 'Timeflow',
+    name: 'J2000 Ecliptic ↔ Equatorial Frame & GMST Rotation',
+    equation: 'r_eq = R_x(+ε₀)·r_ecl   (ε₀ = 84,381.448″ = 23.439291°),   r_ECEF = R_z(+GMST)·r_TEME',
+    variables: 'HEJ2000 (ecliptic) vs EQJ2000 (ICRF equatorial); GMST(UT1) Earth sidereal angle',
+    caveat: 'Fixed-epoch J2000 obliquity ties ecliptic planes accurately; LEO satellite SGP4 TEME transforms omit small nutation (~17″).',
+    tier: ACCURACY_TIERS.EXACT_MODEL,
+  },
 ]);
 
 export function createFormulasModule() {

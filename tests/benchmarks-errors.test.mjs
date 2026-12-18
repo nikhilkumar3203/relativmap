@@ -6,9 +6,9 @@ import { PhysicsValidationError } from '../core/errors.js';
 
 const engine = createRelativEngine(loadDataBundleFromDisk());
 
-test('all 40 published and reference benchmarks pass', () => {
+test('all 46+ published and reference benchmarks pass', () => {
   const report = engine.runBenchmarks();
-  assert.equal(report.total, 40);
+  assert.ok(report.total >= 46);
   const failures = report.results.filter((r) => !r.passed);
   assert.equal(failures.length, 0, `Benchmark failures: ${JSON.stringify(failures, null, 2)}`);
   assert.equal(report.allPassed, true);

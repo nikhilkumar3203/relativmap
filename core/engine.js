@@ -26,6 +26,9 @@ import { createLensingModule } from './physics/lensing.js';
 import { createOrbitsModule } from './physics/orbits.js';
 import { createCosmologyModule } from './physics/cosmology.js';
 import { createAstrophysicsModule } from './physics/astrophysics.js';
+import { createTimeModule } from './time/timescale.js';
+import { createFramesModule } from './physics/frames.js';
+import { createKeplerModule } from './physics/kepler.js';
 import { createChallengesModule } from './physics/challenges.js';
 import { createFormulasModule } from './physics/formulas.js';
 import { createGeodesicsModule } from './geo/geodesics.js';
@@ -66,6 +69,9 @@ export function createRelativEngine(dataBundle, options = {}) {
   const orbits = createOrbitsModule();
   const cosmology = createCosmologyModule(constants, cosmologyPresets);
   const astrophysics = createAstrophysicsModule(constants, observatoryCatalog, { gr, cosmology });
+  const time = createTimeModule(constants);
+  const frames = createFramesModule(constants);
+  const kepler = createKeplerModule(constants);
   const geo = createGeodesicsModule(constants);
   const gazetteer = createGazetteerStore(rawGazetteer, options.storageAdapter ?? null);
 
@@ -92,6 +98,9 @@ export function createRelativEngine(dataBundle, options = {}) {
     orbits,
     cosmology,
     astrophysics,
+    time,
+    frames,
+    kepler,
     challenges,
     formulas,
     geo,
