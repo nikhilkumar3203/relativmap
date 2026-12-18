@@ -10,8 +10,11 @@ import {
   ACCURACY_TIER_META,
   SCIENTIFIC_LEVELS,
   REPRESENTATIONS,
+  DATA_QUALITY_TIERS,
+  DATA_QUALITY_META,
   createScienceResult,
   isValidScienceResult,
+  isValidDataQualityTag,
 } from './accuracy.js';
 import * as units from './units.js';
 import { PhysicsValidationError } from './errors.js';
@@ -22,6 +25,7 @@ import { createTerrellModule } from './physics/terrell.js';
 import { createLensingModule } from './physics/lensing.js';
 import { createOrbitsModule } from './physics/orbits.js';
 import { createCosmologyModule } from './physics/cosmology.js';
+import { createAstrophysicsModule } from './physics/astrophysics.js';
 import { createChallengesModule } from './physics/challenges.js';
 import { createFormulasModule } from './physics/formulas.js';
 import { createGeodesicsModule } from './geo/geodesics.js';
@@ -39,6 +43,18 @@ export function createRelativEngine(dataBundle, options = {}) {
   const cosmologyPresets = deepFreeze(
     structuredClone(dataBundle.cosmologyPresetsData ?? { presets: [], milestones: [], referenceObjects: [] }),
   );
+  const observatoryCatalog = deepFreeze(
+    structuredClone(
+      dataBundle.observatoryCatalogData ?? {
+        datasets: [],
+        stars: [],
+        exoplanets: [],
+        galaxies: [],
+        extremes: [],
+        events: [],
+      },
+    ),
+  );
   const benchmarksData = deepFreeze(structuredClone(dataBundle.benchmarksData ?? { benchmarks: [] }));
   const rawGazetteer = dataBundle.gazetteerData ?? { schemaVersion: '1.0.0', defaultHomeCityId: null, entries: [] };
 
@@ -49,6 +65,7 @@ export function createRelativEngine(dataBundle, options = {}) {
   const lensing = createLensingModule(constants);
   const orbits = createOrbitsModule();
   const cosmology = createCosmologyModule(constants, cosmologyPresets);
+  const astrophysics = createAstrophysicsModule(constants, observatoryCatalog, { gr, cosmology });
   const geo = createGeodesicsModule(constants);
   const gazetteer = createGazetteerStore(rawGazetteer, options.storageAdapter ?? null);
 
@@ -66,6 +83,7 @@ export function createRelativEngine(dataBundle, options = {}) {
     constants,
     cosmicBodies,
     cosmologyPresets,
+    observatoryCatalog,
     sr,
     gr,
     journeys,
@@ -73,6 +91,7 @@ export function createRelativEngine(dataBundle, options = {}) {
     lensing,
     orbits,
     cosmology,
+    astrophysics,
     challenges,
     formulas,
     geo,
@@ -84,8 +103,11 @@ export function createRelativEngine(dataBundle, options = {}) {
       ACCURACY_TIER_META,
       SCIENTIFIC_LEVELS,
       REPRESENTATIONS,
+      DATA_QUALITY_TIERS,
+      DATA_QUALITY_META,
       createScienceResult,
       isValidScienceResult,
+      isValidDataQualityTag,
     }),
     runBenchmarks: () => runAllBenchmarks(engine, benchmarksData),
   };

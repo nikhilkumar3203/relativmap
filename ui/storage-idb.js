@@ -5,8 +5,9 @@
  */
 
 const DB_NAME = 'relativmap-runs-db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = 'runs';
+const DATASETS_STORE = 'datasets';
 
 function openDb() {
   return new Promise((resolve, reject) => {
@@ -20,6 +21,9 @@ function openDb() {
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME, { keyPath: 'id' });
       }
+      if (!db.objectStoreNames.contains(DATASETS_STORE)) {
+        db.createObjectStore(DATASETS_STORE, { keyPath: 'datasetId' });
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error ?? new Error('IndexedDB open failed'));
@@ -29,6 +33,7 @@ function openDb() {
 export async function createRunsStore() {
   let db = null;
   let memory = [];
+  let memoryDatasets = [];
   let backend = 'memory';
 
   try {
@@ -38,10 +43,10 @@ export async function createRunsStore() {
     backend = 'memory';
   }
 
-  function runTx(mode, fn) {
+  function runTx(mode, fn, storeName = STORE_NAME) {
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, mode);
-      const store = tx.objectStore(STORE_NAME);
+      const tx = db.transaction(storeName, mode);
+      const store = tx.objectStore(storeName);
       const req = fn(store);
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
@@ -103,6 +108,45 @@ export async function createRunsStore() {
     return count;
   }
 
+  async function listDatasets() {
+    if (backend === 'indexeddb') {
+      const rows = await runTx('readonly', (s) => s.getAll(), DATASETS_STORE);
+      return rows.sort((a, b) => (b.savedAt ?? '').localeCompare(a.savedAt ?? ''));
+    }
+    return [...memoryDatasets].sort((a, b) => (b.savedAt ?? '').localeCompare(a.savedAt ?? ''));
+  }
+
+  async function saveDataset(pack) {
+    if (!pack || typeof pack !== 'object') throw new Error('Dataset pack must be an object');
+    const records = Array.isArray(pack.records) ? pack.records : [];
+    const serialized = JSON.stringify(records);
+    const clean = {
+      datasetId: String(pack.datasetId ?? `pack-${Date.now().toString(36)}`).trim(),
+      name: String(pack.name ?? 'Custom Catalog Pack').trim().slice(0, 100),
+      sourceOrg: String(pack.sourceOrg ?? 'User Imported Catalog').trim().slice(0, 120),
+      releaseVersion: String(pack.releaseVersion ?? 'user-1.0').trim().slice(0, 40),
+      category: String(pack.category ?? 'exoplanets'),
+      recordCount: records.length,
+      byteSize: serialized.length,
+      records,
+      savedAt: pack.savedAt ?? new Date().toISOString(),
+    };
+    if (backend === 'indexeddb') {
+      await runTx('readwrite', (s) => s.put(clean), DATASETS_STORE);
+    } else {
+      memoryDatasets = [clean, ...memoryDatasets.filter((d) => d.datasetId !== clean.datasetId)];
+    }
+    return clean;
+  }
+
+  async function removeDataset(datasetId) {
+    if (backend === 'indexeddb') {
+      await runTx('readwrite', (s) => s.delete(datasetId), DATASETS_STORE);
+    } else {
+      memoryDatasets = memoryDatasets.filter((d) => d.datasetId !== datasetId);
+    }
+  }
+
   return Object.freeze({
     backend,
     list,
@@ -110,5 +154,8 @@ export async function createRunsStore() {
     remove,
     exportAllJson,
     importAllJson,
+    listDatasets,
+    saveDataset,
+    removeDataset,
   });
 }

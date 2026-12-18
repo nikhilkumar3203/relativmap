@@ -272,6 +272,70 @@
       "status": "measured",
       "source": "Riess et al. (2022), ApJL 934, L7 (Cepheid + Type Ia SN ladder)",
       "year": 2022
+    },
+    "L_sun": {
+      "value": 3.828e26,
+      "unit": "W",
+      "uncertainty": 0,
+      "status": "nominal",
+      "source": "IAU 2015 Resolution B3 nominal solar luminosity",
+      "year": 2015
+    },
+    "T_eff_sun": {
+      "value": 5772,
+      "unit": "K",
+      "uncertainty": 0,
+      "status": "nominal",
+      "source": "IAU 2015 Resolution B3 nominal solar effective temperature",
+      "year": 2015
+    },
+    "M_sun": {
+      "value": 1.988409870698051e30,
+      "unit": "kg",
+      "uncertainty": 4.5e25,
+      "status": "derived",
+      "source": "IAU 2015 GM_sun / CODATA 2022 G",
+      "year": 2022
+    },
+    "eV_J": {
+      "value": 1.602176634e-19,
+      "unit": "J/eV",
+      "uncertainty": 0,
+      "status": "exact",
+      "source": "SI Definition (2019 exact elementary charge)",
+      "year": 2019
+    },
+    "wien_b_mK": {
+      "value": 0.0028977719551851727,
+      "unit": "m*K",
+      "uncertainty": 0,
+      "status": "exact",
+      "source": "SI 2019 / CODATA 2022 Wien wavelength displacement constant",
+      "year": 2022
+    },
+    "GM_jupiter": {
+      "value": 1.26686534e17,
+      "unit": "m^3/s^2",
+      "uncertainty": 200000000,
+      "status": "nominal",
+      "source": "IAU 2015 Resolution B3 nominal Jovian mass parameter",
+      "year": 2015
+    },
+    "R_jupiter_eq": {
+      "value": 71492000,
+      "unit": "m",
+      "uncertainty": 4000,
+      "status": "nominal",
+      "source": "IAU 2015 Resolution B3 nominal Jovian equatorial radius",
+      "year": 2015
+    },
+    "M_chandrasekhar_solar": {
+      "value": 1.44,
+      "unit": "M_sun",
+      "uncertainty": 0.04,
+      "status": "theoretical",
+      "source": "Chandrasekhar (1931) ideal relativistic degenerate electron gas limit (mu_e = 2)",
+      "year": 1931
     }
   }
 }

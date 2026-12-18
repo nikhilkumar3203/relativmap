@@ -6,7 +6,7 @@
 import { deepFreeze } from './accuracy.js';
 
 export function runAllBenchmarks(engine, benchmarksData) {
-  const { constants, sr, gr, journeys, lensing, orbits, cosmology, geo } = engine;
+  const { constants, sr, gr, journeys, lensing, orbits, cosmology, astrophysics, geo } = engine;
   const rEq = constants.R_earth_eq.value;
   const rMean = constants.R_earth_mean.value;
   const muEarth = constants.GM_earth.value;
@@ -170,6 +170,41 @@ export function runAllBenchmarks(engine, benchmarksData) {
         rawParams: cosmology.getPreset('planck-2018'),
       });
       return { computed: res.value.thetaE_arcsec, result: res };
+    },
+    'astro-solar-stefan-boltzmann': () => {
+      const res = astrophysics.stefanBoltzmannLuminosity({ radius_solar: 1, teff_K: 5772 });
+      return { computed: res.value.luminosity_solar, result: res };
+    },
+    'astro-sirius-distance-modulus': () => {
+      const res = astrophysics.magnitudeDistanceModulus({ distance_pc: 2.637, absMag: 1.43 });
+      return { computed: res.value.appMag, result: res };
+    },
+    'astro-solar-log-g': () => {
+      const res = astrophysics.stellarSurfaceGravityAndDensity({ mass_solar: 1, radius_solar: 1 });
+      return { computed: res.value.logG_cgs, result: res };
+    },
+    'astro-kepler-1au-year': () => {
+      const res = astrophysics.keplerianExoplanetMetrics({
+        starMass_solar: 1.0,
+        starRadius_solar: 1.0,
+        starTeff_K: 5772,
+        semiMajorAxis_au: 1.0,
+      });
+      return { computed: res.value.period_days, result: res };
+    },
+    'astro-earth-teq-albedo30': () => {
+      const res = astrophysics.keplerianExoplanetMetrics({
+        starMass_solar: 1.0,
+        starRadius_solar: 1.0,
+        starTeff_K: 5772,
+        semiMajorAxis_au: 1.0,
+        bondAlbedo: 0.3,
+      });
+      return { computed: res.value.teq_K, result: res };
+    },
+    'astro-h-alpha-photon-ev': () => {
+      const res = astrophysics.photonMessengerEnergy({ wavelength_m: 656.28e-9 });
+      return { computed: res.value.energy_eV, result: res };
     },
   };
 

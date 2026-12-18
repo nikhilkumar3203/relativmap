@@ -20,5 +20,6 @@ export function loadDataBundleFromDisk(dataDir = DEFAULT_DATA_DIR) {
     benchmarksData: readJson(join(dataDir, 'benchmarks.json')),
     cosmicBodiesData: readJson(join(dataDir, 'cosmic-bodies.json')),
     cosmologyPresetsData: readJson(join(dataDir, 'cosmology-presets.json')),
+    observatoryCatalogData: readJson(join(dataDir, 'observatory-catalog.json')),
   };
 }

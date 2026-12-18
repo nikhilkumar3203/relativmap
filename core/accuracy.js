@@ -63,8 +63,61 @@ export const REPRESENTATIONS = Object.freeze({
   REFERENCE: 'REFERENCE',
 });
 
+export const DATA_QUALITY_TIERS = Object.freeze({
+  DIRECTLY_OBSERVED: 'DIRECTLY_OBSERVED',
+  CATALOG_REPORTED: 'CATALOG_REPORTED',
+  DERIVED_FROM_OBS: 'DERIVED_FROM_OBS',
+  MODEL_DEPENDENT: 'MODEL_DEPENDENT',
+  THEORETICAL_PREDICTION: 'THEORETICAL_PREDICTION',
+  EDUCATIONAL_APPROX: 'EDUCATIONAL_APPROX',
+});
+
+export const DATA_QUALITY_META = Object.freeze({
+  DIRECTLY_OBSERVED: Object.freeze({
+    id: 'DIRECTLY_OBSERVED',
+    label: 'OBSERVED',
+    colorHex: '#2DD4BF',
+    description: 'Direct instrumental measurement (parallax, astrometry, transit timing, radial velocity, or strain waveform).',
+  }),
+  CATALOG_REPORTED: Object.freeze({
+    id: 'CATALOG_REPORTED',
+    label: 'CATALOG',
+    colorHex: '#38BDF8',
+    description: 'Published reference parameter curated from an authoritative archive release (Gaia DR3, NASA Exoplanet Archive, NED, LVK).',
+  }),
+  DERIVED_FROM_OBS: Object.freeze({
+    id: 'DERIVED_FROM_OBS',
+    label: 'DERIVED',
+    colorHex: '#38BDF8',
+    description: 'Derived from primary observables using standard physical relations (e.g. luminosity from flux + parallax distance).',
+  }),
+  MODEL_DEPENDENT: Object.freeze({
+    id: 'MODEL_DEPENDENT',
+    label: 'MODEL EST.',
+    colorHex: '#F59E0B',
+    description: 'Inferred via stellar evolution, accretion, waveform template, or cosmological FLRW model assumptions.',
+  }),
+  THEORETICAL_PREDICTION: Object.freeze({
+    id: 'THEORETICAL_PREDICTION',
+    label: 'THEORY',
+    colorHex: '#F59E0B',
+    description: 'Analytical theoretical boundary or evolutionary track (e.g. Chandrasekhar limit, ZAMS/post-MS tracks).',
+  }),
+  EDUCATIONAL_APPROX: Object.freeze({
+    id: 'EDUCATIONAL_APPROX',
+    label: 'EDUCATIONAL',
+    colorHex: '#94A3B8',
+    description: 'Simplified scaling law or conceptual visualization — not a full hydrodynamical or stellar structure solver.',
+  }),
+});
+
 const VALID_TIER_SET = new Set(Object.values(ACCURACY_TIERS));
 const VALID_REP_SET = new Set(Object.values(REPRESENTATIONS));
+const VALID_DQ_SET = new Set(Object.values(DATA_QUALITY_TIERS));
+
+export function isValidDataQualityTag(tag) {
+  return VALID_DQ_SET.has(tag);
+}
 
 export function deepFreeze(target) {
   if (target === null || typeof target !== 'object') {

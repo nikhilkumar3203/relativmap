@@ -445,6 +445,84 @@
       "comparisonMode": "exact-match",
       "note": "Uses exact Hogg (1999) FLRW angular-diameter distances (D_L=1301.50, D_S=1771.00, D_LS=1120.25 Mpc) instead of naive flat D_S - D_L.",
       "sourceRef": "Hogg (1999) Eq. 20; Schneider, Ehlers & Falco (1992)"
+    },
+    {
+      "id": "astro-solar-stefan-boltzmann",
+      "title": "Solar Stefan-Boltzmann Luminosity Consistency (R_sun, T_eff=5772 K)",
+      "category": "Astrophysics",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 1.0,
+      "uncertainty": null,
+      "toleranceAbs": 0.0001,
+      "unit": "L_sun",
+      "comparisonMode": "exact-match",
+      "note": "IAU 2015 Resolution B3 R_sun = 6.957e8 m and T_eff = 5772 K with CODATA 2022 sigma_sb matches L_sun = 3.828e26 W to 2.4 ppm.",
+      "sourceRef": "IAU 2015 Resolution B3; CODATA 2022"
+    },
+    {
+      "id": "astro-sirius-distance-modulus",
+      "title": "Sirius A Apparent V Magnitude via Extinction-Free Distance Modulus",
+      "category": "Astrophysics",
+      "benchmarkOrigin": "theoretical-reference",
+      "publishedValue": -1.4644,
+      "uncertainty": null,
+      "toleranceAbs": 0.005,
+      "unit": "mag",
+      "comparisonMode": "exact-match",
+      "note": "Distance d = 2.637 pc and M_V = +1.43 yields m_V = -1.4644 mag (matches observed -1.46 mag at zero interstellar extinction).",
+      "sourceRef": "Bond et al. (2017); van Leeuwen (2007) HIP2"
+    },
+    {
+      "id": "astro-solar-log-g",
+      "title": "Solar Surface Gravity log10(g / cgs)",
+      "category": "Astrophysics",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 4.4381,
+      "uncertainty": null,
+      "toleranceAbs": 0.0005,
+      "unit": "dex (cgs)",
+      "comparisonMode": "exact-match",
+      "note": "log10(100 * GM_sun / R_sun^2) = 4.43807 dex using IAU 2015 Resolution B3 constants.",
+      "sourceRef": "IAU 2015 Resolution B3"
+    },
+    {
+      "id": "astro-kepler-1au-year",
+      "title": "Kepler Third Law Period at 1.000 AU around 1.000 M_sun",
+      "category": "Astrophysics",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 365.2569,
+      "uncertainty": null,
+      "toleranceAbs": 0.001,
+      "unit": "d",
+      "comparisonMode": "exact-match",
+      "note": "Exact two-body Newtonian period 2*pi*sqrt(AU^3 / GM_sun) = 365.2569 days (~1 sidereal year ignoring Earth mass & planets).",
+      "sourceRef": "Kepler (1619); IAU 2012/2015 AU & GM_sun"
+    },
+    {
+      "id": "astro-earth-teq-albedo30",
+      "title": "Zero-Greenhouse Earth Radiative Equilibrium Temp (A_B = 0.30)",
+      "category": "Astrophysics",
+      "benchmarkOrigin": "theoretical-reference",
+      "publishedValue": 254.59,
+      "uncertainty": null,
+      "toleranceAbs": 0.1,
+      "unit": "K",
+      "comparisonMode": "exact-match",
+      "note": "Canonical blackbody radiative balance T_eq = 254.59 K at 1 AU with Bond albedo 0.30 (omits ~33 K greenhouse atmosphere warming).",
+      "sourceRef": "Seager (2010); NASA Earth Fact Sheet albedo"
+    },
+    {
+      "id": "astro-h-alpha-photon-ev",
+      "title": "Hydrogen-Alpha Balmer Photon Energy (656.28 nm)",
+      "category": "Astrophysics",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 1.8892,
+      "uncertainty": null,
+      "toleranceAbs": 0.0002,
+      "unit": "eV",
+      "comparisonMode": "exact-match",
+      "note": "Exact SI 2019 Planck-Einstein energy E = hc / lambda = 1.8892 eV.",
+      "sourceRef": "SI Definition (2019) h_planck, c, e"
     }
   ]
 }
