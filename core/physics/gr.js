@@ -788,6 +788,50 @@ export function createGrModule(constants) {
     });
   }
 
+  /**
+   * WGS84 Somigliana normal gravity across latitude (and height free-air scaling) on the rotating geoid.
+   * Uses official WGS84 parameters (gamma_e, gamma_p, k, e^2) and returns vertical lapse per 100 m.
+   */
+  function somiglianaGravity(latDeg = 0, height_m = 0) {
+    assertRange(latDeg, -90, 90, 'latDeg', 'INVALID_LATITUDE');
+    assertFinite(height_m, 'height_m');
+    if (height_m < -12000 || height_m > 50000) {
+      throw new PhysicsValidationError(
+        'OUT_OF_RANGE',
+        `height_m for Somigliana free-air model must sit in [-12000, 50000] m (received ${height_m})`,
+        { field: 'height_m', value: height_m, constraint: '[-12000, 50000]' },
+      );
+    }
+
+    const gammaE = 9.7803253359;
+    const k = 0.00193185265241;
+    const e2 = 0.00669437999014;
+    const s = Math.sin((latDeg * Math.PI) / 180);
+    const s2 = s * s;
+    const gamma0_ms2 = (gammaE * (1 + k * s2)) / Math.sqrt(1 - e2 * s2);
+    const freeAirFactor = 1 - (2 * height_m) / rEarthEq;
+    const localG_ms2 = gamma0_ms2 * freeAirFactor;
+    const clockSensitivityPer100m_nsDay = ((localG_ms2 * 100) / c2) * dayS * 1e9;
+
+    return createScienceResult({
+      value: {
+        latDeg,
+        height_m,
+        gamma0_ms2,
+        localG_ms2,
+        clockSensitivityPer100m_nsDay,
+      },
+      unit: 'm/s^2',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      scientificLevel: 2,
+      model: 'gr-wgs84-somigliana-gravity',
+      validRange: '-90 <= latDeg <= 90, -12,000 <= height_m <= 50,000 m on WGS84 ellipsoid',
+      approximationNote: 'Somigliana surface normal gravity + standard linear free-air gradient -2g/R_eq*h; omits local crustal gravity anomalies.',
+      sourceRef: 'WGS84 / Somigliana (1929) / NIMA TR8350.2',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
   return Object.freeze({
     schwarzschildRadius,
     schwarzschildRadiusFromGM,
@@ -799,6 +843,7 @@ export function createGrModule(constants) {
     gravitationalPotentialDiff,
     weakFieldHeightClockShift,
     evaluateHeightClockDelta,
+    somiglianaGravity,
     orbitalClockBreakdown,
     gpsClockComparison,
     hafeleKeatingIdealized,

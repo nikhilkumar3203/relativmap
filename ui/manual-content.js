@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '2.2.0';
+export const MANUAL_VERSION = '2.3.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -118,7 +118,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: '4. Verify',
-            detail: 'Tap Re-run Live to watch all 11 published benchmarks pass right on your device.',
+            detail: 'Tap Re-run Live to watch all 23 published benchmarks pass right on your device.',
           },
         ],
       },
@@ -160,16 +160,24 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: 'Active Physics Layers',
         items: [
           {
-            term: 'Light vs Fiber & Surface Isochrone Rings',
-            detail: 'Races vacuum light (c, teal dot) against silica fiber (~0.67c, cyan dot) across concentric 10 ms, 20 ms, and 30 ms surface light-cone rings centered on Origin (A), plus displays forward great-circle Azimuth bearing and straight-tunnel Earth chord travel time.',
+            term: 'Light vs Fiber, WGS84 Vincenty & Surface Isochrone Rings',
+            detail: 'Races vacuum light (c, teal dot) against silica fiber (~0.67c, cyan dot) across concentric 10 ms, 20 ms, and 30 ms surface light-cone rings centered on Origin (A), computing true WGS84 ellipsoidal Vincenty geodesic distance alongside spherical Haversine delta, forward great-circle Azimuth bearing, and chord tunnel lag.',
           },
           {
             term: 'GPS Drift',
             detail: 'Shows why GPS clocks tick +38.574 µs/day faster vs the rotating geoid (W0): +45.787 µs/d GR gain minus 7.214 µs/d SR loss. Slide Days (1–30) and toggle Einstein OFF/ON to inspect the true-scale local range-error inset (11.56 km/day).',
           },
           {
-            term: 'Height & Spin (Escape Speed Bridge)',
-            detail: 'Compares elevation clock shift (using g0·Δh/c² within ±50 km and exact inverse-square potential difference above 50 km) separately from latitude Earth spin speed (m/s), and shows local escape velocity v_esc vs circular orbit speed v_circ anchored to Schwarzschild compactness r_s/r = (v_esc/c)².',
+            term: 'Height, Spin, Somigliana g(φ) & Escape Speed Bridge',
+            detail: 'Compares elevation clock shift (using g0·Δh/c² within ±50 km and exact inverse-square potential difference above 50 km) alongside latitude-dependent WGS84 Somigliana normal gravity g(φ), Earth spin speed (m/s), and local escape vs circular orbit speed.',
+          },
+          {
+            term: 'Earth-to-Space Orbital Reference (ISS / GPS / GEO)',
+            detail: 'Selects an orbital shell from the Gazetteer to draw its inclined sinusoidal ground-track overlay on the map and compare zenith vs horizon limb slant light lag and net orbital clock rate.',
+          },
+          {
+            term: 'Multi-Place Comparison Matrix (2–4 Locations)',
+            detail: 'Compares Origin (A), Destination (B), and Slots C & D side by side (WGS84 geodesic distance, 1-way light lag, Δh, clock shift Δt, Somigliana g(φ), and spin Δv) with quick presets and JSON export.',
           },
           {
             term: 'Export 1080×1920 Card',
@@ -448,7 +456,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
     title: 'Verify, Home City & Constants',
     workspace: 'verify',
       guidePoints: [
-        'Verify lets you independently check RelativMap’s live pure core/ physics engine against 21 published and analytical benchmarks across SR, GR, Strong-Field Kerr/NS, Orbits, Astronomy, and Geodesy.',
+        'Verify lets you independently check RelativMap’s live pure core/ physics engine against 23 published and analytical benchmarks across SR, GR, Strong-Field Kerr/NS, Orbits, Astronomy, and WGS84 Geodesy.',
         'Customize your Home city and personal gazetteer right here without granting location permission.',
       ],
     sections: [
@@ -456,8 +464,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: 'Published Experiment Benchmarks',
         items: [
           {
-            term: 'Re-run Live (21 Checks + Bias Diagnostics)',
-            detail: 'Recalculates GPS, ISS, JILA 1 mm, NIST 33 cm, Everest, Gravity Probe A, Eddington 1919, Mercury precession, muons, equatorial AND 38°N multi-leg Hafele–Keating flights, SR velocity addition, transverse Doppler, Kerr ISCO, Beloborodov NS bending, RK4 orbit convergence, Moon echo, and WGS84 spin right in your browser, showing explicit origin tags and bias notes.',
+            term: 'Re-run Live (23 Checks + Bias Diagnostics)',
+            detail: 'Recalculates GPS, ISS, JILA 1 mm, NIST 33 cm, Everest, Gravity Probe A, Eddington 1919, Mercury precession, muons, equatorial AND 38°N multi-leg Hafele–Keating flights, SR velocity addition, transverse Doppler, Kerr ISCO, Beloborodov NS bending, RK4 orbit convergence, Moon echo, WGS84 spin, Vincenty ellipsoidal geodesy (Flinders–Buninyong), and Somigliana polar normal gravity right in your browser, showing explicit origin tags and bias notes.',
           },
           {
             term: 'PASS / FAIL Tags',

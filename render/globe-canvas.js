@@ -34,6 +34,7 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
     gpsDriftRadius_m: 11564,
     gpsDriftDays: 1,
     gpsEinsteinOff: true,
+    activeOrbit: null, // { id, name, inclinationDeg, orbital_radius_m, elevation_m }
     pulseProgress: 0, // 0..1 relative to fiberDuration
     pulseRunning: false,
   };
@@ -254,6 +255,23 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
       ctx.strokeStyle = state.layer === 'height' ? '#F59E0B' : 'rgba(56, 189, 248, 0.85)';
       ctx.lineWidth = 2;
       ctx.stroke();
+    }
+
+    // Optional Earth-to-Space Orbital Ground-Track Shell Overlay
+    if (state.activeOrbit && typeof state.activeOrbit.inclinationDeg === 'number') {
+      const inc = state.activeOrbit.inclinationDeg;
+      const trackCoords = [];
+      for (let lon = -180; lon <= 180; lon += 4) {
+        const lat = inc === 0 ? 0 : inc * Math.sin((lon * Math.PI) / 180);
+        trackCoords.push([lon, lat]);
+      }
+      ctx.beginPath();
+      path({ type: 'LineString', coordinates: trackCoords });
+      ctx.strokeStyle = state.activeOrbit.id === 'orb-gps' ? '#38BDF8' : '#2DD4BF';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([5, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
     }
 
     // Layer: Light-cone wavefront + vacuum light vs fiber pulse + 10/20/30 ms isochrones

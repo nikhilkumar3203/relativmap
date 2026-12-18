@@ -1,16 +1,16 @@
 # RelativMap
 
 > **Precision Spacetime Cartography & Relativity Instrument**  
-> **Current milestone:** **v2.2.0** (RelativMap 3.0 Stage 14: Formal 5-Level Scientific Accuracy Contract, 21-Benchmark Suite & Surfacing Astronomical/Cruise Modules) — Zero-dependency, offline-first PWA & Capacitor 6 signed Android APK. See [RELEASE.md](./RELEASE.md) for phone-only deploy & APK signing instructions.
+> **Current milestone:** **v2.3.0** (RelativMap 3.0 Stage 15: Atlas 3.0 — WGS84 Vincenty Geodesy, Somigliana Normal Gravity, Orbital Shells & Multi-Place Matrix) — Zero-dependency, offline-first PWA & Capacitor 6 signed Android APK. See [RELEASE.md](./RELEASE.md) for phone-only deploy & APK signing instructions.
 
 RelativMap anchors Special Relativity, General Relativity, astronomy, and Earth geodesy onto real coordinates, altitudes, and published experiments. Every quantitative output carries a formal **5-tier epistemic accuracy envelope** (`ScienceResult`) separating exact closed-form models, weak-field approximations, numerical integrators, illustrative visualizations, and hypothetical thought experiments.
 
 ## Five Workspaces + Searchable Offline Manual
-1. **Atlas** — Offline `110m`/`50m` Earth explorer (`Orthographic`, `Equal Earth`, `Mercator`), Tissot Indicatrix shield, tap-anywhere custom pins, light vs. fiber pulses with `10/20/30 ms` isochrone rings, GPS drift inset, and height/escape deltas.
+1. **Atlas** — Offline `110m`/`50m` Earth & Space explorer (`Orthographic`, `Equal Earth`, `Mercator`), WGS84 Vincenty ellipsoidal geodesy & azimuth vs Haversine delta, Somigliana normal gravity $g(\phi)$, Earth-to-space orbital shells (`ISS` / `GPS` / `GEO`) with ground-track overlay, 2–4 Location Comparison Matrix + JSON export, Tissot shield, tap-anywhere custom pins, light vs. fiber pulses with `10/20/30 ms` isochrone rings, and GPS drift inset.
 2. **Velocity** — Rapidity-driven Special Relativity lab contrasting Ruler-Frame (`MEASUREMENT`) against Terrell–Penrose pinhole camera (`OPTICAL`), Andromeda Paradox slicer, 1D velocity addition, relativistic optical Doppler spectrum, relativistic momentum (`sinh(eta)*m*c`) & energy, and invariant interval ($s^2$) lab.
 3. **Gravity** — Seven interactive modules: Vertical Clock Ladder (`1 mm -> GEO`) + Sea-Level Geoid $W_0$ table, Flamm Slice / Black Hole Scale-Shadow / Kerr spin ($\chi \le 0.998$) & ZAMO frame dragging / radial tides, single-lap & Multi-Leg Hafele–Keating flight planner, atmospheric muons, draggable weak-field lensing, Eddington 1919 plate, and RK4 Schwarzschild orbits + Beloborodov neutron-star bending.
 4. **Transit** — Cosmic brachistochrone Mission Board (`10` targets + `4` Ackeret exhaust drives), animated Twin Lab Minkowski diagram, Mars Shapiro conjunction + real-time `2.56 s` Moon echo + DSN Radio Lag (`165 AU`), and IndexedDB snapshot manager.
-5. **Verify** — Live runner for `21` experimental/analytical benchmarks with origin tags & bias diagnostics, `8` Predict-First Field Challenges, editable `30+` place/observatory gazetteer, `15` searchable formulas, `25` frozen constants, Level 1–5 Scientific Accuracy legend, Full Workspace JSON Backup/Restore, and Self-Diagnostics.
+5. **Verify** — Live runner for `23` experimental/analytical benchmarks with origin tags & bias diagnostics, `8` Predict-First Field Challenges, editable `30+` place/observatory gazetteer, `15` searchable formulas, `25` frozen constants, Level 1–5 Scientific Accuracy legend, Full Workspace JSON Backup/Restore, and Self-Diagnostics.
 6. **`? Manual` & `Clean` Mode** — Offline searchable 8-chapter manual synced to active UI controls + one-tap `Clean` toggle for distraction-free visuals.
 
 ## Architecture Guarantees
@@ -36,8 +36,8 @@ node --test tests/*.test.mjs
 node tools/verify-cli.mjs
 ```
 
-- `node --test tests/*.test.mjs` runs all `23` unit, physics, accuracy, PWA, APK-tool, and UI/DOM integration test suites.
-- `node tools/verify-cli.mjs` audits all `21` benchmarks across SR, GR, Strong-Field Kerr/NS, Orbits, Astronomy, and Geodesy, plus `26` Jamshedpur corridors and Float64 precision safeguards.
+- `node --test tests/*.test.mjs` runs all `24` unit, physics, accuracy, PWA, APK-tool, and UI/DOM integration test suites.
+- `node tools/verify-cli.mjs` audits all `23` benchmarks across SR, GR, Strong-Field Kerr/NS, Orbits, Astronomy, and Geodesy, plus `26` Jamshedpur corridors and Float64 precision safeguards.
 
 ## Offline Backup & GitHub CI Workflows
 ```bash

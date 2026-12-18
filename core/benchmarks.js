@@ -105,6 +105,16 @@ export function runAllBenchmarks(engine, benchmarksData) {
       const res = geo.earthRotationSpeedAtLat(0);
       return { computed: res.value, result: res };
     },
+    'geo-wgs84-vincenty-flinders': () => {
+      const flinders = { lat: -(37 + 57 / 60 + 3.7203 / 3600), lon: 144 + 25 / 60 + 29.5244 / 3600 };
+      const buninyong = { lat: -(37 + 39 / 60 + 10.1561 / 3600), lon: 143 + 55 / 60 + 35.3839 / 3600 };
+      const res = geo.ellipsoidalDistanceVincenty(flinders, buninyong);
+      return { computed: res.value.distance_m, result: res };
+    },
+    'gr-wgs84-somigliana-pole': () => {
+      const res = gr.somiglianaGravity(90, 0);
+      return { computed: res.value.gamma0_ms2, result: res };
+    },
   };
 
   const results = (benchmarksData.benchmarks ?? []).map((spec) => {

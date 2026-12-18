@@ -80,6 +80,9 @@ test('every public physics and geo calculation returns a frozen valid ScienceRes
     engine.geo.earthRotationSpeedAtLat(22.8),
     engine.geo.lightPathComparison({ lat: 22.8, lon: 86.18 }, { lat: 40.7128, lon: -74.006 }),
     engine.geo.gpsDriftRadius(38.574, 1),
+    engine.geo.ellipsoidalDistanceVincenty({ lat: 22.8, lon: 86.18 }, { lat: 51.5074, lon: -0.1278 }),
+    engine.geo.orbitalLinkGeometry(0, 26560000),
+    engine.gr.somiglianaGravity(22.8, 135),
   ];
 
   for (const res of samples) {

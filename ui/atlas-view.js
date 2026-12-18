@@ -1,7 +1,8 @@
 /**
- * Workspace 1: Atlas (Earth Explorer).
- * Features: 110m/50m offline map, 3 projections + Tissot shield, tap-anywhere custom pins,
- * light vs fiber pulse + 10-30 ms isochrones, GPS drift ring + inset, height & spin deltas.
+ * Workspace 1: Atlas (Earth & Space Explorer).
+ * Features: 110m/50m offline map, WGS84 Vincenty ellipsoidal geodesy, Somigliana g(phi),
+ * Earth-to-space orbital shells (ISS/GPS/GEO), multi-location comparison matrix, Tissot shield,
+ * light vs fiber pulse + 10-30 ms isochrones, and GPS drift inset.
  */
 
 import { decodeWorldCountries } from '../render/projections.js';
@@ -114,10 +115,68 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
           </div>
           <div class="metric-grid" id="atlas-metrics" style="margin-top:10px;"></div>
           <div id="atlas-callout" style="margin-top:10px;"></div>
+
+          <hr class="divider" style="margin-top:12px;" />
+          <div class="card-header" style="margin-top:10px;">
+            <h3 class="card-title" style="font-size:13px;">Earth-to-Space Orbital Reference</h3>
+            <span id="atlas-orbit-badge"></span>
+          </div>
+          <ul class="guide-points">
+            <li><strong>Compare your site against real orbits (ISS / GPS / GEO):</strong> plots the orbital ground-track inclination on the map and measures vertical vs horizon light lag alongside net orbital clock rate.</li>
+          </ul>
+          <div class="field">
+            <label for="atlas-orbit-sel">Orbital Reference Shell</label>
+            <select id="atlas-orbit-sel"></select>
+          </div>
+          <div class="metric-grid" id="atlas-orbit-metrics" style="margin-top:8px;"></div>
+
           <div class="btn-row" style="margin-top:10px;">
             <button type="button" class="btn btn-sr" id="atlas-send-velocity">&rarr; Open in Velocity</button>
             <button type="button" class="btn" id="atlas-send-gravity">&rarr; Compare in Gravity</button>
             <button type="button" class="btn btn-primary" id="atlas-export-card">Export 1080×1920 Card</button>
+          </div>
+        </div>
+
+        <div class="card" id="atlas-matrix-card">
+          <div class="card-header">
+            <h2 class="card-title">Multi-Place Comparison Matrix (vs Origin A)</h2>
+            <span id="atlas-matrix-badge"></span>
+          </div>
+          <ul class="guide-points">
+            <li><strong>Compare up to 4 locations at once:</strong> contrasts WGS84 ellipsoidal distance, light-travel lag, elevation clock delta, Somigliana <span class="mono">g(&phi;)</span>, and spin speed against Origin (A).</li>
+            <li><strong>Note on sea-level clocks:</strong> spin speed differences do <em>not</em> shift sea-level atomic clocks because oblate Earth shape cancels centrifugal slowdown across geoid <span class="mono">W<sub>0</sub></span>.</li>
+          </ul>
+          <div class="pill-row" style="margin-bottom:8px;">
+            <button type="button" class="pill-btn" data-mpreset="everest-london">Everest &amp; London</button>
+            <button type="button" class="pill-btn" data-mpreset="deadsea-alma">Dead Sea &amp; ALMA</button>
+          </div>
+          <div class="field-grid" style="margin-bottom:10px;">
+            <div class="field">
+              <label for="atlas-cmp-c">Comparison Slot C</label>
+              <select id="atlas-cmp-c"></select>
+            </div>
+            <div class="field">
+              <label for="atlas-cmp-d">Comparison Slot D</label>
+              <select id="atlas-cmp-d"></select>
+            </div>
+          </div>
+          <div class="matrix-table-wrap">
+            <table class="matrix-table" aria-label="Multi-location physics comparison">
+              <thead>
+                <tr>
+                  <th>Location vs A</th>
+                  <th>WGS84 Dist</th>
+                  <th>Light 1-Way</th>
+                  <th>Δh (m)</th>
+                  <th>Clock Δt</th>
+                  <th>Spin Δv</th>
+                </tr>
+              </thead>
+              <tbody id="atlas-matrix-body"></tbody>
+            </table>
+          </div>
+          <div class="btn-row" style="margin-top:8px;">
+            <button type="button" class="btn btn-sm" id="atlas-matrix-export">Export Matrix JSON</button>
           </div>
         </div>
       </div>
@@ -145,6 +204,13 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
   const tapElevInput = container.querySelector('#atlas-tap-elev');
   const tapSaveBtn = container.querySelector('#atlas-tap-save');
   const tapClearBtn = container.querySelector('#atlas-tap-clear');
+  const orbitSel = container.querySelector('#atlas-orbit-sel');
+  const orbitBadgeEl = container.querySelector('#atlas-orbit-badge');
+  const orbitMetricsEl = container.querySelector('#atlas-orbit-metrics');
+  const cmpCSel = container.querySelector('#atlas-cmp-c');
+  const cmpDSel = container.querySelector('#atlas-cmp-d');
+  const matrixBadgeEl = container.querySelector('#atlas-matrix-badge');
+  const matrixBodyEl = container.querySelector('#atlas-matrix-body');
 
   let projMode = 'orthographic';
   let showTissot = false;
@@ -154,6 +220,15 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
   let gpsDays = 1;
   let gpsEinsteinOff = true;
   let droppedDest = null;
+  let selectedOrbitId = 'orb-iss';
+  let cmpCId = 'np-everest';
+  let cmpDId = 'gb-london';
+
+  const ORBIT_INCLINATIONS = {
+    'orb-iss': 51.6,
+    'orb-gps': 55.0,
+    'orb-geo': 0.0,
+  };
 
   const renderer = createGlobeRenderer(canvas, countriesGeo, {
     onSelectEntry(entry) {
@@ -211,10 +286,31 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
       : baseOptions;
     if (originId) originSel.value = originId;
     if (destId) destSel.value = destId;
-    return { originId, destId, surfaceEntries };
+
+    const orbitEntries = engine.gazetteer.list().filter((e) => e.kind === 'orbit');
+    orbitSel.innerHTML = `<option value="none">None (Surface Paths Only)</option>${orbitEntries
+      .map((o) => `<option value="${escapeHtml(o.id)}">${escapeHtml(o.name)} (${Math.round(o.elevation_m / 1000)} km)</option>`)
+      .join('')}`;
+    if (selectedOrbitId !== 'none' && !orbitEntries.some((o) => o.id === selectedOrbitId)) {
+      selectedOrbitId = 'none';
+    }
+    orbitSel.value = selectedOrbitId;
+
+    if (!surfaceEntries.some((e) => e.id === cmpCId)) {
+      cmpCId = surfaceEntries.find((e) => e.id !== originId && e.id !== destId)?.id ?? surfaceEntries[0]?.id ?? '';
+    }
+    if (!surfaceEntries.some((e) => e.id === cmpDId)) {
+      cmpDId = surfaceEntries.find((e) => e.id !== originId && e.id !== cmpCId)?.id ?? surfaceEntries[0]?.id ?? '';
+    }
+    cmpCSel.innerHTML = baseOptions;
+    cmpDSel.innerHTML = baseOptions;
+    if (cmpCId) cmpCSel.value = cmpCId;
+    if (cmpDId) cmpDSel.value = cmpDId;
+
+    return { originId, destId, surfaceEntries, orbitEntries };
   }
 
-  function addMetricCard(label, valueText, subText, valueClass, resultObj) {
+  function appendMetricCards(targetEl, label, valueText, subText, valueClass, resultObj) {
     const box = document.createElement('div');
     box.className = 'metric-box';
     const top = document.createElement('div');
@@ -231,11 +327,45 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
     sub.className = 'metric-sub';
     sub.textContent = subText;
     box.append(top, val, sub);
-    metricsEl.appendChild(box);
+    targetEl.appendChild(box);
+  }
+
+  function addMetricCard(label, valueText, subText, valueClass, resultObj) {
+    appendMetricCards(metricsEl, label, valueText, subText, valueClass, resultObj);
+  }
+
+  function buildComparisonRows(origin, dest, surfaceEntries) {
+    const targets = [dest];
+    for (const id of [cmpCId, cmpDId]) {
+      const candidate = surfaceEntries.find((e) => e.id === id);
+      if (candidate && !targets.some((t) => t.id === candidate.id)) {
+        targets.push(candidate);
+      }
+    }
+    const rotA = engine.geo.earthRotationSpeedAtLat(origin.lat).value;
+    const gA = engine.gr.somiglianaGravity(origin.lat, Math.max(-12000, Math.min(50000, origin.elevation_m))).value.gamma0_ms2;
+    return targets.map((t) => {
+      const vinc = engine.geo.ellipsoidalDistanceVincenty(origin, t);
+      const light = engine.journeys.lightTravelTime(vinc.value.distance_m);
+      const gT = engine.gr.somiglianaGravity(t.lat, Math.max(-12000, Math.min(50000, t.elevation_m))).value.gamma0_ms2;
+      const dh = t.elevation_m - origin.elevation_m;
+      const gMean = Math.abs(dh) <= 50000 ? 0.5 * (gA + gT) : engine.constants.g0.value;
+      const hDelta = engine.gr.evaluateHeightClockDelta({ altA_m: origin.elevation_m, altB_m: t.elevation_m, g_ms2: gMean });
+      const rotT = engine.geo.earthRotationSpeedAtLat(t.lat).value;
+      return {
+        entry: t,
+        vinc,
+        light,
+        hDelta,
+        dh,
+        spinDiff_ms: rotT - rotA,
+        gSurface_ms2: gT,
+      };
+    });
   }
 
   function update() {
-    const { originId, destId, surfaceEntries } = populateSelects();
+    const { originId, destId, surfaceEntries, orbitEntries } = populateSelects();
     const origin = engine.gazetteer.getById(originId);
     const dest = droppedDest && destId === droppedDest.id ? droppedDest : engine.gazetteer.getById(destId);
     if (!origin || !dest) return;
@@ -244,12 +374,18 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
 
     const pathRes = engine.geo.lightPathComparison(origin, dest);
     const paths = pathRes.value;
+    const vincentyRes = engine.geo.ellipsoidalDistanceVincenty(origin, dest);
+    const vInfo = vincentyRes.value;
     const arcRes = engine.geo.interpolateGreatCircle(origin, dest, 48);
     const gpsRes = engine.gr.gpsClockComparison();
     const driftRes = engine.geo.gpsDriftRadius(gpsRes.value.netUsPerDay, gpsDays);
+    const somA = engine.gr.somiglianaGravity(origin.lat, Math.max(-12000, Math.min(50000, origin.elevation_m)));
+    const somB = engine.gr.somiglianaGravity(dest.lat, Math.max(-12000, Math.min(50000, dest.elevation_m)));
+    const rawDh = dest.elevation_m - origin.elevation_m;
     const hShiftRes = engine.gr.evaluateHeightClockDelta({
       altA_m: origin.elevation_m,
       altB_m: dest.elevation_m,
+      g_ms2: Math.abs(rawDh) <= 50000 ? 0.5 * (somA.value.gamma0_ms2 + somB.value.gamma0_ms2) : engine.constants.g0.value,
     });
     const dh = hShiftRes.value.deltaH_m;
     const rotARes = engine.geo.earthRotationSpeedAtLat(origin.lat);
@@ -307,29 +443,29 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
     calloutEl.innerHTML = '';
 
     if (layer === 'light') {
-      const arcResObj = engine.geo.haversineDistance(origin, dest);
       const chordResObj = engine.geo.chordDistanceThroughEarth(origin, dest);
-      const azResObj = engine.geo.greatCircleAzimuth(origin, dest);
+      const vLightRes = engine.journeys.lightTravelTime(vInfo.distance_m);
+      const fiberRes = engine.journeys.fiberTravelTime(vInfo.distance_m);
       addMetricCard(
-        'Great-Circle Arc',
-        `${(paths.arcDistance_m / 1000).toFixed(2)} km`,
-        `Mean sphere · Azimuth ${azResObj.value.toFixed(1)}°`,
+        'WGS84 Geodesic',
+        `${(vInfo.distance_m / 1000).toFixed(2)} km`,
+        `Azimuth ${vInfo.forwardAzimuthDeg.toFixed(1)}° · ${vInfo.ellipsoidDelta_m >= 0 ? '+' : ''}${(vInfo.ellipsoidDelta_m / 1000).toFixed(2)} km vs sphere`,
         '',
-        arcResObj,
+        vincentyRes,
       );
       addMetricCard(
-        'Vacuum Light (Arc)',
-        `${(paths.arcLight_s * 1000).toFixed(3)} ms`,
-        'Signal at c along surface',
+        'Vacuum Light (WGS84)',
+        `${(vLightRes.value * 1000).toFixed(3)} ms`,
+        `Haversine: ${(paths.arcLight_s * 1000).toFixed(3)} ms`,
         'exact',
-        engine.journeys.lightTravelTime(paths.arcDistance_m),
+        vLightRes,
       );
       addMetricCard(
         'Silica Fiber (~0.67c)',
-        `${(paths.fiberSurface_s * 1000).toFixed(2)} ms`,
+        `${(fiberRes.value * 1000).toFixed(2)} ms`,
         'Excludes routers & slack',
         'sr',
-        engine.journeys.fiberTravelTime(paths.arcDistance_m),
+        fiberRes,
       );
       addMetricCard(
         'Chord Through Earth',
@@ -338,7 +474,7 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
         'warn',
         chordResObj,
       );
-      calloutEl.innerHTML = `<div class="callout exact"><strong>Slowed visual playback:</strong> Teal dot = vacuum light (<span class="mono">c</span>); Cyan dot = fiber (<span class="mono">~0.67c</span>). Real transits take milliseconds.</div>`;
+      calloutEl.innerHTML = `<div class="callout exact"><strong>WGS84 Ellipsoid vs Sphere:</strong> Earth&rsquo;s equatorial bulge adds <strong>${vInfo.ellipsoidDelta_m >= 0 ? '+' : ''}${(vInfo.ellipsoidDelta_m / 1000).toFixed(2)} km</strong> (<span class="mono">${vInfo.ellipsoidDeltaPct.toFixed(3)}%</span>) over mean-sphere Haversine on this corridor. Teal dot = light (<span class="mono">c</span>); Cyan = fiber.</div>`;
     } else if (layer === 'gps') {
       addMetricCard(
         'GR Potential Gain',
@@ -391,16 +527,16 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
       addMetricCard(
         `Spin @ ${origin.name}`,
         `${rotARes.value.toFixed(1)} m/s`,
-        `Latitude ${origin.lat.toFixed(2)} deg`,
+        `Somigliana g=${somA.value.gamma0_ms2.toFixed(4)} m/s²`,
         'sr',
-        rotARes,
+        somA,
       );
       addMetricCard(
         `Spin @ ${dest.name}`,
         `${rotBRes.value.toFixed(1)} m/s`,
-        `Latitude ${dest.lat.toFixed(2)} deg`,
+        `Somigliana g=${somB.value.gamma0_ms2.toFixed(4)} m/s²`,
         'sr',
-        rotBRes,
+        somB,
       );
       const escA = engine.gr.orbitalAndEscapeProfile(engine.constants.R_earth_eq.value + Math.max(0, origin.elevation_m));
       addMetricCard(
@@ -410,8 +546,61 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
         'gr',
         escA,
       );
-      calloutEl.innerHTML = `<div class="callout gr"><strong>Geoid Paradox:</strong> Do <em>not</em> subtract Earth spin speed a second time — on the rotating sea-level geoid (<span class="mono">W0</span>), centrifugal SR slowdown cancels oblate GR depth so sea-level clocks tick identically worldwide.</div>`;
+      calloutEl.innerHTML = `<div class="callout gr"><strong>Geoid Paradox &amp; Somigliana g(&phi;):</strong> Sea-level clocks on geoid <span class="mono">W0</span> tick identically globally despite differing rotation speed, while local WGS84 gravity (<span class="mono">${somA.value.gamma0_ms2.toFixed(4)}</span> vs <span class="mono">${somB.value.gamma0_ms2.toFixed(4)} m/s²</span>) governs vertical clock sensitivity (<span class="mono">g·Δh/c²</span>).</div>`;
     }
+
+    // Earth-to-Space Orbital Shell Telemetry
+    const activeOrbitEntry = orbitEntries.find((o) => o.id === selectedOrbitId) ?? null;
+    orbitBadgeEl.innerHTML = '';
+    orbitMetricsEl.innerHTML = '';
+    let globeOrbitObj = null;
+    if (activeOrbitEntry) {
+      const linkRes = engine.geo.orbitalLinkGeometry(origin.elevation_m, activeOrbitEntry.orbital_radius_m);
+      const clkRes = engine.gr.orbitalClockBreakdown({
+        orbitalRadius_m: activeOrbitEntry.orbital_radius_m,
+        orbitalSpeed_ms: activeOrbitEntry.orbital_speed_ms,
+        referencePotential_m2s2: engine.constants.W0_geoid.value,
+        mu_m3s2: engine.constants.GM_earth.value,
+        referenceLabel: 'IAG 2015 rotating geoid W0',
+      });
+      const incl = ORBIT_INCLINATIONS[activeOrbitEntry.id] ?? 0;
+      globeOrbitObj = { ...activeOrbitEntry, inclinationDeg: incl };
+      orbitBadgeEl.appendChild(inspector.makeBadgeButton(clkRes, `${activeOrbitEntry.name} vs ${origin.name}`));
+      appendMetricCards(
+        orbitMetricsEl,
+        'Zenith Light Lag',
+        `${(linkRes.value.zenithLight_s * 1000).toFixed(2)} ms`,
+        `Overhead: ${(linkRes.value.zenithRange_m / 1000).toFixed(0)} km (Horizon ${(linkRes.value.limbLight_s * 1000).toFixed(2)} ms)`,
+        'exact',
+        linkRes,
+      );
+      appendMetricCards(
+        orbitMetricsEl,
+        'Orbit Clock vs W0',
+        `${clkRes.value.netUsPerDay >= 0 ? '+' : ''}${clkRes.value.netUsPerDay.toFixed(3)} us/d`,
+        `GR ${clkRes.value.grUsPerDay >= 0 ? '+' : ''}${clkRes.value.grUsPerDay.toFixed(2)} · SR ${clkRes.value.srUsPerDay.toFixed(2)} (${activeOrbitEntry.orbital_speed_ms.toFixed(0)} m/s)`,
+        clkRes.value.netUsPerDay >= 0 ? 'gr' : 'sr',
+        clkRes,
+      );
+    }
+
+    // Multi-Place Comparison Matrix
+    const matrixRows = buildComparisonRows(origin, dest, surfaceEntries);
+    matrixBadgeEl.innerHTML = '';
+    matrixBadgeEl.appendChild(inspector.makeBadgeButton(vincentyRes, 'WGS84 Multi-Place Comparison'));
+    matrixBodyEl.innerHTML = matrixRows
+      .map(
+        (r) => `
+      <tr>
+        <td><strong>${escapeHtml(r.entry.name)}</strong></td>
+        <td class="mono">${(r.vinc.value.distance_m / 1000).toFixed(1)} km</td>
+        <td class="mono" style="color:var(--color-exact);">${(r.light.value * 1000).toFixed(2)} ms</td>
+        <td class="mono">${r.dh >= 0 ? '+' : ''}${r.dh.toFixed(0)} m</td>
+        <td class="mono" style="color:var(--color-gr);">${r.hDelta.value.nsPerDay >= 0 ? '+' : ''}${r.hDelta.value.nsPerDay.toFixed(2)} ns/d</td>
+        <td class="mono" style="color:var(--color-sr);">${r.spinDiff_ms >= 0 ? '+' : ''}${r.spinDiff_ms.toFixed(1)} m/s</td>
+      </tr>`,
+      )
+      .join('');
 
     renderer.setState({
       mode: projMode,
@@ -427,6 +616,7 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
       gpsDriftRadius_m: driftRes.value.radius_m,
       gpsDriftDays: gpsDays,
       gpsEinsteinOff,
+      activeOrbit: globeOrbitObj,
     });
   }
 
@@ -580,6 +770,70 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
     einsteinOnBtn.classList.add('active', 'active-exact');
     einsteinOffBtn.classList.remove('active', 'active-warn');
     update();
+  });
+
+  orbitSel.addEventListener('change', () => {
+    selectedOrbitId = orbitSel.value;
+    update();
+  });
+  cmpCSel.addEventListener('change', () => {
+    cmpCId = cmpCSel.value;
+    update();
+  });
+  cmpDSel.addEventListener('change', () => {
+    cmpDId = cmpDSel.value;
+    update();
+  });
+  container.querySelectorAll('[data-mpreset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (btn.dataset.mpreset === 'deadsea-alma') {
+        cmpCId = 'jo-dead-sea';
+        cmpDId = 'obs-alma-chajnantor';
+      } else {
+        cmpCId = 'np-everest';
+        cmpDId = 'gb-london';
+      }
+      update();
+    });
+  });
+  container.querySelector('#atlas-matrix-export').addEventListener('click', async () => {
+    try {
+      const { originId, destId, surfaceEntries } = populateSelects();
+      const origin = engine.gazetteer.getById(originId);
+      const dest = droppedDest && destId === droppedDest.id ? droppedDest : engine.gazetteer.getById(destId);
+      if (!origin || !dest) return;
+      const rows = buildComparisonRows(origin, dest, surfaceEntries).map((r) => ({
+        name: r.entry.name,
+        lat: r.entry.lat,
+        lon: r.entry.lon,
+        elevation_m: r.entry.elevation_m,
+        wgs84Distance_m: r.vinc.value.distance_m,
+        forwardAzimuthDeg: r.vinc.value.forwardAzimuthDeg,
+        ellipsoidVsSphereDelta_m: r.vinc.value.ellipsoidDelta_m,
+        vacuumLight_s: r.light.value,
+        deltaH_m: r.dh,
+        somiglianaG_ms2: r.gSurface_ms2,
+        clockRateVsOrigin_nsDay: r.hDelta.value.nsPerDay,
+        spinDiff_ms: r.spinDiff_ms,
+      }));
+      const json = JSON.stringify({ anchor: { name: origin.name, lat: origin.lat, lon: origin.lon, elevation_m: origin.elevation_m }, comparisons: rows }, null, 2);
+      const blob = new Blob([json], { type: 'application/json' });
+      if (exportDialog) {
+        const res = await exportDialog.exportFile({
+          blob,
+          filename: `relativmap-matrix-${origin.id}.json`,
+          mimeType: 'application/json',
+          title: `Atlas Matrix (${origin.name})`,
+          textContent: json,
+        });
+        if (res.method === 'download') toast('Exported Multi-Place Matrix JSON');
+        else if (res.method === 'capacitor-share' || res.method === 'web-share') toast('Opened share sheet for Matrix JSON');
+      } else {
+        toast('Matrix JSON prepared');
+      }
+    } catch (err) {
+      toast(`Matrix export failed: ${err.message}`);
+    }
   });
 
   container.querySelector('#atlas-zoom-in').addEventListener('click', () => renderer.zoomBy(1.35));

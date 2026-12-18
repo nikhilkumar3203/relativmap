@@ -276,6 +276,32 @@
       "comparisonMode": "exact-match",
       "note": "omega_earth * R_earth_eq = 7.292115e-5 * 6,378,137 = 465.1011 m/s on rotating sea-level geoid W0.",
       "sourceRef": "WGS84"
+    },
+    {
+      "id": "geo-wgs84-vincenty-flinders",
+      "title": "WGS84 Vincenty Geodesic (Flinders Peak to Buninyong)",
+      "category": "Geodesy",
+      "benchmarkOrigin": "theoretical-reference",
+      "publishedValue": 54972.271,
+      "uncertainty": 0.001,
+      "toleranceAbs": 0.01,
+      "unit": "m",
+      "comparisonMode": "exact-match",
+      "note": "Classic Geoscience Australia / Vincenty (1975) test line on WGS84 ellipsoid (54,972.271 m, Az 306.8682 deg).",
+      "sourceRef": "Vincenty (1975) Survey Review 23(176); Geoscience Australia"
+    },
+    {
+      "id": "gr-wgs84-somigliana-pole",
+      "title": "WGS84 Somigliana Polar Surface Normal Gravity",
+      "category": "Geodesy+GR",
+      "benchmarkOrigin": "theoretical-reference",
+      "publishedValue": 9.832185,
+      "uncertainty": 0.000001,
+      "toleranceAbs": 0.00001,
+      "unit": "m/s^2",
+      "comparisonMode": "exact-match",
+      "note": "Exact polar surface gravity on rotating WGS84 ellipsoid (up from 9.780325 m/s^2 at Equator).",
+      "sourceRef": "WGS84 / Somigliana (1929) / NIMA TR8350.2"
     }
   ]
 }
