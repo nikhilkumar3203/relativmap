@@ -387,6 +387,96 @@ export function createSrModule(constants) {
     });
   }
 
+  function classifyEmBandAndHex(wavelength_nm) {
+    if (wavelength_nm < 0.01) return { band: 'Gamma Ray', colorHex: '#E879F9' };
+    if (wavelength_nm < 10) return { band: 'X-Ray', colorHex: '#818CF8' };
+    if (wavelength_nm < 380) return { band: 'Ultraviolet', colorHex: '#A855F7' };
+    if (wavelength_nm <= 750) {
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      if (wavelength_nm < 440) {
+        r = (440 - wavelength_nm) / 60;
+        b = 1;
+      } else if (wavelength_nm < 490) {
+        g = (wavelength_nm - 440) / 50;
+        b = 1;
+      } else if (wavelength_nm < 510) {
+        g = 1;
+        b = (510 - wavelength_nm) / 20;
+      } else if (wavelength_nm < 580) {
+        r = (wavelength_nm - 510) / 70;
+        g = 1;
+      } else if (wavelength_nm < 645) {
+        r = 1;
+        g = (645 - wavelength_nm) / 65;
+      } else {
+        r = 1;
+      }
+      const edge = wavelength_nm > 700 ? 0.35 + 0.65 * ((750 - wavelength_nm) / 50) : wavelength_nm < 420 ? 0.45 + 0.55 * ((wavelength_nm - 380) / 40) : 1;
+      const toHex = (v) => Math.max(0, Math.min(255, Math.round(v * edge * 255))).toString(16).padStart(2, '0');
+      return { band: 'Visible', colorHex: `#${toHex(r)}${toHex(g)}${toHex(b)}` };
+    }
+    if (wavelength_nm <= 1e6) return { band: 'Infrared', colorHex: '#EF4444' };
+    return { band: 'Microwave / Radio', colorHex: '#991B1B' };
+  }
+
+  /**
+   * Relativistic optical Doppler shift of an electromagnetic wavelength across
+   * approaching, receding, and 90-deg transverse lines of sight via exact rapidity eta.
+   */
+  function dopplerSpectrumFromRapidity(eta, restWavelength_nm = 532) {
+    assertRapidity(eta, 'eta', true);
+    assertPositive(restWavelength_nm, 'restWavelength_nm');
+
+    const gamma = Math.cosh(eta);
+    const beta = Math.tanh(eta);
+    const approachingFactor = Math.exp(eta);
+    const recedingFactor = Math.exp(-eta);
+    const approachingWavelength_nm = restWavelength_nm * recedingFactor;
+    const recedingWavelength_nm = restWavelength_nm * approachingFactor;
+    const transverseWavelength_nm = gamma * restWavelength_nm;
+
+    const restMeta = classifyEmBandAndHex(restWavelength_nm);
+    const appMeta = classifyEmBandAndHex(approachingWavelength_nm);
+    const recMeta = classifyEmBandAndHex(recedingWavelength_nm);
+    const transMeta = classifyEmBandAndHex(transverseWavelength_nm);
+
+    return createScienceResult({
+      value: {
+        eta,
+        beta,
+        gamma,
+        restWavelength_nm,
+        restBand: restMeta.band,
+        restColorHex: restMeta.colorHex,
+        approachingFactor,
+        approachingWavelength_nm,
+        approachingBand: appMeta.band,
+        approachingColorHex: appMeta.colorHex,
+        recedingFactor,
+        recedingWavelength_nm,
+        recedingBand: recMeta.band,
+        recedingColorHex: recMeta.colorHex,
+        transverseWavelength_nm,
+        transverseBand: transMeta.band,
+        transverseColorHex: transMeta.colorHex,
+      },
+      unit: 'nm',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      model: 'sr-doppler-em-spectrum',
+      validRange: '0 <= eta <= 35, positive rest wavelength (vacuum dispersion)',
+      approximationNote: 'Longitudinal shifts use exact exp(+/- eta); 90-deg transverse shift equals gamma*lambda0 from pure time dilation. Swatch hex approximates visible CIE bands outside camera tone-mapping.',
+      sourceRef: 'Einstein (1905); Ives-Stilwell (1938)',
+      representation: REPRESENTATIONS.OPTICAL,
+    });
+  }
+
+  function dopplerWavelengthShift(beta, restWavelength_nm = 532) {
+    assertSpeedBeta(beta);
+    return dopplerSpectrumFromRapidity(Math.atanh(beta), restWavelength_nm);
+  }
+
   return Object.freeze({
     rapidityFromBeta,
     betaFromRapidity,
@@ -398,6 +488,8 @@ export function createSrModule(constants) {
     simultaneityShift,
     velocityAddition1D,
     relativisticDoppler,
+    dopplerWavelengthShift,
+    dopplerSpectrumFromRapidity,
     kineticEnergy,
     totalEnergy,
     momentum,

@@ -1,0 +1,159 @@
+/**
+ * Core Physics Equation & Numerical Stability Reference Sheet.
+ * Pure, DOM-free ES module powering Verify's searchable Formula Reference.
+ */
+
+import { ACCURACY_TIERS } from '../accuracy.js';
+
+const FORMULA_ENTRIES = Object.freeze([
+  {
+    id: 'sr-lorentz-rapidity',
+    category: 'SR Kinematics',
+    name: 'Lorentz Factor via Rapidity',
+    equation: 'η = artanh(β),   γ = cosh(η),   1 − β = 2·e^(−2η) / (1 + e^(−2η))',
+    variables: 'β = v/c, η = rapidity (dimensionless), γ = time-dilation factor',
+    caveat: 'Avoids Float64 underflow at ultra-high speed (keeps 1 − β exact even at γ > 10⁶).',
+    tier: ACCURACY_TIERS.EXACT_MODEL,
+  },
+  {
+    id: 'sr-length-contraction',
+    category: 'SR Kinematics',
+    name: 'Lorentz Length Contraction (Ruler Frame)',
+    equation: 'L = L₀ / γ = L₀ · sech(η)',
+    variables: 'L₀ = rest length (m), L = simultaneous coordinate length along motion',
+    caveat: 'MEASUREMENT frame only — pinhole cameras photograph Terrell–Penrose rotation instead of flat squishing.',
+    tier: ACCURACY_TIERS.EXACT_MODEL,
+  },
+  {
+    id: 'sr-simultaneity',
+    category: 'SR Kinematics',
+    name: 'Relativity of Simultaneity & Andromeda Gap',
+    equation: 'Δt′ = −γ · v · Δx / c²',
+    variables: 'v = observer speed (m/s), Δx = separation (m), c = 299,792,458 m/s',
+    caveat: 'At 2.537 Mly (Andromeda), ±1.4 m/s walkers differ by ±4.33 days (~8.65 days apart), with zero FTL signaling.',
+    tier: ACCURACY_TIERS.EXACT_MODEL,
+  },
+  {
+    id: 'sr-velocity-add',
+    category: 'SR Kinematics',
+    name: '1D Relativistic Velocity Addition',
+    equation: 'w = (u + v) / (1 + u·v / c²)   [equivalently η_w = η_u + η_v]',
+    variables: 'u, v = collinear speeds (|u|, |v| < c), w = combined frame speed',
+    caveat: 'Rapidities add linearly in 1D so |w| stays strictly subluminal regardless of input.',
+    tier: ACCURACY_TIERS.EXACT_MODEL,
+  },
+  {
+    id: 'sr-kinetic-energy',
+    category: 'SR Kinematics',
+    name: 'Cancellation-Free Kinetic Energy',
+    equation: 'K = (γ − 1)·m·c² = 2·sinh²(η/2)·m·c²',
+    variables: 'm = rest mass (kg), K = relativistic kinetic energy (J)',
+    caveat: 'Evaluating (γ − 1) directly fails near walking speed; 2·sinh²(η/2) retains full precision.',
+    tier: ACCURACY_TIERS.EXACT_MODEL,
+  },
+  {
+    id: 'opt-doppler-spectrum',
+    category: 'Optical & Spectrum',
+    name: 'Optical Longitudinal & Transverse Doppler Shift',
+    equation: 'λ_app = λ₀·e^(−η),   λ_rec = λ₀·e^(+η),   λ_⊥(90°) = γ·λ₀',
+    variables: 'λ₀ = rest wavelength (nm), γ = cosh(η), η = artanh(β)',
+    caveat: '90° transverse redshift λ_⊥ = γ·λ₀ arises purely from SR time dilation with no Newtonian analog.',
+    tier: ACCURACY_TIERS.EXACT_MODEL,
+  },
+  {
+    id: 'opt-terrell-rotation',
+    category: 'Optical & Spectrum',
+    name: 'Terrell–Penrose Optical Arrival & Rotation',
+    equation: 'c·(t_cam − t_emit) = |r_cam − r_emit(t_emit)|,   θ_rot = arcsin(β)',
+    variables: 'β = v/c, camera pinhole retardation along line of sight',
+    caveat: 'Spherical silhouettes remain circular in pinhole snapshots (Penrose 1959) while back faces swing into view.',
+    tier: ACCURACY_TIERS.EXACT_MODEL,
+  },
+  {
+    id: 'gr-weak-height-gps',
+    category: 'Weak-Field GR & GPS',
+    name: 'Weak-Field Height Redshift & GPS vs Geoid W₀',
+    equation: 'Δf/f₀ = g·Δh/c²,   GPS_net = (W₀ − GM/r_gps)/c² − v²/(2c²) ≈ +38.575 µs/d',
+    variables: 'W₀ = 62,636,853.4 m²/s² (IAG 2015), g = 9.80665 m/s²',
+    caveat: 'Never subtract Earth’s equatorial spin a second time when referencing clocks to the rotating geoid W₀.',
+    tier: ACCURACY_TIERS.WEAK_FIELD_APPROX,
+  },
+  {
+    id: 'gr-hk-multileg',
+    category: 'Weak-Field GR & GPS',
+    name: 'Rotating-Geoid Path Integral (Hafele–Keating)',
+    equation: 'Δτ/Δt = (GM/R − GM/(R+h))/c² − (2·ω·R·cosφ·v_E + v_g²) / (2c²)',
+    variables: 'φ = latitude, v_E = v_g·sin(heading), ω = Earth angular velocity',
+    caveat: 'Flying due North/South (heading 0°/180°) zeros the Sagnac cross-term symmetrically.',
+    tier: ACCURACY_TIERS.WEAK_FIELD_APPROX,
+  },
+  {
+    id: 'gr-escape-bridge',
+    category: 'Weak-Field GR & GPS',
+    name: 'Escape Speed to Schwarzschild Compactness Bridge',
+    equation: 'r_s / r = 2·GM / (c²·r) ≡ (v_esc / c)²,   dτ/dt_∞ = √(1 − (v_esc/c)²)',
+    variables: 'v_esc = √(2GM/r), r_s = 2GM/c²',
+    caveat: 'Rationalized identity 1 − √(1 − x) = x / (1 + √(1 − x)) avoids Float64 loss near x ~ 10⁻⁹.',
+    tier: ACCURACY_TIERS.EXACT_MODEL,
+  },
+  {
+    id: 'gr-kerr-profile',
+    category: 'Strong-Field & Kerr',
+    name: 'Kerr Black Hole Horizon, Photon Ring, ISCO & ZAMO Drag',
+    equation: 'r_+ = r_g(1+√(1−χ²)),   ω(r) = 2χc / [r_g(r̃³ + χ²r̃ + 2χ²)]',
+    variables: 'r_g = GM/c², χ = Jc/(GM²) ∈ [0, 0.998], r̃ = r/r_g',
+    caveat: 'Equatorial ergosphere stays at r_s = 2r_g while prograde photon & ISCO orbits tighten sharply as χ → 1.',
+    tier: ACCURACY_TIERS.EXACT_MODEL,
+  },
+  {
+    id: 'gr-horizon-tides',
+    category: 'Strong-Field & Kerr',
+    name: 'Radial Tidal Acceleration (Spaghettification Tensor)',
+    equation: '|a_tidal| = 2·GM·h / r³   →   at r = r_s: |a_tidal| ∝ 1 / M²',
+    variables: 'h = radial body span (2.0 m astronaut), r = coordinate radius (m)',
+    caveat: 'Stellar BHs shred astronauts outside r_s, while supermassive horizons like M87* are gentler than 10⁻¹⁰ g.',
+    tier: ACCURACY_TIERS.EXACT_MODEL,
+  },
+  {
+    id: 'gr-lensing-shapiro',
+    category: 'Strong-Field & Kerr',
+    name: 'Thin-Lens Einstein Ring & Shapiro Echo Delay',
+    equation: 'θ − β = θ_E² / θ,   Δt_Shapiro = (4GM/c³)·ln(4·r_E·r_M / b²)',
+    variables: 'θ_E = Einstein angle, b = closest solar impact distance (m)',
+    caveat: 'Solar limb deflection (4GM/(c²b) = 1.7512″) is twice the naive Newtonian value.',
+    tier: ACCURACY_TIERS.WEAK_FIELD_APPROX,
+  },
+  {
+    id: 'propulsion-ackeret',
+    category: 'Propulsion & Numerical',
+    name: 'Relativistic Ackeret Rocket Mass Ratio',
+    equation: 'M₀ / M_f = exp(Δη / β_e) = [(1+β_tot)/(1−β_tot)]^(1/(2β_e))',
+    variables: 'Δη = 2·η_peak (flip-and-burn), β_e = v_exhaust / c',
+    caveat: 'Ideal zero-tank reaction drive in flat SR; storing log₁₀(M₀/M_f) = (Δη/β_e)/ln(10) prevents Infinity overflow.',
+    tier: ACCURACY_TIERS.EXACT_MODEL,
+  },
+]);
+
+export function createFormulasModule() {
+  function list() {
+    return FORMULA_ENTRIES;
+  }
+
+  function search(query = '') {
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) return FORMULA_ENTRIES;
+    return FORMULA_ENTRIES.filter(
+      (f) =>
+        f.name.toLowerCase().includes(q) ||
+        f.category.toLowerCase().includes(q) ||
+        f.equation.toLowerCase().includes(q) ||
+        f.variables.toLowerCase().includes(q) ||
+        f.caveat.toLowerCase().includes(q),
+    );
+  }
+
+  return Object.freeze({
+    list,
+    search,
+  });
+}

@@ -152,6 +152,23 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
           </div>
           <div class="metric-grid" id="vel-add-metrics" style="margin-top:10px;"></div>
         </div>
+
+        <div class="card" id="vel-spec-card">
+          <div class="card-header">
+            <h2 class="card-title">Relativistic Optical Doppler Spectrum</h2>
+            <span id="vel-spec-badge"></span>
+          </div>
+          <ul class="guide-points">
+            <li><strong>Color shift vs active speed (&eta;):</strong> light shifts to shorter wavelengths when <strong>approaching</strong> (<span class="mono">e<sup>&minus;&eta;</sup></span>), longer when <strong>receding</strong> (<span class="mono">e<sup>+&eta;</sup></span>), and still redshifts at <strong>90&deg; transverse</strong> (<span class="mono">&gamma;&middot;&lambda;<sub>0</sub></span>) solely from time dilation!</li>
+          </ul>
+          <div class="pill-row" id="vel-spec-pills">
+            <button type="button" class="pill-btn active active-exact" data-nm="532">532 nm Laser</button>
+            <button type="button" class="pill-btn" data-nm="589">589 nm Sodium</button>
+            <button type="button" class="pill-btn" data-nm="656.3">656 nm H-&alpha;</button>
+            <button type="button" class="pill-btn" data-nm="121.6">122 nm Lyman UV</button>
+          </div>
+          <div id="vel-spec-swatches" class="metric-grid" style="margin-top:10px;"></div>
+        </div>
       </div>
     </div>
   `;
@@ -185,8 +202,48 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   const addVLbl = container.querySelector('#vel-add-v-lbl');
   const addMetricsEl = container.querySelector('#vel-add-metrics');
   const addBadgeEl = container.querySelector('#vel-add-badge');
+  const specBadgeEl = container.querySelector('#vel-spec-badge');
+  const specSwatchesEl = container.querySelector('#vel-spec-swatches');
   let addU = 0.8;
   let addV = 0.8;
+  let restWavelength_nm = 532;
+
+  function formatWavelengthNm(nm) {
+    if (nm >= 1e9) return `${(nm / 1e9).toExponential(2)} m`;
+    if (nm >= 1e6) return `${(nm / 1e6).toFixed(2)} mm`;
+    if (nm >= 10000) return `${(nm / 1000).toFixed(2)} µm`;
+    if (nm < 0.01) return `${(nm * 1000).toExponential(2)} pm`;
+    return `${nm >= 100 ? nm.toFixed(1) : nm.toFixed(2)} nm`;
+  }
+
+  function renderSpectrum(eta) {
+    const res = engine.sr.dopplerSpectrumFromRapidity(eta, restWavelength_nm);
+    const s = res.value;
+    container.querySelectorAll('#vel-spec-pills [data-nm]').forEach((btn) => {
+      btn.className = `pill-btn ${Math.abs(Number(btn.dataset.nm) - restWavelength_nm) < 0.2 ? 'active active-exact' : ''}`;
+    });
+    specBadgeEl.innerHTML = '';
+    specBadgeEl.appendChild(inspector.makeBadgeButton(res, 'Optical Doppler Spectrum Shift'));
+    specSwatchesEl.innerHTML = '';
+
+    const tiles = [
+      { title: 'Approaching (0°)', nm: s.approachingWavelength_nm, band: s.approachingBand, hex: s.approachingColorHex },
+      { title: 'Rest Emitter', nm: s.restWavelength_nm, band: s.restBand, hex: s.restColorHex },
+      { title: 'Transverse (90°)', nm: s.transverseWavelength_nm, band: s.transverseBand, hex: s.transverseColorHex },
+      { title: 'Receding (180°)', nm: s.recedingWavelength_nm, band: s.recedingBand, hex: s.recedingColorHex },
+    ];
+    for (const t of tiles) {
+      const box = document.createElement('div');
+      box.className = 'metric-box';
+      box.style.borderLeft = `4px solid ${t.hex}`;
+      box.innerHTML = `
+        <div class="metric-top"><span class="metric-label">${t.title}</span></div>
+        <div class="metric-value mono" style="color:${t.hex};">${formatWavelengthNm(t.nm)}</div>
+        <div class="metric-sub">${t.band}</div>
+      `;
+      specSwatchesEl.appendChild(box);
+    }
+  }
 
   function renderVelocityAddition() {
     const res = engine.sr.velocityAddition1D(addU, addV);
@@ -485,6 +542,7 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
       restLabel,
       contractedLabel,
     });
+    renderSpectrum(eta);
   }
 
   modeMeasBtn.addEventListener('click', () => {
@@ -562,6 +620,12 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
     const curBeta = engine.sr.betaFromRapidity(engine.bus.getSnapshot().rapidity || 0).value.beta;
     addU = Math.min(0.99, Math.round(curBeta * 1000) / 1000);
     renderVelocityAddition();
+  container.querySelectorAll('#vel-spec-pills [data-nm]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      restWavelength_nm = Number(btn.dataset.nm);
+      renderSpectrum(Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0)));
+    });
+  });
   });
   container.querySelectorAll('[data-uv]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -569,9 +633,21 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
       addU = u;
       addV = v;
       renderVelocityAddition();
+  container.querySelectorAll('#vel-spec-pills [data-nm]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      restWavelength_nm = Number(btn.dataset.nm);
+      renderSpectrum(Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0)));
+    });
+  });
     });
   });
   renderVelocityAddition();
+  container.querySelectorAll('#vel-spec-pills [data-nm]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      restWavelength_nm = Number(btn.dataset.nm);
+      renderSpectrum(Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0)));
+    });
+  });
   container.querySelector('#vel-send-transit').addEventListener('click', () => {
     engine.bus.publish({ activeWorkspace: 'transit' });
   });

@@ -154,6 +154,12 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   let hkAltitude_m = 10000;
   let hkAirspeed_ms = 250;
   let hkLatitude_deg = 0;
+  let hkMode = 'single'; // 'single' | 'multileg'
+  let hkLegs = [
+    { label: 'Transatlantic East (39°N)', altitude_m: 10000, airspeed_ms: 245, latitude_deg: 39, heading_deg: 90, duration_s: 12 * 3600 },
+    { label: 'Eurasian Trunk (32°N)', altitude_m: 9500, airspeed_ms: 235, latitude_deg: 32, heading_deg: 95, duration_s: 14 * 3600 },
+    { label: 'Pacific Return (36°N)', altitude_m: 10500, airspeed_ms: 250, latitude_deg: 36, heading_deg: 85, duration_s: 15 * 3600 },
+  ];
   let muonHeight_m = 1917;
   let muonBeta = 0.994;
 
@@ -603,14 +609,61 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         <strong>1971 Actual Flight Reference:</strong> Eastward observed <span class="mono">-59 &plusmn; 10 ns</span> (pred. <span class="mono">-40 &plusmn; 23</span>); Westward observed <span class="mono">+273 &plusmn; 7 ns</span> (pred. <span class="mono">+275 &plusmn; 21</span>). Real commercial routes flew mid-latitude paths around <span class="mono">35&deg;&ndash;45&deg; N</span>.
       </div>
     </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Custom Multi-Leg Flight Builder</h2>
+        <button type="button" class="btn btn-sm btn-primary" id="hk-mode-toggle">Use Multi-Leg Plan</button>
+      </div>
+      <ul class="guide-points">
+        <li><strong>Build a custom route:</strong> switch between <em>Single-Lap Model</em> above and your <strong>Multi-Leg Flight Plan</strong> below to watch piecewise cumulative GR/SR shifts across real altitudes, headings (<span class="mono">90&deg;=E, 270&deg;=W, 0&deg;=Polar</span>), and latitudes.</li>
+      </ul>
+      <div id="hk-legs-list" class="list-stack" style="margin-bottom:10px;"></div>
+      <form id="hk-add-leg-form" class="list-stack">
+        <div class="field-grid">
+          <div class="field">
+            <label for="hk-leg-label">Leg Label</label>
+            <input id="hk-leg-label" type="text" placeholder="e.g. Tokyo -> Honolulu" value="Commercial Leg" />
+          </div>
+          <div class="field">
+            <label for="hk-leg-head">Heading (0=N, 90=E, 270=W)</label>
+            <input id="hk-leg-head" type="number" step="5" value="90" />
+          </div>
+          <div class="field">
+            <label for="hk-leg-lat">Latitude (-90..90 deg)</label>
+            <input id="hk-leg-lat" type="number" min="-90" max="90" step="1" value="35" />
+          </div>
+          <div class="field">
+            <label for="hk-leg-alt">Altitude (km)</label>
+            <input id="hk-leg-alt" type="number" min="0" max="25" step="0.5" value="10" />
+          </div>
+          <div class="field">
+            <label for="hk-leg-spd">Groundspeed (m/s)</label>
+            <input id="hk-leg-spd" type="number" min="10" max="1000" step="10" value="240" />
+          </div>
+          <div class="field">
+            <label for="hk-leg-hrs">Duration (hours)</label>
+            <input id="hk-leg-hrs" type="number" min="0.5" max="48" step="0.5" value="10" />
+          </div>
+        </div>
+        <div class="btn-row">
+          <button type="submit" class="btn btn-sr">+ Add Flight Leg</button>
+          <button type="button" class="btn" id="hk-preset-west-trip">Load 3-Leg Westbound</button>
+        </div>
+      </form>
+    </div>
   `;
   const hkAlt = hkControls.querySelector('#hk-alt');
   const hkSpd = hkControls.querySelector('#hk-spd');
   const hkLat = hkControls.querySelector('#hk-lat');
-  hkControls.querySelector('#hk-east').addEventListener('click', () => { hkDirection = 'east'; renderHk(); });
-  hkControls.querySelector('#hk-polar').addEventListener('click', () => { hkDirection = 'polar'; renderHk(); });
-  hkControls.querySelector('#hk-west').addEventListener('click', () => { hkDirection = 'west'; renderHk(); });
+  const hkModeBtn = hkControls.querySelector('#hk-mode-toggle');
+  const hkLegsListEl = hkControls.querySelector('#hk-legs-list');
+  const hkAddLegForm = hkControls.querySelector('#hk-add-leg-form');
+  hkControls.querySelector('#hk-east').addEventListener('click', () => { hkMode = 'single'; hkDirection = 'east'; renderHk(); });
+  hkControls.querySelector('#hk-polar').addEventListener('click', () => { hkMode = 'single'; hkDirection = 'polar'; renderHk(); });
+  hkControls.querySelector('#hk-west').addEventListener('click', () => { hkMode = 'single'; hkDirection = 'west'; renderHk(); });
   hkControls.querySelector('#hk-1971-preset').addEventListener('click', () => {
+    hkMode = 'single';
     hkLatitude_deg = 38;
     hkAltitude_m = 9500;
     hkAirspeed_ms = 230;
@@ -619,11 +672,59 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     hkSpd.value = '230';
     renderHk();
   });
-  hkAlt.addEventListener('input', () => { hkAltitude_m = Number(hkAlt.value); renderHk(); });
-  hkSpd.addEventListener('input', () => { hkAirspeed_ms = Number(hkSpd.value); renderHk(); });
-  hkLat.addEventListener('input', () => { hkLatitude_deg = Number(hkLat.value); renderHk(); });
+  hkModeBtn.addEventListener('click', () => {
+    hkMode = hkMode === 'multileg' ? 'single' : 'multileg';
+    renderHk();
+  });
+  hkControls.querySelector('#hk-preset-west-trip').addEventListener('click', () => {
+    hkLegs = [
+      { label: 'Atlantic West (42°N)', altitude_m: 10500, airspeed_ms: 235, latitude_deg: 42, heading_deg: 270, duration_s: 15 * 3600 },
+      { label: 'Pacific West (35°N)', altitude_m: 11000, airspeed_ms: 240, latitude_deg: 35, heading_deg: 265, duration_s: 16 * 3600 },
+      { label: 'Asia -> Europe (28°N)', altitude_m: 10500, airspeed_ms: 230, latitude_deg: 28, heading_deg: 275, duration_s: 16 * 3600 },
+    ];
+    hkMode = 'multileg';
+    renderHk();
+  });
+  hkAddLegForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const hrs = Math.max(0.5, Number(hkControls.querySelector('#hk-leg-hrs').value) || 5);
+    hkLegs.push({
+      label: (hkControls.querySelector('#hk-leg-label').value || '').trim() || `Leg ${hkLegs.length + 1}`,
+      heading_deg: Number(hkControls.querySelector('#hk-leg-head').value) || 0,
+      latitude_deg: Math.max(-90, Math.min(90, Number(hkControls.querySelector('#hk-leg-lat').value) || 0)),
+      altitude_m: Math.max(0, (Number(hkControls.querySelector('#hk-leg-alt').value) || 0) * 1000),
+      airspeed_ms: Math.max(10, Number(hkControls.querySelector('#hk-leg-spd').value) || 230),
+      duration_s: hrs * 3600,
+    });
+    hkMode = 'multileg';
+    renderHk();
+  });
+  hkAlt.addEventListener('input', () => { hkMode = 'single'; hkAltitude_m = Number(hkAlt.value); renderHk(); });
+  hkSpd.addEventListener('input', () => { hkMode = 'single'; hkAirspeed_ms = Number(hkSpd.value); renderHk(); });
+  hkLat.addEventListener('input', () => { hkMode = 'single'; hkLatitude_deg = Number(hkLat.value); renderHk(); });
 
   function computeHkResult() {
+    if (hkMode === 'multileg' && hkLegs.length > 0) {
+      const multi = engine.gr.hafeleKeatingMultiLeg(hkLegs);
+      let grCum = 0;
+      let srCum = 0;
+      let tCum = 0;
+      const totT = multi.value.totalDuration_s;
+      const legPoints = multi.value.legs.map((lg) => {
+        grCum += lg.grNs;
+        srCum += lg.srNs;
+        tCum += lg.duration_s;
+        return { frac: tCum / totT, grCum, srCum, netCum: grCum + srCum };
+      });
+      return {
+        res: multi,
+        lapTime_s: multi.value.totalDuration_s,
+        grNs: multi.value.grNs,
+        srNs: multi.value.srNs,
+        netNs: multi.value.netNs,
+        legPoints,
+      };
+    }
     if (hkLatitude_deg > 0) {
       const rFlight = engine.constants.R_earth_eq.value + hkAltitude_m;
       const circScale = hkDirection === 'polar' ? 1 : Math.cos((hkLatitude_deg * Math.PI) / 180);
@@ -646,6 +747,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         grNs: multi.value.grNs,
         srNs: multi.value.srNs,
         netNs: multi.value.netNs,
+        legPoints: null,
       };
     }
     const res = engine.gr.hafeleKeatingIdealized({ altitude_m: hkAltitude_m, airspeed_ms: hkAirspeed_ms, direction: hkDirection });
@@ -655,31 +757,66 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       grNs: res.value.grNs,
       srNs: res.value.srNs,
       netNs: res.value.netNs,
+      legPoints: null,
     };
   }
 
   function renderHk() {
-    const { res, lapTime_s, grNs, srNs, netNs } = computeHkResult();
-    const observedNs = hkDirection === 'east' ? -59 : hkDirection === 'west' ? 273 : null;
-    const observedErrNs = hkDirection === 'east' ? 10 : hkDirection === 'west' ? 7 : null;
+    const { res, lapTime_s, grNs, srNs, netNs, legPoints } = computeHkResult();
+    const isMulti = hkMode === 'multileg' && hkLegs.length > 0;
+    const avgEast = isMulti && hkLegs.reduce((s, l) => s + Math.sin((l.heading_deg * Math.PI) / 180), 0);
+    const effDir = isMulti ? (avgEast > 0.1 ? 'east' : avgEast < -0.1 ? 'west' : 'polar') : hkDirection;
+    const observedNs = effDir === 'east' ? -59 : effDir === 'west' ? 273 : null;
+    const observedErrNs = effDir === 'east' ? 10 : effDir === 'west' ? 7 : null;
 
-    hkRenderer.setHafeleKeating({ direction: hkDirection, lapHours: lapTime_s / 3600, grNs, srNs, netNs, observedNs, observedErrNs, latitudeDeg: hkLatitude_deg });
-    hkControls.querySelector('#hk-east').className = `pill-btn ${hkDirection === 'east' ? 'active active-warn' : ''}`;
-    hkControls.querySelector('#hk-polar').className = `pill-btn ${hkDirection === 'polar' ? 'active active-sr' : ''}`;
-    hkControls.querySelector('#hk-west').className = `pill-btn ${hkDirection === 'west' ? 'active active-exact' : ''}`;
-    hkControls.querySelector('#hk-1971-preset').className = `pill-btn ${hkLatitude_deg === 38 && hkAltitude_m === 9500 ? 'active active-gr' : ''}`;
+    hkModeBtn.textContent = isMulti ? 'Multi-Leg Active (Switch Single)' : 'Use Multi-Leg Plan';
+    hkModeBtn.className = `btn btn-sm ${isMulti ? 'btn-sr' : 'btn-primary'}`;
+
+    hkLegsListEl.innerHTML = '';
+    const legReport = engine.gr.hafeleKeatingMultiLeg(hkLegs).value.legs;
+    legReport.forEach((lg, idx) => {
+      const row = document.createElement('div');
+      row.className = 'bench-row';
+      row.innerHTML = `
+        <div class="bench-top">
+          <span class="bench-title">${idx + 1}. ${escapeHtml(lg.label)}</span>
+          <span class="mono" style="font-size:11px;color:${lg.netNs < 0 ? 'var(--color-warn)' : 'var(--color-exact)'};">${lg.netNs >= 0 ? '+' : ''}${lg.netNs.toFixed(1)} ns</span>
+        </div>
+        <div class="muted-note mono" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span>${lg.latitude_deg}°N · hdg ${lg.heading_deg}° · ${(lg.altitude_m / 1000).toFixed(1)} km · ${(lg.duration_s / 3600).toFixed(1)}h</span>
+        </div>
+      `;
+      if (hkLegs.length > 1) {
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'btn btn-sm btn-danger';
+        del.textContent = 'Remove';
+        del.addEventListener('click', () => {
+          hkLegs.splice(idx, 1);
+          renderHk();
+        });
+        row.querySelector('.muted-note').appendChild(del);
+      }
+      hkLegsListEl.appendChild(row);
+    });
+
+    hkRenderer.setHafeleKeating({ direction: effDir, lapHours: lapTime_s / 3600, grNs, srNs, netNs, observedNs, observedErrNs, latitudeDeg: hkLatitude_deg, legPoints });
+    hkControls.querySelector('#hk-east').className = `pill-btn ${!isMulti && hkDirection === 'east' ? 'active active-warn' : ''}`;
+    hkControls.querySelector('#hk-polar').className = `pill-btn ${!isMulti && hkDirection === 'polar' ? 'active active-sr' : ''}`;
+    hkControls.querySelector('#hk-west').className = `pill-btn ${!isMulti && hkDirection === 'west' ? 'active active-exact' : ''}`;
+    hkControls.querySelector('#hk-1971-preset').className = `pill-btn ${!isMulti && hkLatitude_deg === 38 && hkAltitude_m === 9500 ? 'active active-gr' : ''}`;
     hkControls.querySelector('#hk-alt-lbl').textContent = `${(hkAltitude_m / 1000).toFixed(1)} km`;
     hkControls.querySelector('#hk-spd-lbl').textContent = `${hkAirspeed_ms} m/s`;
     hkControls.querySelector('#hk-lat-lbl').textContent = hkLatitude_deg === 0 ? '0° (Equator)' : `${hkLatitude_deg}°N (spin x${Math.cos((hkLatitude_deg * Math.PI) / 180).toFixed(2)})`;
     const badgeSlot = hkControls.querySelector('#hk-badge');
     badgeSlot.innerHTML = '';
-    badgeSlot.appendChild(inspector.makeBadgeButton(res, hkLatitude_deg > 0 ? 'Hafele-Keating Multi-Leg Model' : 'Hafele-Keating Idealized Model'));
+    badgeSlot.appendChild(inspector.makeBadgeButton(res, isMulti || hkLatitude_deg > 0 ? 'Hafele-Keating Multi-Leg Model' : 'Hafele-Keating Idealized Model'));
     const metrics = hkControls.querySelector('#hk-metrics');
     metrics.innerHTML = '';
     metrics.append(
-      makeMetricCard('GR Altitude Gain', `+${grNs.toFixed(1)} ns`, 'Height speedup (all routes)', 'gr', res),
-      makeMetricCard('SR Velocity Term', `${srNs >= 0 ? '+' : ''}${srNs.toFixed(1)} ns`, hkDirection === 'east' ? 'Faster than ground' : hkDirection === 'polar' ? 'Pure airspeed (no cross-term)' : 'Slower than ground', 'sr', res),
-      makeMetricCard(hkLatitude_deg > 0 ? `Net @ ${hkLatitude_deg}°N` : 'Net Idealized Lap', `${netNs >= 0 ? '+' : ''}${netNs.toFixed(1)} ns`, `${(lapTime_s / 3600).toFixed(1)} hr duration`, netNs < 0 ? 'warn' : 'exact', res),
+      makeMetricCard('GR Altitude Gain', `+${grNs.toFixed(1)} ns`, 'Height speedup (all legs)', 'gr', res),
+      makeMetricCard('SR Velocity Term', `${srNs >= 0 ? '+' : ''}${srNs.toFixed(1)} ns`, effDir === 'east' ? 'Faster than ground' : effDir === 'polar' ? 'Minimal spin cross-term' : 'Slower than ground', 'sr', res),
+      makeMetricCard(isMulti ? `${hkLegs.length}-Leg Cumulative` : hkLatitude_deg > 0 ? `Net @ ${hkLatitude_deg}°N` : 'Net Idealized Lap', `${netNs >= 0 ? '+' : ''}${netNs.toFixed(1)} ns`, `${(lapTime_s / 3600).toFixed(1)} hr duration`, netNs < 0 ? 'warn' : 'exact', res),
       makeMetricCard(
         observedNs !== null ? '1971 Observed' : 'Midpoint Check',
         observedNs !== null ? `${observedNs >= 0 ? '+' : ''}${observedNs} ± ${observedErrNs} ns` : 'Zero Sagnac Offset',

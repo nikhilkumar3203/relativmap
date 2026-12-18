@@ -98,6 +98,20 @@ export function mountVerifyView(container, { engine, inspector, toast, onGazette
 
     <div class="card">
       <div class="card-header">
+        <h2 class="card-title">Equation &amp; Numerical Reference Sheet</h2>
+        <span class="mono muted-note" id="ver-formula-count"></span>
+      </div>
+      <ul class="guide-points">
+        <li>Inspect every exact equation, variable definition, and numerical stability guard used inside RelativMap&rsquo;s offline physics engine.</li>
+      </ul>
+      <div class="field" style="margin-bottom:8px;">
+        <input id="ver-formula-filter" type="text" placeholder="Search equations (e.g. Kerr, Doppler, Ackeret, W0, Terrell)..." aria-label="Filter formula reference" autocomplete="off" />
+      </div>
+      <div id="ver-formula-list" class="list-stack"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
         <h2 class="card-title">Scientific Constants &amp; Provenance</h2>
       </div>
       <ul class="guide-points">
@@ -118,6 +132,9 @@ export function mountVerifyView(container, { engine, inspector, toast, onGazette
   const cityList = container.querySelector('#ver-city-list');
   const cityCount = container.querySelector('#ver-city-count');
   const cityFilter = container.querySelector('#ver-city-filter');
+  const formulaFilter = container.querySelector('#ver-formula-filter');
+  const formulaCount = container.querySelector('#ver-formula-count');
+  const formulaList = container.querySelector('#ver-formula-list');
   const constFilter = container.querySelector('#ver-const-filter');
   const form = container.querySelector('#ver-add-form');
   const formTitle = container.querySelector('#ver-form-title');
@@ -517,9 +534,33 @@ export function mountVerifyView(container, { engine, inspector, toast, onGazette
     }
   }
 
+  function renderFormulas() {
+    const items = engine.formulas.search(formulaFilter?.value || '');
+    const total = engine.formulas.list().length;
+    formulaCount.textContent = formulaFilter?.value?.trim() ? `${items.length}/${total}` : `${total} equations`;
+    formulaList.innerHTML = '';
+    for (const f of items) {
+      const tierMeta = engine.accuracy.ACCURACY_TIER_META[f.tier];
+      const row = document.createElement('div');
+      row.className = 'bench-row';
+      row.innerHTML = `
+        <div class="bench-top">
+          <span class="bench-title">${escapeHtml(f.name)}</span>
+          <span class="badge-btn badge-${f.tier}" style="pointer-events:none;">${escapeHtml(tierMeta.label)}</span>
+        </div>
+        <div class="mono" style="font-size:11.5px;color:var(--color-exact);margin-top:4px;word-break:break-word;">${escapeHtml(f.equation)}</div>
+        <div class="muted-note" style="font-size:11px;margin-top:3px;"><strong>Vars:</strong> ${escapeHtml(f.variables)}</div>
+        <div class="muted-note" style="font-size:11px;"><strong>Note:</strong> ${escapeHtml(f.caveat)}</div>
+      `;
+      formulaList.appendChild(row);
+    }
+  }
+  formulaFilter?.addEventListener('input', renderFormulas);
+
   renderBenchmarks();
   renderChallenges();
   renderCities();
+  renderFormulas();
   renderConstants();
 
   return {
@@ -527,6 +568,7 @@ export function mountVerifyView(container, { engine, inspector, toast, onGazette
       renderBenchmarks();
       renderChallenges();
       renderCities();
+      renderFormulas();
       renderConstants();
     },
   };

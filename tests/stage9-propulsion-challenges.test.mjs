@@ -107,16 +107,16 @@ test('Predict-First Field Challenges compute valid ScienceResult proofs for ever
   assert.throws(() => engine.challenges.evaluateAttempt('nope', 'km'), (e) => e.code === 'UNKNOWN_CHALLENGE');
 });
 
-test('Stage 9 (v1.6.0) UI wiring, precache, version parity, and User Manual updates', () => {
+test('Stage 9 UI wiring, precache, version parity, and User Manual updates', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.6.0');
-  assert.equal(MANUAL_VERSION, '1.6.0');
+  assert.equal(pkg.version, MANUAL_VERSION);
+  assert.match(pkg.version, /^1\.(6|[7-9]|\d{2,})\.\d+$/);
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  assert.ok(html.includes('>v1.6.0<'));
+  assert.ok(html.includes(`>v${pkg.version}<`));
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes("relativmap-v5.7.0-propulsion"));
+  assert.match(sw, /const CACHE_VERSION = 'relativmap-v5\.(7|[8-9]|\d{2,})\.\d+-[a-z0-9-]+';/);
   assert.ok(sw.includes("./core/physics/challenges.js"));
 
   assert.ok(fs.readFileSync(path.join(ROOT, 'ui/velocity-view.js'), 'utf8').includes('vel-add-u'));

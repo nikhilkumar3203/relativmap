@@ -399,6 +399,14 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
         'sr',
         rotBRes,
       );
+      const escA = engine.gr.orbitalAndEscapeProfile(engine.constants.R_earth_eq.value + Math.max(0, origin.elevation_m));
+      addMetricCard(
+        `Escape Speed @ ${origin.name}`,
+        `${(escA.value.escapeSpeed_ms / 1000).toFixed(2)} km/s`,
+        `v_circ ${(escA.value.circularSpeed_ms / 1000).toFixed(2)} km/s · (v_esc/c)²=${escA.value.compactnessRatio.toExponential(2)}`,
+        'gr',
+        escA,
+      );
       calloutEl.innerHTML = `<div class="callout gr"><strong>Geoid Paradox:</strong> Do <em>not</em> subtract Earth spin speed a second time — on the rotating sea-level geoid (<span class="mono">W0</span>), centrifugal SR slowdown cancels oblate GR depth so sea-level clocks tick identically worldwide.</div>`;
     }
 

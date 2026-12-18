@@ -14,6 +14,7 @@ import { createTerrellModule } from './physics/terrell.js';
 import { createLensingModule } from './physics/lensing.js';
 import { createOrbitsModule } from './physics/orbits.js';
 import { createChallengesModule } from './physics/challenges.js';
+import { createFormulasModule } from './physics/formulas.js';
 import { createGeodesicsModule } from './geo/geodesics.js';
 import { createGazetteerStore } from './gazetteer.js';
 import { createExperimentBus } from './bus.js';
@@ -46,6 +47,7 @@ export function createRelativEngine(dataBundle, options = {}) {
   });
 
   const challenges = createChallengesModule(() => engine);
+  const formulas = createFormulasModule();
 
   const engine = {
     constants,
@@ -57,6 +59,7 @@ export function createRelativEngine(dataBundle, options = {}) {
     lensing,
     orbits,
     challenges,
+    formulas,
     geo,
     gazetteer,
     bus,

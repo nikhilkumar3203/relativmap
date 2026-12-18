@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '1.6.0';
+export const MANUAL_VERSION = '1.7.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -164,8 +164,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Shows why GPS clocks tick +38.574 µs/day faster vs the rotating geoid (W0): +45.787 µs/d GR gain minus 7.214 µs/d SR loss. Slide Days (1–30) and toggle Einstein OFF/ON to inspect the true-scale local range-error inset (11.56 km/day).',
           },
           {
-            term: 'Height & Spin',
-            detail: 'Compares elevation clock shift (g0·Δh/c² in ns/day and ns/year) separately from latitude Earth spin speed (m/s), with a Geoid Paradox reminder.',
+            term: 'Height & Spin (Escape Speed Bridge)',
+            detail: 'Compares elevation clock shift (g0·Δh/c² in ns/day and ns/year) separately from latitude Earth spin speed (m/s), and shows local escape velocity v_esc vs circular orbit speed v_circ anchored to Schwarzschild compactness r_s/r = (v_esc/c)².',
           },
           {
             term: 'Export 1080×1920 Card',
@@ -252,6 +252,10 @@ export const MANUAL_CHAPTERS = Object.freeze([
             term: 'Velocity Addition (1D Combiner)',
             detail: 'Combine ship boost u with launch speed v via Einstein’s (u + v) / (1 + uv/c²) law so combined speed never crosses c even when classical u + v exceeds c.',
           },
+          {
+            term: 'Optical Doppler Spectrum & 90° Transverse Redshift',
+            detail: 'Track how visible lasers (532 nm, 589 nm Sodium, 656 nm H-α, or 122 nm Lyman UV) shift wavelength and color band when approaching (e^−η), receding (e^+η), and even at 90° transverse angle (γ·λ0) from pure time dilation.',
+          },
         ],
       },
     ],
@@ -307,6 +311,10 @@ export const MANUAL_CHAPTERS = Object.freeze([
           {
             term: 'Eastward, Westward, Polar Meridian & Route Latitude φ',
             detail: 'Adjust altitude, airspeed, and latitude φ (0° Equator up to 75°) — or tap "1971 Mid-Lat (38°N)" — to see how cos(φ) shrinks Earth’s spin cross-term onto real commercial airline bands (−59 ± 10 ns East, +273 ± 7 ns West), while Polar Meridian (90°) removes the spin bias cleanly.',
+          },
+          {
+            term: 'Custom Multi-Leg Flight Builder',
+            detail: 'Switch from a single-lap circle to a piecewise Multi-Leg Flight Plan (add/remove legs with custom latitude, heading, altitude, airspeed, and hours) to watch cumulative GR/SR traces leg-by-leg across realistic multi-stop jet routes.',
           },
           {
             term: 'USNO Reference Bands',
@@ -476,8 +484,12 @@ export const MANUAL_CHAPTERS = Object.freeze([
         ],
       },
       {
-        heading: 'Legend & Scientific Constants',
+        heading: 'Equation Sheet & Scientific Constants',
         items: [
+          {
+            term: 'Interactive Equation & Numerical Reference Sheet',
+            detail: 'Filter 14 fundamental RelativMap formulas (Lorentz rapidity, Doppler spectrum, Terrell rotation, Geoid W0, Kerr ZAMO ω(r), horizon tides, Ackeret rocket mass ratios) alongside their Float64 cancellation notes.',
+          },
           {
             term: 'Five Accuracy Tiers',
             detail: 'Quick reference legend for every badge used across the app, with an Open Manual button that jumps straight to the Tiers chapter.',

@@ -41,6 +41,7 @@ export function createSpacetimeRenderer(canvas) {
     observedNs: -59,
     observedErrNs: 10,
     latitudeDeg: 0,
+    legPoints: null,
   };
 
   function resize() {
@@ -198,9 +199,16 @@ export function createSpacetimeRenderer(canvas) {
     const ph = Math.max(90, height - padT - padB);
 
     const hasObs = typeof hkState.observedNs === 'number' && typeof hkState.observedErrNs === 'number';
-    const vals = hasObs
-      ? [0, hkState.grNs, hkState.srNs, hkState.netNs, hkState.observedNs + hkState.observedErrNs, hkState.observedNs - hkState.observedErrNs]
-      : [0, hkState.grNs, hkState.srNs, hkState.netNs];
+    const hasLegs = Array.isArray(hkState.legPoints) && hkState.legPoints.length > 0;
+    const vals = [0, hkState.grNs, hkState.srNs, hkState.netNs];
+    if (hasObs) {
+      vals.push(hkState.observedNs + hkState.observedErrNs, hkState.observedNs - hkState.observedErrNs);
+    }
+    if (hasLegs) {
+      for (const p of hkState.legPoints) {
+        vals.push(p.grCum, p.srCum, p.netCum);
+      }
+    }
     const minV = Math.min(...vals) * 1.18 - 20;
     const maxV = Math.max(...vals) * 1.18 + 20;
     const mapX = (frac) => padL + frac * pw;
@@ -209,11 +217,15 @@ export function createSpacetimeRenderer(canvas) {
     ctx.font = '600 10px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
     ctx.textAlign = 'left';
-    const latTag = hkState.latitudeDeg && hkState.latitudeDeg > 0 ? ` @ ${hkState.latitudeDeg.toFixed(0)}°N` : ' IDEALIZED EQUATORIAL';
+    const latTag = hasLegs
+      ? ` ${hkState.legPoints.length}-LEG ROUTE PLAN`
+      : hkState.latitudeDeg && hkState.latitudeDeg > 0
+        ? ` @ ${hkState.latitudeDeg.toFixed(0)}°N`
+        : ' IDEALIZED EQUATORIAL';
     ctx.fillText(
-      hkState.direction === 'polar'
+      hkState.direction === 'polar' && !hasLegs
         ? `POLAR MERIDIAN LAP  ·  NO SPIN CROSS-TERM (${hkState.lapHours.toFixed(1)} h)`
-        : `HAFELE-KEATING ${hkState.direction.toUpperCase()}  · ${latTag} (${hkState.lapHours.toFixed(1)} h)`,
+        : `HAFELE-KEATING ${hasLegs ? 'MULTI-LEG' : hkState.direction.toUpperCase()}  · ${latTag} (${hkState.lapHours.toFixed(1)} h)`,
       12,
       17,
     );
@@ -248,22 +260,37 @@ export function createSpacetimeRenderer(canvas) {
       ctx.setLineDash([]);
     }
 
-    const drawLine = (endVal, color, lineW = 2) => {
+    const drawSeries = (key, endVal, color, lineW = 2) => {
       ctx.strokeStyle = color;
       ctx.lineWidth = lineW;
       ctx.beginPath();
       ctx.moveTo(mapX(0), mapY(0));
-      ctx.lineTo(mapX(1), mapY(endVal));
+      if (hasLegs) {
+        for (const p of hkState.legPoints) {
+          ctx.lineTo(mapX(p.frac), mapY(p[key]));
+        }
+      } else {
+        ctx.lineTo(mapX(1), mapY(endVal));
+      }
       ctx.stroke();
+
       ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.arc(mapX(1), mapY(endVal), 3.6, 0, Math.PI * 2);
-      ctx.fill();
+      if (hasLegs) {
+        for (const p of hkState.legPoints) {
+          ctx.beginPath();
+          ctx.arc(mapX(p.frac), mapY(p[key]), 3.0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        ctx.beginPath();
+        ctx.arc(mapX(1), mapY(endVal), 3.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
     };
 
-    drawLine(hkState.grNs, '#F59E0B', 1.8);
-    drawLine(hkState.srNs, '#38BDF8', 1.8);
-    drawLine(hkState.netNs, hkState.netNs < 0 ? '#F43F5E' : '#2DD4BF', 2.6);
+    drawSeries('grCum', hkState.grNs, '#F59E0B', 1.8);
+    drawSeries('srCum', hkState.srNs, '#38BDF8', 1.8);
+    drawSeries('netCum', hkState.netNs, hkState.netNs < 0 ? '#F43F5E' : '#2DD4BF', 2.6);
 
     // Labels
     ctx.font = '600 9px ui-monospace, monospace';

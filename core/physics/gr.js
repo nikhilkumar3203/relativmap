@@ -589,6 +589,51 @@ export function createGrModule(constants) {
   }
 
   /**
+   * Connects classical orbital & escape speeds cleanly to Schwarzschild compactness:
+   * (v_esc / c)^2 === 2*GM / (c^2 * r) === r_s / r, so d_tau/dt_inf = sqrt(1 - (v_esc/c)^2).
+   */
+  function orbitalAndEscapeProfile(radius_m, mu_m3s2 = muEarth) {
+    assertPositive(radius_m, 'radius_m');
+    assertPositive(mu_m3s2, 'mu_m3s2');
+
+    const rs_m = (2 * mu_m3s2) / c2;
+    if (radius_m <= rs_m) {
+      throw new PhysicsValidationError(
+        'INSIDE_EVENT_HORIZON',
+        `radius_m must exceed Schwarzschild horizon r_s (${rs_m.toExponential(4)} m)`,
+        { field: 'radius_m', value: radius_m, min: rs_m },
+      );
+    }
+
+    const escapeSpeed_ms = Math.sqrt((2 * mu_m3s2) / radius_m);
+    const circularSpeed_ms = Math.sqrt(mu_m3s2 / radius_m);
+    const orbitalPeriod_s = (2 * Math.PI * radius_m) / circularSpeed_ms;
+    const compactnessRatio = rs_m / radius_m;
+    const fractionalStaticSlowdown = rationalizedOneMinusSqrtOneMinusX(compactnessRatio);
+
+    return createScienceResult({
+      value: {
+        radius_m,
+        mu_m3s2,
+        rs_m,
+        escapeSpeed_ms,
+        circularSpeed_ms,
+        orbitalPeriod_s,
+        compactnessRatio,
+        fractionalStaticSlowdown,
+        dtauOverDtInf: Math.sqrt(1 - compactnessRatio),
+      },
+      unit: 'm/s',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      model: 'gr-escape-compactness-bridge',
+      validRange: 'Spherically symmetric static mass outside r > r_s',
+      approximationNote: 'Newtonian v_esc = sqrt(2GM/r) matches exact Schwarzschild compactness r_s/r = (v_esc/c)^2; free-fall circular orbit speed is Newtonian coordinate speed in weak fields.',
+      sourceRef: 'Schwarzschild (1916); WGS84 / IAU 2015',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
+  /**
    * Radial tidal stretching acceleration across height bodyHeight_m at coordinate radius r.
    * Exact along Schwarzschild radial free-fall geodesics in Fermi normal coordinates: |a_tidal| = 2*GM*h / r^3.
    */
@@ -644,6 +689,7 @@ export function createGrModule(constants) {
     kerrBlackHoleProfile,
     kerrFrameDraggingAtRadius,
     hafeleKeatingMultiLeg,
+    orbitalAndEscapeProfile,
     tidalAccelerationAtRadius,
     _math: Object.freeze({
       rationalizedOneMinusSqrtOneMinusX,
