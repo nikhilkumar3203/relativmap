@@ -1,10 +1,10 @@
 /**
  * Workspace 7: RELATIVMAP: TIMEFLOW (Physics-Driven 3D Space & Time Machine).
- * Stage TF-3:
+ * Stages TF-3 & TF-4:
  *  - Interactive Canvas 2D Float64-shifted 3D Solar System & Spacecraft environment.
- *  - Frame-rate-independent Kahan split-JD clock accumulator (Pause/Play/Rev/Slow/Fast/Custom/Date/JD Jump).
- *  - 5 explicit scale modes (Physical 1:1, Enhanced, Log Radial, Local Focus, Schematic) + camera presets.
- *  - Category filters, real-time Object Inspector, SGP4 TLE epoch-age alerts & cross-workspace bridges.
+ *  - Symplectic N-Body Engine (Yoshida-4, Verlet, RK45, RK4, +1PN Solar GR, Web Worker + sync fallback).
+ *  - Circular Float64Array ring-buffer trails & Hypothetical Sandbox (mass/velocity mutation + rogue planets).
+ *  - Frame-rate-independent Kahan split-JD clock accumulator, 5 scale modes & telemetry inspector.
  */
 
 import { createTimeflowRenderer } from '../render/timeflow-canvas.js';
@@ -37,8 +37,17 @@ const QUICK_EPOCHS = [
 ];
 
 export function mountTimeflowView(container, { engine, inspector, toast, exportDialog }) {
-  const { time, ephemeris, constants, accuracy } = engine;
+  const { time, ephemeris, nbody, trails, constants, accuracy } = engine;
   const bodies = ephemeris.listBodies();
+  const auM = constants.AU.value;
+
+  let simMode = 'ephemeris'; // 'ephemeris' | 'nbody' | 'sandbox'
+  let nbodyPresetId = 'inner-solar-1pn';
+  let integrator = 'yoshida4';
+  let include1PN = true;
+  let activeSim = null; // sync state when worker inactive or snapshot initialized
+  let latestNBodyRes = null;
+  let rogueCounter = 0;
 
   let selectedId = engine.bus.getSnapshot().tfBodyId || 'earth';
   let referenceId = engine.bus.getSnapshot().tfReferenceId || 'sun';
@@ -46,10 +55,18 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
   let frameOrigin = engine.bus.getSnapshot().tfFrameOrigin || 'helio';
   let activeFilter = 'all';
   let showOrbits = true;
+  let showTrails = true;
   let showLabels = true;
   let showRefBeam = true;
   let isFullscreen = false;
   let scrubAnchorJD = engine.bus.getSnapshot().tfEpochJD || 2460676.5;
+
+  const trailBuffer = trails.createTrailBuffer(400);
+  let worker = null;
+  let workerReady = false;
+  let workerBusy = false;
+  let workerReqId = 0;
+  let lastWorkerStepThrottled = false;
 
   const prefersReducedMotion =
     typeof window !== 'undefined' &&
@@ -68,8 +85,14 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
 
   container.innerHTML = `
     <ul class="guide-points">
-      <li><strong>TIMEFLOW 3D Time Machine:</strong> drag to orbit the solar system in 3D, pinch with two fingers to zoom &amp; pan, and tap any planet, moon, comet, or spacecraft to inspect live ephemeris &amp; light-delay vectors.</li>
+      <li><strong>Select Simulation Mode:</strong> <em>Ephemeris</em> (36-body analytical Standish/ELP2000/SGP4 positions), <em>Symplectic N-Body</em> (live mutual gravity + 1PN GR precession), or <em>Hypothetical Sandbox</em> (edit masses, velocities &amp; spawn rogue perturbers).</li>
     </ul>
+
+    <div class="subtab-row wrap-5" id="tf-mode-row" role="tablist" aria-label="TIMEFLOW Simulation Modes">
+      <button type="button" class="subtab-btn active" data-tfmode="ephemeris">Ephemeris / Kepler</button>
+      <button type="button" class="subtab-btn" data-tfmode="nbody">Symplectic N-Body</button>
+      <button type="button" class="subtab-btn" data-tfmode="sandbox">Experimental Sandbox</button>
+    </div>
 
     <div class="card" id="tf-stage-card" style="padding:10px;">
       <div class="card-header" style="margin-bottom:6px;">
@@ -159,8 +182,49 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
           <button id="tf-origin-helio" class="pill-btn active" type="button">Heliocentric</button>
           <button id="tf-origin-ssb" class="pill-btn" type="button">Solar Barycenter (SSB)</button>
           <button id="tf-tog-orbits" class="pill-btn active" type="button">Orbits</button>
+          <button id="tf-tog-trails" class="pill-btn active" type="button">Ring Trails</button>
+          <button id="tf-clear-trails" class="btn btn-sm" type="button">Clear Trails</button>
           <button id="tf-tog-labels" class="pill-btn active" type="button">Labels</button>
           <button id="tf-tog-beam" class="pill-btn active" type="button">Light Beam</button>
+        </div>
+
+        <div id="tf-nbody-card" style="display:none;margin-top:8px;padding-top:8px;border-top:1px solid var(--border-subtle);">
+          <ul class="guide-points">
+            <li><strong>Gravitational N-Body &amp; Sandbox:</strong> integrates mutual Newtonian forces on typed arrays (Web Worker when available). Toggle <em>1PN Solar GR</em> to watch Mercury precess dynamically, inspect energy drift (<span class="mono">&Delta;E/E<sub>0</sub></span>), or inject rogue planets in Sandbox mode.</li>
+          </ul>
+          <div class="field-grid">
+            <div class="field">
+              <label for="tf-nbody-preset">N-Body System Preset</label>
+              <select id="tf-nbody-preset"></select>
+            </div>
+            <div class="field">
+              <label for="tf-nbody-integrator">Integrator Method</label>
+              <select id="tf-nbody-integrator">
+                <option value="yoshida4" selected>Yoshida 4th Symplectic (Default)</option>
+                <option value="verlet">Velocity Verlet 2nd Symplectic</option>
+                <option value="rk45">Dormand-Prince RK45 Adaptive</option>
+                <option value="rk4">Classical RK4 (Drift Contrast)</option>
+              </select>
+            </div>
+          </div>
+          <div class="btn-row" style="margin-top:8px;">
+            <button id="tf-nbody-1pn" class="pill-btn active active-sr" type="button">+ 1PN Solar GR</button>
+            <button id="tf-nbody-reset" class="btn btn-sm btn-exact" type="button">Reset N-Body</button>
+          </div>
+          <div class="metric-grid" id="tf-nbody-metrics" style="margin-top:8px;"></div>
+
+          <div id="tf-sandbox-tools" style="display:none;margin-top:8px;padding-top:8px;border-top:1px dashed var(--color-warn);">
+            <ul class="guide-points">
+              <li><strong>Hypothetical Mutator:</strong> scale the selected body&rsquo;s mass (<span class="mono">0.1&times;&ndash;50&times;</span>) or orbital velocity (<span class="mono">0.5&times;&ndash;1.5&times;</span>), or spawn a rogue brown dwarf perturber. Marked strictly <span class="mono">HYPOTHETICAL</span>.</li>
+            </ul>
+            <div class="btn-row">
+              <button id="tf-sb-mass-up" class="btn btn-sm btn-warn" type="button">Mass &times;5</button>
+              <button id="tf-sb-mass-down" class="btn btn-sm" type="button">Mass &times;0.2</button>
+              <button id="tf-sb-vel-up" class="btn btn-sm btn-sr" type="button">Speed &times;1.2</button>
+              <button id="tf-sb-vel-down" class="btn btn-sm" type="button">Speed &times;0.8</button>
+              <button id="tf-sb-spawn" class="btn btn-sm btn-primary" type="button">+ Spawn Rogue Planet</button>
+            </div>
+          </div>
         </div>
 
         <div class="pill-row" id="tf-filter-pills" style="margin-bottom:8px;"></div>
@@ -225,7 +289,18 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
   const inspectorHeadEl = container.querySelector('#tf-inspector-head');
   const inspectorGridEl = container.querySelector('#tf-inspector-grid');
   const caveatBoxEl = container.querySelector('#tf-caveat-box');
+  const modeRowEl = container.querySelector('#tf-mode-row');
+  const nbodyCardEl = container.querySelector('#tf-nbody-card');
+  const nbodyPresetEl = container.querySelector('#tf-nbody-preset');
+  const nbodyIntegratorEl = container.querySelector('#tf-nbody-integrator');
+  const nbody1pnBtn = container.querySelector('#tf-nbody-1pn');
+  const nbodyResetBtn = container.querySelector('#tf-nbody-reset');
+  const nbodyMetricsEl = container.querySelector('#tf-nbody-metrics');
+  const sandboxToolsEl = container.querySelector('#tf-sandbox-tools');
+  const togTrailsBtn = container.querySelector('#tf-tog-trails');
+  const clearTrailsBtn = container.querySelector('#tf-clear-trails');
 
+  const catalogById = new Map(bodies.map((b) => [b.id, b]));
   const renderer = createTimeflowRenderer(canvasEl, engine, {
     onSelectBody(id) {
       selectedId = id;
@@ -235,6 +310,200 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
       renderSnapshot(false);
     },
   });
+  renderer.setTrailBuffer(trailBuffer);
+
+  function getBodyMetaSafe(id, snapVal = null) {
+    const cat = catalogById.get(id);
+    if (cat) return cat;
+    const dyn = snapVal?.bodies?.[id];
+    if (dyn) {
+      return {
+        id: dyn.id ?? id,
+        name: dyn.name ?? id,
+        kind: dyn.kind ?? 'planet',
+        radius_m: dyn.radius_m ?? 69911000,
+        gm_m3s2: dyn.gm_m3s2 ?? 0,
+        colorHex: dyn.colorHex ?? '#F43F5E',
+        isArtificial: Boolean(dyn.isArtificial),
+        parentId: dyn.parentId ?? 'sun',
+        propagator: dyn.propagator ?? integrator,
+        sourceRef: dyn.sourceRef ?? 'Hypothetical Sandbox',
+        qualityTag: 'HYPOTHETICAL_MODEL',
+      };
+    }
+    return {
+      id,
+      name: id,
+      kind: 'planet',
+      radius_m: 6.371e6,
+      gm_m3s2: 0,
+      colorHex: '#38BDF8',
+      isArtificial: false,
+      parentId: 'sun',
+      propagator: integrator,
+      sourceRef: 'Simulation',
+      qualityTag: 'NUMERICAL_SIM',
+    };
+  }
+
+  function recordTrailsFromSnapshot(snapVal) {
+    if (!showTrails || !snapVal?.bodies) return;
+    const minStepSq = scaleMode === 'local' ? 1e12 : 4e18;
+    for (const [id, st] of Object.entries(snapVal.bodies)) {
+      if (st?.rVec) trailBuffer.pushPoint(id, st.rVec, snapVal.jdTdb ?? 0, minStepSq);
+    }
+  }
+
+  function stopWorker() {
+    if (worker) {
+      try {
+        worker.terminate();
+      } catch {
+        // Ignore mock worker errors
+      }
+    }
+    worker = null;
+    workerReady = false;
+    workerBusy = false;
+  }
+
+  function startOrSyncWorker() {
+    if (typeof Worker !== 'function' || !activeSim) {
+      workerReady = false;
+      return;
+    }
+    try {
+      if (!worker) {
+        worker = new Worker('./workers/timeflow-worker.js', { type: 'module' });
+        worker.onmessage = (event) => {
+          const msg = event.data ?? {};
+          if (msg.type === 'SNAPSHOT' && msg.snap?.value) {
+            workerBusy = false;
+            workerReady = true;
+            latestNBodyRes = msg.snap;
+            lastWorkerStepThrottled = Boolean(msg.stepInfo?.throttled);
+            accumulator.setEpoch(msg.snap.value.jdTdb);
+            recordTrailsFromSnapshot(msg.snap.value);
+            renderer.setSnapshot(msg.snap.value);
+            overlayEpochEl.textContent = `JD ${msg.snap.value.jdTdb.toFixed(3)}`;
+            const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+            if (nowMs - lastUiRefreshMs >= 90 || !isPlaying) {
+              lastUiRefreshMs = nowMs;
+              renderSnapshot(false);
+            }
+          } else if (msg.type === 'ERROR') {
+            workerBusy = false;
+            workerReady = false;
+          }
+        };
+        worker.onerror = () => {
+          stopWorker();
+        };
+      }
+      const workerBodies = activeSim.meta.map((m, idx) => {
+        const i3 = idx * 3;
+        return {
+          ...m,
+          rVec: [activeSim.pos[i3], activeSim.pos[i3 + 1], activeSim.pos[i3 + 2]],
+          vVec: [activeSim.vel[i3], activeSim.vel[i3 + 1], activeSim.vel[i3 + 2]],
+        };
+      });
+      worker.postMessage({
+        type: 'INIT',
+        reqId: ++workerReqId,
+        constants: { AU: constants.AU.value, c: constants.c.value, R_sun: constants.R_sun?.value },
+        bodies: workerBodies,
+        jdTdb: activeSim.jdTdb,
+        integrator: activeSim.integrator,
+        dt_s: activeSim.dt_s,
+        include1PN: activeSim.include1PN,
+        isHypothetical: activeSim.isHypothetical,
+        presetId: activeSim.presetId,
+        presetName: activeSim.presetName,
+        frameOrigin,
+      });
+      workerReady = true;
+    } catch {
+      stopWorker();
+    }
+  }
+
+  function initNBodySystem(presetId = nbodyPresetId, { applyHints = false } = {}) {
+    nbodyPresetId = presetId;
+    const presetMeta = nbody.presets.find((p) => p.id === presetId) ?? nbody.presets[0];
+    const jdTdb = time.splitEpochToJD(accumulator.getEpoch());
+    if (applyHints && typeof presetMeta.default1PN === 'boolean') {
+      include1PN = presetMeta.default1PN;
+    }
+    activeSim = nbody.createSimulationFromPreset(presetId, jdTdb, {
+      integrator,
+      include1PN,
+      isHypothetical: simMode === 'sandbox' || Boolean(presetMeta.hypothetical),
+    });
+    trailBuffer.clear();
+    lastWorkerStepThrottled = false;
+    latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
+    recordTrailsFromSnapshot(latestNBodyRes.value);
+
+    const activeIds = Object.keys(latestNBodyRes.value.bodies);
+    if (!latestNBodyRes.value.bodies[selectedId]) {
+      selectedId = presetMeta.focusId && latestNBodyRes.value.bodies[presetMeta.focusId]
+        ? presetMeta.focusId
+        : (activeIds.find((id) => id !== 'sun') ?? activeIds[0] ?? 'earth');
+    }
+    if (!latestNBodyRes.value.bodies[referenceId]) {
+      referenceId = latestNBodyRes.value.bodies.sun ? 'sun' : (activeIds[0] ?? 'sun');
+    }
+    if (applyHints && presetMeta.viewPresetHint) {
+      renderer.camera.applyPreset(presetMeta.viewPresetHint, { focusId: selectedId });
+      scaleMode = renderer.camera.state.scaleMode;
+    }
+    nbodyPresetEl.value = nbodyPresetId;
+    nbodyIntegratorEl.value = integrator;
+    startOrSyncWorker();
+    populateSelectors();
+  }
+
+  function stepNBody(deltaSim_s) {
+    if (!activeSim) initNBodySystem(nbodyPresetId);
+    const stepInfo = nbody.stepSimulation(activeSim, deltaSim_s, { maxSubsteps: 240 });
+    lastWorkerStepThrottled = Boolean(stepInfo?.throttled);
+    latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
+    accumulator.setEpoch(latestNBodyRes.value.jdTdb);
+    recordTrailsFromSnapshot(latestNBodyRes.value);
+    if (worker && workerReady) {
+      worker.postMessage({ type: 'STEP', reqId: ++workerReqId, deltaSim_s, maxSubsteps: 240, frameOrigin });
+    }
+    renderSnapshot(false);
+    return stepInfo;
+  }
+
+  function switchSimMode(nextMode) {
+    if (!['ephemeris', 'nbody', 'sandbox'].includes(nextMode)) return;
+    const prevMode = simMode;
+    simMode = nextMode;
+    if (simMode === 'ephemeris') {
+      stopWorker();
+      trailBuffer.clear();
+      if (!catalogById.has(selectedId)) selectedId = 'earth';
+      if (!catalogById.has(referenceId)) referenceId = 'sun';
+      populateSelectors();
+      renderSnapshot(true);
+      return;
+    }
+    const needFreshInit =
+      !activeSim ||
+      prevMode === 'ephemeris' ||
+      (prevMode === 'sandbox' && nextMode === 'nbody');
+    if (needFreshInit) {
+      initNBodySystem(nbodyPresetId, { applyHints: prevMode === 'ephemeris' });
+    } else if (simMode === 'sandbox' && activeSim) {
+      activeSim.isHypothetical = true;
+      latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
+      startOrSyncWorker();
+    }
+    renderSnapshot(true);
+  }
 
   function formatSpeedTag(mult, dir, paused) {
     const absM = Math.abs(mult);
@@ -278,7 +547,7 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
     ).join('');
 
     const filters = [
-      { id: 'all', label: 'All (36)' },
+      { id: 'all', label: 'All Objects' },
       { id: 'planet', label: 'Planets' },
       { id: 'moon', label: 'Moons' },
       { id: 'dwarf-planet', label: 'Dwarfs' },
@@ -289,17 +558,25 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
     filterPillsEl.innerHTML = filters.map(
       (f) => `<button type="button" class="pill-btn" data-tffilter="${f.id}">${escapeHtml(f.label)}</button>`,
     ).join('');
+
+    nbodyPresetEl.innerHTML = nbody.presets.map(
+      (p) => `<option value="${p.id}" ${p.id === nbodyPresetId ? 'selected' : ''}>${escapeHtml(p.name)}</option>`,
+    ).join('');
   }
 
   function populateSelectors() {
-    const filtered = activeFilter === 'all'
+    const activeList = simMode === 'ephemeris' || !latestNBodyRes?.value?.bodies
       ? bodies
-      : bodies.filter((b) => b.kind === activeFilter || b.id === selectedId);
+      : Object.values(latestNBodyRes.value.bodies).map((st) => getBodyMetaSafe(st.id, latestNBodyRes.value));
+
+    const filtered = activeFilter === 'all'
+      ? activeList
+      : activeList.filter((b) => b.kind === activeFilter || b.id === selectedId);
     countLblEl.textContent = String(filtered.length);
     bodySelectEl.innerHTML = filtered
       .map((b) => `<option value="${b.id}" ${b.id === selectedId ? 'selected' : ''}>${escapeHtml(b.name)} (${escapeHtml(b.kind)})</option>`)
       .join('');
-    refSelectEl.innerHTML = bodies
+    refSelectEl.innerHTML = activeList
       .map((b) => `<option value="${b.id}" ${b.id === referenceId ? 'selected' : ''}>${escapeHtml(b.name)}</option>`)
       .join('');
   }
@@ -311,6 +588,14 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
     playBtn.textContent = isPlaying ? '❚❚ Pause' : '▶ Play';
     revBtn.className = `btn btn-sm ${st.direction < 0 ? 'btn-sr' : ''}`;
     revBtn.setAttribute('aria-pressed', String(st.direction < 0));
+
+    for (const btn of modeRowEl.querySelectorAll('[data-tfmode]')) {
+      btn.className = `subtab-btn ${btn.dataset.tfmode === simMode ? 'active' : ''}`;
+    }
+    nbodyCardEl.style.display = simMode === 'ephemeris' ? 'none' : '';
+    sandboxToolsEl.style.display = simMode === 'sandbox' ? '' : 'none';
+    nbody1pnBtn.className = `pill-btn ${include1PN ? 'active active-sr' : ''}`;
+    nbodyIntegratorEl.value = integrator;
 
     for (const btn of speedPillsEl.querySelectorAll('[data-tfspeed]')) {
       const m = Number(btn.dataset.tfspeed);
@@ -326,27 +611,63 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
     container.querySelector('#tf-origin-helio').className = `pill-btn ${frameOrigin === 'helio' ? 'active' : ''}`;
     container.querySelector('#tf-origin-ssb').className = `pill-btn ${frameOrigin === 'ssb' ? 'active active-sr' : ''}`;
     container.querySelector('#tf-tog-orbits').className = `pill-btn ${showOrbits ? 'active' : ''}`;
+    togTrailsBtn.className = `pill-btn ${showTrails ? 'active' : ''}`;
     container.querySelector('#tf-tog-labels').className = `pill-btn ${showLabels ? 'active' : ''}`;
     container.querySelector('#tf-tog-beam').className = `pill-btn ${showRefBeam ? 'active' : ''}`;
+  }
+
+  function evaluateActiveGeometry(tdbSplit) {
+    if (simMode === 'ephemeris') {
+      const ephemRes = ephemeris.getAllStatesAtEpoch(tdbSplit, { frameOrigin });
+      const relRes = ephemeris.evaluateRelativeGeometry(selectedId, referenceId, tdbSplit, { observerId: 'earth', frameOrigin });
+      return { mainRes: ephemRes, relVal: relRes.value };
+    }
+    if (!activeSim) initNBodySystem(nbodyPresetId);
+    const snapRes = latestNBodyRes ?? nbody.getSnapshot(activeSim, { frameOrigin });
+    const val = snapRes.value;
+    const s = val.bodies[selectedId] ?? Object.values(val.bodies)[0];
+    const r = val.bodies[referenceId] ?? val.bodies.sun ?? Object.values(val.bodies)[0];
+    const dx = s.rVec[0] - r.rVec[0];
+    const dy = s.rVec[1] - r.rVec[1];
+    const dz = s.rVec[2] - r.rVec[2];
+    const distM = Math.hypot(dx, dy, dz);
+    return {
+      mainRes: snapRes,
+      relVal: {
+        distance_m: distM,
+        distance_km: distM / 1000,
+        distance_AU: distM / auM,
+        oneWayLightTime_s: distM / constants.c.value,
+      },
+    };
   }
 
   function renderSnapshot(publishBus = false) {
     const stAcc = accumulator.getState();
     const tdbSplit = stAcc.epoch;
     const conv = time.convertFromTdb(tdbSplit);
-    const ephemRes = ephemeris.getAllStatesAtEpoch(tdbSplit, { frameOrigin });
-    const relRes = ephemeris.evaluateRelativeGeometry(selectedId, referenceId, tdbSplit, { observerId: 'earth', frameOrigin });
+    const { mainRes, relVal } = evaluateActiveGeometry(tdbSplit);
+
+    if (!mainRes.value.bodies[selectedId]) {
+      selectedId = Object.keys(mainRes.value.bodies).find((k) => k !== 'sun') ?? Object.keys(mainRes.value.bodies)[0];
+      populateSelectors();
+    }
+    if (!mainRes.value.bodies[referenceId]) {
+      referenceId = mainRes.value.bodies.sun ? 'sun' : Object.keys(mainRes.value.bodies)[0];
+      populateSelectors();
+    }
 
     renderer.camera.setState({ scaleMode });
     renderer.setOptions({
       orbits: showOrbits,
+      trails: showTrails,
       labels: showLabels,
       refBeam: showRefBeam,
       filter: activeFilter,
       select: selectedId,
       ref: referenceId,
     });
-    renderer.setSnapshot(ephemRes.value);
+    renderer.setSnapshot(mainRes.value);
 
     const parsedRegime = time.parseSpeedExpression(stAcc.speed).value;
     const activeScaleMeta = TIMEFLOW_SCALE_MODES.find((m) => m.id === scaleMode);
@@ -358,15 +679,39 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
     const jdTdb = conv.tdb.jd;
     const yrDelta = (jdTdb - 2451545.0) / 365.25;
     regimePillEl.textContent =
-      parsedRegime.regime === 'lyapunov-chaos-envelope'
-        ? 'Chaos Limit (>5 Myr)'
-        : Math.abs(yrDelta) > 3000
-          ? 'Extrapolated Span'
-          : 'Ephemeris Valid';
-    framePillEl.textContent = frameOrigin === 'ssb' ? `SSB (${ephemRes.value.ssbSunOffset_rSun.toFixed(2)} R☉ wob)` : 'HEJ2000 Helio';
+      simMode === 'sandbox'
+        ? 'Hypothetical Sandbox'
+        : simMode === 'nbody'
+          ? `N-Body (${integrator.toUpperCase()})`
+          : parsedRegime.regime === 'lyapunov-chaos-envelope'
+            ? 'Chaos Limit (>5 Myr)'
+            : Math.abs(yrDelta) > 3000
+              ? 'Extrapolated Span'
+              : 'Ephemeris Valid';
+    framePillEl.textContent = frameOrigin === 'ssb' ? `SSB (${mainRes.value.ssbSunOffset_rSun.toFixed(2)} R☉ wob)` : 'HEJ2000 Helio';
 
     badgeHost.innerHTML = '';
-    badgeHost.appendChild(inspector.makeBadgeButton(ephemRes, `TIMEFLOW Ephemeris (${selectedId})`));
+    const badgeTitle = simMode === 'ephemeris' ? `TIMEFLOW Ephemeris (${selectedId})` : `TIMEFLOW ${simMode.toUpperCase()} (${nbodyPresetId})`;
+    badgeHost.appendChild(inspector.makeBadgeButton(mainRes, badgeTitle));
+
+    if (simMode !== 'ephemeris') {
+      const nVal = mainRes.value;
+      const elapsedYr = (nVal.elapsedSim_s / 31557600).toFixed(3);
+      nbodyMetricsEl.innerHTML = `
+        <div class="metric-box">
+          <div class="metric-top"><span class="metric-label">Energy Drift ΔE/E₀</span></div>
+          <div class="metric-value ${nVal.energyDriftRel < 1e-6 ? 'exact' : 'sr'} mono" style="font-size:12px;">${nVal.energyDriftRel.toExponential(2)}</div>
+          <div class="metric-sub mono">Max ${nVal.maxEnergyDriftRel.toExponential(1)} · ${nVal.include1PN ? '+1PN GR' : 'Newtonian'}</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-top"><span class="metric-label">Ang. Mom ΔL/L₀</span></div>
+          <div class="metric-value gr mono" style="font-size:12px;">${nVal.angularMomDriftRel.toExponential(2)}</div>
+          <div class="metric-sub mono">Steps ${nVal.stepCount} · Δt=${elapsedYr} yr${lastWorkerStepThrottled ? ' · capped' : ''}</div>
+        </div>
+      `;
+    } else {
+      nbodyMetricsEl.innerHTML = '';
+    }
 
     clockGridEl.innerHTML = `
       <div class="metric-box">
@@ -381,9 +726,8 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
       </div>
     `;
 
-    const selMeta = ephemeris.getBody(selectedId);
-    const selState = ephemRes.value.bodies[selectedId];
-    const relVal = relRes.value;
+    const selMeta = getBodyMetaSafe(selectedId, mainRes.value);
+    const selState = mainRes.value.bodies[selectedId];
     const dqMeta = accuracy.DATA_QUALITY_META[selMeta.qualityTag] ?? accuracy.DATA_QUALITY_META.CATALOG_REPORTED;
     const beta = selState.speed_ms / constants.c.value;
     const gammaMinus1 = (beta * beta) / (Math.sqrt(Math.max(1e-18, 1 - beta * beta)) * (1 + Math.sqrt(Math.max(1e-18, 1 - beta * beta))));
@@ -402,12 +746,15 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
         ? `Spectral G2V · Radius ${(selMeta.radius_m / 1000).toFixed(0)} km`
         : selState.geocentricDist_km
           ? `Geocentric ${(selState.geocentricDist_km).toFixed(0)} km · λ=${selState.geocentricLon_deg.toFixed(1)}°`
-          : `Alt ${selState.altitude_km?.toFixed(1) ?? '—'} km`;
+          : selState.altitude_km !== undefined
+            ? `Alt ${selState.altitude_km.toFixed(1)} km`
+            : `N-Body ${mainRes.value.bodyCount ?? '-'} bodies · d=${relVal.distance_AU.toFixed(3)} AU`;
 
     const speedSub = selState.relSpeed_kms !== undefined
       ? `Parent-rel ${selState.relSpeed_kms.toFixed(3)} km/s · β=${beta.toExponential(2)}`
       : `β = ${beta.toExponential(3)} · (γ−1)=${gammaMinus1.toExponential(2)}`;
 
+    const refMeta = getBodyMetaSafe(referenceId, mainRes.value);
     inspectorGridEl.innerHTML = `
       <div class="metric-box">
         <div class="metric-top"><span class="metric-label">Heliocentric r</span></div>
@@ -420,7 +767,7 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
         <div class="metric-sub mono">${speedSub}</div>
       </div>
       <div class="metric-box">
-        <div class="metric-top"><span class="metric-label">Dist to ${escapeHtml(ephemeris.getBody(referenceId)?.name ?? referenceId)}</span></div>
+        <div class="metric-top"><span class="metric-label">Dist to ${escapeHtml(refMeta.name)}</span></div>
         <div class="metric-value gr mono" style="font-size:13px;">${relVal.distance_AU < 0.01 ? `${relVal.distance_km.toFixed(0)} km` : `${relVal.distance_AU.toFixed(4)} AU`}</div>
         <div class="metric-sub mono">1-way light: ${engine.units.formatDuration(relVal.oneWayLightTime_s)}</div>
       </div>
@@ -431,7 +778,7 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
       </div>
     `;
 
-    const isWarn = Boolean(selState.outOfFitSpan || selMeta.perturbationWarning || scaleMode === 'schematic' || scaleMode === 'log');
+    const isWarn = Boolean(selState.outOfFitSpan || selMeta.perturbationWarning || simMode === 'sandbox' || scaleMode === 'schematic' || scaleMode === 'log');
     caveatBoxEl.className = `callout ${isWarn ? 'warn' : 'exact'}`;
     caveatBoxEl.innerHTML = `<strong>Model &amp; Uncertainty Note:</strong> ${escapeHtml(selState.validityNote || selMeta.perturbationWarning || activeScaleMeta.summary)}`;
 
@@ -454,21 +801,44 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
       rafId = null;
       return;
     }
-    if (lastFrameMs > 0) {
-      const dtWall = (nowMs - lastFrameMs) / 1000;
-      accumulator.step(dtWall);
-    }
+    const dtWall = lastFrameMs > 0 ? (nowMs - lastFrameMs) / 1000 : 0;
     lastFrameMs = nowMs;
 
-    // Update canvas every frame, throttle heavy DOM string rebuilds ~15 Hz on mobile
-    const ep = accumulator.getEpoch();
-    const ephemRes = ephemeris.getAllStatesAtEpoch(ep, { frameOrigin });
-    renderer.setSnapshot(ephemRes.value);
-    overlayEpochEl.textContent = `JD ${time.splitEpochToJD(ep).toFixed(3)}`;
-
-    if (nowMs - lastUiRefreshMs >= 90) {
-      lastUiRefreshMs = nowMs;
-      renderSnapshot(false);
+    if (simMode === 'ephemeris') {
+      if (dtWall > 0) accumulator.step(dtWall);
+      const ep = accumulator.getEpoch();
+      const ephemRes = ephemeris.getAllStatesAtEpoch(ep, { frameOrigin });
+      recordTrailsFromSnapshot(ephemRes.value);
+      renderer.setSnapshot(ephemRes.value);
+      overlayEpochEl.textContent = `JD ${time.splitEpochToJD(ep).toFixed(3)}`;
+      if (nowMs - lastUiRefreshMs >= 90) {
+        lastUiRefreshMs = nowMs;
+        renderSnapshot(false);
+      }
+    } else if (dtWall > 0) {
+      const accSt = accumulator.getState();
+      const deltaSim_s = accSt.direction * accSt.speed * dtWall;
+      if (deltaSim_s !== 0) {
+        if (worker && workerReady) {
+          if (!workerBusy) {
+            workerBusy = true;
+            worker.postMessage({ type: 'STEP', reqId: ++workerReqId, deltaSim_s, maxSubsteps: 240, frameOrigin });
+          }
+        } else {
+          if (!activeSim) initNBodySystem(nbodyPresetId);
+          const stepInfo = nbody.stepSimulation(activeSim, deltaSim_s, { maxSubsteps: 240 });
+          lastWorkerStepThrottled = Boolean(stepInfo?.throttled);
+          latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
+          accumulator.setEpoch(latestNBodyRes.value.jdTdb);
+          recordTrailsFromSnapshot(latestNBodyRes.value);
+          renderer.setSnapshot(latestNBodyRes.value);
+          overlayEpochEl.textContent = `JD ${latestNBodyRes.value.jdTdb.toFixed(3)}`;
+          if (nowMs - lastUiRefreshMs >= 90) {
+            lastUiRefreshMs = nowMs;
+            renderSnapshot(false);
+          }
+        }
+      }
     }
     rafId = requestAnimationFrame(tick);
   }
@@ -529,8 +899,104 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
     accumulator.setSpeed(86400);
     scrubSliderEl.value = '0';
     scrubLblEl.textContent = '+0.00 yr';
+    if (simMode !== 'ephemeris') initNBodySystem(nbodyPresetId);
     renderSnapshot(true);
     toast('Reset simulation epoch to 2025-01-01 00:00');
+  });
+
+  for (const btn of modeRowEl.querySelectorAll('[data-tfmode]')) {
+    btn.addEventListener('click', () => {
+      switchSimMode(btn.dataset.tfmode);
+      toast(`TIMEFLOW mode: ${btn.textContent}`);
+    });
+  }
+
+  nbodyPresetEl.addEventListener('change', () => {
+    initNBodySystem(nbodyPresetEl.value, { applyHints: true });
+    renderSnapshot(true);
+    toast(`Loaded N-Body preset: ${nbodyPresetEl.value}`);
+  });
+
+  nbodyIntegratorEl.addEventListener('change', () => {
+    integrator = nbodyIntegratorEl.value;
+    if (activeSim) {
+      activeSim.integrator = integrator;
+      latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
+      if (worker && workerReady) {
+        worker.postMessage({ type: 'CONFIG', reqId: ++workerReqId, integrator, include1PN, frameOrigin });
+      }
+    }
+    renderSnapshot(false);
+  });
+
+  nbody1pnBtn.addEventListener('click', () => {
+    include1PN = !include1PN;
+    if (activeSim) {
+      activeSim.include1PN = include1PN;
+      latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
+      if (worker && workerReady) {
+        worker.postMessage({ type: 'CONFIG', reqId: ++workerReqId, include1PN, frameOrigin });
+      }
+    }
+    renderSnapshot(false);
+    toast(include1PN ? '1PN Solar GR precession enabled' : 'Pure Newtonian N-body forces');
+  });
+
+  nbodyResetBtn.addEventListener('click', () => {
+    initNBodySystem(nbodyPresetId, { applyHints: false });
+    renderSnapshot(true);
+    toast('Reset N-Body initial state & trails');
+  });
+
+  const applySandboxMutation = (label, { massMult = null, speedMult = null } = {}) => {
+    if (!activeSim) initNBodySystem(nbodyPresetId);
+    try {
+      nbody.mutateBodyState(activeSim, selectedId, { massMult, speedMult });
+      latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
+      if (worker && workerReady) {
+        worker.postMessage({ type: 'MUTATE', reqId: ++workerReqId, bodyId: selectedId, massMult, speedMult, frameOrigin });
+      }
+      renderSnapshot(true);
+      toast(`Sandbox (${selectedId}): ${label}`);
+    } catch (err) {
+      toast(err.message);
+    }
+  };
+
+  container.querySelector('#tf-sb-mass-up').addEventListener('click', () => applySandboxMutation('Mass ×5', { massMult: 5 }));
+  container.querySelector('#tf-sb-mass-down').addEventListener('click', () => applySandboxMutation('Mass ×0.2', { massMult: 0.2 }));
+  container.querySelector('#tf-sb-vel-up').addEventListener('click', () => applySandboxMutation('Speed ×1.2', { speedMult: 1.2 }));
+  container.querySelector('#tf-sb-vel-down').addEventListener('click', () => applySandboxMutation('Speed ×0.8', { speedMult: 0.8 }));
+
+  container.querySelector('#tf-sb-spawn').addEventListener('click', () => {
+    if (!activeSim) initNBodySystem(nbodyPresetId);
+    try {
+      rogueCounter += 1;
+      const angle = (rogueCounter * 1.1) % (Math.PI * 2);
+      const rDist = 1.65 * auM;
+      const vCirc = Math.sqrt(constants.GM_sun.value / rDist) * 0.92;
+      const rogueBody = {
+        id: `rogue-${rogueCounter}`,
+        name: `Rogue Brown Dwarf #${rogueCounter}`,
+        kind: 'planet',
+        radius_m: 7.2e7,
+        gm_m3s2: 15 * (constants.GM_jupiter?.value ?? 1.266865e17),
+        colorHex: '#F43F5E',
+        rVec: [rDist * Math.cos(angle), rDist * Math.sin(angle), 0.12 * rDist],
+        vVec: [-vCirc * Math.sin(angle), vCirc * Math.cos(angle), -1200],
+      };
+      nbody.addHypotheticalBody(activeSim, rogueBody);
+      latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
+      selectedId = rogueBody.id;
+      if (worker && workerReady) {
+        worker.postMessage({ type: 'SPAWN', reqId: ++workerReqId, body: rogueBody, frameOrigin });
+      }
+      populateSelectors();
+      renderSnapshot(true);
+      toast(`Spawned ${rogueBody.name} (15 M_Jup) at 1.65 AU`);
+    } catch (err) {
+      toast(err.message);
+    }
   });
 
   for (const btn of speedPillsEl.querySelectorAll('[data-tfspeed]')) {
@@ -593,6 +1059,7 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
       scrubSliderEl.value = '0';
       scrubLblEl.textContent = '+0.00 yr';
       accumulator.setEpoch(targetSplit);
+      if (simMode !== 'ephemeris') initNBodySystem(nbodyPresetId);
       renderSnapshot(true);
     } catch (err) {
       toast(err.message);
@@ -603,6 +1070,7 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
     const offsetDays = Number(scrubSliderEl.value);
     scrubLblEl.textContent = `${offsetDays >= 0 ? '+' : ''}${(offsetDays / 365.25).toFixed(2)} yr`;
     accumulator.setEpoch(time.createSplitEpoch(scrubAnchorJD + offsetDays));
+    if (simMode !== 'ephemeris') initNBodySystem(nbodyPresetId);
     renderSnapshot(false);
   });
 
@@ -622,6 +1090,7 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
       if (ev.preset) renderer.camera.applyPreset(ev.preset, { focusId: selectedId });
       scaleMode = renderer.camera.state.scaleMode;
       engine.bus.publish({ tfBodyId: selectedId, tfReferenceId: referenceId, tfScaleMode: scaleMode });
+      if (simMode !== 'ephemeris') initNBodySystem(nbodyPresetId);
       populateSelectors();
       renderSnapshot(true);
       toast(`Jumped to ${ev.label}`);
@@ -672,17 +1141,25 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
 
   container.querySelector('#tf-origin-helio').addEventListener('click', () => {
     frameOrigin = 'helio';
+    if (simMode !== 'ephemeris' && activeSim) {
+      latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
+    }
     engine.bus.publish({ tfFrameOrigin: frameOrigin });
     renderSnapshot(false);
   });
 
   container.querySelector('#tf-origin-ssb').addEventListener('click', () => {
     frameOrigin = 'ssb';
+    if (simMode !== 'ephemeris' && activeSim) {
+      latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
+    }
     engine.bus.publish({ tfFrameOrigin: frameOrigin });
     renderSnapshot(false);
   });
 
   container.querySelector('#tf-tog-orbits').addEventListener('click', () => { showOrbits = !showOrbits; renderSnapshot(false); });
+  togTrailsBtn.addEventListener('click', () => { showTrails = !showTrails; renderSnapshot(false); });
+  clearTrailsBtn.addEventListener('click', () => { trailBuffer.clear(); renderer.draw(); toast('Cleared trail buffers'); });
   container.querySelector('#tf-tog-labels').addEventListener('click', () => { showLabels = !showLabels; renderSnapshot(false); });
   container.querySelector('#tf-tog-beam').addEventListener('click', () => { showRefBeam = !showRefBeam; renderSnapshot(false); });
 
@@ -707,21 +1184,23 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
 
   container.querySelector('#tf-transit-btn').addEventListener('click', () => {
     const tdbSplit = accumulator.getEpoch();
-    const rel = ephemeris.evaluateRelativeGeometry(selectedId, referenceId, tdbSplit, { frameOrigin }).value;
-    const selName = ephemeris.getBody(selectedId)?.name ?? selectedId;
-    const refName = ephemeris.getBody(referenceId)?.name ?? referenceId;
+    const { relVal } = evaluateActiveGeometry(tdbSplit);
+    const selName = getBodyMetaSafe(selectedId, latestNBodyRes?.value).name;
+    const refName = getBodyMetaSafe(referenceId, latestNBodyRes?.value).name;
     engine.bus.publish({
-      distance_m: Math.max(1000, rel.distance_m),
+      distance_m: Math.max(1000, relVal.distance_m),
       destLabel: `${selName} ↔ ${refName}`,
       activeWorkspace: 'transit',
     });
-    toast(`Loaded ${rel.distance_AU.toFixed(3)} AU light path into Transit`);
+    toast(`Loaded ${relVal.distance_AU.toFixed(3)} AU light path into Transit`);
   });
 
   container.querySelector('#tf-gravity-btn').addEventListener('click', () => {
-    const sel = ephemeris.getBody(selectedId);
-    const parentBody = sel?.parentId ? ephemeris.getBody(sel.parentId) : null;
-    const st = ephemeris.getAllStatesAtEpoch(accumulator.getEpoch(), { frameOrigin }).value.bodies[selectedId];
+    const ep = accumulator.getEpoch();
+    const { mainRes } = evaluateActiveGeometry(ep);
+    const sel = getBodyMetaSafe(selectedId, mainRes.value);
+    const parentBody = sel?.parentId ? getBodyMetaSafe(sel.parentId, mainRes.value) : null;
+    const st = mainRes.value.bodies[selectedId];
     if (selectedId === 'earth' || sel?.parentId === 'sun') {
       engine.bus.publish({ bodyId: 'sun', activeWorkspace: 'gravity' });
     } else if (parentBody?.id === 'earth' && st?.rRel_m) {
@@ -735,22 +1214,21 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
   container.querySelector('#tf-card-btn').addEventListener('click', async () => {
     const ep = accumulator.getEpoch();
     const conv = time.convertFromTdb(ep);
-    const all = ephemeris.getAllStatesAtEpoch(ep, { frameOrigin }).value;
-    const rel = ephemeris.evaluateRelativeGeometry(selectedId, referenceId, ep, { frameOrigin }).value;
-    const selMeta = ephemeris.getBody(selectedId);
-    const selState = all.bodies[selectedId];
+    const { mainRes, relVal } = evaluateActiveGeometry(ep);
+    const selMeta = getBodyMetaSafe(selectedId, mainRes.value);
+    const selState = mainRes.value.bodies[selectedId];
     try {
       const blob = await exportVerticalCardPng({
         title: `TIMEFLOW: ${selMeta.name}`,
-        subtitle: `${conv.utcOrUt1.scaleLabel} ${conv.utcOrUt1.iso.slice(0, 16)} · ${scaleMode.toUpperCase()}`,
-        badgeLabel: scaleMode === 'physical' ? 'EXACT' : 'WEAK-FIELD',
-        badgeHex: scaleMode === 'physical' ? '#2DD4BF' : '#F59E0B',
+        subtitle: `${conv.utcOrUt1.scaleLabel} ${conv.utcOrUt1.iso.slice(0, 16)} · ${simMode.toUpperCase()} · ${scaleMode.toUpperCase()}`,
+        badgeLabel: simMode === 'sandbox' ? 'HYPOTHETICAL' : simMode === 'nbody' ? 'N-BODY' : scaleMode === 'physical' ? 'EXACT' : 'WEAK-FIELD',
+        badgeHex: simMode === 'sandbox' ? '#FB7185' : scaleMode === 'physical' ? '#2DD4BF' : '#F59E0B',
         accentHex: selMeta.colorHex || '#38BDF8',
         metrics: [
           { label: 'Helio Distance', value: `${selState.heliocentricDist_AU.toFixed(4)} AU` },
           { label: 'Orbital Speed', value: `${selState.speed_kms.toFixed(2)} km/s` },
-          { label: `Dist to ${referenceId}`, value: rel.distance_AU < 0.01 ? `${rel.distance_km.toFixed(0)} km` : `${rel.distance_AU.toFixed(4)} AU` },
-          { label: '1-Way Light Lag', value: engine.units.formatDuration(rel.oneWayLightTime_s) },
+          { label: `Dist to ${referenceId}`, value: relVal.distance_AU < 0.01 ? `${relVal.distance_km.toFixed(0)} km` : `${relVal.distance_AU.toFixed(4)} AU` },
+          { label: '1-Way Light Lag', value: engine.units.formatDuration(relVal.oneWayLightTime_s) },
           { label: 'Reference Frame', value: `${frameOrigin.toUpperCase()} J2000` },
           { label: 'Propagator', value: selMeta.propagator },
         ],
@@ -792,11 +1270,17 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
       isVisible = false;
       stopLoop();
     },
+    getSimMode: () => simMode,
+    setSimMode: switchSimMode,
+    stepNBody,
+    getNBodyState: () => latestNBodyRes?.value ?? null,
+    getTrailStats: () => trailBuffer.stats(),
     getAccumulator: () => accumulator,
     getRenderer: () => renderer,
     destroy() {
       isVisible = false;
       stopLoop();
+      stopWorker();
       hostDoc?.removeEventListener?.('visibilitychange', onVisibility);
       renderer.destroy();
     },

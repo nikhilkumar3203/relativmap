@@ -21,7 +21,9 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
   let activeFilter = 'all'; // 'all' | 'planet' | 'moon' | 'dwarf-planet' | 'asteroid' | 'comet' | 'spacecraft'
   let selectedId = 'earth';
   let referenceId = 'sun';
-  let snapshot = null; // output of ephemeris.getAllStatesAtEpoch().value
+  let snapshot = null; // output of ephemeris or nbody snapshot
+  let trailBuffer = null;
+  let showTrails = true;
   let lastProjected = [];
 
   // Precompute deterministic deep background starfield directions
@@ -207,8 +209,23 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
 
     if (!snapshot || !snapshot.bodies) return;
 
-    const catalog = engine.ephemeris.listBodies();
+    const catalog = [...engine.ephemeris.listBodies()];
     const metaById = new Map(catalog.map((b) => [b.id, b]));
+    for (const [dynId, dynSt] of Object.entries(snapshot.bodies)) {
+      if (!metaById.has(dynId)) {
+        const dynMeta = {
+          id: dynId,
+          name: dynSt.name ?? dynId,
+          kind: dynSt.kind ?? 'planet',
+          radius_m: dynSt.radius_m ?? 69911000,
+          colorHex: dynSt.colorHex ?? '#F43F5E',
+          isArtificial: Boolean(dynSt.isArtificial),
+          parentId: 'sun',
+        };
+        metaById.set(dynId, dynMeta);
+        catalog.push(dynMeta);
+      }
+    }
     const focusMeta = metaById.get(camera.state.focusId) ?? metaById.get('sun');
     const focusState = snapshot.bodies[camera.state.focusId] ?? snapshot.bodies.sun;
     const focusPosAU = [focusState.rVec[0] / auM, focusState.rVec[1] / auM, focusState.rVec[2] / auM];
@@ -237,6 +254,7 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
     // Orbital wireframe paths
     if (showOrbits) {
       for (const body of catalog) {
+        if (!snapshot.bodies[body.id]) continue; // Only draw paths for active bodies in current simulation mode
         if (!isBodyVisibleByFilter(body)) continue;
         if (body.parentId === 'sun') {
           const ptsAU = getHelioOrbitCurveAU(body);
@@ -254,6 +272,26 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
           }
           const isSel = body.id === selectedId;
           drawRingPolyline3D(pts, body, focusPosAU, focusMeta, basis, isSel ? body.colorHex : 'rgba(148,163,184,0.3)', isSel ? 1.5 : 0.9);
+        }
+      }
+    }
+
+    // Dynamic ring-buffer trajectory trails (age-colored alpha ribbon past -> present)
+    if (showTrails && trailBuffer) {
+      for (const body of catalog) {
+        if (!snapshot.bodies[body.id] || !isBodyVisibleByFilter(body)) continue;
+        const ptsAU = trailBuffer.getOrderedPointsAU(body.id, auM);
+        if (ptsAU.length < 2) continue;
+        const segs = 4;
+        const chunk = Math.max(2, Math.ceil(ptsAU.length / segs));
+        for (let b = 0; b < segs; b += 1) {
+          const iStart = b * (chunk - 1);
+          if (iStart >= ptsAU.length - 1) break;
+          const iEnd = Math.min(ptsAU.length, iStart + chunk);
+          const slice = ptsAU.slice(iStart, iEnd);
+          const alphaHex = ['35', '65', '9A', 'EE'][b] ?? 'CC';
+          const col = body.id === selectedId ? `#2DD4BF${alphaHex}` : `${body.colorHex || '#38BDF8'}${alphaHex}`;
+          drawRingPolyline3D(slice, body, focusPosAU, focusMeta, basis, col, body.id === selectedId ? 2.0 : 1.35, false);
         }
       }
     }
@@ -508,8 +546,13 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
       snapshot = nextSnap;
       draw();
     },
-    setOptions({ orbits, labels, refBeam, filter, select, ref } = {}) {
+    setTrailBuffer(buf) {
+      trailBuffer = buf;
+      draw();
+    },
+    setOptions({ orbits, trails, labels, refBeam, filter, select, ref } = {}) {
       if (orbits !== undefined) showOrbits = Boolean(orbits);
+      if (trails !== undefined) showTrails = Boolean(trails);
       if (labels !== undefined) showLabels = Boolean(labels);
       if (refBeam !== undefined) showRefBeam = Boolean(refBeam);
       if (filter !== undefined) activeFilter = filter;

@@ -653,6 +653,32 @@
       "comparisonMode": "exact-match",
       "note": "Official Vallado (2006) AIAA Spacetrack #3 WGS-72 SGP4 verification vector for NORAD 00005 at t = 0 min.",
       "sourceRef": "Vallado et al. (2006) AIAA 2006-6753"
+    },
+    {
+      "id": "tf-nbody-yoshida4-energy",
+      "title": "Symplectic Yoshida-4 Inner Solar Energy Drift (1000 days, dt = 12 hr)",
+      "category": "Timeflow",
+      "benchmarkOrigin": "theoretical-reference",
+      "publishedValue": 0.0,
+      "uncertainty": null,
+      "toleranceAbs": 1e-8,
+      "unit": "rel drift",
+      "comparisonMode": "exact-match",
+      "note": "5-body inner solar system integrated with Yoshida 4th-order symplectic stepper conserves total energy to < 1e-8 relative drift.",
+      "sourceRef": "Yoshida (1990) Phys. Lett. A 150, 262"
+    },
+    {
+      "id": "tf-nbody-1pn-mercury-precession",
+      "title": "Live 1PN N-Body Mercury Perihelion Advance Minus Newtonian (10 yr run)",
+      "category": "Timeflow",
+      "benchmarkOrigin": "historical-observation",
+      "publishedValue": 42.98,
+      "uncertainty": 1.0,
+      "toleranceAbs": 1.5,
+      "unit": "arcsec/century",
+      "comparisonMode": "exact-match",
+      "note": "Direct dynamical integration with EIH 1PN solar correction minus Newtonian baseline reproduces Einstein's +42.98\"/cy perihelion advance.",
+      "sourceRef": "Einstein (1915); EIH 1PN Gauge / JPL DE440"
     }
   ]
 }

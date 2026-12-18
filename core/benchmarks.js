@@ -6,7 +6,7 @@
 import { deepFreeze } from './accuracy.js';
 
 export function runAllBenchmarks(engine, benchmarksData) {
-  const { constants, sr, gr, journeys, lensing, orbits, cosmology, astrophysics, time, frames, kepler, sgp4, ephemeris, geo } = engine;
+  const { constants, sr, gr, journeys, lensing, orbits, cosmology, astrophysics, time, frames, kepler, sgp4, ephemeris, nbody, geo } = engine;
   const rEq = constants.R_earth_eq.value;
   const rMean = constants.R_earth_mean.value;
   const muEarth = constants.GM_earth.value;
@@ -270,6 +270,38 @@ export function runAllBenchmarks(engine, benchmarksData) {
       );
       const res = sgp4.propagate(rec, 0);
       return { computed: res.value.rVecTeme_m[0] / 1000, result: res };
+    },
+    'tf-nbody-yoshida4-energy': () => {
+      const sim = nbody.createSimulationFromPreset('inner-solar-1pn', 2460676.5, { integrator: 'yoshida4', dt_s: 43200, include1PN: false });
+      nbody.stepSimulation(sim, 1000 * 86400, { maxSubsteps: 10000 });
+      const res = nbody.getSnapshot(sim);
+      return { computed: res.value.energyDriftRel, result: res };
+    },
+    'tf-nbody-1pn-mercury-precession': () => {
+      const muSun = constants.GM_sun.value;
+      const initM = kepler.elementsToState({
+        semiMajorAxis_m: constants.mercury_semi_major_axis_m.value,
+        eccentricity: constants.mercury_eccentricity.value,
+        inclination_deg: 0, raan_deg: 0, argPeriapsis_deg: 0, meanAnomaly_deg: 0, mu_m3s2: muSun,
+      }).value;
+      const makeSim = (pn) => nbody.createSimulation({
+        bodies: [
+          { id: 'sun', name: 'Sun', kind: 'star', gm_m3s2: muSun, rVec: [0, 0, 0], vVec: [0, 0, 0] },
+          { id: 'mercury', name: 'Mercury', kind: 'planet', gm_m3s2: 2.2e13, rVec: initM.rVec, vVec: initM.vVec },
+        ],
+        integrator: 'yoshida4', dt_s: 10800, include1PN: pn, centerBarycenter: true, centralIndex: 0,
+      });
+      const sN = makeSim(false);
+      const sP = makeSim(true);
+      const years = 10;
+      nbody.stepSimulation(sN, years * constants.julian_year_s.value, { maxSubsteps: 50000 });
+      nbody.stepSimulation(sP, years * constants.julian_year_s.value, { maxSubsteps: 50000 });
+      const snapN = nbody.getSnapshot(sN);
+      const snapP = nbody.getSnapshot(sP);
+      const elN = kepler.stateToElements({ rVec: snapN.value.bodies.mercury.rVec, vVec: snapN.value.bodies.mercury.vVec, mu_m3s2: muSun }).value;
+      const elP = kepler.stateToElements({ rVec: snapP.value.bodies.mercury.rVec, vVec: snapP.value.bodies.mercury.vVec, mu_m3s2: muSun }).value;
+      const arcsecPerCy = (((elP.argPeriapsis_deg - elN.argPeriapsis_deg + 540) % 360 - 180) * 3600) * (100 / years);
+      return { computed: arcsecPerCy, result: snapP };
     },
   };
 

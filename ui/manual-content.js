@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '4.3.0';
+export const MANUAL_VERSION = '4.4.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -692,6 +692,27 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
         ],
       },
+      {
+        heading: '4. Symplectic N-Body Physics Engine, Ring Trails & Experimental Sandbox',
+        items: [
+          {
+            term: 'Ephemeris vs. Symplectic N-Body vs. Experimental Sandbox',
+            detail: 'Switch cleanly between 36-body analytical Ephemeris, live gravitational Symplectic N-Body simulation (offloaded to workers/timeflow-worker.js with synchronous mobile fallback), and Hypothetical Sandbox perturbations.',
+          },
+          {
+            term: 'Yoshida-4, Velocity Verlet, Adaptive RK45 & Classical RK4 Contrast',
+            detail: 'Symplectic Yoshida 4th-order (default) and Velocity Verlet preserve Hamiltonian structure cleanly over hundreds of orbits (ΔE/E0 ≲ 10⁻⁹, exact t ↔ -t reversibility); switch to Classical RK4 specifically to observe secular energy drift in contrast, or Adaptive RK45 for high-eccentricity close encounters.',
+          },
+          {
+            term: '+1PN Solar General Relativity & Mercury Precession',
+            detail: 'Enable +1PN Solar GR to add post-Newtonian relativistic terms around the Sun — dynamically producing Mercury’s ~42.98 arcsec/century anomalous perihelion advance right inside the N-body solver.',
+          },
+          {
+            term: 'Circular Ring-Buffer Trails & Rogue Planet Spawner',
+            detail: 'Fixed-capacity Float64Array circular buffers (400 pts/body) render smooth orbital wakes with zero heap churn. In Experimental Sandbox, scale selected mass (0.2× / 5×), boost/brake speed (0.8× / 1.2×), or inject a 15 M_Jup rogue brown dwarf — explicitly tagged HYPOTHETICAL.',
+          },
+        ],
+      },
     ],
   }),
 
@@ -701,7 +722,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
     title: 'Verify, Home City & Constants',
     workspace: 'verify',
       guidePoints: [
-        'Verify lets you independently check RelativMap’s live pure core/ physics engine against 50 published and analytical benchmarks across SR, GR, Strong-Field Kerr/NS/GW, Cosmology (FLRW & Horizons), Astrophysics, Timeflow Ephemeris/SGP4 (UTC/TAI/TT/TDB, J2000 Frames, Kepler Conics, Standish/ELP2000, Vallado SGP4), and WGS84 Geodesy.',
+        'Verify lets you independently check RelativMap’s live pure core/ physics engine against 52 published and analytical benchmarks across SR, GR, Strong-Field Kerr/NS/GW, Cosmology (FLRW & Horizons), Astrophysics, Timeflow Ephemeris/SGP4 & Symplectic N-Body/1PN GR, and WGS84 Geodesy.',
         'Customize your Home city and personal gazetteer right here without granting location permission.',
       ],
     sections: [
@@ -709,8 +730,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: 'Published Experiment Benchmarks',
         items: [
           {
-            term: 'Re-run Live (50 Checks + Bias Diagnostics)',
-            detail: 'Recalculates GPS, ISS, JILA 1 mm, NIST 33 cm, Everest, Gravity Probe A, Eddington 1919, Mercury precession, muons, equatorial AND 38°N multi-leg Hafele–Keating flights, SR velocity addition, transverse Doppler, relativistic aberration/headlight cone, 3-phase spacecraft proper time, Kerr ISCO, Schwarzschild proper radial distance stretch, GW150914 quadrupole chirp frequency, Beloborodov NS bending, RK4 orbit convergence, Moon echo, WGS84 spin, Vincenty ellipsoidal geodesy, Somigliana polar normal gravity, FLRW Cosmology & Lensing, 6 Astrophysics checks, AND 10 Timeflow Stage TF-1/TF-2 checks (J2000 JD, TT−UTC, TDB−TT, Mercury Vis-Viva, 1I/′Oumuamua v_inf, J2000 obliquity norm, 2020 Jupiter-Saturn Great Conjunction, 2024 Solar Eclipse lunar alignment, Voyager 1 165 AU range, and Vallado SGP4 reference vector) right in your browser.',
+            term: 'Re-run Live (52 Checks + Bias Diagnostics)',
+            detail: 'Recalculates GPS, ISS, JILA 1 mm, NIST 33 cm, Everest, Gravity Probe A, Eddington 1919, Mercury precession, muons, equatorial AND 38°N multi-leg Hafele–Keating flights, SR velocity addition, transverse Doppler, relativistic aberration/headlight cone, 3-phase spacecraft proper time, Kerr ISCO, Schwarzschild proper radial distance stretch, GW150914 quadrupole chirp frequency, Beloborodov NS bending, RK4 orbit convergence, Moon echo, WGS84 spin, Vincenty ellipsoidal geodesy, Somigliana polar normal gravity, FLRW Cosmology & Lensing, 6 Astrophysics checks, 10 Timeflow TF-1/TF-2 Ephemeris/SGP4 checks, AND 2 Timeflow TF-4 Symplectic N-Body checks (100-orbit Yoshida-4 ΔE/E0 conservation & 1PN GR Mercury precession excess) right in your browser.',
           },
           {
             term: 'PASS / FAIL Tags',
@@ -749,7 +770,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
         items: [
           {
             term: 'Interactive Equation & Numerical Reference Sheet',
-            detail: 'Filter 28 fundamental RelativMap formulas (Lorentz rapidity, Doppler spectrum, Minkowski interval s², Terrell rotation, Geoid W0, Kerr ZAMO ω(r), horizon tides, Ackeret rocket mass ratios, FLRW Cosmology, AND Timeflow UTC/TAI/TT/TDB scales, Kepler Universal Stumpff orbits, J2000 Frame transforms, Standish/ELP2000 Barycentric Ephemeris & Vallado SGP4) alongside their Float64 cancellation notes.',
+            detail: 'Filter 30 fundamental RelativMap formulas (Lorentz rapidity, Doppler spectrum, Minkowski interval s², Terrell rotation, Geoid W0, Kerr ZAMO ω(r), horizon tides, Ackeret rocket mass ratios, FLRW Cosmology, AND Timeflow UTC/TAI/TT/TDB scales, Kepler Universal Stumpff orbits, J2000 Frame transforms, Standish/ELP2000 Barycentric Ephemeris, Vallado SGP4 & Yoshida-4 Symplectic + 1PN GR N-Body) alongside their Float64 cancellation notes.',
           },
           {
             term: 'Five Accuracy Tiers',

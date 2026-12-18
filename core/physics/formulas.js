@@ -258,6 +258,24 @@ const FORMULA_ENTRIES = Object.freeze([
     caveat: 'Near-Earth (< 225 min period) only; atmospheric density shifts rapidly degrade LEO TLEs past ±7–14 days.',
     tier: ACCURACY_TIERS.WEAK_FIELD_APPROX,
   },
+  {
+    id: 'tf-nbody-symplectic',
+    category: 'Timeflow',
+    name: 'Symplectic N-Body Mutual Gravity & Yoshida 4th-Order Shadow Hamiltonian',
+    equation: 'aᵢ = Σ_{j≠i} G mⱼ (rⱼ − rᵢ) / |rⱼ − rᵢ|³,   w₁ = 1/(2 − 2^{1/3}),   w₀ = −2^{1/3}/(2 − 2^{1/3})',
+    variables: 'Fixed step Δt preserves phase-space Liouville volume & time reversibility',
+    caveat: 'Classical RK4 drifts monotonically in energy/radius over centuries; symplectic Yoshida-4 keeps ΔE/E₀ bounded, while adaptive RK45 prioritizes close-flyby stability.',
+    tier: ACCURACY_TIERS.NUMERICAL_SIM,
+  },
+  {
+    id: 'tf-1pn-eih-acceleration',
+    category: 'Timeflow',
+    name: '1st Post-Newtonian Solar Acceleration (Live Perihelion Precession)',
+    equation: 'a_{1PN} = (μ☉ / c² r³) · [(4μ☉/r − v²) r + 4(r·v) v]',
+    variables: 'r, v relative to central solar mass; harmonic/EIH relativistic gauge',
+    caveat: 'Weak-field solar 1PN approximation; reproduces Einstein’s +42.98″/century Mercury advance directly inside live N-body runs.',
+    tier: ACCURACY_TIERS.NUMERICAL_SIM,
+  },
 ]);
 
 export function createFormulasModule() {

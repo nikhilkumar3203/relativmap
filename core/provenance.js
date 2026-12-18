@@ -939,6 +939,33 @@ export const MODEL_PROVENANCE = Object.freeze({
     numericalMethod: 'Vallado Revisiting Spacetrack Report #3 SGP4 solver + Lieske/GMST TEME -> J2000 rotation',
     uncertainty: '~1 km near TLE epoch; grows tens to hundreds of km after > 7-14 days from epoch.',
   },
+  'nbody-symplectic': {
+    scientificLevel: 4,
+    formula: 'd^2 r_i / dt^2 = sum_{j!=i} G m_j (r_j - r_i) / |r_j - r_i|^3',
+    variables: 'pos, vel (Float64Array SI), dt_s = sub-step, dE/E0 & |dL|/L0 invariants',
+    constantsUsed: 'G (CODATA 2022), GM_sun, GM_earth, GM_moon, GM_jupiter',
+    assumptions: 'Point-mass Newtonian mutual gravitation without non-gravitational outgassing or solar mass loss.',
+    numericalMethod: 'Yoshida 4th-order symmetric symplectic composition or Velocity Verlet KDK (time-reversible); RK45 adaptive close-encounter fallback',
+    uncertainty: 'Bounded oscillatory Hamiltonian error O(h^4) in Yoshida-4; ~1e-9 relative energy conservation across 100+ inner orbits.',
+  },
+  'nbody-symplectic-1pn-gr': {
+    scientificLevel: 4,
+    formula: 'a_tot = a_Newton + (mu_sun / c^2 r^3)*[(4*mu_sun/r - v^2)r + 4(r.v)v]',
+    variables: 'Central solar 1PN coordinate acceleration in harmonic/EIH gauge',
+    constantsUsed: 'G, c, GM_sun',
+    assumptions: 'First-order Post-Newtonian solar Schwarzschild field added onto mutual Newtonian planetary forces.',
+    numericalMethod: 'Symplectic Yoshida 4th-order + midpoint velocity evaluation for 1PN terms',
+    uncertainty: 'Reproduces Mercury +42.98"/century relativistic perihelion advance alongside planetary perturbations.',
+  },
+  'nbody-sandbox-hypothetical': {
+    scientificLevel: 5,
+    formula: 'Mutated N-body initial masses/velocities or spawned rogue perturbers',
+    variables: 'massMult, speedMult, custom rogue r0, v0',
+    constantsUsed: 'G, c, GM_sun',
+    assumptions: 'Controlled hypothetical thought-experiment sandbox with modified solar-system parameters.',
+    numericalMethod: 'Symplectic Yoshida 4 / Verlet or Dormand-Prince RK45 adaptive integrator',
+    uncertainty: 'HYPOTHETICAL sandbox — NOT an observational forecast of the real Solar System.',
+  },
 });
 
 export function resolveModelProvenance({
