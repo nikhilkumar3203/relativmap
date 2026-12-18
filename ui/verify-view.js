@@ -26,8 +26,11 @@ export function mountVerifyView(container, { engine, inspector, toast, onGazette
       </div>
       <ul class="guide-points">
         <li><strong>Set Home:</strong> changes the default reference city across Atlas &amp; Gravity (no location permission ever requested).</li>
-        <li><strong>Edit / Del:</strong> modify or remove non-locked entries; <em>(Ref)</em> items are protected scientific/orbital baselines.</li>
+        <li><strong>Filter / Edit / Del:</strong> filter by city, country, or observatory name; <em>(Ref)</em> items are protected physics/orbital baselines.</li>
       </ul>
+      <div class="field" style="margin-bottom:8px;">
+        <input id="ver-city-filter" type="text" placeholder="Filter cities or observatories (e.g. LIGO, CERN, India)..." aria-label="Filter gazetteer locations" autocomplete="off" />
+      </div>
       <div id="ver-city-list" class="list-stack" style="margin-bottom:10px;"></div>
       <hr class="divider" />
       <form id="ver-add-form" class="list-stack" style="margin-top:8px;">
@@ -96,6 +99,7 @@ export function mountVerifyView(container, { engine, inspector, toast, onGazette
   const benchList = container.querySelector('#ver-bench-list');
   const cityList = container.querySelector('#ver-city-list');
   const cityCount = container.querySelector('#ver-city-count');
+  const cityFilter = container.querySelector('#ver-city-filter');
   const form = container.querySelector('#ver-add-form');
   const formTitle = container.querySelector('#ver-form-title');
   const editIdInput = container.querySelector('#ver-edit-id');
@@ -138,9 +142,18 @@ export function mountVerifyView(container, { engine, inspector, toast, onGazette
   }
 
   function renderCities() {
-    const entries = engine.gazetteer.list();
+    const allEntries = engine.gazetteer.list();
     const homeId = engine.gazetteer.getHomeCity()?.id;
-    cityCount.textContent = `${entries.length} entries`;
+    const q = (cityFilter?.value || '').trim().toLowerCase();
+    const entries = q
+      ? allEntries.filter(
+          (e) =>
+            e.name.toLowerCase().includes(q) ||
+            e.country.toLowerCase().includes(q) ||
+            e.region.toLowerCase().includes(q),
+        )
+      : allEntries;
+    cityCount.textContent = q ? `${entries.length}/${allEntries.length} matching` : `${allEntries.length} entries`;
     cityList.innerHTML = '';
 
     for (const entry of entries) {
@@ -264,6 +277,8 @@ export function mountVerifyView(container, { engine, inspector, toast, onGazette
     renderBenchmarks();
     toast('Benchmarks re-verified live');
   });
+
+  cityFilter.addEventListener('input', renderCities);
 
   container.querySelector('#ver-open-manual').addEventListener('click', () => {
     onOpenManual?.('tiers');

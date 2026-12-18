@@ -145,6 +145,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   let activeSub = 'ladder';
   let spacetimeVisualMode = 'flamm'; // 'flamm' | 'shadow'
   let customBhMassSolar = 1e8; // 100M solar masses (supermassive BH preset)
+  let spinChi = 0; // Kerr spin parameter chi in [0, 0.998]
   let ladderHeight_m = 20189000; // start on GPS
   let ladderMode = 'orbital'; // 'static' | 'orbital'
   let selectedBodyId = 'neutron-star-ref';
@@ -364,7 +365,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       </div>
       <ul class="guide-points">
         <li><strong>Flamm Slice vs Scale-Shadow:</strong> switch views to compare curved spatial rulers against the <span class="mono">2.6 r_s</span> EHT shadow disk scaled beside real objects.</li>
-        <li><strong>Pick an object (or Custom M<sub>&odot;</sub>) &amp; slide radius:</strong> teal dot shows your hovering observer outside <span class="mono">r_s</span>.</li>
+        <li><strong>Kerr Spin (&chi;) &amp; Horizon Tides:</strong> spin a black hole up toward <span class="mono">0.998</span> (Gargantua-class) to watch outer horizon <span class="mono">r_+</span> &amp; prograde ISCO pull tightly inward; inspect 2 m tidal spaghettification stretch!</li>
       </ul>
       <div class="pill-row" style="margin-bottom:8px;">
         <button type="button" class="pill-btn active active-gr" id="st-mode-flamm">Flamm Spatial Slice</button>
@@ -378,6 +379,16 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       <div class="field" style="margin-top:10px;">
         <label for="st-radius-slider">Observer Radius: <span id="st-radius-label" class="mono" style="color:var(--color-exact);"></span></label>
         <input id="st-radius-slider" type="range" min="0" max="1000" value="${radiusSliderVal}" />
+      </div>
+      <div class="field" style="margin-top:10px;">
+        <label for="st-spin-slider">Kerr Spin &chi; = a*: <span id="st-spin-label" class="mono" style="color:var(--color-sr);">0.000 (Schwarzschild)</span></label>
+        <input id="st-spin-slider" type="range" min="0" max="998" step="1" value="0" />
+      </div>
+      <div class="pill-row" style="margin-top:6px;">
+        <button type="button" class="pill-btn active active-sr" data-chi="0">Static (0)</button>
+        <button type="button" class="pill-btn" data-chi="0.5">Spin 0.50</button>
+        <button type="button" class="pill-btn" data-chi="0.9">High 0.90</button>
+        <button type="button" class="pill-btn" data-chi="0.998">Gargantua 0.998</button>
       </div>
       <div class="metric-grid" id="st-metrics" style="margin-top:10px;"></div>
       <div class="callout gr" id="st-callout" style="margin-top:10px;"></div>
@@ -402,6 +413,8 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   stBodyPills.appendChild(customBhBtn);
 
   const stSlider = spacetimeControls.querySelector('#st-radius-slider');
+  const stSpinSlider = spacetimeControls.querySelector('#st-spin-slider');
+  const stSpinLbl = spacetimeControls.querySelector('#st-spin-label');
   const stCustomWrap = spacetimeControls.querySelector('#st-custom-mass-wrap');
   const stCustomSlider = spacetimeControls.querySelector('#st-custom-mass');
   const stCustomLbl = spacetimeControls.querySelector('#st-custom-mass-lbl');
@@ -412,6 +425,16 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   stCustomSlider.addEventListener('input', () => {
     customBhMassSolar = Math.pow(10, Number(stCustomSlider.value) / 100);
     renderSpacetime();
+  });
+  stSpinSlider.addEventListener('input', () => {
+    spinChi = Number(stSpinSlider.value) / 1000;
+    renderSpacetime();
+  });
+  spacetimeControls.querySelectorAll('[data-chi]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      spinChi = Number(btn.dataset.chi);
+      renderSpacetime();
+    });
   });
   stSlider.addEventListener('input', () => { radiusSliderVal = Number(stSlider.value); renderSpacetime(); });
 
@@ -444,8 +467,17 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     const zRes = engine.gr.schwarzschildRedshift(r_m, rs_m);
     const shadowRes = engine.gr.shadowCriticalImpactParameter(rs_m);
     const flammRes = engine.gr.flammEmbeddingZ(r_m, rs_m);
+    const kerrRes = engine.gr.kerrBlackHoleProfile(body.gm_m3s2, spinChi);
+    const tideRes = engine.gr.tidalAccelerationAtRadius(body.gm_m3s2, r_m, 2.0);
     const dOpts = { auM: engine.constants.AU.value, lyM: engine.constants.ly.value };
     const scaleRef = getShadowScaleReference(body.id, rs_m, engine.constants);
+
+    stSpinSlider.value = String(Math.round(spinChi * 1000));
+    stSpinLbl.textContent = spinChi === 0 ? '0.000 (Schwarzschild)' : `${spinChi.toFixed(3)} (Kerr Rotating)`;
+    spacetimeControls.querySelectorAll('[data-chi]').forEach((btn) => {
+      const cVal = Number(btn.dataset.chi);
+      btn.className = `pill-btn ${Math.abs(cVal - spinChi) < 0.005 ? 'active active-sr' : ''}`;
+    });
 
     stModeFlammBtn.className = `pill-btn ${spacetimeVisualMode === 'flamm' ? 'active active-gr' : ''}`;
     stModeShadowBtn.className = `pill-btn ${spacetimeVisualMode === 'shadow' ? 'active active-warn' : ''}`;
@@ -459,6 +491,9 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         shadowLabel: engine.units.formatDistance(shadowRes.value, dOpts),
         refLabel: scaleRef.refLabel,
         refRatio: scaleRef.refRatio,
+        spinChi,
+        rPlusOverRs: kerrRes.value.rPlusFactor / 2,
+        progradeIscoOverRs: kerrRes.value.progradeIscoFactor / 2,
       });
     } else {
       flammRenderer.setFlamm({ bodyName: body.name, rRatio, dtauOverDt: clockRes.value.dtauOverDt, surfaceRatio });
@@ -475,8 +510,8 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       tier: engine.accuracy.ACCURACY_TIERS.HYPOTHETICAL,
       model: 'gr-black-hole-scale-shadow-comparison',
       validRange: 'Scale size intuition only (no physical Earth/Sun collapse simulated)',
-      approximationNote: 'Compares analytical Schwarzschild r_s and 2.598 r_s shadow radius against familiar objects or planetary orbits.',
-      sourceRef: 'Schwarzschild (1916); EHT Collaboration (2019, 2022)',
+      approximationNote: 'Compares analytical Schwarzschild/Kerr radii against familiar objects or planetary orbits.',
+      sourceRef: 'Schwarzschild (1916); Kerr (1963); EHT Collaboration',
       representation: engine.accuracy.REPRESENTATIONS.GEOMETRIC,
     });
     badgeSlot.appendChild(
@@ -488,16 +523,36 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     calloutEl.className = `callout ${spacetimeVisualMode === 'shadow' ? 'warn' : 'gr'}`;
     calloutEl.innerHTML =
       spacetimeVisualMode === 'shadow'
-        ? `<strong>Scale Comparison Only (Hypothetical):</strong> ${escapeHtml(SCALE_COMPARISONS[body.id] ?? '')}<br /><em>Shows geometric sizes side-by-side (<span class="mono">${escapeHtml(scaleRef.refLabel)}</span>) — does <strong>not</strong> imply Earth or the Sun can collapse into black holes.</em>`
-        : `<strong>Scale Intuition:</strong> ${escapeHtml(SCALE_COMPARISONS[body.id] ?? '')}<br /><em>Flamm&rsquo;s paraboloid visualizes stretched radial rulers (<span class="mono">ds_r = dr/&radic;(1&minus;r_s/r)</span>), <strong>not</strong> a physical funnel pulling masses downward.</em>`;
+        ? `<strong>Scale Comparison Only (Hypothetical):</strong> ${escapeHtml(SCALE_COMPARISONS[body.id] ?? '')}<br /><em>Shows geometric sizes side-by-side (<span class="mono">${escapeHtml(scaleRef.refLabel)}</span>) — does <strong>not</strong> imply Earth or the Sun can collapse.</em>`
+        : `<strong>Scale &amp; Tides:</strong> ${escapeHtml(SCALE_COMPARISONS[body.id] ?? '')}<br /><em>2 m astronaut radial tide at horizon: <strong>${tideRes.value.spaghettifiesOutsideHorizon ? 'SPAGHETTIFIES OUTSIDE r_s' : 'GENTLE AT HORIZON (crosses safely!)'}</strong> (${tideRes.value.horizonTidal_g.toExponential(2)} g).</em>`;
 
     const metrics = spacetimeControls.querySelector('#st-metrics');
     metrics.innerHTML = '';
     metrics.append(
-      makeMetricCard('Event Horizon r_s', engine.units.formatDistance(rs_m, dOpts), `Shadow edge: ${engine.units.formatDistance(shadowRes.value, dOpts)}`, 'warn', rsRes),
-      makeMetricCard('Clock Rate dτ/dt∞', clockRes.value.dtauOverDt.toFixed(5), `Time slows ${clockRes.value.timeDilationFactor.toFixed(3)}x`, 'exact', clockRes),
-      makeMetricCard('Grav. Redshift z', zRes.value >= 1e-3 ? zRes.value.toFixed(4) : zRes.value.toExponential(3), 'Static emission -> infinity', 'gr', zRes),
-      makeMetricCard('Photon / ISCO', engine.units.formatDistance(1.5 * rs_m, dOpts), `ISCO: ${engine.units.formatDistance(3 * rs_m, dOpts)}`, 'sr', engine.gr.photonSphereRadius(rs_m)),
+      makeMetricCard(
+        spinChi > 0 ? 'Kerr Horizon r_+' : 'Event Horizon r_s',
+        engine.units.formatDistance(spinChi > 0 ? kerrRes.value.rPlus_m : rs_m, dOpts),
+        spinChi > 0 ? `Ergosphere r_s: ${engine.units.formatDistance(rs_m, dOpts)}` : `Shadow edge: ${engine.units.formatDistance(shadowRes.value, dOpts)}`,
+        'warn',
+        spinChi > 0 ? kerrRes : rsRes,
+      ),
+      makeMetricCard('Clock Rate dτ/dt∞', clockRes.value.dtauOverDt.toFixed(5), `Time slows ${clockRes.value.timeDilationFactor.toFixed(3)}x (static)`, 'exact', clockRes),
+      makeMetricCard(
+        'Prograde ISCO',
+        engine.units.formatDistance(kerrRes.value.progradeIsco_m, dOpts),
+        `Static 3.0 r_s -> ${(kerrRes.value.progradeIscoFactor / 2).toFixed(3)} r_s`,
+        'sr',
+        kerrRes,
+      ),
+      makeMetricCard(
+        '2 m Tidal Pull @ r',
+        `${tideRes.value.accelDiff_g >= 1e3 || tideRes.value.accelDiff_g < 1e-3 ? tideRes.value.accelDiff_g.toExponential(2) : tideRes.value.accelDiff_g.toFixed(3)} g`,
+        tideRes.value.spaghettifiesOutsideHorizon
+          ? `10g cutoff @ ${tideRes.value.spaghettificationRatioToRs.toFixed(1)} r_s`
+          : `At horizon: ${tideRes.value.horizonTidal_g.toExponential(1)} g (safe!)`,
+        tideRes.value.spaghettifiesOutsideHorizon ? 'warn' : 'exact',
+        tideRes,
+      ),
     );
   }
 
@@ -825,20 +880,21 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         const rs_m = engine.gr.schwarzschildRadiusFromGM(b.gm_m3s2).value;
         const rRatio = 1.01 * Math.pow(100 / 1.01, radiusSliderVal / 1000);
         const clk = engine.gr.schwarzschildClockRate(rRatio * rs_m, rs_m).value;
-        const z = engine.gr.schwarzschildRedshift(rRatio * rs_m, rs_m).value;
+        const kerr = engine.gr.kerrBlackHoleProfile(b.gm_m3s2, spinChi).value;
+        const tide = engine.gr.tidalAccelerationAtRadius(b.gm_m3s2, rs_m, 2.0).value;
         spec = {
           title: b.name,
-          subtitle: `Schwarzschild curvature & gravitational time dilation at ${rRatio.toFixed(2)} r_s`,
+          subtitle: `${spinChi > 0 ? `Kerr spin chi=${spinChi.toFixed(3)}` : 'Static Schwarzschild'} at ${rRatio.toFixed(2)} r_s`,
           tierLabel: spacetimeVisualMode === 'shadow' ? 'HYPOTHETICAL' : 'EXACT',
           tierColor: spacetimeVisualMode === 'shadow' ? '#F43F5E' : '#2DD4BF',
           rows: [
-            { label: 'Event Horizon (r_s)', value: engine.units.formatDistance(rs_m, dOpts), color: '#F43F5E' },
-            { label: 'Apparent Shadow (2.6 r_s)', value: engine.units.formatDistance(2.598 * rs_m, dOpts), color: '#F59E0B' },
+            { label: spinChi > 0 ? 'Kerr Outer Horizon r_+' : 'Event Horizon (r_s)', value: engine.units.formatDistance(kerr.rPlus_m, dOpts), color: '#F43F5E' },
+            { label: 'Prograde ISCO', value: engine.units.formatDistance(kerr.progradeIsco_m, dOpts), color: '#38BDF8' },
             { label: 'Clock Rate d_tau / dt_inf', value: clk.dtauOverDt.toFixed(5), color: '#2DD4BF' },
-            { label: 'Gravitational Redshift z', value: z >= 1e-3 ? z.toFixed(4) : z.toExponential(3), color: '#38BDF8' },
+            { label: '2 m Horizon Tidal Pull', value: `${tide.horizonTidal_g.toExponential(2)} g`, color: '#F59E0B' },
           ],
           footerNote: SCALE_COMPARISONS[b.id] ?? '',
-          sourceText: 'RelativMap · Schwarzschild Metric (1916) / EHT Collaboration',
+          sourceText: 'RelativMap · Schwarzschild / Kerr (1963) / Bardeen et al. (1972)',
           filename: `relativmap-${b.id}.png`,
         };
       } else if (activeSub === 'hk') {

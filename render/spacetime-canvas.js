@@ -27,6 +27,9 @@ export function createSpacetimeRenderer(canvas) {
     shadowLabel: '10.74 km',
     refLabel: '10 km NS surface (~2.42 r_s)',
     refRatio: 2.42,
+    spinChi: 0,
+    rPlusOverRs: 1.0,
+    progradeIscoOverRs: 3.0,
   };
   let hkState = {
     direction: 'east',
@@ -302,19 +305,39 @@ export function createSpacetimeRenderer(canvas) {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Photon sphere (1.5 r_s)
-    ctx.strokeStyle = '#38BDF8';
+    // Prograde ISCO ring (3.0 r_s at chi=0, shrinks to 0.619 r_s at chi=0.998)
+    const proIscoOverRs = shadowState.progradeIscoOverRs ?? 3.0;
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.78)';
     ctx.lineWidth = 1.25;
+    ctx.setLineDash([2, 3]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, Math.max(3, proIscoOverRs * pxPerRs), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Photon sphere (1.5 r_s static ref)
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.arc(cx, cy, 1.5 * pxPerRs, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Horizon disk (1.0 r_s)
+    // Equatorial ergosphere (r_s = 2*rg) & Kerr horizon r_+ (shrinks inside ergosphere when spinChi > 0)
+    const rPlusOverRs = shadowState.rPlusOverRs ?? 1.0;
+    if (shadowState.spinChi > 0.01) {
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(4, 1.0 * pxPerRs), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     ctx.fillStyle = '#04060A';
     ctx.strokeStyle = '#F59E0B';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(cx, cy, Math.max(3, 1.0 * pxPerRs), 0, Math.PI * 2);
+    ctx.arc(cx, cy, Math.max(3, rPlusOverRs * pxPerRs), 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
@@ -342,7 +365,13 @@ export function createSpacetimeRenderer(canvas) {
     ctx.font = '600 9.5px ui-monospace, monospace';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#F59E0B';
-    ctx.fillText(`r_s = ${shadowState.rsLabel}   |   Shadow (2.6 r_s) = ${shadowState.shadowLabel}`, cx, height - 22);
+    ctx.fillText(
+      shadowState.spinChi > 0.01
+        ? `r+ = ${rPlusOverRs.toFixed(3)} r_s  ·  ISCO = ${proIscoOverRs.toFixed(3)} r_s (χ=${shadowState.spinChi.toFixed(2)})`
+        : `r_s = ${shadowState.rsLabel}   |   Shadow (2.6 r_s) = ${shadowState.shadowLabel}`,
+      cx,
+      height - 22,
+    );
     ctx.fillStyle = '#2DD4BF';
     ctx.fillText(`Ref: ${shadowState.refLabel}`, cx, height - 8);
   }

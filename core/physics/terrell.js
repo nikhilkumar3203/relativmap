@@ -111,9 +111,59 @@ export function createTerrellModule() {
     return { vertices, edges };
   }
 
+  /**
+   * 3D relativistic street-grid corridor with twin vertical towers/blocks
+   * so users can see straight lines curve in wide-angle OPTICAL view vs pure compression in MEASUREMENT.
+   */
+  function buildGridMesh(halfSpan = 1.2, divisions = 4) {
+    const vertices = [];
+    const edges = [];
+    const yGround = -0.8;
+    const zMid = 0;
+
+    // Flat ground lattice along x (motion axis) and z (depth)
+    const idxGrid = (ix, iz) => ix * (divisions + 1) + iz;
+    for (let ix = 0; ix <= divisions; ix++) {
+      const x = -halfSpan + (2 * halfSpan * ix) / divisions;
+      for (let iz = 0; iz <= divisions; iz++) {
+        const z = -halfSpan * 0.7 + (1.4 * halfSpan * iz) / divisions;
+        vertices.push([x, yGround, z]);
+      }
+    }
+    for (let ix = 0; ix <= divisions; ix++) {
+      for (let iz = 0; iz <= divisions; iz++) {
+        if (ix < divisions) edges.push([idxGrid(ix, iz), idxGrid(ix + 1, iz)]);
+        if (iz < divisions) edges.push([idxGrid(ix, iz), idxGrid(ix, iz + 1)]);
+      }
+    }
+
+    // Two slender architectural pillars rising from ground lattice
+    const addBlock = (cx, cz, w, h) => {
+      const base = vertices.length;
+      vertices.push(
+        [cx - w, yGround, cz - w], [cx + w, yGround, cz - w], [cx + w, yGround, cz + w], [cx - w, yGround, cz + w],
+        [cx - w, yGround + h, cz - w], [cx + w, yGround + h, cz - w], [cx + w, yGround + h, cz + w], [cx - w, yGround + h, cz + w],
+      );
+      edges.push(
+        [base + 0, base + 1], [base + 1, base + 2], [base + 2, base + 3], [base + 3, base + 0],
+        [base + 4, base + 5], [base + 5, base + 6], [base + 6, base + 7], [base + 7, base + 4],
+        [base + 0, base + 4], [base + 1, base + 5], [base + 2, base + 6], [base + 3, base + 7],
+      );
+    };
+    addBlock(-0.55, zMid, 0.22, 1.55);
+    addBlock(0.55, zMid, 0.22, 1.15);
+
+    return { vertices, edges };
+  }
+
   function projectMesh({ shape = 'cube', beta, mode = 'OPTICAL', cameraDist = 250 }) {
     assertBeta(beta);
-    const mesh = shape === 'sphere' ? buildSphereMesh(1, 12, 24) : buildCubeMesh(1);
+    const mesh =
+      shape === 'sphere'
+        ? buildSphereMesh(1, 12, 24)
+        : shape === 'grid'
+          ? buildGridMesh(1.2, 4)
+          : buildCubeMesh(1);
     const projected = mesh.vertices.map(([xi, eta, zeta]) =>
       projectPoint({ xi, eta, zeta, beta, cameraDist, mode }),
     );
@@ -152,5 +202,6 @@ export function createTerrellModule() {
     projectMesh,
     buildCubeMesh,
     buildSphereMesh,
+    buildGridMesh,
   });
 }

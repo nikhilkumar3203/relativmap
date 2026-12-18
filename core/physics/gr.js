@@ -412,6 +412,88 @@ export function createGrModule(constants) {
     });
   }
 
+  /**
+   * Exact analytical Kerr rotating black hole radii (Boyer-Lindquist equatorial coordinates).
+   * Dimensionless spin chi = a / r_g in [0, 0.998] (Thorne spin limit ~ 0.998).
+   */
+  function kerrBlackHoleProfile(mu_m3s2, spinChi = 0) {
+    assertPositive(mu_m3s2, 'mu_m3s2');
+    assertRange(spinChi, 0, 0.998, 'spinChi', 'OUT_OF_RANGE');
+
+    const rg_m = mu_m3s2 / c2;
+    const rs_m = 2 * rg_m;
+    const rPlusFactor = 1 + Math.sqrt(1 - spinChi * spinChi);
+    const z1 = 1 + Math.cbrt(1 - spinChi * spinChi) * (Math.cbrt(1 + spinChi) + Math.cbrt(1 - spinChi));
+    const z2 = Math.sqrt(3 * spinChi * spinChi + z1 * z1);
+    const rootTerm = Math.sqrt(Math.max(0, (3 - z1) * (3 + z1 + 2 * z2)));
+    const progradeIscoFactor = 3 + z2 - rootTerm;
+    const retrogradeIscoFactor = 3 + z2 + rootTerm;
+
+    const rPlus_m = rPlusFactor * rg_m;
+    const progradeIsco_m = progradeIscoFactor * rg_m;
+    const retrogradeIsco_m = retrogradeIscoFactor * rg_m;
+    const horizonOmega_rads = (spinChi * c) / (2 * rPlus_m);
+
+    return createScienceResult({
+      value: {
+        rg_m,
+        rs_m,
+        spinChi,
+        rPlusFactor,
+        rPlus_m,
+        ergosphereEq_m: rs_m,
+        progradeIscoFactor,
+        progradeIsco_m,
+        retrogradeIscoFactor,
+        retrogradeIsco_m,
+        horizonOmega_rads,
+      },
+      unit: 'm',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      model: 'gr-kerr-analytical-equatorial',
+      validRange: '0 <= spinChi <= 0.998 (stationary Kerr metric, zero charge)',
+      approximationNote: 'Exact Boyer-Lindquist outer horizon r_+, equatorial ergosphere (2*GM/c^2), and Bardeen-Press-Teukolsky ISCO.',
+      sourceRef: 'Kerr (1963); Bardeen, Press & Teukolsky (1972) ApJ 178, 347',
+      representation: REPRESENTATIONS.GEOMETRIC,
+    });
+  }
+
+  /**
+   * Radial tidal stretching acceleration across height bodyHeight_m at coordinate radius r.
+   * Exact along Schwarzschild radial free-fall geodesics in Fermi normal coordinates: |a_tidal| = 2*GM*h / r^3.
+   */
+  function tidalAccelerationAtRadius(mu_m3s2, radius_m, bodyHeight_m = 2.0, spagThreshold_ms2 = 10 * g0) {
+    assertPositive(mu_m3s2, 'mu_m3s2');
+    assertPositive(radius_m, 'radius_m');
+    assertPositive(bodyHeight_m, 'bodyHeight_m');
+    assertPositive(spagThreshold_ms2, 'spagThreshold_ms2');
+
+    const rs_m = (2 * mu_m3s2) / c2;
+    const accelDiff_ms2 = (2 * mu_m3s2 * bodyHeight_m) / (radius_m * radius_m * radius_m);
+    const accelDiff_g = accelDiff_ms2 / g0;
+    const horizonTidal_ms2 = (2 * mu_m3s2 * bodyHeight_m) / (rs_m * rs_m * rs_m);
+    const spaghettificationRadius_m = Math.cbrt((2 * mu_m3s2 * bodyHeight_m) / spagThreshold_ms2);
+
+    return createScienceResult({
+      value: {
+        accelDiff_ms2,
+        accelDiff_g,
+        horizonTidal_ms2,
+        horizonTidal_g: horizonTidal_ms2 / g0,
+        spaghettificationRadius_m,
+        spaghettificationRatioToRs: spaghettificationRadius_m / rs_m,
+        spaghettifiesOutsideHorizon: spaghettificationRadius_m > rs_m,
+      },
+      unit: 'm/s^2',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      model: 'gr-schwarzschild-radial-tidal-tensor',
+      validRange: 'Free-falling frame outside r = 0, point/spherical mass',
+      approximationNote: 'Radial tidal eigenvalue (2*GM/r^3)*h; spaghettification cutoff uses 10g across bodyHeight_m.',
+      sourceRef: 'Schwarzschild geodesic deviation tensor',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
   return Object.freeze({
     schwarzschildRadius,
     schwarzschildRadiusFromGM,
@@ -429,6 +511,8 @@ export function createGrModule(constants) {
     mercuryPrecessionRate,
     shapiroDelay,
     flammEmbeddingZ,
+    kerrBlackHoleProfile,
+    tidalAccelerationAtRadius,
     _math: Object.freeze({
       rationalizedOneMinusSqrtOneMinusX,
     }),

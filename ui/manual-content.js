@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '1.4.0';
+export const MANUAL_VERSION = '1.5.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -136,7 +136,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
         items: [
           {
             term: 'Origin (A), Destination (B) — Tap Anywhere & Swap A ↔ B',
-            detail: 'Choose any built-in/custom location, tap a pin, OR tap anywhere on empty land/ocean to drop a custom coordinate Pin (B) with editable elevation (m) and Save to Gazetteer. Tap Swap A ↔ B to reverse saved corridors in one tap.',
+            detail: 'Choose from 30 built-in cities and physics observatories (CERN, LIGO, JILA, ALMA/EHT, Mauna Kea, Greenwich) plus custom entries, tap a pin, tap anywhere on empty land/ocean to drop a custom Pin (B) with editable elevation (m), or tap Swap A ↔ B.',
           },
           {
             term: 'Globe / Equal Earth / Mercator',
@@ -208,7 +208,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Camera View (OPTICAL / Terrell–Penrose)',
-            detail: 'Ray-traces equal arrival time at a pinhole camera. Switches in Wireframe Cube or Wireframe Sphere toggles: spheres stay circular, cubes appear rotated, and colors show Doppler blueshift (cyan) vs redshift (amber/crimson).',
+            detail: 'Ray-traces equal arrival time at a pinhole camera across Wireframe Cube, Wireframe Sphere, or City Corridor Grid: spheres stay circular, cubes rotate, straight street lines curve subtly under wide-angle light delay, and colors show Doppler blueshift vs redshift.',
           },
           {
             term: 'Andromeda Paradox (Simultaneity)',
@@ -292,8 +292,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Compare Earth, Sun, White Dwarf (0.6 M☉), Neutron Star (1.4 M☉, 10 km), Sagittarius A*, M87*, OR switch to Custom BH to slide any black-hole mass from 0.5 M☉ up to 10¹⁰ M☉.',
           },
           {
-            term: 'Observer Radius & Markers',
-            detail: 'Slide from 1.01 r_s to 100 r_s to track dτ/dt∞ and gravitational redshift z alongside the photon sphere (1.5 r_s), shadow edge (~2.6 r_s), and ISCO (3.0 r_s).',
+            term: 'Kerr Spin χ, Observer Radius & Horizon Tides',
+            detail: 'Slide Kerr spin χ from 0 (static) up to 0.998 (Gargantua-class) to watch outer horizon r_+ and prograde ISCO shrink inward, and inspect whether a 2 m astronaut spaghettifies outside r_s (stellar BH) or crosses safely (M87*).',
           },
         ],
       },
@@ -453,8 +453,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Sets your default reference city for Atlas and Gravity’s Geoid table. Ships with Jamshedpur as an editable starting anchor.',
           },
           {
-            term: 'Add / Edit / Delete',
-            detail: 'Enter decimal degrees (negative = South latitude or West longitude) and elevation in meters. Items marked (Ref) are protected scientific/orbital baselines.',
+            term: 'Filter, Add, Edit & Delete',
+            detail: 'Filter the 30+ city and observatory list by name/region/country, or enter decimal degrees (negative = South latitude or West longitude) and elevation in meters. Items marked (Ref) are protected scientific/orbital baselines.',
           },
           {
             term: 'Export / Preview / Import JSON',

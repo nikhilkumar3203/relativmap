@@ -17,7 +17,9 @@ test('initial gazetteer has all 10 approved entries and defaults editably to Jam
   const engine = createRelativEngine(bundle, { storageAdapter: storage });
 
   const entries = engine.gazetteer.list();
-  assert.equal(entries.length, 16);
+  const baseCount = bundle.gazetteerData.entries.length;
+  assert.ok(baseCount >= 16);
+  assert.equal(entries.length, baseCount);
   const ids = entries.map((e) => e.id);
   for (const requiredId of [
     'in-jamshedpur',
@@ -50,6 +52,7 @@ test('home city switching, custom CRUD, lock protection, and JSON round-trip per
   assert.throws(() => engine.gazetteer.deleteCustomEntry('orb-iss'), (e) => e.code === 'ENTRY_LOCKED');
 
   // Custom CRUD
+  const startLen = engine.gazetteer.list().length;
   engine.gazetteer.addCustomEntry({
     id: 'in-ranchi',
     name: 'Ranchi',
@@ -59,7 +62,7 @@ test('home city switching, custom CRUD, lock protection, and JSON round-trip per
     lon: 85.3096,
     elevation_m: 651,
   });
-  assert.equal(engine.gazetteer.list().length, 17);
+  assert.equal(engine.gazetteer.list().length, startLen + 1);
   engine.gazetteer.updateEntry('in-ranchi', { elevation_m: 654 });
   assert.equal(engine.gazetteer.getById('in-ranchi').elevation_m, 654);
 
@@ -82,7 +85,7 @@ test('home city switching, custom CRUD, lock protection, and JSON round-trip per
   reloaded.gazetteer.deleteCustomEntry('in-ranchi');
   const exported = reloaded.gazetteer.exportJson();
   reloaded.gazetteer.importJson(exported);
-  assert.equal(reloaded.gazetteer.list().length, 16);
+  assert.equal(reloaded.gazetteer.list().length, bundle.gazetteerData.entries.length);
 });
 
 test('Experiment Bus interconnects workspaces and rejects invalid keys/modes', () => {

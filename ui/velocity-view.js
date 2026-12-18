@@ -27,6 +27,7 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
         <div id="vel-shape-row" class="pill-row" style="display:none;margin-bottom:8px;">
           <button type="button" class="pill-btn active active-exact" id="vel-shape-cube">Wireframe Cube</button>
           <button type="button" class="pill-btn" id="vel-shape-sphere">Wireframe Sphere</button>
+          <button type="button" class="pill-btn" id="vel-shape-grid">City Corridor Grid</button>
         </div>
         <div class="canvas-stage velocity-stage" id="vel-meas-stage">
           <canvas id="velocity-canvas" aria-label="Ruler-frame Lorentz contraction and gamma curve"></canvas>
@@ -144,6 +145,7 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   const modeAndrBtn = container.querySelector('#vel-mode-andromeda');
   const shapeCubeBtn = container.querySelector('#vel-shape-cube');
   const shapeSphereBtn = container.querySelector('#vel-shape-sphere');
+  const shapeGridBtn = container.querySelector('#vel-shape-grid');
   const slider = container.querySelector('#vel-eta-slider');
   const speedReadout = container.querySelector('#vel-speed-readout');
   const walkSlider = container.querySelector('#vel-walk-slider');
@@ -332,6 +334,7 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
     andromedaCard.style.display = andromedaActive ? 'block' : 'none';
     shapeCubeBtn.className = `pill-btn ${terrellShape === 'cube' ? 'active active-exact' : ''}`;
     shapeSphereBtn.className = `pill-btn ${terrellShape === 'sphere' ? 'active active-exact' : ''}`;
+    shapeGridBtn.className = `pill-btn ${terrellShape === 'grid' ? 'active active-exact' : ''}`;
 
     if (andromedaActive) {
       const dayS = engine.constants.day_s.value;
@@ -455,6 +458,7 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   });
   shapeCubeBtn.addEventListener('click', () => { terrellShape = 'cube'; update(); });
   shapeSphereBtn.addEventListener('click', () => { terrellShape = 'sphere'; update(); });
+  shapeGridBtn.addEventListener('click', () => { terrellShape = 'grid'; update(); });
 
   function setEta(nextEta) {
     engine.bus.publish({ rapidity: Math.max(0, Math.min(MAX_ETA, nextEta)) });

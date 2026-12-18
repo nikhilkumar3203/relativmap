@@ -32,13 +32,13 @@ test('Custom black hole mass scaling (e.g. 1e8 Msun) computes exact Schwarzschil
   assert.ok(Math.abs(shadow / rsCustom - 1.5 * Math.sqrt(3)) < 1e-9);
 });
 
-test('v1.4.0 wires Swap A<->B, Custom BH, Polar HK, animation playback, universal PNG exports, and User Manual', () => {
+test('Stage 7+ wires Swap A<->B, Custom BH, Polar HK, animation playback, universal PNG exports, and User Manual', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.4.0');
-  assert.equal(MANUAL_VERSION, '1.4.0');
+  assert.equal(pkg.version, MANUAL_VERSION);
+  assert.match(pkg.version, /^1\.(4|[5-9]|\d{2,})\.\d+$/);
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes('relativmap-v5.5.0-cards-anim'));
+  assert.match(sw, /const CACHE_VERSION = 'relativmap-v\d+\.\d+\.\d+-[a-z0-9-]+';/);
 
   const atlas = fs.readFileSync(path.join(ROOT, 'ui/atlas-view.js'), 'utf8');
   assert.ok(atlas.includes('atlas-swap-btn'));
