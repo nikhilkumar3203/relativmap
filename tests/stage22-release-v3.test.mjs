@@ -105,5 +105,5 @@ test('Stage 22 (v3.0.0+) RelativMap 4.0 release parity', () => {
   assert.ok(manualText.includes('23 fundamental') && manualText.includes('Checks'));
 
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(/v3\./.test(readme) && /\b(3[4-9]|4[0-9])\b/.test(readme) && readme.includes('23'));
+  assert.ok(/v[345]\./.test(readme) && /\b(3[4-9]|4[0-9])\b/.test(readme) && readme.includes('23'));
 });

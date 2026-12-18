@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '3.6.0';
+export const MANUAL_VERSION = '4.0.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -59,7 +59,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
     title: 'Quick Start & Navigation',
     workspace: null,
     guidePoints: [
-      'Use the bottom 5-tab bar to switch between Atlas, Velocity, Gravity, Transit, and Verify.',
+      'Use the bottom 7-tab bar to switch between Atlas, Velocity, Gravity, Transit, Cosmos, Observ., and Verify.',
       'Open this Manual anytime from the top-right Manual button without losing your active simulation.',
     ],
     sections: [
@@ -68,11 +68,11 @@ export const MANUAL_CHAPTERS = Object.freeze([
         items: [
           {
             term: 'Navigation & Keyboard Support',
-            detail: 'Tap the 5 bottom tabs (or use Left/Right/Home/End keys on hardware keyboards) to move between Atlas, Velocity, Gravity, Transit, and Verify.',
+            detail: 'Tap the 7 bottom tabs (or use Left/Right/Home/End keys on hardware keyboards) to move between Atlas, Velocity, Gravity, Transit, Cosmos, Observ. (Observatory), and Verify.',
           },
           {
             term: 'Top Context Pill',
-            detail: 'Shows your active route (e.g., Jamshedpur ↔ New York City), or your live relativistic speed when inside Velocity.',
+            detail: 'Shows your active route (e.g., Jamshedpur ↔ New York City), relativistic speed in Velocity, cosmic redshift z in Cosmos, or selected star in Observatory.',
           },
           {
             term: 'Offline Status Dot',

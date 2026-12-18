@@ -166,5 +166,5 @@ test('Stage 18 (v2.6.0+) benchmarks, precache, constants, manual, and README par
   }
 
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(/v[23]\./.test(readme) && /\b(3[4-9]|4[0-9])\b/.test(readme));
+  assert.ok(/v[2345]\./.test(readme) && /\b(3[4-9]|4[0-9])\b/.test(readme));
 });

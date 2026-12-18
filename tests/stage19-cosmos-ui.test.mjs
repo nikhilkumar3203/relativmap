@@ -101,5 +101,5 @@ test('Stage 19 (v2.7.0+) index tabbar, CSS grid, precache, manual, and README pa
   }
 
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(/v[23]\./.test(readme) && readme.includes('Cosmos'));
+  assert.ok(/v[2345]\./.test(readme) && readme.includes('Cosmos'));
 });

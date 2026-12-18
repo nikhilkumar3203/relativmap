@@ -1,7 +1,7 @@
 # RelativMap
 
 > **Precision Spacetime Cartography & Relativity Instrument**  
-> **Current milestone:** **v3.6.0** (RelativMap 5.0 Stage Obs-6: Astronomical Data Pack Explorer, Offline ADQL Templates, IndexedDB Custom Packs & Cross-Workspace Transit/Gravity/Cosmos/Backup Integration) — Zero-dependency, offline-first PWA & Capacitor 6 signed Android APK. See [RELEASE.md](./RELEASE.md) for phone-only deploy & APK signing instructions.
+> **Current milestone:** **v4.0.0** (RelativMap 5.0: The Astrophysical Observatory — Complete 7-Workspace Scientific Instrument, Stars/HR Diagram, Evolution Simulator, Exoplanet Explorer, Galaxies & Aperture Simulator, Kerr/NS Extremes, Multi-Messenger Matrix & Offline Data Packs) — Zero-dependency, offline-first PWA & Capacitor 6 signed Android APK. See [RELEASE.md](./RELEASE.md) for phone-only deploy & APK signing instructions.
 
 RelativMap anchors Special Relativity, General Relativity, **FLRW cosmology**, **astrophysics**, and Earth geodesy onto real coordinates, altitudes, redshifts, and published catalogs. Every quantitative output carries a formal **5-tier epistemic accuracy envelope** (`ScienceResult`) separating exact closed-form models, weak-field approximations, numerical integrators, illustrative visualizations, and hypothetical thought experiments.
 
@@ -38,7 +38,7 @@ node --test tests/*.test.mjs
 node tools/verify-cli.mjs
 ```
 
-- `node --test tests/*.test.mjs` runs all `37` unit, physics, accuracy, PWA, APK-tool, and UI/DOM integration test suites.
+- `node --test tests/*.test.mjs` runs all `38` unit, physics, accuracy, PWA, APK-tool, and UI/DOM integration test suites.
 - `node tools/verify-cli.mjs` audits all `40` benchmarks across SR, GR, Strong-Field Kerr/NS/GW, FLRW Cosmology, Astrophysics, Orbits, Astronomy, and Geodesy, plus `26` Jamshedpur corridors and Float64 precision safeguards.
 
 ## Offline Backup & GitHub CI Workflows

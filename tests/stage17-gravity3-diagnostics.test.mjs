@@ -134,5 +134,5 @@ test('Stage 17 (v2.5.0+) version, precache, manual, and README parity', () => {
   }
 
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(/v[23]\./.test(readme) && (readme.includes('19') || readme.includes('23')));
+  assert.ok(/v[2345]\./.test(readme) && (readme.includes('19') || readme.includes('23')));
 });

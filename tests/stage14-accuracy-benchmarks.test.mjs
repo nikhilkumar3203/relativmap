@@ -164,5 +164,5 @@ test('Stage 14 (v2.2.0) version, precache, manual, and README parity', () => {
   }
 
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(/v[23]\./.test(readme) && /\b2[1-9]\b|\b3[0-9]\b/.test(readme));
+  assert.ok(/v[2345]\./.test(readme) && /\b2[1-9]\b|\b3[0-9]\b/.test(readme));
 });
