@@ -86,6 +86,8 @@ test('every public physics and geo calculation returns a frozen valid ScienceRes
     engine.sr.aberrationAndBeaming(90, 0.6),
     engine.sr.minkowskiBoostGrid(0.8),
     engine.journeys.threePhaseJourney({ distance_m: engine.constants.ly.value, accel_ms2: engine.constants.g0.value, maxBeta: 0.5 }),
+    engine.gr.schwarzschildProperRadialDistance({ rInner_m: 1000, rOuter_m: 2000, rs_m: 1000 }),
+    engine.gr.gravitationalWaveBinaryQuadrupole({ m1Solar: 36, m2Solar: 29, separationOverRsTot: 3, distanceMpc: 410 }),
   ];
 
   for (const res of samples) {

@@ -138,6 +138,14 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   let showEclipseNewton = true;
   let orbitEll = 3.8;
   let orbitEcc = 0.3;
+  let gwPresetId = 'gw150914';
+  let gwSepOverRs = 3.0;
+  let gwDistMpc = 410;
+  const GW_PRESETS = [
+    { id: 'gw150914', label: 'GW150914 (36+29 M☉)', m1: 36, m2: 29, defaultSepRs: 3.0, defaultDistMpc: 410 },
+    { id: 'gw170817', label: 'GW170817 NS (1.46+1.27 M☉)', m1: 1.46, m2: 1.27, defaultSepRs: 3.5, defaultDistMpc: 40 },
+    { id: 'hulse-taylor', label: 'Hulse-Taylor Pulsar (1.44+1.39 M☉)', m1: 1.44, m2: 1.39, defaultSepRs: 230000, defaultDistMpc: 0.0064 },
+  ];
   const lensingRenderer = createOpticsRenderer(container.querySelector('#lensing-canvas'), engine.lensing, {
     onLensDrag(sx, sy) {
       lensSrcX = sx;
@@ -478,6 +486,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     const surfaceRatio = body.radius_m ? body.radius_m / rs_m : null;
 
     const clockRes = engine.gr.schwarzschildClockRate(r_m, rs_m);
+    const propRadRes = engine.gr.schwarzschildProperRadialDistance({ rInner_m: rs_m, rOuter_m: r_m, rs_m });
     const zRes = engine.gr.schwarzschildRedshift(r_m, rs_m);
     const shadowRes = engine.gr.shadowCriticalImpactParameter(rs_m);
     const flammRes = engine.gr.flammEmbeddingZ(r_m, rs_m);
@@ -553,6 +562,13 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         spinChi > 0 ? kerrRes : rsRes,
       ),
       makeMetricCard('Clock Rate dτ/dt∞', clockRes.value.dtauOverDt.toFixed(5), `Time slows ${clockRes.value.timeDilationFactor.toFixed(3)}x (static)`, 'exact', clockRes),
+      makeMetricCard(
+        'Proper Radial Δℓ (r_s→r)',
+        engine.units.formatDistance(propRadRes.value.properDistance_m, dOpts),
+        `Stretch ${propRadRes.value.stretchRatio.toFixed(3)}x vs coord Δr (${engine.units.formatDistance(propRadRes.value.coordDelta_m, dOpts)})`,
+        'gr',
+        propRadRes,
+      ),
       makeMetricCard(
         'Prograde ISCO',
         engine.units.formatDistance(kerrRes.value.progradeIsco_m, dOpts),
@@ -1054,10 +1070,58 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       </ul>
       <div class="metric-grid" id="gns-metrics"></div>
     </div>
+    <div class="card" id="ggw-card">
+      <div class="card-header">
+        <h2 class="card-title">Gravitational-Wave Binary Quadrupole Lab</h2>
+        <span id="ggw-badge"></span>
+      </div>
+      <ul class="guide-points">
+        <li><strong>Pick a compact binary or slide separation (<span class="mono">a / r<sub>s,tot</sub></span>):</strong> shrinking orbit diameter raises orbital chirp frequency (<span class="mono">f<sub>gw</sub> = 2f<sub>orb</sub></span>), quadrupole luminosity, and strain (<span class="mono">h<sub>0</sub></span>) toward merger!</li>
+      </ul>
+      <div class="pill-row" id="ggw-presets"></div>
+      <div class="field-grid" style="margin-top:10px;">
+        <div class="field">
+          <label for="ggw-sep">Separation: <span id="ggw-sep-lbl" class="mono">3.0 r_s</span></label>
+          <input id="ggw-sep" type="range" min="3" max="300" step="1" value="3" />
+        </div>
+        <div class="field">
+          <label for="ggw-dist">Distance: <span id="ggw-dist-lbl" class="mono">410 Mpc</span></label>
+          <input id="ggw-dist" type="range" min="1" max="1000" step="1" value="410" />
+        </div>
+      </div>
+      <div class="metric-grid" id="ggw-metrics" style="margin-top:10px;"></div>
+    </div>
   `;
   const gorbEll = orbitsControls.querySelector('#gorb-ell');
   const gorbEcc = orbitsControls.querySelector('#gorb-ecc');
   const gorbAnimBtn = orbitsControls.querySelector('#gorb-anim-btn');
+  const ggwPresetsEl = orbitsControls.querySelector('#ggw-presets');
+  const ggwSepInput = orbitsControls.querySelector('#ggw-sep');
+  const ggwDistInput = orbitsControls.querySelector('#ggw-dist');
+  for (const p of GW_PRESETS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pill-btn';
+    btn.dataset.gwid = p.id;
+    btn.textContent = p.label;
+    btn.addEventListener('click', () => {
+      gwPresetId = p.id;
+      gwSepOverRs = p.defaultSepRs;
+      gwDistMpc = p.defaultDistMpc;
+      ggwSepInput.value = String(Math.min(300, Math.round(gwSepOverRs)));
+      ggwDistInput.value = String(Math.max(1, Math.min(1000, Math.round(gwDistMpc))));
+      renderOrbits();
+    });
+    ggwPresetsEl.appendChild(btn);
+  }
+  ggwSepInput.addEventListener('input', () => {
+    gwSepOverRs = Number(ggwSepInput.value);
+    renderOrbits();
+  });
+  ggwDistInput.addEventListener('input', () => {
+    gwDistMpc = Number(ggwDistInput.value);
+    renderOrbits();
+  });
   gorbEll.addEventListener('input', () => { orbitEll = Number(gorbEll.value) / 10; renderOrbits(); });
   gorbEcc.addEventListener('input', () => { orbitEcc = Number(gorbEcc.value) / 100; renderOrbits(); });
   gorbAnimBtn.addEventListener('click', () => {
@@ -1096,6 +1160,31 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     nsMetrics.append(
       makeMetricCard('Visible Surface', `${(vis.value.visibleFraction * 100).toFixed(1)}%`, 'Flat space = 50.0%', 'gr', vis),
       makeMetricCard('Max Polar Angle', `${vis.value.psiMax_deg.toFixed(1)}°`, `+${vis.value.extraHorizonDeg.toFixed(1)}° past equator!`, 'exact', vis),
+    );
+
+    const gwPreset = GW_PRESETS.find((p) => p.id === gwPresetId) ?? GW_PRESETS[0];
+    const gwRes = engine.gr.gravitationalWaveBinaryQuadrupole({
+      m1Solar: gwPreset.m1,
+      m2Solar: gwPreset.m2,
+      separationOverRsTot: gwSepOverRs,
+      distanceMpc: gwDistMpc,
+    });
+    const gwVal = gwRes.value;
+    ggwPresetsEl.querySelectorAll('button').forEach((btn) => {
+      btn.className = `pill-btn ${btn.dataset.gwid === gwPreset.id ? 'active active-sr' : ''}`;
+    });
+    orbitsControls.querySelector('#ggw-sep-lbl').textContent = gwSepOverRs >= 1000 ? `${gwSepOverRs.toLocaleString('en-US')} r_s` : `${gwSepOverRs.toFixed(1)} r_s`;
+    orbitsControls.querySelector('#ggw-dist-lbl').textContent = gwDistMpc < 1 ? `${(gwDistMpc * 1000).toFixed(1)} kpc` : `${Math.round(gwDistMpc)} Mpc`;
+    const gwBadge = orbitsControls.querySelector('#ggw-badge');
+    gwBadge.innerHTML = '';
+    gwBadge.appendChild(inspector.makeBadgeButton(gwRes, 'Binary Gravitational-Wave Quadrupole Model'));
+    const gwMetrics = orbitsControls.querySelector('#ggw-metrics');
+    gwMetrics.innerHTML = '';
+    gwMetrics.append(
+      makeMetricCard('GW Freq (2·f_orb)', gwVal.gwFreq_hz >= 1 ? `${gwVal.gwFreq_hz.toFixed(2)} Hz` : `${gwVal.gwFreq_hz.toExponential(2)} Hz`, `Chirp Mc = ${gwVal.chirpMassSolar.toFixed(2)} M☉`, 'sr', gwRes),
+      makeMetricCard('Strain h₀', gwVal.strainAmplitude.toExponential(2), `L = ${gwVal.luminosity_W.toExponential(2)} W`, 'exact', gwRes),
+      makeMetricCard('Orbital Speed', `${(gwVal.vOverC * 100).toFixed(2)}% c`, gwVal.isStrongFieldRegime ? 'Near-ISCO weak-field warning' : 'Weak-field circular', gwVal.isStrongFieldRegime ? 'warn' : '', gwRes),
+      makeMetricCard('Merger Time τ', engine.units.formatDuration(gwVal.coalescenceTime_s), `a = ${engine.units.formatDistance(gwVal.separation_m, { auM: engine.constants.AU.value, lyM: engine.constants.ly.value })}`, 'gr', gwRes),
     );
   }
 

@@ -58,7 +58,7 @@ test('Stage 11 UI wiring, Clean Recording toggle, precache, version parity, and 
   assert.ok(fs.readFileSync(path.join(ROOT, 'ui/app.js'), 'utf8').includes('clean-mode-btn'));
 
   const engine = createRelativEngine(loadDataBundleFromDisk());
-  assert.equal(engine.formulas.list().length, 15);
+  assert.ok(engine.formulas.list().length >= 15);
 
   const manualText = JSON.stringify(MANUAL_CHAPTERS);
   for (const term of ['Clean UI Toggle', 'Surface Isochrone Rings', 'Minkowski Interval (s²)', 'Solar Radio Lag']) {

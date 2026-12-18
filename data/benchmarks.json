@@ -328,6 +328,32 @@
       "comparisonMode": "exact-match",
       "note": "Rindler hyperbolic legs (d_acc = 0.1499 ly each) + 0.7003 ly cruise at 0.50c yields 2.2772 yr ship proper time (2.5191 yr Earth).",
       "sourceRef": "Rindler hyperbolic motion + flat SR cruise leg"
+    },
+    {
+      "id": "gr-schwarzschild-proper-radial-2rs",
+      "title": "Schwarzschild Proper Radial Distance Stretch Ratio (r_s to 2 r_s)",
+      "category": "Strong-Field GR",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 2.295587,
+      "uncertainty": null,
+      "toleranceAbs": 0.0001,
+      "unit": "dimensionless",
+      "comparisonMode": "exact-match",
+      "note": "Exact spatial integral of dr/sqrt(1 - r_s/r) from r_s to 2*r_s equals sqrt(2) + acosh(sqrt(2)) = 2.295587 r_s.",
+      "sourceRef": "Schwarzschild (1916); MTW Ch. 23"
+    },
+    {
+      "id": "gr-gw-quadrupole-gw150914-isco",
+      "title": "GW150914-Scale Binary (36+29 Msun, 410 Mpc) Quadrupole GW Freq at ISCO",
+      "category": "Gravitational Waves",
+      "benchmarkOrigin": "theoretical-reference",
+      "publishedValue": 67.6488,
+      "uncertainty": null,
+      "toleranceAbs": 0.05,
+      "unit": "Hz",
+      "comparisonMode": "exact-match",
+      "note": "Circular Keplerian quadrupole emission f_gw = 2*f_orb at 3*r_s_tot (6*GM_tot/c^2) yields 67.65 Hz and h0 ~ 1.25e-21 inside LIGO chirp band.",
+      "sourceRef": "Peters & Mathews (1963); Abbott et al. (2016) PRL 116"
     }
   ]
 }

@@ -714,6 +714,24 @@ export const MODEL_PROVENANCE = Object.freeze({
     numericalMethod: 'Exact Rindler hyperbolic legs + SR cruise (falls back to triangle brachistochrone if D <= 2*d_acc)',
     uncertainty: 'Exact kinematics within idealized model assumptions.',
   },
+  'gr-schwarzschild-proper-radial': {
+    scientificLevel: 1,
+    formula: 'Delta_ell = (r2 - r1) + r_s*[1/(1+sqrt(1-r_s/r1)) - 1/(1+sqrt(1-r_s/r2)) + ln((sqrt(r2)+sqrt(r2-r_s))/(sqrt(r1)+sqrt(r1-r_s)))]',
+    variables: 'rInner_m, rOuter_m = Schwarzschild areal radii, r_s = 2*GM/c^2',
+    constantsUsed: 'c (via r_s)',
+    assumptions: 'Static Schwarzschild constant-t slice; radial physical rulers exceed coordinate separation near horizon.',
+    numericalMethod: 'Rationalized exact antiderivative avoiding Float64 cancellation when r >> r_s',
+    uncertainty: EXACT_FLOAT,
+  },
+  'gr-gw-quadrupole-circular-binary': {
+    scientificLevel: 2,
+    formula: 'Mc = (m1*m2)^(3/5)/(m1+m2)^(1/5); h0 = 4*(G*Mc)^(5/3)*(pi*f_gw)^(2/3)/(c^4*D); L = 32/5*(G^4*M^3*mu^2)/(c^5*a^5)',
+    variables: 'm1, m2 (Msun), a = orbital separation (m), D = luminosity distance (Mpc), f_gw = 2*f_orb',
+    constantsUsed: 'GM_sun, G, c, pc',
+    assumptions: 'Circular Newtonian binary quadrupole order; sky/inclination averaged; deviations grow for a <= 3*r_s_tot near merger.',
+    numericalMethod: 'Closed-form Peters-Mathews (1963) leading quadrupole algebra',
+    uncertainty: 'Order-accurate weak-field binary strain; exact within Peters circular quadrupole limit.',
+  },
 });
 
 export function resolveModelProvenance({

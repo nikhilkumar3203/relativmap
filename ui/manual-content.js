@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '2.4.0';
+export const MANUAL_VERSION = '2.5.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -118,7 +118,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: '4. Verify',
-            detail: 'Tap Re-run Live to watch all 25 published benchmarks pass right on your device.',
+            detail: 'Tap Re-run Live to watch all 27 published benchmarks pass right on your device.',
           },
         ],
       },
@@ -324,6 +324,10 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Compare Earth, Sun, White Dwarf (0.6 M☉), Neutron Star (1.4 M☉, 10 km), Sagittarius A*, M87*, OR switch to Custom BH to slide any black-hole mass from 0.5 M☉ up to 10¹⁰ M☉.',
           },
           {
+            term: 'Proper Radial Distance Δℓ vs Coordinate Δr',
+            detail: 'Evaluates the exact static Schwarzschild proper spatial integral Δℓ = ∫ dr/√(1−r_s/r) from horizon r_s out to observer radius r, showing curved spatial stretching (e.g. 2.296× between r_s and 2 r_s) without Float64 cancellation.',
+          },
+          {
             term: 'Kerr Spin χ, ZAMO Frame Drag & Horizon Tides',
             detail: 'Slide Kerr spin χ from 0 (static) up to 0.998 (Gargantua-class) to watch outer horizon r_+, prograde photon ring, and ISCO shrink inward, inspect clockwise ZAMO frame-dragging ω(r) swirl inside the ergosphere, and test whether a 2 m astronaut spaghettifies outside r_s (stellar BH) or crosses safely (M87*).',
           },
@@ -383,6 +387,10 @@ export const MANUAL_CHAPTERS = Object.freeze([
           {
             term: 'Beloborodov (2002) Neutron Star',
             detail: 'Shows why ~85.2% of a 1.4 M☉, 10 km neutron star surface (ψ_max = 134.8°) is visible from a single side instead of flat-space 50%.',
+          },
+          {
+            term: 'Gravitational-Wave Binary Quadrupole Lab',
+            detail: 'Explore GW150914 (36+29 M☉), GW170817 neutron stars, and the Hulse–Taylor pulsar via Peters–Mathews circular quadrupole math: sweep separation a/r_s and distance D (Mpc) to inspect chirp mass Mc, f_gw = 2 f_orb, strain amplitude h₀, GW luminosity, and merger time τ.',
           },
         ],
       },
@@ -464,7 +472,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
     title: 'Verify, Home City & Constants',
     workspace: 'verify',
       guidePoints: [
-        'Verify lets you independently check RelativMap’s live pure core/ physics engine against 25 published and analytical benchmarks across SR, GR, Strong-Field Kerr/NS, Orbits, Astronomy, and WGS84 Geodesy.',
+        'Verify lets you independently check RelativMap’s live pure core/ physics engine against 27 published and analytical benchmarks across SR, GR, Strong-Field Kerr/NS/GW, Orbits, Astronomy, and WGS84 Geodesy.',
         'Customize your Home city and personal gazetteer right here without granting location permission.',
       ],
     sections: [
@@ -472,8 +480,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: 'Published Experiment Benchmarks',
         items: [
           {
-            term: 'Re-run Live (25 Checks + Bias Diagnostics)',
-            detail: 'Recalculates GPS, ISS, JILA 1 mm, NIST 33 cm, Everest, Gravity Probe A, Eddington 1919, Mercury precession, muons, equatorial AND 38°N multi-leg Hafele–Keating flights, SR velocity addition, transverse Doppler, relativistic aberration/headlight cone, 3-phase spacecraft proper time, Kerr ISCO, Beloborodov NS bending, RK4 orbit convergence, Moon echo, WGS84 spin, Vincenty ellipsoidal geodesy (Flinders–Buninyong), and Somigliana polar normal gravity right in your browser, showing explicit origin tags and bias notes.',
+            term: 'Re-run Live (27 Checks + Bias Diagnostics)',
+            detail: 'Recalculates GPS, ISS, JILA 1 mm, NIST 33 cm, Everest, Gravity Probe A, Eddington 1919, Mercury precession, muons, equatorial AND 38°N multi-leg Hafele–Keating flights, SR velocity addition, transverse Doppler, relativistic aberration/headlight cone, 3-phase spacecraft proper time, Kerr ISCO, Schwarzschild proper radial distance stretch, GW150914 quadrupole chirp frequency, Beloborodov NS bending, RK4 orbit convergence, Moon echo, WGS84 spin, Vincenty ellipsoidal geodesy (Flinders–Buninyong), and Somigliana polar normal gravity right in your browser.',
           },
           {
             term: 'PASS / FAIL Tags',

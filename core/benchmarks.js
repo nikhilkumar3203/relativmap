@@ -127,6 +127,19 @@ export function runAllBenchmarks(engine, benchmarksData) {
       });
       return { computed: res.value.properTime_s / constants.julian_year_s.value, result: res };
     },
+    'gr-schwarzschild-proper-radial-2rs': () => {
+      const res = gr.schwarzschildProperRadialDistance({ rInner_m: 1000, rOuter_m: 2000, rs_m: 1000 });
+      return { computed: res.value.stretchRatio, result: res };
+    },
+    'gr-gw-quadrupole-gw150914-isco': () => {
+      const res = gr.gravitationalWaveBinaryQuadrupole({
+        m1Solar: 36,
+        m2Solar: 29,
+        separationOverRsTot: 3.0,
+        distanceMpc: 410,
+      });
+      return { computed: res.value.gwFreq_hz, result: res };
+    },
   };
 
   const results = (benchmarksData.benchmarks ?? []).map((spec) => {

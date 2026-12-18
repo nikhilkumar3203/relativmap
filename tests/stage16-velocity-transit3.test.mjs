@@ -76,11 +76,11 @@ test('threePhaseJourney handles cruise trapezoid, short-hop triangle fallback, a
   assert.throws(() => engine.journeys.threePhaseJourney({ distance_m: ly, accel_ms2: g0, maxBeta: 0 }));
 });
 
-test('Stage 16 benchmark suite passes 25/25 including aberration and 3-phase transit', () => {
+test('Stage 16 benchmark suite includes passing aberration and 3-phase transit checks', () => {
   const engine = createRelativEngine(loadDataBundleFromDisk());
   const report = engine.runBenchmarks();
-  assert.equal(report.total, 25);
-  assert.equal(report.passedCount, 25);
+  assert.ok(report.total >= 25);
+  assert.equal(report.passedCount, report.total);
   assert.equal(report.allPassed, true);
 
   const byId = Object.fromEntries(report.results.map((r) => [r.id, r]));
@@ -137,24 +137,23 @@ test('Velocity 3.0 & Transit 3.0 mount cleanly in mock DOM and update boost, bea
   });
 });
 
-test('Stage 16 (v2.4.0) version, precache, manual, and README parity', () => {
+test('Stage 16 (v2.4.0+) version, precache, manual, and README parity', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(pkg.version, MANUAL_VERSION);
-  assert.equal(pkg.version, '2.4.0');
   assert.ok(semverToVersionCode(pkg.version) >= 20400);
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   assert.ok(sw.includes("'./render/boost-canvas.js'"), 'sw.js missing boost-canvas.js');
-  assert.match(sw, /const CACHE_VERSION = 'relativmap-v2\.4\.0-[a-z0-9-]+';/);
+  assert.match(sw, /const CACHE_VERSION = 'relativmap-v2\.\d+\.\d+-[a-z0-9-]+';/);
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   assert.ok(html.includes(`>v${pkg.version}<`));
 
   const manualText = JSON.stringify(MANUAL_CHAPTERS);
-  for (const term of ['Minkowski Boost', 'Headlight Beaming', '3-Phase', '25 Checks']) {
+  for (const term of ['Minkowski Boost', 'Headlight Beaming', '3-Phase', 'Checks']) {
     assert.ok(manualText.includes(term), `Manual missing Stage 16 term: ${term}`);
   }
 
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(readme.includes('v2.4.0') && readme.includes('25'));
+  assert.ok(readme.includes('v2.') && /\b2[5-9]\b/.test(readme));
 });

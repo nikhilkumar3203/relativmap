@@ -141,6 +141,42 @@ const FORMULA_ENTRIES = Object.freeze([
     caveat: 'Ideal zero-tank reaction drive in flat SR; storing log₁₀(M₀/M_f) = (Δη/β_e)/ln(10) prevents Infinity overflow.',
     tier: ACCURACY_TIERS.EXACT_MODEL,
   },
+  {
+    id: 'opt-aberration-beaming',
+    category: 'Optical & Spectrum',
+    name: 'Relativistic Aberration & Headlight Beaming',
+    equation: "tan(θ′/2) = e^(−η)·tan(θ/2),   δ = γ(1 + β cosθ),   I′/I = δ⁴",
+    variables: 'θ = rest-frame emission angle (0° ahead), β = v/c, δ = Doppler factor',
+    caveat: 'Entire forward emitter hemisphere crowds into half-angle cone sin θ_cone = 1/γ as β → 1.',
+    tier: ACCURACY_TIERS.EXACT_MODEL,
+  },
+  {
+    id: 'geo-vincenty-somigliana',
+    category: 'WGS84 Geodesy',
+    name: 'WGS84 Vincenty Geodesic & Somigliana Gravity g(φ)',
+    equation: 'γ₀(φ) = γ_e·(1 + k·sin²φ) / √(1 − e²·sin²φ)',
+    variables: 'γ_e = 9.7803253 m/s², k = 0.00193185, e² = 0.00669438 (WGS84)',
+    caveat: 'Oblate Earth adds +12–20 km on long geodesics vs mean-sphere Haversine while shifting surface g from 9.780 to 9.832 m/s².',
+    tier: ACCURACY_TIERS.EXACT_MODEL,
+  },
+  {
+    id: 'gr-proper-radial-distance',
+    category: 'Strong-Field & Kerr',
+    name: 'Schwarzschild Proper Radial Distance Integral',
+    equation: 'Δℓ = ∫ dr / √(1 − r_s/r) = Δr + r_s·[…]',
+    variables: 'r_s = 2·GM/c², Δr = r₂ − r₁ coordinate span (m)',
+    caveat: 'Curved spatial rulers exceed coordinate Δr by +29.6% between r_s and 2 r_s (exact Float64 excess formula avoids cancellation).',
+    tier: ACCURACY_TIERS.EXACT_MODEL,
+  },
+  {
+    id: 'gr-gw-quadrupole',
+    category: 'Strong-Field & Kerr',
+    name: 'Compact-Binary Gravitational-Wave Quadrupole Strain',
+    equation: 'h₀ = 4·(G·M_c)^(5/3)·(π·f_gw)^(2/3) / (c⁴·D),   M_c = (m₁m₂)^(3/5)/(m₁+m₂)^(1/5)',
+    variables: 'M_c = chirp mass, f_gw = 2·f_orb, D = luminosity distance (Mpc)',
+    caveat: 'Leading Peters–Mathews circular quadrupole approximation; strong-field inspiral near ISCO (a ≈ 3 r_s) deviates from post-Newtonian merger waves.',
+    tier: ACCURACY_TIERS.WEAK_FIELD_APPROX,
+  },
 ]);
 
 export function createFormulasModule() {

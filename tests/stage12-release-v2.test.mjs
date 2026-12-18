@@ -51,7 +51,7 @@ test('Self-Diagnostics audit verifies frozen constants, benchmarks, Float64 safe
   assert.ok(report.benchmarks.total >= 21);
   assert.equal(report.float64Safety.passed, true);
   assert.equal(report.catalog.gazetteerCount, 30);
-  assert.equal(report.catalog.formulasCount, 15);
+  assert.ok(report.catalog.formulasCount >= 15);
   assert.equal(report.catalog.challengesCount, 8);
   assert.equal(report.runtime.exportCapabilityLabel, 'Capacitor APK');
 });

@@ -17,7 +17,10 @@ export function createGrModule(constants) {
   const c = constants.c.value;
   const c2 = c * c;
   const c3 = c2 * c;
+  const c4 = c2 * c2;
+  const c5 = c3 * c2;
   const G = constants.G.value;
+  const pcM = constants.pc.value;
   const g0 = constants.g0.value;
   const muEarth = constants.GM_earth.value;
   const rEarthEq = constants.R_earth_eq.value;
@@ -832,6 +835,146 @@ export function createGrModule(constants) {
     });
   }
 
+  /**
+   * Exact static Schwarzschild proper radial distance integral between rInner_m >= r_s
+   * and rOuter_m >= rInner_m along a constant-t equatorial slice:
+   *   Delta_ell = integral(dr / sqrt(1 - r_s/r))
+   * Uses rationalized algebraic excess formula to prevent Float64 cancellation when r >> r_s.
+   */
+  function schwarzschildProperRadialDistance({ rInner_m, rOuter_m, rs_m }) {
+    assertPositive(rs_m, 'rs_m');
+    assertPositive(rInner_m, 'rInner_m');
+    assertPositive(rOuter_m, 'rOuter_m');
+    if (rInner_m < rs_m) {
+      throw new PhysicsValidationError(
+        'INSIDE_EVENT_HORIZON',
+        `rInner_m (${rInner_m} m) must be >= Schwarzschild radius r_s (${rs_m} m)`,
+        { field: 'rInner_m', value: rInner_m, min: rs_m },
+      );
+    }
+    if (rOuter_m < rInner_m) {
+      throw new PhysicsValidationError(
+        'OUT_OF_RANGE',
+        `rOuter_m (${rOuter_m} m) must be >= rInner_m (${rInner_m} m)`,
+        { field: 'rOuter_m', value: rOuter_m, min: rInner_m },
+      );
+    }
+
+    const coordDelta_m = rOuter_m - rInner_m;
+    const xIn = rs_m / rInner_m;
+    const xOut = rs_m / rOuter_m;
+    const sqIn = Math.sqrt(Math.max(0, 1 - xIn));
+    const sqOut = Math.sqrt(Math.max(0, 1 - xOut));
+    const algTerm = (1 / (1 + sqIn) - 1 / (1 + sqOut));
+    const logTerm = Math.log((Math.sqrt(rOuter_m) + Math.sqrt(Math.max(0, rOuter_m - rs_m))) / (Math.sqrt(rInner_m) + Math.sqrt(Math.max(0, rInner_m - rs_m))));
+    const spatialExcess_m = rs_m * (algTerm + logTerm);
+    const properDistance_m = coordDelta_m + spatialExcess_m;
+    const stretchRatio = coordDelta_m > 0 ? properDistance_m / coordDelta_m : 1 / sqOut;
+
+    return createScienceResult({
+      value: {
+        rInner_m,
+        rOuter_m,
+        rs_m,
+        coordDelta_m,
+        properDistance_m,
+        spatialExcess_m,
+        stretchRatio,
+      },
+      unit: 'm',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      scientificLevel: 1,
+      model: 'gr-schwarzschild-proper-radial',
+      validRange: 'rOuter_m >= rInner_m >= r_s (static Schwarzschild constant-t slice)',
+      approximationNote: 'Closed-form proper spatial distance integral dr / sqrt(1 - r_s/r); diverges logarithmically from coordinate (rOuter - rInner) near r_s.',
+      sourceRef: 'Schwarzschild (1916); Misner, Thorne & Wheeler Ch. 23',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
+  /**
+   * Leading-order Peters & Mathews (1963) circular compact-binary gravitational-wave
+   * quadrupole radiation estimator: chirp mass, orbital/GW frequencies, strain h0 at D,
+   * quadrupole luminosity L_gw, and circular merger coalescence time tau_merge.
+   */
+  function gravitationalWaveBinaryQuadrupole({
+    m1Solar = 36,
+    m2Solar = 29,
+    separation_m = null,
+    separationOverRsTot = 3.0,
+    distanceMpc = 410,
+  } = {}) {
+    assertPositive(m1Solar, 'm1Solar');
+    assertPositive(m2Solar, 'm2Solar');
+    assertPositive(distanceMpc, 'distanceMpc');
+
+    const totalMassSolar = m1Solar + m2Solar;
+    const gm1 = m1Solar * muSun;
+    const gm2 = m2Solar * muSun;
+    const gmTot = gm1 + gm2;
+    const rsTot_m = (2 * gmTot) / c2;
+
+    let a_m;
+    if (separation_m !== null && separation_m !== undefined) {
+      assertPositive(separation_m, 'separation_m');
+      a_m = separation_m;
+    } else {
+      assertPositive(separationOverRsTot, 'separationOverRsTot');
+      a_m = separationOverRsTot * rsTot_m;
+    }
+
+    if (a_m < rsTot_m) {
+      throw new PhysicsValidationError(
+        'INSIDE_EVENT_HORIZON',
+        `Binary separation (${a_m.toExponential(3)} m) must exceed combined r_s (${rsTot_m.toExponential(3)} m)`,
+        { field: 'separation_m', value: a_m, min: rsTot_m },
+      );
+    }
+
+    const chirpMassSolar = Math.pow(m1Solar * m2Solar, 0.6) / Math.pow(totalMassSolar, 0.2);
+    const gmChirp = chirpMassSolar * muSun;
+    const orbitalFreq_hz = Math.sqrt(gmTot / (a_m * a_m * a_m)) / (2 * Math.PI);
+    const gwFreq_hz = 2 * orbitalFreq_hz;
+    const distance_m = distanceMpc * 1e6 * pcM;
+
+    const strainAmplitude =
+      (4 * Math.pow(gmChirp, 5 / 3) * Math.pow(Math.PI * gwFreq_hz, 2 / 3)) / (c4 * distance_m);
+    const luminosity_W =
+      (32 / 5) * ((gm1 * gm1 * gm2 * gm2 * gmTot) / (G * c5 * Math.pow(a_m, 5)));
+    const orbitalSpeed_ms = Math.sqrt(gmTot / a_m);
+    const vOverC = orbitalSpeed_ms / c;
+    const coalescenceTime_s = (5 * c5 * Math.pow(a_m, 4)) / (256 * gm1 * gm2 * gmTot);
+
+    return createScienceResult({
+      value: {
+        m1Solar,
+        m2Solar,
+        totalMassSolar,
+        chirpMassSolar,
+        rsTot_m,
+        separation_m: a_m,
+        separationOverRsTot: a_m / rsTot_m,
+        distanceMpc,
+        orbitalFreq_hz,
+        gwFreq_hz,
+        strainAmplitude,
+        luminosity_W,
+        orbitalSpeed_ms,
+        vOverC,
+        coalescenceTime_s,
+        isStrongFieldRegime: a_m <= 6 * rsTot_m,
+      },
+      unit: 'dimensionless',
+      tier: ACCURACY_TIERS.WEAK_FIELD_APPROX,
+      scientificLevel: 2,
+      model: 'gr-gw-quadrupole-circular-binary',
+      validRange: 'Circular Newtonian-orbit quadrupole approximation (strong-field inspiral & ringdown deviate near ISCO a ~ 3*r_s)',
+      approximationNote: 'Leading Peters-Mathews (1963) circular quadrupole radiation h0 = 4*(G*Mc)^(5/3)*(pi*f_gw)^(2/3)/(c^4*D); omits eccentricity, inclination cos(i), and numerical-relativity merger corrections.',
+      sourceRef: 'Peters & Mathews (1963) Phys. Rev. 131, 435; Abbott et al. (2016) PRL 116, 061102',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
   return Object.freeze({
     schwarzschildRadius,
     schwarzschildRadiusFromGM,
@@ -840,6 +983,8 @@ export function createGrModule(constants) {
     shadowCriticalImpactParameter,
     schwarzschildClockRate,
     schwarzschildRedshift,
+    schwarzschildProperRadialDistance,
+    gravitationalWaveBinaryQuadrupole,
     gravitationalPotentialDiff,
     weakFieldHeightClockShift,
     evaluateHeightClockDelta,
