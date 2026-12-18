@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '3.1.0';
+export const MANUAL_VERSION = '3.2.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -545,12 +545,47 @@ export const MANUAL_CHAPTERS = Object.freeze([
   }),
 
   Object.freeze({
+    id: 'observatory',
+    label: 'Observatory',
+    title: 'Observatory — Stars, HR Diagram & Evolution',
+    workspace: 'observatory',
+    guidePoints: [
+      'Explore 26 benchmark stars from Gaia DR3, Hipparcos, and IAU 2015 nominal scales on an interactive Hertzsprung–Russell diagram.',
+      'Observed/catalog measurements stay visibly separate from dashed theoretical ZAMS tracks, model-estimated ages, and L5 qualitative evolution simulations.',
+    ],
+    sections: [
+      {
+        heading: '1. Stellar Observatory & HR Diagram',
+        items: [
+          {
+            term: 'Luminosity-Class Filters & Star A vs. Star B Compare',
+            detail: 'Filter by Main Sequence, Giants, Supergiants, or White Dwarfs; inspect Stefan–Boltzmann L = 4πR²σT⁴, Wien color peak, surface gravity log g, mean density, extinction-free distance modulus (m − M), and compare ratios side by side.',
+          },
+          {
+            term: 'Observed Points vs. Theoretical Evolutionary Tracks',
+            detail: 'Toggle dashed theoretical ZAMS and 1 M☉ post-MS paths over solid catalog star dots; check each star’s Data-Quality tag (DIRECTLY OBSERVED, CATALOG REPORTED, MODEL EST.) before interpreting radii or ages.',
+          },
+        ],
+      },
+      {
+        heading: '2. Stellar Evolution Pathway Simulator',
+        items: [
+          {
+            term: 'Initial Mass Branching (0.04–50 M☉)',
+            detail: 'Scrub initial stellar mass across Brown Dwarfs (<0.08 M☉), Red Dwarfs (<0.5 M☉), Planetary Nebula + White Dwarfs (0.5–8 M☉), Core-Collapse Neutron Stars (8–20 M☉), and Black Holes (>20 M☉). Labeled L5 Educational simulation.',
+          },
+        ],
+      },
+    ],
+  }),
+
+  Object.freeze({
     id: 'verify',
     label: 'Verify',
     title: 'Verify, Home City & Constants',
     workspace: 'verify',
       guidePoints: [
-        'Verify lets you independently check RelativMap’s live pure core/ physics engine against 33 published and analytical benchmarks across SR, GR, Strong-Field Kerr/NS/GW, Cosmology (FLRW & Horizons), Orbits, Astronomy, and WGS84 Geodesy.',
+        'Verify lets you independently check RelativMap’s live pure core/ physics engine against 40 published and analytical benchmarks across SR, GR, Strong-Field Kerr/NS/GW, Cosmology (FLRW & Horizons), Astrophysics, Orbits, Astronomy, and WGS84 Geodesy.',
         'Customize your Home city and personal gazetteer right here without granting location permission.',
       ],
     sections: [

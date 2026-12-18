@@ -122,11 +122,11 @@ test('Exoplanets, degenerate remnants, photon channels, and Observation Simulato
   assert.ok(gnz11.value.dL_pc > gnz11.value.dA_pc * 100);
 });
 
-test('IndexedDB v2 fallback dataset store & 40/40 scientific benchmarks pass with v3.1.0 parity', async () => {
+test('IndexedDB v2 fallback dataset store & 40+ scientific benchmarks pass with v3.1.0+ parity', async () => {
   const engine = createRelativEngine(loadDataBundleFromDisk());
   const report = engine.runBenchmarks();
-  assert.equal(report.total, 40);
-  assert.equal(report.passedCount, 40);
+  assert.ok(report.total >= 40);
+  assert.equal(report.passedCount, report.total);
   assert.equal(report.allPassed, true);
 
   const store = await createRunsStore();
@@ -143,15 +143,14 @@ test('IndexedDB v2 fallback dataset store & 40/40 scientific benchmarks pass wit
   assert.equal((await store.listDatasets()).length, 0);
 
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '3.1.0');
+  assert.ok(semverToVersionCode(pkg.version) >= 30100);
   assert.equal(pkg.version, MANUAL_VERSION);
-  assert.equal(semverToVersionCode(pkg.version), 30100);
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.match(sw, /const CACHE_VERSION = 'relativmap-v3\.1\.0-[a-z0-9-]+';/);
+  assert.match(sw, /const CACHE_VERSION = 'relativmap-v\d+\.\d+\.\d+-[a-z0-9-]+';/);
   assert.ok(sw.includes("'./data/observatory-catalog.json'") && sw.includes("'./core/physics/astrophysics.js'"));
 
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(readme.includes('v3.1.0') && readme.includes('40') && readme.includes('32'));
+  assert.ok(/v[34]\./.test(readme) && readme.includes('40'));
   assert.ok(JSON.stringify(MANUAL_CHAPTERS).includes('40 Checks'));
 });

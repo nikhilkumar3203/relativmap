@@ -1,0 +1,415 @@
+/**
+ * Workspace 6: Observatory (Astrophysics, Real Catalogs & Observations).
+ * Stage Obs-2 Foundation:
+ *  - Stars & HR Diagram: 26 Gaia/HIP2/IAU stars, interactive HR diagram distinguishing
+ *    catalog measurements vs theoretical ZAMS/post-MS tracks, Stefan-Boltzmann L,
+ *    surface gravity log g, distance modulus m-M, age caveats, and star comparison.
+ *  - Evolution Sim: Mass-dependent qualitative lifecycle branching (0.04..50 M_sun)
+ *    with explicit L5 EDUCATIONAL_VISUAL labels.
+ */
+
+import { createObservatoryRenderer } from '../render/observatory-canvas.js';
+import { exportVerticalCardPng } from '../render/card-exporter.js';
+import { escapeHtml } from './badges.js';
+
+export function mountObservatoryView(container, { engine, inspector, toast, exportDialog }) {
+  const stars = engine.astrophysics.stars;
+
+  container.innerHTML = `
+    <ul class="guide-points">
+      <li><strong>Choose an Observatory lab:</strong> <em>Stars &amp; HR</em> (explore real catalog stars on the Hertzsprung&ndash;Russell diagram &amp; compare pairs) or <em>Evolution Sim</em> (mass-dependent stellar lifecycles from Brown Dwarfs to Black Holes).</li>
+    </ul>
+    <div class="subtab-row" role="tablist" aria-label="Observatory modules">
+      <button type="button" class="subtab-btn active" data-osub="stars">Stars &amp; HR</button>
+      <button type="button" class="subtab-btn" data-osub="evolution">Evolution Sim</button>
+    </div>
+
+    <div class="split-layout">
+      <div>
+        <ul class="guide-points">
+          <li><strong>Hertzsprung&ndash;Russell Axes:</strong> hotter stars sit on the <strong>left</strong> (O/B blue) and cooler stars on the <strong>right</strong> (K/M red); brighter stars sit near the <strong>top</strong>. Dashed tracks show theoretical models separately from solid observed/catalog points.</li>
+        </ul>
+        <div class="canvas-stage spacetime-stage">
+          <canvas id="obs-canvas" aria-label="Interactive Hertzsprung-Russell diagram and stellar evolution trajectory"></canvas>
+        </div>
+        <div class="callout" id="obs-visual-callout" style="margin-top:8px;"></div>
+      </div>
+
+      <div class="list-stack">
+        <div id="obs-panel-stars" class="list-stack">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Stellar Observatory &amp; Comparison</h2>
+              <span id="obs-star-qbadge" class="badge-btn" style="pointer-events:none;"></span>
+            </div>
+            <ul class="guide-points">
+              <li><strong>Filter &amp; Select Stars:</strong> filter by luminosity class, inspect Star A telemetry + Stefan&ndash;Boltzmann luminosity, and pick Star B to compare ratios side by side.</li>
+              <li><strong>Provenance check:</strong> parallax distances and V magnitudes come from Gaia DR3 / Hipparcos catalogs, whereas ages and supergiant radii rely on stellar-evolution models.</li>
+            </ul>
+            <div class="pill-row" id="obs-star-filters" style="margin-bottom:8px;">
+              <button type="button" class="pill-btn active active-exact" data-sfilt="all">All Stars</button>
+              <button type="button" class="pill-btn" data-sfilt="ms">Main Seq.</button>
+              <button type="button" class="pill-btn" data-sfilt="giant">Giants</button>
+              <button type="button" class="pill-btn" data-sfilt="supergiant">Supergiants</button>
+              <button type="button" class="pill-btn" data-sfilt="wd">White Dwarfs</button>
+            </div>
+            <div class="field-grid">
+              <div class="field">
+                <label for="obs-star-a">Primary Star (A)</label>
+                <select id="obs-star-a"></select>
+              </div>
+              <div class="field">
+                <label for="obs-star-b">Compare Star (B)</label>
+                <select id="obs-star-b"></select>
+              </div>
+            </div>
+            <div class="pill-row" style="margin-top:8px;">
+              <label class="toggle-chip" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;">
+                <input id="obs-hr-tracks" type="checkbox" checked />
+                <span>Overlay Theoretical ZAMS &amp; 1 M<sub>&#9737;</sub> Track</span>
+              </label>
+              <span id="obs-star-badge"></span>
+            </div>
+            <div class="metric-grid" id="obs-star-metrics" style="margin-top:10px;"></div>
+            <div class="callout" id="obs-star-note" style="margin-top:10px;"></div>
+            <div class="btn-row" style="margin-top:10px;">
+              <button type="button" class="btn btn-primary" id="obs-export-star">Export 1080&times;1920 Star Card</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Star A vs. Star B Physical Comparison</h2>
+              <span id="obs-cmp-badge"></span>
+            </div>
+            <ul class="guide-points">
+              <li><strong>Why hot or massive stars burn out fast:</strong> Main-Sequence luminosity rises steeply (<span class="mono">L &propto; M<sup>3.5</sup></span>) so a 10 M<sub>&#9737;</sub> star burns hydrogen thousands of times faster than the Sun (<span class="mono">t<sub>MS</sub> &propto; M/L</span>).</li>
+            </ul>
+            <div class="metric-grid" id="obs-star-cmp-metrics"></div>
+          </div>
+        </div>
+
+        <div id="obs-panel-evolution" class="list-stack" style="display:none;">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Stellar Evolution Pathway Simulator</h2>
+              <span id="obs-evo-badge"></span>
+            </div>
+            <ul class="guide-points">
+              <li><strong>Choose Initial Mass (<span class="mono">0.04&ndash;50 M<sub>&#9737;</sub></span>):</strong> stars below <span class="mono">0.08 M<sub>&#9737;</sub></span> become Brown Dwarfs; Sun-like stars form Planetary Nebulae + White Dwarfs; stars above <span class="mono">8&ndash;20 M<sub>&#9737;</sub></span> trigger Core-Collapse Supernovae into Neutron Stars or Black Holes.</li>
+              <li><strong>Simplified Educational Model:</strong> ignores binary mass transfer and winds; real supernova/BH boundaries are non-monotonic.</li>
+            </ul>
+            <div class="field">
+              <label for="obs-evo-mass">Initial Stellar Mass: <span id="obs-evo-mass-lbl" class="mono" style="color:var(--color-exact);">1.00 M<sub>&#9737;</sub></span></label>
+              <input id="obs-evo-mass" type="range" min="0" max="1000" step="5" value="447" />
+            </div>
+            <div class="pill-row" id="obs-evo-mass-pills" style="margin-top:8px;">
+              <button type="button" class="pill-btn" data-emass="0.05">0.05 M☉ (BD)</button>
+              <button type="button" class="pill-btn" data-emass="0.2">0.20 M☉ (RD)</button>
+              <button type="button" class="pill-btn active active-exact" data-emass="1.0">1.0 M☉ (Sun)</button>
+              <button type="button" class="pill-btn" data-emass="5.0">5.0 M☉ (AGB)</button>
+              <button type="button" class="pill-btn" data-emass="12.0">12 M☉ (SN→NS)</button>
+              <button type="button" class="pill-btn" data-emass="35.0">35 M☉ (→BH)</button>
+            </div>
+            <div class="pill-row" id="obs-evo-stage-pills" style="margin-top:8px;"></div>
+            <div class="metric-grid" id="obs-evo-metrics" style="margin-top:10px;"></div>
+            <div class="callout warn" id="obs-evo-callout" style="margin-top:10px;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const canvas = container.querySelector('#obs-canvas');
+  const renderer = createObservatoryRenderer(canvas);
+  const starsPanel = container.querySelector('#obs-panel-stars');
+  const evoPanel = container.querySelector('#obs-panel-evolution');
+  const starASel = container.querySelector('#obs-star-a');
+  const starBSel = container.querySelector('#obs-star-b');
+  const tracksChk = container.querySelector('#obs-hr-tracks');
+  const evoMassSlider = container.querySelector('#obs-evo-mass');
+  const evoMassLbl = container.querySelector('#obs-evo-mass-lbl');
+  const evoStagePills = container.querySelector('#obs-evo-stage-pills');
+  const visualCallout = container.querySelector('#obs-visual-callout');
+
+  let activeSub = 'stars'; // 'stars' | 'evolution'
+  let starFilter = 'all';
+  let showTracks = true;
+  let evoMassSolar = 1.0;
+  let evoStageIdx = 1;
+
+  // Map 0..1000 logarithmically between 0.04 M_sun and 50 M_sun
+  const MIN_M = 0.04;
+  const MAX_M = 50.0;
+  const sliderToMass = (s) => MIN_M * Math.pow(MAX_M / MIN_M, s / 1000);
+  const massToSlider = (m) => Math.round((1000 * Math.log(Math.max(MIN_M, Math.min(MAX_M, m)) / MIN_M)) / Math.log(MAX_M / MIN_M));
+
+  function makeMetricCard(label, valueText, subText, cls, res) {
+    const box = document.createElement('div');
+    box.className = 'metric-box';
+    const top = document.createElement('div');
+    top.className = 'metric-top';
+    const lbl = document.createElement('span');
+    lbl.className = 'metric-label';
+    lbl.textContent = label;
+    top.append(lbl, res ? inspector.makeBadgeButton(res, label) : document.createElement('span'));
+    const val = document.createElement('div');
+    val.className = `metric-value ${cls || ''}`;
+    val.textContent = valueText;
+    const sub = document.createElement('div');
+    sub.className = 'metric-sub';
+    sub.textContent = subText;
+    box.append(top, val, sub);
+    return box;
+  }
+
+  function filteredStars() {
+    if (starFilter === 'ms') return stars.filter((s) => s.luminosityClass.includes('Main Sequence') || s.luminosityClass.includes('Subgiant'));
+    if (starFilter === 'giant') return stars.filter((s) => s.luminosityClass.includes('Giant') && !s.luminosityClass.includes('Supergiant'));
+    if (starFilter === 'supergiant') return stars.filter((s) => s.luminosityClass.includes('Supergiant'));
+    if (starFilter === 'wd') return stars.filter((s) => s.luminosityClass.includes('White Dwarf'));
+    return stars;
+  }
+
+  function populateStarDropdowns(starAId, starBId) {
+    const list = filteredStars();
+    const optsHtml = list.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} (${escapeHtml(s.spectralClass)})</option>`).join('');
+    const allHtml = stars.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} (${escapeHtml(s.spectralClass)})</option>`).join('');
+    starASel.innerHTML = optsHtml;
+    starBSel.innerHTML = allHtml;
+    if (list.some((s) => s.id === starAId)) {
+      starASel.value = starAId;
+    } else if (list[0]) {
+      starASel.value = list[0].id;
+      engine.bus.publish({ obsStarId: list[0].id });
+    }
+    starBSel.value = stars.some((s) => s.id === starBId) ? starBId : stars[1]?.id || stars[0].id;
+  }
+
+  function fmtSciSolar(val, unit = '') {
+    if (val >= 1e4 || val < 1e-3) return `${val.toExponential(2)}${unit ? ` ${unit}` : ''}`;
+    return `${val.toFixed(val >= 100 ? 1 : 3)}${unit ? ` ${unit}` : ''}`;
+  }
+
+  function updateStars() {
+    const snap = engine.bus.getSnapshot();
+    populateStarDropdowns(snap.obsStarId || 'sun', snap.obsCompareStarId || 'sirius-a');
+    const starA = engine.astrophysics.getStar(starASel.value) ?? stars[0];
+    const starB = engine.astrophysics.getStar(starBSel.value) ?? stars[1] ?? stars[0];
+
+    const sbA = engine.astrophysics.stefanBoltzmannLuminosity({ radius_solar: starA.radius_solar, teff_K: starA.teff_K });
+    const grA = engine.astrophysics.stellarSurfaceGravityAndDensity({ mass_solar: starA.mass_solar, radius_solar: starA.radius_solar });
+    const dmA = engine.astrophysics.magnitudeDistanceModulus({ distance_pc: starA.distance_pc, absMag: starA.absMag_V });
+
+    const sbB = engine.astrophysics.stefanBoltzmannLuminosity({ radius_solar: starB.radius_solar, teff_K: starB.teff_K });
+    const grB = engine.astrophysics.stellarSurfaceGravityAndDensity({ mass_solar: starB.mass_solar, radius_solar: starB.radius_solar });
+    const lifeA = starA.mass_solar >= 0.08 ? engine.astrophysics.mainSequenceLifetimeEstimate({ mass_solar: starA.mass_solar, luminosity_solar: starA.luminosity_solar }) : null;
+
+    const dqMeta = engine.accuracy.DATA_QUALITY_META[starA.qualityTag] ?? engine.accuracy.DATA_QUALITY_META.CATALOG_REPORTED;
+    const qBadgeEl = container.querySelector('#obs-star-qbadge');
+    qBadgeEl.textContent = dqMeta.label;
+    qBadgeEl.style.borderColor = dqMeta.colorHex;
+    qBadgeEl.style.color = dqMeta.colorHex;
+
+    const starBadgeSlot = container.querySelector('#obs-star-badge');
+    starBadgeSlot.innerHTML = '';
+    starBadgeSlot.appendChild(inspector.makeBadgeButton(sbA, `${starA.name} Stefan-Boltzmann & Structure`));
+
+    const distLy = (starA.distance_pc * engine.constants.pc.value) / engine.constants.ly.value;
+    const metricsEl = container.querySelector('#obs-star-metrics');
+    metricsEl.innerHTML = '';
+    metricsEl.append(
+      makeMetricCard('Mass & Radius', `${starA.mass_solar.toFixed(3)} M☉`, `R = ${fmtSciSolar(starA.radius_solar, 'R☉')} · ${starA.spectralClass}`, 'exact', grA),
+      makeMetricCard('Luminosity (SB vs Cat.)', `${fmtSciSolar(sbA.value.luminosity_solar, 'L☉')}`, `Catalog: ${fmtSciSolar(starA.luminosity_solar, 'L☉')} · T=${starA.teff_K} K`, 'sr', sbA),
+      makeMetricCard('Gravity log g & ρ', `${grA.value.logG_cgs.toFixed(3)} dex`, `${grA.value.g_overEarth >= 100 ? grA.value.g_overEarth.toExponential(1) : grA.value.g_overEarth.toFixed(2)} g⊕ · ρ=${fmtSciSolar(grA.value.meanDensity_g_cm3, 'g/cm³')}`, 'gr', grA),
+      makeMetricCard('Distance & Brightness', starA.id === 'sun' ? '1.000 AU (Sun)' : `${starA.distance_pc.toFixed(2)} pc (${distLy.toFixed(2)} ly)`, `V=${starA.appMag_V} · M_V=${starA.absMag_V} (d-mod=${dmA.value.appMag.toFixed(2)})`, 'exact', dmA),
+      makeMetricCard('Wien Peak & Color', `${Math.round(sbA.value.wienPeak_nm)} nm`, `${starA.luminosityClass} · Escape ${grA.value.escapeSpeed_km_s.toFixed(0)} km/s`, 'sr', sbA),
+      makeMetricCard(
+        'Age (Model Est.)',
+        starA.age_Gyr !== null ? `~${starA.age_Gyr < 0.1 ? `${(starA.age_Gyr * 1000).toFixed(1)} Myr` : `${starA.age_Gyr.toFixed(2)} Gyr`}` : 'Unconstrained',
+        lifeA ? `Fuel t_MS scale: ${lifeA.value.lifetime_Gyr >= 100 ? `${lifeA.value.lifetime_Gyr.toFixed(0)} Gyr` : `${lifeA.value.lifetime_Gyr.toFixed(2)} Gyr`} (${starA.ageType})` : starA.ageType,
+        starA.age_Gyr !== null ? 'gr' : 'warn',
+        lifeA ?? sbA,
+      ),
+    );
+
+    const errStr = starA.distance_err_pc ? ` ± ${starA.distance_err_pc} pc` : '';
+    container.querySelector('#obs-star-note').innerHTML = `<strong>[${escapeHtml(dqMeta.label)}]</strong> ${escapeHtml(starA.name)} (<span class="mono">${escapeHtml(starA.catalogId)}${errStr}</span>): ${escapeHtml(starA.note)}<br /><span class="muted-note">Ref: ${escapeHtml(starA.sourceRef)}</span>`;
+
+    // Comparison Star A vs B
+    const cmpBadge = container.querySelector('#obs-cmp-badge');
+    cmpBadge.innerHTML = '';
+    cmpBadge.appendChild(inspector.makeBadgeButton(grB, `${starB.name} Reference`));
+    const cmpMetrics = container.querySelector('#obs-star-cmp-metrics');
+    cmpMetrics.innerHTML = '';
+    cmpMetrics.append(
+      makeMetricCard('Mass Ratio (A / B)', `${(starA.mass_solar / starB.mass_solar).toFixed(3)}×`, `${starA.name} vs ${starB.name}`, 'exact', grA),
+      makeMetricCard('Radius Ratio (A / B)', `${fmtSciSolar(starA.radius_solar / starB.radius_solar)}×`, `A=${starA.radius_solar} R☉ · B=${starB.radius_solar} R☉`, 'sr', sbA),
+      makeMetricCard('Luminosity Ratio', `${fmtSciSolar(sbA.value.luminosity_solar / sbB.value.luminosity_solar)}×`, `ΔT = ${starA.teff_K - starB.teff_K >= 0 ? '+' : ''}${starA.teff_K - starB.teff_K} K`, 'gr', sbA),
+      makeMetricCard('Surface Gravity Ratio', `${fmtSciSolar(grA.value.g_ms2 / grB.value.g_ms2)}×`, `Δlog g = ${(grA.value.logG_cgs - grB.value.logG_cgs).toFixed(2)} dex`, '', grA),
+    );
+
+    if (activeSub === 'stars') {
+      visualCallout.className = 'callout exact';
+      visualCallout.innerHTML = `<strong>HR Diagram Selection:</strong> <strong>${escapeHtml(starA.name)}</strong> (${escapeHtml(starA.spectralClass)}, <span class="mono">${starA.teff_K} K</span>) vs. <strong>${escapeHtml(starB.name)}</strong> (${escapeHtml(starB.spectralClass)}, <span class="mono">${starB.teff_K} K</span>).`;
+      renderer.setState({
+        mode: 'hr',
+        stars,
+        starAId: starA.id,
+        starBId: starB.id,
+        showTracks,
+      });
+    }
+  }
+
+  function updateEvolution() {
+    evoMassLbl.textContent = `${evoMassSolar < 1 ? evoMassSolar.toFixed(2) : evoMassSolar.toFixed(1)} M☉`;
+    evoMassSlider.value = String(massToSlider(evoMassSolar));
+
+    container.querySelectorAll('#obs-evo-mass-pills [data-emass]').forEach((b) => {
+      const m = Number(b.dataset.emass);
+      b.className = `pill-btn ${Math.abs(m - evoMassSolar) / Math.max(0.05, m) < 0.04 ? 'active active-exact' : ''}`;
+    });
+
+    const trackRes = engine.astrophysics.stellarEvolutionTrack(evoMassSolar);
+    const track = trackRes.value;
+    if (evoStageIdx >= track.stages.length) evoStageIdx = track.stages.length - 1;
+    const stage = track.stages[evoStageIdx] ?? track.stages[0];
+
+    const evoBadge = container.querySelector('#obs-evo-badge');
+    evoBadge.innerHTML = '';
+    evoBadge.appendChild(inspector.makeBadgeButton(trackRes, 'Stellar Evolution Pathway (Educational Model)'));
+
+    evoStagePills.innerHTML = '';
+    track.stages.forEach((st, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `pill-btn ${idx === evoStageIdx ? 'active active-sr' : ''}`;
+      btn.textContent = `${idx + 1}. ${st.phase.split(' (')[0]}`;
+      btn.addEventListener('click', () => {
+        evoStageIdx = idx;
+        updateEvolution();
+      });
+      evoStagePills.appendChild(btn);
+    });
+
+    const evoMetrics = container.querySelector('#obs-evo-metrics');
+    evoMetrics.innerHTML = '';
+    evoMetrics.append(
+      makeMetricCard('Active Lifecycle Stage', stage.phase, `Duration scale: ${stage.ageLabel}`, 'sr', trackRes),
+      makeMetricCard('Approx. Radius & Temp', `${fmtSciSolar(stage.rSolar, 'R☉')}`, `T_eff ≈ ${Math.round(stage.teff_K).toLocaleString('en-US')} K`, 'gr', trackRes),
+      makeMetricCard('Luminosity Scale', `${fmtSciSolar(stage.lSolar, 'L☉')}`, `Regime: ${track.regimeId}`, 'exact', trackRes),
+      makeMetricCard('Final End Remnant', track.remnant.split(' (')[0], `Est. remnant mass ~${track.remnantMassSolar.toFixed(2)} M☉`, 'warn', trackRes),
+    );
+    container.querySelector('#obs-evo-callout').innerHTML = `<strong>[L5 EDUCATIONAL SIMULATION]</strong> Single isolated solar-metallicity pathway for <strong>${evoMassSolar.toFixed(2)} M<sub>&#9737;</sub></strong> &rarr; <strong>${escapeHtml(track.remnant)}</strong>. Real stars lose mass via metallicity-dependent winds and binary interactions.`;
+
+    if (activeSub === 'evolution') {
+      visualCallout.className = 'callout warn';
+      visualCallout.innerHTML = `<strong>Evolutionary Trajectory:</strong> Step ${evoStageIdx + 1}/${track.stages.length} (<strong>${escapeHtml(stage.phase)}</strong>) along a simplified qualitative pathway (not a Henyey 1D stellar evolution solver).`;
+      renderer.setState({
+        mode: 'evolution',
+        stars,
+        evoTrack: track,
+        evoStageIdx,
+      });
+    }
+  }
+
+  function update() {
+    updateStars();
+    updateEvolution();
+  }
+
+  function switchSub(sub) {
+    activeSub = sub;
+    container.querySelectorAll('[data-osub]').forEach((b) => b.classList.toggle('active', b.dataset.osub === sub));
+    starsPanel.style.display = sub === 'stars' ? 'flex' : 'none';
+    evoPanel.style.display = sub === 'evolution' ? 'flex' : 'none';
+    update();
+  }
+
+  container.querySelectorAll('[data-osub]').forEach((btn) => {
+    btn.addEventListener('click', () => switchSub(btn.dataset.osub));
+  });
+
+  container.querySelectorAll('#obs-star-filters [data-sfilt]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      starFilter = btn.dataset.sfilt;
+      container.querySelectorAll('#obs-star-filters [data-sfilt]').forEach((b) => {
+        b.className = `pill-btn ${b.dataset.sfilt === starFilter ? 'active active-exact' : ''}`;
+      });
+      update();
+    });
+  });
+
+  starASel.addEventListener('change', () => {
+    engine.bus.publish({ obsStarId: starASel.value });
+  });
+  starBSel.addEventListener('change', () => {
+    engine.bus.publish({ obsCompareStarId: starBSel.value });
+  });
+  tracksChk.addEventListener('change', () => {
+    showTracks = tracksChk.checked;
+    update();
+  });
+
+  evoMassSlider.addEventListener('input', () => {
+    evoMassSolar = sliderToMass(Number(evoMassSlider.value));
+    evoStageIdx = 1;
+    updateEvolution();
+  });
+
+  container.querySelectorAll('#obs-evo-mass-pills [data-emass]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      evoMassSolar = Number(btn.dataset.emass);
+      evoStageIdx = 1;
+      updateEvolution();
+    });
+  });
+
+  container.querySelector('#obs-export-star').addEventListener('click', async () => {
+    try {
+      const snap = engine.bus.getSnapshot();
+      const s = engine.astrophysics.getStar(snap.obsStarId) ?? stars[0];
+      const sb = engine.astrophysics.stefanBoltzmannLuminosity({ radius_solar: s.radius_solar, teff_K: s.teff_K }).value;
+      const gr = engine.astrophysics.stellarSurfaceGravityAndDensity({ mass_solar: s.mass_solar, radius_solar: s.radius_solar }).value;
+      const info = await exportVerticalCardPng({
+        title: `${s.name} (${s.spectralClass})`,
+        subtitle: `${s.luminosityClass} · ${s.catalogId}`,
+        tierLabel: 'CATALOG',
+        tierColor: '#38BDF8',
+        rows: [
+          { label: 'Mass / Radius', value: `${s.mass_solar} M☉ · ${s.radius_solar} R☉`, color: '#2DD4BF' },
+          { label: 'Surface Temp / Wien Peak', value: `${s.teff_K} K · ${Math.round(sb.wienPeak_nm)} nm`, color: '#E6EDF5' },
+          { label: 'Luminosity (Stefan-Boltzmann)', value: `${fmtSciSolar(sb.luminosity_solar, 'L☉')}`, color: '#F59E0B' },
+          { label: 'Gravity log g / Density', value: `${gr.logG_cgs.toFixed(2)} dex · ${fmtSciSolar(gr.meanDensity_g_cm3, 'g/cm³')}`, color: '#38BDF8' },
+        ],
+        footerNote: s.note,
+        sourceText: `RelativMap Observatory · ${s.sourceRef}`,
+        filename: `relativmap-star-${s.id}.png`,
+        exporter: exportDialog ? (opts) => exportDialog.exportFile(opts) : null,
+      });
+      if (info.method === 'download') {
+        toast?.(`Exported ${info.width}×${info.height} PNG (${Math.round(info.bytes / 1024)} KB)`);
+      }
+    } catch (err) {
+      toast?.(`Export failed: ${err.message}`);
+    }
+  });
+
+  engine.bus.subscribe((_, patch) => {
+    if ('obsStarId' in patch || 'obsCompareStarId' in patch) {
+      update();
+    }
+  });
+
+  update();
+
+  return {
+    onShow() {
+      renderer.resize();
+      update();
+    },
+    onHide() {},
+  };
+}

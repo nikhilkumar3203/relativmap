@@ -6,7 +6,7 @@
 import { deepFreeze } from './accuracy.js';
 import { PhysicsValidationError } from './errors.js';
 
-export const WORKSPACES = Object.freeze(['atlas', 'velocity', 'gravity', 'transit', 'cosmos', 'verify']);
+export const WORKSPACES = Object.freeze(['atlas', 'velocity', 'gravity', 'transit', 'cosmos', 'observatory', 'verify']);
 export const REFERENCE_CLOCKS = Object.freeze(['geoid', 'infinity']);
 export const REP_MODES = Object.freeze(['MEASUREMENT', 'OPTICAL']);
 
@@ -27,6 +27,12 @@ const ALLOWED_KEYS = new Set([
   'cosmoModelId',
   'cosmoRedshift',
   'cosmoCustomParams',
+  'obsStarId',
+  'obsCompareStarId',
+  'obsPlanetId',
+  'obsGalaxyId',
+  'obsExtremeId',
+  'obsEventId',
 ]);
 
 export function createExperimentBus(initialOverrides = {}) {
@@ -47,6 +53,12 @@ export function createExperimentBus(initialOverrides = {}) {
     cosmoModelId: 'planck-2018',
     cosmoRedshift: 1.0,
     cosmoCustomParams: null,
+    obsStarId: 'sun',
+    obsCompareStarId: 'sirius-a',
+    obsPlanetId: 'trappist-1-e',
+    obsGalaxyId: 'm87-galaxy',
+    obsExtremeId: 'sgr-a-star-ext',
+    obsEventId: 'gw170817',
     ...initialOverrides,
   };
 
@@ -92,6 +104,14 @@ export function createExperimentBus(initialOverrides = {}) {
           field: key,
           value,
         });
+      }
+      if (['obsStarId', 'obsCompareStarId', 'obsPlanetId', 'obsGalaxyId', 'obsExtremeId', 'obsEventId'].includes(key)) {
+        if (typeof value !== 'string' || !value.trim()) {
+          throw new PhysicsValidationError('INVALID_VALUE', `${key} must be a non-empty string`, {
+            field: key,
+            value,
+          });
+        }
       }
       if (key === 'cosmoRedshift') {
         if (typeof value !== 'number' || !Number.isFinite(value) || value <= -1) {
