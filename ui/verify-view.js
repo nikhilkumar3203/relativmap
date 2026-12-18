@@ -182,17 +182,23 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       const compStr = Math.abs(r.computed) < 1e-4 && r.computed !== 0 ? r.computed.toExponential(4) : r.computed.toFixed(4);
       const refStr = Math.abs(r.publishedValue) < 1e-4 && r.publishedValue !== 0 ? r.publishedValue.toExponential(4) : String(r.publishedValue);
       const tierMeta = engine.accuracy.ACCURACY_TIER_META[r.tier];
+      const originChip = r.benchmarkOrigin ? `<span class="muted-note mono">[${escapeHtml(r.benchmarkOrigin)}]</span>` : '';
+      const diagHtml = r.diagnosis
+        ? `<div class="muted-note" style="font-size:11px;margin-top:2px;color:${r.passed ? 'var(--color-gr)' : 'var(--color-warn)'};"><strong>Note:</strong> ${escapeHtml(r.diagnosis)}</div>`
+        : '';
       row.innerHTML = `
         <div class="bench-top">
-          <span class="bench-title">${escapeHtml(r.title)}</span>
+          <span class="bench-title">${escapeHtml(r.title)} ${originChip}</span>
           <span class="status-tag ${r.passed ? 'pass' : 'fail'}">${r.passed ? 'PASS' : 'FAIL'}</span>
         </div>
         <div class="mono" style="font-size:11.5px;color:var(--text-secondary);">
           computed: <strong style="color:var(--text-primary);">${escapeHtml(compStr)}</strong> ${escapeHtml(r.unit)}
           &nbsp;|&nbsp; ref: ${escapeHtml(refStr)}
+          &nbsp;|&nbsp; L${escapeHtml(r.scientificLevel ?? '?')}
           &nbsp;|&nbsp; <span class="badge-btn badge-${r.tier}" style="pointer-events:none;">${escapeHtml(tierMeta.label)}</span>
         </div>
         <div class="muted-note" style="font-size:11px;">${escapeHtml(r.note)} (${escapeHtml(r.sourceRef)})</div>
+        ${diagHtml}
       `;
       benchList.appendChild(row);
     }
@@ -386,7 +392,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
     }
   });
 
-  // 5-tier legend
+  // 5-tier legend + Formal Level 1..5 Scientific Classification
   const legendEl = container.querySelector('#ver-tier-legend');
   for (const id of Object.keys(engine.accuracy.ACCURACY_TIERS)) {
     const meta = engine.accuracy.ACCURACY_TIER_META[id];
@@ -400,6 +406,24 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       <div class="muted-note">${escapeHtml(meta.description)}</div>
     `;
     legendEl.appendChild(row);
+  }
+  if (engine.accuracy.SCIENTIFIC_LEVELS) {
+    const lvlHdr = document.createElement('div');
+    lvlHdr.className = 'callout exact';
+    lvlHdr.style.marginTop = '8px';
+    lvlHdr.innerHTML = '<strong>Formal Scientific Classification (Levels 1–5):</strong> Every badge inspector lists the calculation level, formula, constants, assumptions, numerical method, and uncertainty.';
+    legendEl.appendChild(lvlHdr);
+    for (const lvl of Object.values(engine.accuracy.SCIENTIFIC_LEVELS)) {
+      const row = document.createElement('div');
+      row.className = 'bench-row';
+      row.innerHTML = `
+        <div class="bench-top">
+          <span class="bench-title mono">${escapeHtml(lvl.title)}</span>
+        </div>
+        <div class="muted-note">${escapeHtml(lvl.description)}</div>
+      `;
+      legendEl.appendChild(row);
+    }
   }
 
   // Constants inspector (with live offline search)

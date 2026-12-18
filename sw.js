@@ -3,7 +3,7 @@
  * Bump CACHE_VERSION whenever static files change so clients update cleanly.
  */
 
-const CACHE_VERSION = 'relativmap-v2.1.0-release';
+const CACHE_VERSION = 'relativmap-v2.2.0-release';
 
 const PRECACHE_ASSETS = [
   './',
@@ -23,6 +23,7 @@ const PRECACHE_ASSETS = [
   './data/cosmic-bodies.json',
   './data/countries-110m.json',
   './core/errors.js',
+  './core/provenance.js',
   './core/accuracy.js',
   './core/units.js',
   './core/bus.js',

@@ -52,6 +52,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
 
   let activeSub = 'voyages';
   let selectedDestId = 'proxima-centauri';
+  let selectedTripMode = 'brach';
   let accelG = 1.0;
   let selectedDriveId = 'photon';
   let twinDistLy = 4.0;
@@ -109,7 +110,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
         <span id="tv-badge"></span>
       </div>
       <ul class="guide-points">
-        <li><strong>Pick a destination &amp; acceleration:</strong> models accelerating halfway and braking halfway (flip-and-burn). Tap any row below to load it.</li>
+        <li><strong>Pick a destination, trip profile &amp; acceleration:</strong> switch between <em>Flip-and-Burn Brachistochrone</em> and steady <em>Constant Cruise Speed</em> (inertial flat SR).</li>
         <li><strong>Save / Export / Share:</strong> save snapshots to offline IndexedDB, download a 1080&times;1920 PNG poster card, or tap <em>Share / Preview</em> for reliable saving inside Android APKs.</li>
       </ul>
       <div class="field-grid">
@@ -118,13 +119,24 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
           <select id="tv-dest"></select>
         </div>
         <div class="field">
+          <label for="tv-trip-mode">Trajectory Profile</label>
+          <select id="tv-trip-mode">
+            <option value="brach">Flip-and-Burn (Accel/Brake)</option>
+            <option value="cruise-50">Constant Cruise (0.50c)</option>
+            <option value="cruise-80">Constant Cruise (0.80c)</option>
+            <option value="cruise-95">Constant Cruise (0.95c)</option>
+          </select>
+        </div>
+      </div>
+      <div class="field-grid" style="margin-top:8px;">
+        <div class="field">
           <label for="tv-accel">Proper Accel: <span id="tv-accel-lbl" class="mono">1.00 g</span></label>
           <input id="tv-accel" type="range" min="1" max="50" step="1" value="10" />
         </div>
-      </div>
-      <div class="field" style="margin-top:8px;">
-        <label for="tv-drive">Propulsion Exhaust (Ackeret Rocket Ratio M<sub>0</sub>/M<sub>f</sub>)</label>
-        <select id="tv-drive"></select>
+        <div class="field">
+          <label for="tv-drive">Propulsion Exhaust (Ackeret Ratio M<sub>0</sub>/M<sub>f</sub>)</label>
+          <select id="tv-drive"></select>
+        </div>
       </div>
       <div class="metric-grid" id="tv-metrics" style="margin-top:10px;"></div>
       <div class="callout warn" id="tv-callout" style="margin-top:10px;"></div>
@@ -152,38 +164,82 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   `;
 
   const tvDestSel = voyagesEl.querySelector('#tv-dest');
+  const tvTripSel = voyagesEl.querySelector('#tv-trip-mode');
   const tvAccelInput = voyagesEl.querySelector('#tv-accel');
   const tvDriveSel = voyagesEl.querySelector('#tv-drive');
   tvDestSel.innerHTML = engine.cosmicBodies.destinations
     .map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.name)}</option>`)
     .join('');
   tvDestSel.value = selectedDestId;
+  tvTripSel.value = selectedTripMode;
   tvDriveSel.innerHTML = DRIVES.map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.name)}</option>`).join('');
   tvDriveSel.value = selectedDriveId;
   tvDestSel.addEventListener('change', () => { selectedDestId = tvDestSel.value; renderVoyages(); });
+  tvTripSel.addEventListener('change', () => { selectedTripMode = tvTripSel.value; renderVoyages(); });
   tvAccelInput.addEventListener('input', () => { accelG = Number(tvAccelInput.value) / 10; renderVoyages(); });
   tvDriveSel.addEventListener('change', () => { selectedDriveId = tvDriveSel.value; renderVoyages(); });
 
   function getSelectedVoyageData() {
     const dest = engine.cosmicBodies.destinations.find((d) => d.id === selectedDestId) ?? engine.cosmicBodies.destinations[0];
+    const light = engine.journeys.lightTravelTime(dest.distance_m);
+    const drive = DRIVES.find((d) => d.id === selectedDriveId) ?? DRIVES[0];
+    const c = engine.constants.c.value;
+    if (selectedTripMode.startsWith('cruise-')) {
+      const cruiseBeta = Number(selectedTripMode.split('-')[1]) / 100;
+      const cruise = engine.journeys.constantSpeedJourney(dest.distance_m, cruiseBeta);
+      const peakKePerKg = (cruise.value.gamma - 1) * c * c;
+      const eq = engine.journeys.energyEquivalency(peakKePerKg);
+      const rocket = engine.journeys.relativisticRocketRatio(cruise.value.rapidity, getDriveSpeedMs(drive));
+      return {
+        mode: 'cruise',
+        cruiseBeta,
+        dest,
+        primaryRes: cruise,
+        coordTime_s: cruise.value.coordTime_s,
+        properTime_s: cruise.value.properTime_s,
+        peakRapidity: cruise.value.rapidity,
+        peakGamma: cruise.value.gamma,
+        contractedDistance_m: cruise.value.contractedDistance_m,
+        deltaEta: cruise.value.rapidity,
+        peakKineticEnergyPerKg_J: peakKePerKg,
+        light,
+        eq,
+        drive,
+        rocket,
+      };
+    }
     const accel_ms2 = accelG * engine.constants.g0.value;
     const brach = engine.journeys.brachistochroneJourney(dest.distance_m, accel_ms2);
-    const light = engine.journeys.lightTravelTime(dest.distance_m);
     const eq = engine.journeys.energyEquivalency(brach.value.peakKineticEnergyPerKg_J);
-    const drive = DRIVES.find((d) => d.id === selectedDriveId) ?? DRIVES[0];
     const rocket = engine.journeys.relativisticRocketRatio(2 * brach.value.peakRapidity, getDriveSpeedMs(drive));
-    return { dest, brach, light, eq, drive, rocket };
+    return {
+      mode: 'brach',
+      cruiseBeta: null,
+      dest,
+      primaryRes: brach,
+      coordTime_s: brach.value.coordTime_s,
+      properTime_s: brach.value.properTime_s,
+      peakRapidity: brach.value.peakRapidity,
+      peakGamma: brach.value.peakGamma,
+      contractedDistance_m: null,
+      deltaEta: 2 * brach.value.peakRapidity,
+      peakKineticEnergyPerKg_J: brach.value.peakKineticEnergyPerKg_J,
+      light,
+      eq,
+      drive,
+      rocket,
+    };
   }
 
   voyagesEl.querySelector('#tv-save-btn').addEventListener('click', async () => {
-    const { dest, brach, light } = getSelectedVoyageData();
+    const v = getSelectedVoyageData();
     await runsStore.save({
-      title: `${accelG.toFixed(1)}g → ${dest.name}`,
+      title: v.mode === 'cruise' ? `${v.cruiseBeta.toFixed(2)}c Cruise → ${v.dest.name}` : `${accelG.toFixed(1)}g → ${v.dest.name}`,
       kind: 'voyage',
-      tier: brach.tier,
-      summary: `Earth=${engine.units.formatDuration(brach.value.coordTime_s)}, Ship=${engine.units.formatDuration(brach.value.properTime_s)}, Light=${engine.units.formatDuration(light.value)}`,
-      context: { ...engine.bus.getSnapshot(), destId: dest.id },
-      metrics: { accelG, peakGamma: brach.value.peakGamma, coordTime_s: brach.value.coordTime_s, properTime_s: brach.value.properTime_s },
+      tier: v.primaryRes.tier,
+      summary: `Earth=${engine.units.formatDuration(v.coordTime_s)}, Ship=${engine.units.formatDuration(v.properTime_s)}, Light=${engine.units.formatDuration(v.light.value)}`,
+      context: { ...engine.bus.getSnapshot(), destId: v.dest.id },
+      metrics: { accelG, mode: v.mode, peakGamma: v.peakGamma, coordTime_s: v.coordTime_s, properTime_s: v.properTime_s },
     });
     toast('Saved run to offline store');
     if (activeSub === 'saved') renderSaved();
@@ -191,21 +247,23 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
 
   async function buildAndExportCard({ preferPreview = false } = {}) {
     try {
-      const { dest, brach, light, eq } = getSelectedVoyageData();
+      const v = getSelectedVoyageData();
       const info = await exportVerticalCardPng({
-        title: `${accelG.toFixed(1)}g Voyage to ${dest.name}`,
-        subtitle: `Flip-and-burn constant proper acceleration vs vacuum light travel time`,
-        tierLabel: 'HYPOTHETICAL',
-        tierColor: '#F43F5E',
+        title: v.mode === 'cruise' ? `${v.cruiseBeta.toFixed(2)}c Cruise to ${v.dest.name}` : `${accelG.toFixed(1)}g Voyage to ${v.dest.name}`,
+        subtitle: v.mode === 'cruise'
+          ? 'Inertial constant-speed SR flight vs vacuum light travel time'
+          : 'Flip-and-burn constant proper acceleration vs vacuum light travel time',
+        tierLabel: engine.accuracy.ACCURACY_TIER_META[v.primaryRes.tier].label,
+        tierColor: engine.accuracy.ACCURACY_TIER_META[v.primaryRes.tier].colorHex,
         rows: [
-          { label: 'Earth Calendar Time', value: engine.units.formatDuration(brach.value.coordTime_s), color: '#E6EDF5' },
-          { label: 'Ship Cabin Time (Proper)', value: engine.units.formatDuration(brach.value.properTime_s), color: '#2DD4BF' },
-          { label: 'Peak Speed (Midpoint)', value: engine.units.formatBetaFromRapidity(brach.value.peakRapidity), color: '#38BDF8' },
-          { label: 'Peak Energy / kg (K)', value: `${(eq.value.tonnesTNT / 1e6).toExponential(2)} Mt TNT`, color: '#F59E0B' },
+          { label: 'Earth Calendar Time', value: engine.units.formatDuration(v.coordTime_s), color: '#E6EDF5' },
+          { label: 'Ship Cabin Time (Proper)', value: engine.units.formatDuration(v.properTime_s), color: '#2DD4BF' },
+          { label: v.mode === 'cruise' ? 'Contracted Distance' : 'Peak Speed (Midpoint)', value: v.mode === 'cruise' ? engine.units.formatDistance(v.contractedDistance_m, { auM: engine.constants.AU.value, lyM: engine.constants.ly.value }) : engine.units.formatBetaFromRapidity(v.peakRapidity), color: '#38BDF8' },
+          { label: 'Peak Energy / kg (K)', value: `${(v.eq.value.tonnesTNT / 1e6).toExponential(2)} Mt TNT`, color: '#F59E0B' },
         ],
-        footerNote: `Light alone takes ${engine.units.formatDuration(light.value)}. Omits propellant mass ratio, dust drag, and cosmic expansion.`,
-        sourceText: `RelativMap · ${dest.source} · Rindler hyperbolic SR`,
-        filename: `relativmap-${dest.id}.png`,
+        footerNote: `Light alone takes ${engine.units.formatDuration(v.light.value)}. Omits propellant mass structure, dust drag, and cosmic expansion.`,
+        sourceText: `RelativMap · ${v.dest.source} · ${v.primaryRes.model}`,
+        filename: `relativmap-${v.dest.id}.png`,
         exporter: exportDialog
           ? (opts) => exportDialog.exportFile({ ...opts, preferPreview })
           : null,
@@ -226,29 +284,31 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   voyagesEl.querySelector('#tv-share-card').addEventListener('click', () => buildAndExportCard({ preferPreview: true }));
 
   function renderVoyages() {
-    const { dest, brach, light, eq, drive, rocket } = getSelectedVoyageData();
+    const v = getSelectedVoyageData();
+    const { dest, primaryRes, light, eq, drive, rocket } = v;
     const accel_ms2 = accelG * engine.constants.g0.value;
+    tvAccelInput.disabled = v.mode === 'cruise';
 
-    voyagesEl.querySelector('#tv-accel-lbl').textContent = `${accelG.toFixed(2)} g`;
+    voyagesEl.querySelector('#tv-accel-lbl').textContent = v.mode === 'cruise' ? 'Coast (0 g)' : `${accelG.toFixed(2)} g`;
     const badgeSlot = voyagesEl.querySelector('#tv-badge');
     badgeSlot.innerHTML = '';
-    badgeSlot.appendChild(inspector.makeBadgeButton(brach, `Brachistochrone to ${dest.name}`));
+    badgeSlot.appendChild(inspector.makeBadgeButton(primaryRes, `${v.mode === 'cruise' ? `${v.cruiseBeta.toFixed(2)}c Cruise` : 'Brachistochrone'} to ${dest.name}`));
 
     const metrics = voyagesEl.querySelector('#tv-metrics');
     metrics.innerHTML = '';
     metrics.append(
-      makeMetricCard('Earth Time', engine.units.formatDuration(brach.value.coordTime_s), `Light only: ${engine.units.formatDuration(light.value)}`, '', brach),
-      makeMetricCard('Ship Time (τ)', engine.units.formatDuration(brach.value.properTime_s), 'Constant flip-and-burn', 'exact', brach),
-      makeMetricCard('Peak Speed', engine.units.formatBetaFromRapidity(brach.value.peakRapidity), `γ_peak = ${brach.value.peakGamma >= 1e4 ? brach.value.peakGamma.toExponential(2) : brach.value.peakGamma.toFixed(3)}`, 'sr', brach),
-      makeMetricCard('Mass Ratio M0/Mf', formatMassRatioValue(rocket.value), drive.name, rocket.value.log10MassRatio > 3 ? 'warn' : 'sr', rocket),
-      makeMetricCard('Energy / kg', `${brach.value.peakKineticEnergyPerKg_J.toExponential(2)} J`, `${eq.value.tonnesTNT >= 1e6 ? `${(eq.value.tonnesTNT / 1e6).toExponential(2)} Mt` : `${eq.value.tonnesTNT.toExponential(2)} t`} TNT/kg`, 'warn', eq),
+      makeMetricCard('Earth Time', engine.units.formatDuration(v.coordTime_s), `Light only: ${engine.units.formatDuration(light.value)}`, '', primaryRes),
+      makeMetricCard('Ship Time (τ)', engine.units.formatDuration(v.properTime_s), v.mode === 'cruise' ? `L_ship: ${engine.units.formatDistance(v.contractedDistance_m, { auM: engine.constants.AU.value, lyM: engine.constants.ly.value })}` : 'Constant flip-and-burn', 'exact', primaryRes),
+      makeMetricCard(v.mode === 'cruise' ? 'Cruise Speed' : 'Peak Speed', engine.units.formatBetaFromRapidity(v.peakRapidity), `γ = ${v.peakGamma >= 1e4 ? v.peakGamma.toExponential(2) : v.peakGamma.toFixed(3)}`, 'sr', primaryRes),
+      makeMetricCard('Mass Ratio M0/Mf', formatMassRatioValue(rocket.value), v.mode === 'cruise' ? `1-way boost · ${drive.name}` : drive.name, rocket.value.log10MassRatio > 3 ? 'warn' : 'sr', rocket),
+      makeMetricCard('Energy / kg', `${v.peakKineticEnergyPerKg_J.toExponential(2)} J`, `${eq.value.tonnesTNT >= 1e6 ? `${(eq.value.tonnesTNT / 1e6).toExponential(2)} Mt` : `${eq.value.tonnesTNT.toExponential(2)} t`} TNT/kg`, 'warn', eq),
     );
-    voyagesEl.querySelector('#tv-callout').innerHTML = `<strong>Propulsion &amp; Energy Reality:</strong> Ideal flip-and-burn takes <span class="mono">Δη = ${(2 * brach.value.peakRapidity).toFixed(2)}</span>; with <span class="mono">${escapeHtml(drive.name)}</span>, fuel-to-payload ratio hits <span class="mono">${escapeHtml(formatMassRatioValue(rocket.value))}</span> (omits tank mass &amp; interstellar dust impacts).`;
+    voyagesEl.querySelector('#tv-callout').innerHTML = `<strong>Propulsion &amp; Energy Reality:</strong> ${v.mode === 'cruise' ? `1-way inertial cruise boost takes <span class="mono">Δη = ${v.deltaEta.toFixed(2)}</span> (omits braking burn)` : `Ideal flip-and-burn takes <span class="mono">Δη = ${v.deltaEta.toFixed(2)}</span>`}; with <span class="mono">${escapeHtml(drive.name)}</span>, fuel-to-payload ratio hits <span class="mono">${escapeHtml(formatMassRatioValue(rocket.value))}</span>.`;
 
     const propListEl = voyagesEl.querySelector('#tv-propulsion-list');
     propListEl.innerHTML = '';
     for (const d of DRIVES) {
-      const rRes = engine.journeys.relativisticRocketRatio(2 * brach.value.peakRapidity, getDriveSpeedMs(d));
+      const rRes = engine.journeys.relativisticRocketRatio(v.deltaEta, getDriveSpeedMs(d));
       const row = document.createElement('div');
       row.className = 'bench-row';
       row.style.cursor = 'pointer';
@@ -270,7 +330,10 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     const listEl = voyagesEl.querySelector('#tv-all-list');
     listEl.innerHTML = '';
     for (const d of engine.cosmicBodies.destinations) {
-      const bRes = engine.journeys.brachistochroneJourney(d.distance_m, accel_ms2);
+      const dRes =
+        v.mode === 'cruise'
+          ? engine.journeys.constantSpeedJourney(d.distance_m, v.cruiseBeta)
+          : engine.journeys.brachistochroneJourney(d.distance_m, accel_ms2);
       const lRes = engine.journeys.lightTravelTime(d.distance_m);
       const row = document.createElement('div');
       row.className = 'bench-row';
@@ -283,9 +346,9 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       row.innerHTML = `
         <div class="bench-top">
           <span class="bench-title">${escapeHtml(d.name)}</span>
-          <span class="mono" style="font-size:11px;color:var(--color-exact);">Ship: ${escapeHtml(engine.units.formatDuration(bRes.value.properTime_s))}</span>
+          <span class="mono" style="font-size:11px;color:var(--color-exact);">Ship: ${escapeHtml(engine.units.formatDuration(dRes.value.properTime_s))}</span>
         </div>
-        <div class="muted-note mono">Earth: ${escapeHtml(engine.units.formatDuration(bRes.value.coordTime_s))} · Light: ${escapeHtml(engine.units.formatDuration(lRes.value))}</div>
+        <div class="muted-note mono">Earth: ${escapeHtml(engine.units.formatDuration(dRes.value.coordTime_s))} · Light: ${escapeHtml(engine.units.formatDuration(lRes.value))}</div>
       `;
       listEl.appendChild(row);
     }

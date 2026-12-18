@@ -280,7 +280,7 @@ test('Stage 13 (v2.1.0) CI plugin wiring, native SW skip, README & version parit
   assert.ok(semverToVersionCode(pkg.version) >= 20100);
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.match(sw, /const CACHE_VERSION = 'relativmap-v2\.1\.0-[a-z0-9-]+';/);
+  assert.match(sw, /const CACHE_VERSION = 'relativmap-v\d+\.\d+\.\d+-[a-z0-9-]+';/);
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   assert.ok(html.includes(`>v${pkg.version}<`));

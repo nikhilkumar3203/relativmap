@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '2.1.0';
+export const MANUAL_VERSION = '2.2.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -161,7 +161,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
         items: [
           {
             term: 'Light vs Fiber & Surface Isochrone Rings',
-            detail: 'Races vacuum light (c, teal dot) against silica fiber (~0.67c, cyan dot) across concentric 10 ms, 20 ms, and 30 ms surface light-cone rings centered on Origin (A), plus shows straight-tunnel Earth chord travel time.',
+            detail: 'Races vacuum light (c, teal dot) against silica fiber (~0.67c, cyan dot) across concentric 10 ms, 20 ms, and 30 ms surface light-cone rings centered on Origin (A), plus displays forward great-circle Azimuth bearing and straight-tunnel Earth chord travel time.',
           },
           {
             term: 'GPS Drift',
@@ -343,8 +343,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: '5. Weak-Field Lensing',
         items: [
           {
-            term: 'Interactive Drag Canvas',
-            detail: 'Drag the background star directly behind the amber lens mass — or tap "Align Einstein Ring (u = 0)" — to watch double images stretch into an Einstein ring and track magnification μ.',
+            term: 'Interactive Drag Canvas & Physical Ring Scale (θE)',
+            detail: 'Drag the background star directly behind the amber lens mass — or tap "Align Einstein Ring (u = 0)" — to watch double images stretch into an Einstein ring, and select a Galaxy, Cluster, or Star system to compute real physical Einstein radius θE in arcsec/mas.',
           },
         ],
       },
@@ -387,8 +387,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: '1. Voyages (Brachistochrone Mission Board)',
         items: [
           {
-            term: 'Flip-and-Burn Model & Ackeret Propulsion Ratios',
-            detail: 'Select any of 10 cosmic targets (Moon → Andromeda Galaxy), proper acceleration (0.1g–5.0g), and rocket exhaust drive (Ideal Photon 1.00c, Fusion 0.10c, Ion 50 km/s, Chemical 4.5 km/s) to inspect exact Earth vs Ship times and exponential fuel-to-payload mass ratios M0/Mf = exp(Δη / β_exhaust).',
+            term: 'Flip-and-Burn, Constant Cruise & Ackeret Propulsion Ratios',
+            detail: 'Select any of 10 cosmic targets (Moon → Andromeda Galaxy), switch Trajectory Profile between Constant-Acceleration Flip-and-Burn and Steady Constant Cruise Speed (0.50c–0.95c with Lorentz-contracted ship distance), and inspect exponential Ackeret fuel-to-payload mass ratios M0/Mf = exp(Δη / β_exhaust).',
           },
           {
             term: 'Save Snapshot, Export & Share Card',
@@ -447,17 +447,17 @@ export const MANUAL_CHAPTERS = Object.freeze([
     label: 'Verify',
     title: 'Verify, Home City & Constants',
     workspace: 'verify',
-    guidePoints: [
-      'Verify lets you independently check RelativMap’s live pure core/ physics engine against 11 published scientific benchmarks.',
-      'Customize your Home city and personal gazetteer right here without granting location permission.',
-    ],
+      guidePoints: [
+        'Verify lets you independently check RelativMap’s live pure core/ physics engine against 21 published and analytical benchmarks across SR, GR, Strong-Field Kerr/NS, Orbits, Astronomy, and Geodesy.',
+        'Customize your Home city and personal gazetteer right here without granting location permission.',
+      ],
     sections: [
       {
         heading: 'Published Experiment Benchmarks',
         items: [
           {
-            term: 'Re-run Live (11 Checks)',
-            detail: 'Recalculates GPS, ISS, JILA 1 mm, NIST 33 cm, Everest, Gravity Probe A, Eddington 1919, Mercury precession, Frisch–Smith muons, and Hafele–Keating East/West right in your browser.',
+            term: 'Re-run Live (21 Checks + Bias Diagnostics)',
+            detail: 'Recalculates GPS, ISS, JILA 1 mm, NIST 33 cm, Everest, Gravity Probe A, Eddington 1919, Mercury precession, muons, equatorial AND 38°N multi-leg Hafele–Keating flights, SR velocity addition, transverse Doppler, Kerr ISCO, Beloborodov NS bending, RK4 orbit convergence, Moon echo, and WGS84 spin right in your browser, showing explicit origin tags and bias notes.',
           },
           {
             term: 'PASS / FAIL Tags',
@@ -521,8 +521,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
     title: 'Accuracy Tiers & Scientific Honesty',
     workspace: null,
     guidePoints: [
-      'RelativMap never presents an artistic exaggeration or weak-field approximation as an exact physical measurement.',
-      'Tap any tier badge anywhere in the app to open its exact model, valid range, assumptions, and citation.',
+      'RelativMap classifies every output under both a 5-badge Accuracy Tier and formal Scientific Levels 1–5 (Exact Math, Established Physical Model, Controlled Approximation, Numerical Simulation, Conceptual Demonstration).',
+      'Tap any tier badge anywhere in the app to open its formula, variable definitions, constants used, assumptions, valid range, numerical method, error uncertainty, and citation.',
     ],
     showLiveTiers: true,
     showRepresentations: true,

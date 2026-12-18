@@ -9,16 +9,19 @@ import { createRelativEngine } from '../core/engine.js';
 const bundle = loadDataBundleFromDisk();
 const engine = createRelativEngine(bundle);
 
-console.log('=== RELATIVMAP STAGE 0 VERIFICATION REPORT ===\n');
+console.log('=== RELATIVMAP VERIFICATION & DIAGNOSTIC AUDIT ===\n');
 
 // 1. Live benchmark suite
 const bench = engine.runBenchmarks();
-console.log(`[1] Published Benchmarks: ${bench.passedCount}/${bench.total} PASSED`);
+console.log(`[1] Scientific Benchmarks: ${bench.passedCount}/${bench.total} PASSED`);
 for (const r of bench.results) {
   const status = r.passed ? 'PASS' : 'FAIL';
   const compStr = Math.abs(r.computed) < 1e-4 && r.computed !== 0 ? r.computed.toExponential(4) : r.computed.toFixed(4);
   const pubStr = Math.abs(r.publishedValue) < 1e-4 && r.publishedValue !== 0 ? r.publishedValue.toExponential(4) : r.publishedValue;
-  console.log(`  [${status}] ${r.id.padEnd(30)} computed=${compStr} ${r.unit}  ref=${pubStr}  (${r.tier})`);
+  console.log(`  [${status}] ${r.id.padEnd(30)} computed=${compStr} ${r.unit}  ref=${pubStr}  (L${r.scientificLevel} ${r.tier})`);
+  if (r.diagnosis) {
+    console.log(`         note: ${r.diagnosis}`);
+  }
 }
 
 // 2. Editable Home City baselines (default: Jamshedpur)

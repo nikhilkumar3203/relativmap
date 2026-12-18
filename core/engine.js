@@ -4,7 +4,15 @@
  * browser PWAs, Web Workers, and Capacitor Android WebViews without import assertions).
  */
 
-import { deepFreeze, ACCURACY_TIERS, ACCURACY_TIER_META, REPRESENTATIONS, createScienceResult, isValidScienceResult } from './accuracy.js';
+import {
+  deepFreeze,
+  ACCURACY_TIERS,
+  ACCURACY_TIER_META,
+  SCIENTIFIC_LEVELS,
+  REPRESENTATIONS,
+  createScienceResult,
+  isValidScienceResult,
+} from './accuracy.js';
 import * as units from './units.js';
 import { PhysicsValidationError } from './errors.js';
 import { createSrModule } from './physics/sr.js';
@@ -67,6 +75,7 @@ export function createRelativEngine(dataBundle, options = {}) {
     accuracy: Object.freeze({
       ACCURACY_TIERS,
       ACCURACY_TIER_META,
+      SCIENTIFIC_LEVELS,
       REPRESENTATIONS,
       createScienceResult,
       isValidScienceResult,

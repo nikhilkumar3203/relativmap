@@ -309,10 +309,11 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
     if (layer === 'light') {
       const arcResObj = engine.geo.haversineDistance(origin, dest);
       const chordResObj = engine.geo.chordDistanceThroughEarth(origin, dest);
+      const azResObj = engine.geo.greatCircleAzimuth(origin, dest);
       addMetricCard(
         'Great-Circle Arc',
         `${(paths.arcDistance_m / 1000).toFixed(2)} km`,
-        'Surface path (mean sphere)',
+        `Mean sphere · Azimuth ${azResObj.value.toFixed(1)}°`,
         '',
         arcResObj,
       );

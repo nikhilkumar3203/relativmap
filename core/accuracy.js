@@ -6,6 +6,9 @@
  */
 
 import { assertNonEmptyString, PhysicsValidationError } from './errors.js';
+import { SCIENTIFIC_LEVELS, resolveModelProvenance } from './provenance.js';
+
+export { SCIENTIFIC_LEVELS };
 
 export const ACCURACY_TIERS = Object.freeze({
   EXACT_MODEL: 'EXACT_MODEL',
@@ -19,32 +22,37 @@ export const ACCURACY_TIER_META = Object.freeze({
   EXACT_MODEL: Object.freeze({
     id: 'EXACT_MODEL',
     label: 'EXACT',
+    defaultScientificLevel: 1,
     colorHex: '#2DD4BF',
-    description: 'Closed-form analytical result inside stated idealized assumptions.',
+    description: 'Closed-form analytical result inside stated idealized assumptions (Level 1 / 2).',
   }),
   WEAK_FIELD_APPROX: Object.freeze({
     id: 'WEAK_FIELD_APPROX',
     label: 'WEAK-FIELD',
+    defaultScientificLevel: 3,
     colorHex: '#F59E0B',
-    description: 'Perturbative formula valid only when |Phi|/c^2 << 1 and v/c << 1.',
+    description: 'Perturbative or empirical physical model with explicit error bounds (Level 2 / 3).',
   }),
   NUMERICAL_SIM: Object.freeze({
     id: 'NUMERICAL_SIM',
     label: 'NUMERICAL',
+    defaultScientificLevel: 4,
     colorHex: '#38BDF8',
-    description: 'Iterative numerical integration or solver with stated step/tolerance.',
+    description: 'Iterative numerical integration or solver with stated step/tolerance (Level 4).',
   }),
   EDUCATIONAL_VISUAL: Object.freeze({
     id: 'EDUCATIONAL_VISUAL',
     label: 'ILLUSTRATIVE',
+    defaultScientificLevel: 5,
     colorHex: '#94A3B8',
-    description: 'Deliberately scaled or embedded representation to reveal subtle effects.',
+    description: 'Deliberately scaled or embedded representation to reveal subtle effects (Level 5).',
   }),
   HYPOTHETICAL: Object.freeze({
     id: 'HYPOTHETICAL',
     label: 'HYPOTHETICAL',
+    defaultScientificLevel: 5,
     colorHex: '#F43F5E',
-    description: 'Idealized thought experiment omitting major physical/engineering constraints.',
+    description: 'Idealized thought experiment omitting major physical/engineering constraints (Level 5).',
   }),
 });
 
@@ -101,6 +109,13 @@ export function createScienceResult({
   sourceRef,
   representation = REPRESENTATIONS.MEASUREMENT,
   exaggerationFactor = null,
+  scientificLevel = null,
+  formula = null,
+  variables = null,
+  constantsUsed = null,
+  assumptions = null,
+  numericalMethod = null,
+  uncertainty = null,
 }) {
   if (value === undefined || !areAllNumbersFinite(value)) {
     throw new PhysicsValidationError(
@@ -139,6 +154,21 @@ export function createScienceResult({
     }
   }
 
+  const provenance = resolveModelProvenance({
+    tier,
+    model,
+    validRange,
+    approximationNote,
+    sourceRef,
+    scientificLevel,
+    formula,
+    variables,
+    constantsUsed,
+    assumptions,
+    numericalMethod,
+    uncertainty,
+  });
+
   return deepFreeze({
     value,
     unit,
@@ -148,6 +178,7 @@ export function createScienceResult({
     approximationNote,
     sourceRef,
     representation,
+    ...provenance,
     ...(exaggerationFactor !== null ? { exaggerationFactor } : {}),
   });
 }
@@ -162,6 +193,10 @@ export function isValidScienceResult(obj) {
   if (typeof obj.sourceRef !== 'string' || !obj.sourceRef.trim()) return false;
   if (!VALID_TIER_SET.has(obj.tier)) return false;
   if (!VALID_REP_SET.has(obj.representation)) return false;
+  if (!Number.isInteger(obj.scientificLevel) || obj.scientificLevel < 1 || obj.scientificLevel > 5) return false;
+  if (typeof obj.formula !== 'string' || !obj.formula.trim()) return false;
+  if (typeof obj.assumptions !== 'string' || !obj.assumptions.trim()) return false;
+  if (typeof obj.uncertainty !== 'string' || !obj.uncertainty.trim()) return false;
   if (obj.tier === ACCURACY_TIERS.EDUCATIONAL_VISUAL) {
     if (typeof obj.exaggerationFactor !== 'number' || !Number.isFinite(obj.exaggerationFactor) || obj.exaggerationFactor <= 0) {
       return false;

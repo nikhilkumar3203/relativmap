@@ -6,7 +6,7 @@
 import { deepFreeze } from './accuracy.js';
 
 export function runAllBenchmarks(engine, benchmarksData) {
-  const { constants, sr, gr } = engine;
+  const { constants, sr, gr, journeys, lensing, orbits, geo } = engine;
   const rEq = constants.R_earth_eq.value;
   const rMean = constants.R_earth_mean.value;
   const muEarth = constants.GM_earth.value;
@@ -16,7 +16,7 @@ export function runAllBenchmarks(engine, benchmarksData) {
   const evaluators = {
     'gps-factory-offset': () => {
       const res = gr.gpsClockComparison();
-      return { computed: res.value.netUsPerDay, tier: res.tier, model: res.model };
+      return { computed: res.value.netUsPerDay, result: res };
     },
     'iss-leo-clock': () => {
       const res = gr.orbitalClockBreakdown({
@@ -26,43 +26,84 @@ export function runAllBenchmarks(engine, benchmarksData) {
         mu_m3s2: muEarth,
         referenceLabel: 'static mean-radius Earth surface',
       });
-      return { computed: res.value.netUsPerDay, tier: res.tier, model: res.model };
+      return { computed: res.value.netUsPerDay, result: res };
     },
     'jila-2022-1mm': () => {
       const res = gr.weakFieldHeightClockShift(0.001);
-      return { computed: res.value.fractionalShift, tier: res.tier, model: res.model };
+      return { computed: res.value.fractionalShift, result: res };
     },
     'nist-2010-33cm': () => {
       const res = gr.weakFieldHeightClockShift(0.33);
-      return { computed: res.value.fractionalShift, tier: res.tier, model: res.model };
+      return { computed: res.value.fractionalShift, result: res };
     },
     'everest-clock': () => {
       const res = gr.weakFieldHeightClockShift(8848.86);
-      return { computed: res.value.nsPerDay, tier: res.tier, model: res.model };
+      return { computed: res.value.nsPerDay, result: res };
     },
     'gravity-probe-a': () => {
       const res = gr.gravitationalPotentialDiff(rEq, rEq + 10224000, muEarth);
-      return { computed: res.value.fractionalShift, tier: res.tier, model: res.model };
+      return { computed: res.value.fractionalShift, result: res };
     },
     'eddington-1919': () => {
       const res = gr.solarLightDeflection();
-      return { computed: res.value.deflection_arcsec, tier: res.tier, model: res.model };
+      return { computed: res.value.deflection_arcsec, result: res };
     },
     'mercury-precession': () => {
       const res = gr.mercuryPrecessionRate();
-      return { computed: res.value.arcsecPerCentury, tier: res.tier, model: res.model };
+      return { computed: res.value.arcsecPerCentury, result: res };
     },
     'frisch-smith-muon': () => {
       const res = sr.muonSurvival(1907, 0.994);
-      return { computed: res.value.relativisticMeanRange_m, tier: res.tier, model: res.model };
+      return { computed: res.value.relativisticMeanRange_m, result: res };
     },
     'hafele-keating-east-idealized': () => {
       const res = gr.hafeleKeatingIdealized({ altitude_m: 10000, airspeed_ms: 250, direction: 'east' });
-      return { computed: res.value.netNs, tier: res.tier, model: res.model };
+      return { computed: res.value.netNs, result: res };
     },
     'hafele-keating-west-idealized': () => {
       const res = gr.hafeleKeatingIdealized({ altitude_m: 10000, airspeed_ms: 250, direction: 'west' });
-      return { computed: res.value.netNs, tier: res.tier, model: res.model };
+      return { computed: res.value.netNs, result: res };
+    },
+    'hk-1971-midlat-east': () => {
+      const res = gr.hafeleKeatingMultiLeg([{ label: 'East 1971 approx', altitude_m: 9100, airspeed_ms: 230, latitude_deg: 38, heading_deg: 90, duration_s: 41.2 * 3600 }]);
+      return { computed: res.value.netNs, result: res };
+    },
+    'hk-1971-midlat-west': () => {
+      const res = gr.hafeleKeatingMultiLeg([{ label: 'West 1971 approx', altitude_m: 9300, airspeed_ms: 230, latitude_deg: 38, heading_deg: 270, duration_s: 48.6 * 3600 }]);
+      return { computed: res.value.netNs, result: res };
+    },
+    'sr-velocity-add-80c': () => {
+      const res = sr.velocityAddition1D(0.8, 0.8);
+      return { computed: res.value.beta, result: res };
+    },
+    'sr-doppler-transverse-60c': () => {
+      const res = sr.dopplerWavelengthShift(0.6, 532);
+      return { computed: res.value.transverseWavelength_nm, result: res };
+    },
+    'sr-brachistochrone-proxima': () => {
+      const res = journeys.brachistochroneJourney(4.2465 * constants.ly.value, constants.g0.value);
+      return { computed: res.value.properTime_s / constants.julian_year_s.value, result: res };
+    },
+    'gr-kerr-isco-0998': () => {
+      const res = gr.kerrBlackHoleProfile(constants.GM_sun.value * 1e6, 0.998);
+      return { computed: res.value.progradeIscoFactor, result: res };
+    },
+    'gr-beloborodov-ns-14': () => {
+      const rsNS = gr.schwarzschildRadiusFromGM(1.4 * constants.GM_sun.value).value;
+      const res = lensing.neutronStarSurfaceVisibility(10000, rsNS);
+      return { computed: res.value.visibleFraction, result: res };
+    },
+    'gr-orbit-1pn-ell20': () => {
+      const res = orbits.integrateSchwarzschildOrbit({ ellTilde: 20, eccentricity: 0.25, orbits: 1.5, dPhi: 0.002, includeGR: true });
+      return { computed: res.value.measuredShift_deg, result: res };
+    },
+    'astro-moon-roundtrip-echo': () => {
+      const res = journeys.lightTravelTime(384400000);
+      return { computed: res.value * 2, result: res };
+    },
+    'geo-equator-wgs84-spin': () => {
+      const res = geo.earthRotationSpeedAtLat(0);
+      return { computed: res.value, result: res };
     },
   };
 
@@ -73,33 +114,45 @@ export function runAllBenchmarks(engine, benchmarksData) {
         id: spec.id,
         title: spec.title,
         passed: false,
+        diagnosis: `FAILED: No evaluator registered in core/benchmarks.js for "${spec.id}".`,
         error: `No evaluator registered for benchmark "${spec.id}"`,
       };
     }
 
-    const { computed, tier, model } = fn();
+    const { computed, result } = fn();
     const absError = Math.abs(computed - spec.publishedValue);
     const relError = spec.publishedValue !== 0 ? absError / Math.abs(spec.publishedValue) : absError;
     const sameSign = Math.sign(computed) === Math.sign(spec.publishedValue);
 
     let passed = false;
+    let tolDesc = 'unspecified';
     if (spec.comparisonMode === 'sign-and-order') {
+      tolDesc = `same sign & abs <= ${spec.toleranceAbs} ${spec.unit}`;
       passed = sameSign && absError <= spec.toleranceAbs;
     } else if (typeof spec.toleranceAbs === 'number') {
+      tolDesc = `abs <= ${spec.toleranceAbs} ${spec.unit}`;
       passed = absError <= spec.toleranceAbs;
     } else if (typeof spec.toleranceRel === 'number') {
+      tolDesc = `rel <= ${(spec.toleranceRel * 100).toFixed(3)}%`;
       passed = relError <= spec.toleranceRel;
     }
 
     const zScore =
       typeof spec.uncertainty === 'number' && spec.uncertainty > 0 ? absError / spec.uncertainty : null;
 
+    const diagnosis = !passed
+      ? `FAILED (${tolDesc}): computed ${computed} vs reference ${spec.publishedValue} (absError=${absError.toExponential(3)}, rel=${(relError * 100).toFixed(3)}%).`
+      : spec.biasNote ?? null;
+
     return {
       id: spec.id,
       title: spec.title,
       category: spec.category,
-      tier,
-      model,
+      benchmarkOrigin: spec.benchmarkOrigin ?? 'theoretical-reference',
+      tier: result.tier,
+      scientificLevel: result.scientificLevel,
+      levelTitle: result.levelTitle,
+      model: result.model,
       computed,
       publishedValue: spec.publishedValue,
       unit: spec.unit,
@@ -107,7 +160,9 @@ export function runAllBenchmarks(engine, benchmarksData) {
       relError,
       zScore,
       comparisonMode: spec.comparisonMode,
+      toleranceDesc: tolDesc,
       passed,
+      diagnosis,
       note: spec.note,
       sourceRef: spec.sourceRef,
     };

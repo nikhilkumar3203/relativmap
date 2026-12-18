@@ -47,7 +47,8 @@ test('Self-Diagnostics audit verifies frozen constants, benchmarks, Float64 safe
 
   assert.equal(report.constantsFrozen, true);
   assert.equal(report.benchmarks.allPassed, true);
-  assert.equal(report.benchmarks.passed, 11);
+  assert.equal(report.benchmarks.passed, report.benchmarks.total);
+  assert.ok(report.benchmarks.total >= 21);
   assert.equal(report.float64Safety.passed, true);
   assert.equal(report.catalog.gazetteerCount, 30);
   assert.equal(report.catalog.formulasCount, 15);

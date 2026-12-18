@@ -24,18 +24,25 @@ export function createInspectorController(dialogEl, titleEl, bodyEl, closeBtn, a
       typeof result.exaggerationFactor === 'number'
         ? `<dt>Scale Factor</dt><dd class="mono">${escapeHtml(result.exaggerationFactor)}x</dd>`
         : '';
+    const levelLine = result.levelTitle
+      ? `<div class="mono" style="font-size:11px;color:var(--color-exact);margin-bottom:6px;">${escapeHtml(result.levelTitle)}</div>`
+      : '';
     bodyEl.innerHTML = `
       <div class="callout ${result.tier === 'HYPOTHETICAL' ? 'warn' : result.tier === 'WEAK_FIELD_APPROX' ? 'gr' : result.tier === 'EXACT_MODEL' ? 'exact' : ''}">
+        ${levelLine}
         <strong>${escapeHtml(meta.label)}</strong> — ${escapeHtml(meta.description)}
       </div>
       <dl class="inspector-dl">
-        <dt>Tier ID</dt><dd class="mono">${escapeHtml(result.tier)}</dd>
-        <dt>Representation</dt><dd class="mono">${escapeHtml(result.representation)}</dd>
-        <dt>Model</dt><dd class="mono">${escapeHtml(result.model)}</dd>
-        <dt>Unit</dt><dd class="mono">${escapeHtml(result.unit)}</dd>
-        ${exagRow}
+        <dt>Formula</dt><dd class="mono">${escapeHtml(result.formula ?? '—')}</dd>
+        <dt>Variables</dt><dd>${escapeHtml(result.variables ?? '—')}</dd>
+        <dt>Constants</dt><dd class="mono">${escapeHtml(result.constantsUsed ?? '—')}</dd>
+        <dt>Assumptions</dt><dd>${escapeHtml(result.assumptions ?? result.approximationNote)}</dd>
         <dt>Valid Range</dt><dd>${escapeHtml(result.validRange)}</dd>
-        <dt>Approximations</dt><dd>${escapeHtml(result.approximationNote)}</dd>
+        <dt>Method</dt><dd>${escapeHtml(result.numericalMethod ?? '—')}</dd>
+        <dt>Uncertainty</dt><dd>${escapeHtml(result.uncertainty ?? '—')}</dd>
+        <dt>Tier / Rep</dt><dd class="mono">${escapeHtml(result.tier)} · ${escapeHtml(result.representation)} · ${escapeHtml(result.unit)}</dd>
+        <dt>Model ID</dt><dd class="mono">${escapeHtml(result.model)}</dd>
+        ${exagRow}
         <dt>Source</dt><dd>${escapeHtml(result.sourceRef)}</dd>
       </dl>
     `;
