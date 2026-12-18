@@ -16,16 +16,20 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
   const stars = engine.astrophysics.stars;
   const exoplanets = engine.astrophysics.exoplanets;
   const galaxies = engine.astrophysics.galaxies;
+  const extremes = engine.astrophysics.extremes;
+  const mmEvents = engine.astrophysics.events;
 
   container.innerHTML = `
     <ul class="guide-points">
-      <li><strong>Choose an Observatory lab:</strong> <em>Stars &amp; HR</em> (real catalog stars &amp; HR diagram), <em>Evolution Sim</em> (mass-dependent lifecycles), <em>Exoplanets</em> (NASA Exoplanet Archive systems), or <em>Galaxies &amp; Obs</em> (galaxies, FLRW distances &amp; telescope diffraction simulator).</li>
+      <li><strong>Choose an Observatory lab:</strong> <em>Stars &amp; HR</em> (real catalog stars), <em>Evolution Sim</em>, <em>Exoplanets</em>, <em>Galaxies &amp; Obs</em>, <em>Extremes</em> (BHs, pulsars, magnetars &amp; WDs via <span class="mono">gr.js</span>), or <em>Multi-Messenger</em> (8-channel events &amp; photon energies).</li>
     </ul>
     <div class="subtab-row wrap-5" role="tablist" aria-label="Observatory modules">
       <button type="button" class="subtab-btn active" data-osub="stars">Stars &amp; HR</button>
       <button type="button" class="subtab-btn" data-osub="evolution">Evolution Sim</button>
       <button type="button" class="subtab-btn" data-osub="exoplanets">Exoplanets</button>
       <button type="button" class="subtab-btn" data-osub="galaxies">Galaxies &amp; Obs</button>
+      <button type="button" class="subtab-btn" data-osub="extremes">Extremes</button>
+      <button type="button" class="subtab-btn" data-osub="multimessenger">Multi-Messenger</button>
     </div>
 
     <div class="split-layout">
@@ -254,6 +258,90 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
             <div class="metric-grid" id="obs-obs-metrics" style="margin-top:10px;"></div>
           </div>
         </div>
+
+        <div id="obs-panel-extremes" class="list-stack" style="display:none;">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Extreme Cosmic Objects Laboratory</h2>
+              <span id="obs-ext-qbadge" class="badge-btn" style="pointer-events:none;"></span>
+            </div>
+            <ul class="guide-points">
+              <li><strong>Black Holes &amp; Compact Remnants:</strong> inspect Stellar BHs (<span class="mono">Cygnus X-1</span>, <span class="mono">GW150914</span>), IMBH, SMBHs (<span class="mono">Sgr A*</span>, <span class="mono">M87*</span>, <span class="mono">TON 618</span>), Pulsars, Magnetars (<span class="mono">SGR 1806-20</span>), and White Dwarfs (<span class="mono">Sirius B</span>).</li>
+              <li><strong>Shared General Relativity Engine:</strong> Schwarzschild <span class="mono">r<sub>s</sub></span>, Kerr spin (<span class="mono">r<sub>+</sub></span>, prograde ISCO), horizon tidal forces (<span class="mono">2 m</span> human span), and compact-star surface redshift <span class="mono">z<sub>grav</sub></span> all compute directly from <span class="mono">gr.js</span>.</li>
+            </ul>
+            <div class="pill-row" id="obs-ext-filters" style="margin-bottom:8px;">
+              <button type="button" class="pill-btn active active-exact" data-efilt="all">All Objects</button>
+              <button type="button" class="pill-btn" data-efilt="stellar-bh">Stellar BH</button>
+              <button type="button" class="pill-btn" data-efilt="imbh">IMBH</button>
+              <button type="button" class="pill-btn" data-efilt="smbh">SMBH</button>
+              <button type="button" class="pill-btn" data-efilt="pulsar">Pulsars</button>
+              <button type="button" class="pill-btn" data-efilt="magnetar">Magnetars</button>
+              <button type="button" class="pill-btn" data-efilt="white-dwarf">White Dwarfs</button>
+            </div>
+            <div class="field-grid">
+              <div class="field">
+                <label for="obs-ext-sel">Extreme Object</label>
+                <select id="obs-ext-sel"></select>
+              </div>
+              <div class="field" id="obs-ext-spin-wrap">
+                <label for="obs-ext-spin">Kerr Probe Spin &chi; (Black Holes): <span id="obs-ext-spin-lbl" class="mono">0.000</span></label>
+                <input id="obs-ext-spin" type="range" min="0" max="998" step="10" value="0" />
+              </div>
+            </div>
+            <div class="pill-row" style="margin-top:8px;">
+              <span id="obs-ext-badge"></span>
+            </div>
+            <div class="metric-grid" id="obs-ext-metrics" style="margin-top:10px;"></div>
+            <div class="callout" id="obs-ext-note" style="margin-top:10px;"></div>
+            <div class="btn-row" style="margin-top:10px;">
+              <button type="button" class="btn btn-primary" id="obs-ext-gravity-btn">Open BH / Compact Scale in Gravity &rarr;</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="obs-panel-multimessenger" class="list-stack" style="display:none;">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Multi-Messenger Event Matrix</h2>
+              <span id="obs-mm-qbadge" class="badge-btn" style="pointer-events:none;"></span>
+            </div>
+            <ul class="guide-points">
+              <li><strong>Explore 5 Landmark Events:</strong> inspect Gravitational Waves, Neutrinos, and 6 EM bands (<span class="mono">Gamma</span> to <span class="mono">Radio</span>) for <span class="mono">GW170817</span>, <span class="mono">SN 1987A</span>, <span class="mono">TXS 0506+056</span>, <span class="mono">GW150914</span>, and <span class="mono">Crab</span>.</li>
+              <li><strong>Explicit Non-Detections:</strong> tap any channel tile to see whether silence came from pre-LIGO history (<span class="mono">SN 1987A</span>), off-axis jets, or pure vacuum black-hole mergers (<span class="mono">GW150914</span>).</li>
+            </ul>
+            <div class="field">
+              <label for="obs-mm-event">Multi-Messenger Event</label>
+              <select id="obs-mm-event"></select>
+            </div>
+            <div class="pill-row" id="obs-mm-channels" style="margin-top:10px;"></div>
+            <div class="callout" id="obs-mm-channel-detail" style="margin-top:10px;"></div>
+            <div class="callout sr" id="obs-mm-summary" style="margin-top:8px;"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Photon Messenger Energy Lab (<span class="mono">E = h&nu; = hc/&lambda;</span>)</h2>
+              <span id="obs-mm-photon-badge"></span>
+            </div>
+            <ul class="guide-points">
+              <li><strong>Exact SI Vacuum Conversion:</strong> choose a canonical astronomy messenger band or enter any wavelength in meters to inspect exact frequency (<span class="mono">Hz</span>), photon energy (<span class="mono">eV</span> &amp; <span class="mono">J</span>), and band classification.</li>
+            </ul>
+            <div class="pill-row" id="obs-mm-wave-pills" style="margin-bottom:8px;">
+              <button type="button" class="pill-btn" data-wave="0.21106">21 cm HI Radio</button>
+              <button type="button" class="pill-btn" data-wave="0.0013">1.3 mm EHT</button>
+              <button type="button" class="pill-btn active active-exact" data-wave="6.5628e-7">H-&alpha; 656.3 nm</button>
+              <button type="button" class="pill-btn" data-wave="1.2157e-7">Lyman-&alpha; UV</button>
+              <button type="button" class="pill-btn" data-wave="2.48e-10">5 keV X-Ray</button>
+              <button type="button" class="pill-btn" data-wave="1.24e-12">1 MeV Gamma</button>
+              <button type="button" class="pill-btn" data-wave="1.127e-21">1.1 PeV LHAASO</button>
+            </div>
+            <div class="field">
+              <label for="obs-mm-wave-input">Wavelength &lambda; (meters)</label>
+              <input id="obs-mm-wave-input" type="text" value="6.5628e-7" />
+            </div>
+            <div class="metric-grid" id="obs-mm-photon-metrics" style="margin-top:10px;"></div>
+          </div>
+        </div>
       </div>
     </div>
   `;
@@ -264,6 +352,8 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
   const evoPanel = container.querySelector('#obs-panel-evolution');
   const exoPanel = container.querySelector('#obs-panel-exoplanets');
   const galPanel = container.querySelector('#obs-panel-galaxies');
+  const extPanel = container.querySelector('#obs-panel-extremes');
+  const mmPanel = container.querySelector('#obs-panel-multimessenger');
   const starASel = container.querySelector('#obs-star-a');
   const starBSel = container.querySelector('#obs-star-b');
   const tracksChk = container.querySelector('#obs-hr-tracks');
@@ -280,9 +370,15 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
   const galASel = container.querySelector('#obs-gal-a');
   const galBSel = container.querySelector('#obs-gal-b');
   const obsWaveSel = container.querySelector('#obs-obs-wave');
+  const extSel = container.querySelector('#obs-ext-sel');
+  const extSpinSlider = container.querySelector('#obs-ext-spin');
+  const extSpinLbl = container.querySelector('#obs-ext-spin-lbl');
+  const extSpinWrap = container.querySelector('#obs-ext-spin-wrap');
+  const mmEventSel = container.querySelector('#obs-mm-event');
+  const mmWaveInput = container.querySelector('#obs-mm-wave-input');
   const visualCallout = container.querySelector('#obs-visual-callout');
 
-  let activeSub = 'stars'; // 'stars' | 'evolution' | 'exoplanets' | 'galaxies'
+  let activeSub = 'stars'; // 'stars' | 'evolution' | 'exoplanets' | 'galaxies' | 'extremes' | 'multimessenger'
   let starFilter = 'all';
   let showTracks = true;
   let evoMassSolar = 1.0;
@@ -297,6 +393,10 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
   let obsAperture_m = 2.4;
   let obsApertureLabel = 'HST 2.4 m';
   let obsWavelength_nm = 550;
+  let extFilter = 'all';
+  let extSpinOverride = null;
+  let mmChannelKey = 'gw';
+  let mmWavelength_m = 6.5628e-7;
 
   // Map 0..1000 logarithmically between 0.04 M_sun and 50 M_sun
   const MIN_M = 0.04;
@@ -764,11 +864,217 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
     }
   }
 
+  function updateExtremes() {
+    const snap = engine.bus.getSnapshot();
+    const filtered = extremes.filter((e) => (extFilter === 'all' ? true : e.category === extFilter));
+    const list = filtered.length > 0 ? filtered : extremes;
+
+    extSel.innerHTML = '';
+    list.forEach((e) => {
+      const opt = document.createElement('option');
+      opt.value = e.id;
+      opt.textContent = `${e.name} (${e.mass_solar >= 1e4 ? e.mass_solar.toExponential(1) : e.mass_solar} M☉)`;
+      extSel.appendChild(opt);
+    });
+    const selId = list.some((e) => e.id === snap.obsExtremeId) ? snap.obsExtremeId : list[0].id;
+    extSel.value = selId;
+
+    const ext = engine.astrophysics.getExtreme(selId) ?? extremes[0];
+    const dqMeta = engine.accuracy.DATA_QUALITY_META[ext.qualityTag] ?? engine.accuracy.DATA_QUALITY_META.CATALOG_REPORTED;
+    const qBadge = container.querySelector('#obs-ext-qbadge');
+    qBadge.textContent = `${dqMeta.label} (${list.length}/${extremes.length})`;
+    qBadge.style.borderColor = dqMeta.colorHex;
+    qBadge.style.color = dqMeta.colorHex;
+
+    const extMetrics = container.querySelector('#obs-ext-metrics');
+    const extBadgeSlot = container.querySelector('#obs-ext-badge');
+    extMetrics.innerHTML = '';
+    extBadgeSlot.innerHTML = '';
+
+    const gm = ext.mass_solar * engine.constants.GM_sun.value;
+    const isBlackHole = ext.radius_km === null;
+    extSpinWrap.style.display = isBlackHole ? 'flex' : 'none';
+
+    let canvasData;
+    if (isBlackHole) {
+      const spinChi = extSpinOverride !== null ? extSpinOverride : (ext.spinChi ?? 0);
+      extSpinSlider.value = String(Math.round(spinChi * 1000));
+      extSpinLbl.textContent = `${spinChi.toFixed(3)}${ext.spinChi === null && extSpinOverride === null ? ' (test χ=0)' : ''}`;
+
+      const kerrRes = engine.gr.kerrBlackHoleProfile(gm, spinChi);
+      const rs_m = kerrRes.value.rs_m;
+      const tideRes = engine.gr.tidalAccelerationAtRadius(gm, rs_m, 2.0);
+      extBadgeSlot.appendChild(inspector.makeBadgeButton(kerrRes, `${ext.name} Kerr GR`));
+
+      const distOpts = { auM: engine.constants.AU.value, lyM: engine.constants.ly.value };
+      const distText = ext.distance_kpc >= 1000 ? `${(ext.distance_kpc / 1000).toFixed(1)} Mpc` : `${ext.distance_kpc.toFixed(3)} kpc`;
+      const shadowUas = ext.distance_kpc > 0
+        ? (((Math.sqrt(27) * rs_m) / (ext.distance_kpc * 1000 * engine.constants.pc.value)) * engine.constants.arcsec_per_rad.value) * 1e6
+        : null;
+
+      extMetrics.append(
+        makeMetricCard('Mass & Uncertainty', `${ext.mass_solar >= 1e4 ? ext.mass_solar.toExponential(2) : ext.mass_solar} M☉`, `± ${ext.massUncertainty_solar >= 1e4 ? ext.massUncertainty_solar.toExponential(1) : ext.massUncertainty_solar} M☉ · ${distText}`, 'exact', kerrRes),
+        makeMetricCard('Schwarzschild / Kerr r_+', engine.units.formatDistance(kerrRes.value.rPlus_m, distOpts), `r_s=${engine.units.formatDistance(rs_m, distOpts)} · χ=${spinChi.toFixed(3)}`, 'gr', kerrRes),
+        makeMetricCard('Prograde ISCO & Photon Ring', engine.units.formatDistance(kerrRes.value.progradeIsco_m, distOpts), `r_ph+=${engine.units.formatDistance(kerrRes.value.progradePhoton_m, distOpts)}${shadowUas !== null && shadowUas > 0.01 ? ` · θ_sh≈${shadowUas.toFixed(1)} μas` : ''}`, 'gr', kerrRes),
+        makeMetricCard('Horizon Tidal Stress (2 m span)', `${tideRes.value.horizonTidal_g.toExponential(2)} g`, tideRes.value.spaghettifiesOutsideHorizon ? 'SPAGHETTIFIES (>10g) OUTSIDE HORIZON!' : 'GENTLE AT HORIZON (<10g; survivable crossing!)', tideRes.value.spaghettifiesOutsideHorizon ? 'warn' : 'exact', tideRes),
+      );
+
+      canvasData = {
+        isBlackHole: true,
+        rs_m,
+        rPlus_m: kerrRes.value.rPlus_m,
+        photon_m: kerrRes.value.progradePhoton_m,
+        isco_m: kerrRes.value.progradeIsco_m,
+        spinChi,
+        horizonTidal_g: tideRes.value.horizonTidal_g,
+        spaghettifiesOutsideHorizon: tideRes.value.spaghettifiesOutsideHorizon,
+      };
+    } else {
+      const compRes = engine.astrophysics.degenerateCompactProfile({
+        kind: ext.category,
+        mass_solar: ext.mass_solar,
+        radius_km: ext.radius_km,
+        period_ms: ext.period_ms,
+        bField_T: ext.bField_T,
+      });
+      const v = compRes.value;
+      extBadgeSlot.appendChild(inspector.makeBadgeButton(compRes, `${ext.name} Compact Profile`));
+
+      const spinSub = v.equatorialSpeed_overC !== null
+        ? `P=${ext.period_ms} ms (${v.spinFreq_hz.toFixed(1)} Hz) · v_eq=${(v.equatorialSpeed_overC * 100).toFixed(2)}% c`
+        : `M / M_Ch = ${v.chandrasekharFraction.toFixed(2)}× (1.44 M☉ limit)`;
+      const magTitle = ext.bField_T ? `${ext.bField_T.toExponential(1)} T` : 'Weak / Unmodeled';
+      const magSub = v.magPressure_Pa ? `u_B = ${v.magPressure_Pa.toExponential(2)} Pa` : `g_surf = ${v.surfaceG_ms2.toExponential(2)} m/s²`;
+
+      extMetrics.append(
+        makeMetricCard('Radius & Compactness', `R = ${ext.radius_km} km`, `r_s = ${v.rs_km.toFixed(2)} km · r_s/R = ${v.compactness.toFixed(4)}`, 'gr', compRes),
+        makeMetricCard('Surface Redshift & Density', `z = ${v.gravRedshiftZ.toFixed(4)}`, `ρ̄ = ${v.meanDensity_g_cm3.toExponential(2)} g/cm³`, 'exact', compRes),
+        makeMetricCard('Rotation / Chandrasekhar', `${ext.mass_solar} ± ${ext.massUncertainty_solar} M☉`, spinSub, 'sr', compRes),
+        makeMetricCard('Magnetic Field & Gravity', magTitle, magSub, ext.bField_T && ext.bField_T > 1e9 ? 'warn' : 'gr', compRes),
+      );
+
+      canvasData = {
+        isBlackHole: false,
+        rs_km: v.rs_km,
+        compactness: v.compactness,
+        gravRedshiftZ: v.gravRedshiftZ,
+        equatorialSpeed_overC: v.equatorialSpeed_overC,
+      };
+    }
+
+    container.querySelector('#obs-ext-note').innerHTML = `<strong>${escapeHtml(ext.name)}:</strong> ${escapeHtml(ext.note)}<br /><span class="muted-note">Ref: ${escapeHtml(ext.sourceRef)}</span>`;
+
+    if (activeSub === 'extremes') {
+      visualCallout.className = 'callout gr';
+      visualCallout.innerHTML = `<strong>Extreme Gravity (${escapeHtml(ext.name)}):</strong> ${isBlackHole ? `Kerr horizon <span class="mono">r_+</span>, photon orbit <span class="mono">r_ph+</span>, and prograde <span class="mono">ISCO</span> computed directly via <span class="mono">gr.kerrBlackHoleProfile</span>.` : `Compact remnant surface redshift <span class="mono">z = ${canvasData.gravRedshiftZ.toFixed(4)}</span> and compactness <span class="mono">r_s/R = ${canvasData.compactness.toFixed(4)}</span> via <span class="mono">gr.js</span>.`}`;
+      renderer.setState({
+        mode: 'extremes',
+        extremeObj: ext,
+        extremeData: canvasData,
+      });
+    }
+  }
+
+  function updateMultiMessenger() {
+    const snap = engine.bus.getSnapshot();
+    mmEventSel.innerHTML = '';
+    mmEvents.forEach((ev) => {
+      const opt = document.createElement('option');
+      opt.value = ev.id;
+      opt.textContent = ev.name;
+      mmEventSel.appendChild(opt);
+    });
+    const evId = mmEvents.some((ev) => ev.id === snap.obsEventId) ? snap.obsEventId : mmEvents[0].id;
+    mmEventSel.value = evId;
+    const ev = engine.astrophysics.getEvent(evId) ?? mmEvents[0];
+
+    const dqMeta = engine.accuracy.DATA_QUALITY_META[ev.qualityTag] ?? engine.accuracy.DATA_QUALITY_META.CATALOG_REPORTED;
+    const qBadge = container.querySelector('#obs-mm-qbadge');
+    qBadge.textContent = dqMeta.label;
+    qBadge.style.borderColor = dqMeta.colorHex;
+    qBadge.style.color = dqMeta.colorHex;
+
+    const channelOrder = [
+      ['gw', 'GW'],
+      ['neutrino', 'Neutrino'],
+      ['gamma', 'Gamma'],
+      ['xray', 'X-Ray'],
+      ['uv', 'UV'],
+      ['optical', 'Optical'],
+      ['infrared', 'Infrared'],
+      ['radio', 'Radio'],
+    ];
+    const chBox = container.querySelector('#obs-mm-channels');
+    chBox.innerHTML = '';
+    channelOrder.forEach(([key, label]) => {
+      const ch = ev.channels?.[key] ?? { observed: false, reason: 'Not recorded' };
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.mmch = key;
+      btn.className = `pill-btn ${key === mmChannelKey ? 'active ' : ''}${ch.observed ? 'active-exact' : 'active-warn'}`;
+      if (key !== mmChannelKey) btn.className = 'pill-btn';
+      btn.textContent = `${ch.observed ? '✓' : '✕'} ${label}`;
+      btn.addEventListener('click', () => {
+        mmChannelKey = key;
+        updateMultiMessenger();
+      });
+      chBox.appendChild(btn);
+    });
+
+    const activeCh = ev.channels?.[mmChannelKey] ?? { observed: false, reason: 'Not recorded' };
+    const chLabel = channelOrder.find(([k]) => k === mmChannelKey)?.[1] ?? mmChannelKey;
+    const chDetail = container.querySelector('#obs-mm-channel-detail');
+    if (activeCh.observed) {
+      chDetail.className = 'callout';
+      chDetail.innerHTML = `<strong>${escapeHtml(chLabel)} — DETECTED (${escapeHtml(activeCh.delayText || '')}):</strong> Instrument: <span class="mono">${escapeHtml(activeCh.instrument || 'Multiple')}</span>. ${escapeHtml(activeCh.summary || '')}`;
+    } else {
+      chDetail.className = 'callout warn';
+      chDetail.innerHTML = `<strong>${escapeHtml(chLabel)} — NOT DETECTED:</strong> ${escapeHtml(activeCh.reason || 'No detection reported.')}`;
+    }
+    container.querySelector('#obs-mm-summary').innerHTML = `<strong>${escapeHtml(ev.name)}</strong> (${escapeHtml(ev.epoch)} · ${escapeHtml(ev.hostGalaxy)})<br />${escapeHtml(ev.summary)}<br /><span class="muted-note">Ref: ${escapeHtml(ev.sourceRef)}</span>`;
+
+    // Photon Messenger Energy Lab
+    let photonRes = null;
+    try {
+      const wVal = Number(mmWavelength_m);
+      if (Number.isFinite(wVal) && wVal > 0) {
+        photonRes = engine.astrophysics.photonMessengerEnergy({ wavelength_m: wVal });
+      }
+    } catch {
+      photonRes = null;
+    }
+    const phBadge = container.querySelector('#obs-mm-photon-badge');
+    const phMetrics = container.querySelector('#obs-mm-photon-metrics');
+    phBadge.innerHTML = '';
+    phMetrics.innerHTML = '';
+    if (photonRes) {
+      const pv = photonRes.value;
+      phBadge.appendChild(inspector.makeBadgeButton(photonRes, 'Messenger Photon Energy'));
+      phMetrics.append(
+        makeMetricCard('Photon Energy (eV)', `${pv.energy_eV.toExponential(4)} eV`, `${pv.energy_J.toExponential(4)} J`, 'exact', photonRes),
+        makeMetricCard('Frequency ν & Band', `${pv.frequency_hz.toExponential(4)} Hz`, `${pv.channel} · λ = ${pv.wavelength_m.toExponential(3)} m`, 'sr', photonRes),
+      );
+    }
+
+    if (activeSub === 'multimessenger') {
+      visualCallout.className = 'callout';
+      visualCallout.innerHTML = `<strong>Multi-Messenger Breakdown (${escapeHtml(ev.name.split('(')[0].trim())}):</strong> ${channelOrder.filter(([k]) => ev.channels?.[k]?.observed).length}/8 channels detected. Non-detections are shown explicitly alongside arrival delays.`;
+      renderer.setState({
+        mode: 'multimessenger',
+        mmEvent: ev,
+        mmChannelKey,
+        mmPhoton: photonRes ? photonRes.value : null,
+      });
+    }
+  }
+
   function update() {
     updateStars();
     updateEvolution();
     updateExoplanets();
     updateGalaxies();
+    updateExtremes();
+    updateMultiMessenger();
   }
 
   function switchSub(sub) {
@@ -778,6 +1084,8 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
     evoPanel.style.display = sub === 'evolution' ? 'flex' : 'none';
     exoPanel.style.display = sub === 'exoplanets' ? 'flex' : 'none';
     galPanel.style.display = sub === 'galaxies' ? 'flex' : 'none';
+    extPanel.style.display = sub === 'extremes' ? 'flex' : 'none';
+    mmPanel.style.display = sub === 'multimessenger' ? 'flex' : 'none';
     update();
   }
 
@@ -923,8 +1231,67 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
     updateGalaxies();
   });
 
+  container.querySelectorAll('#obs-ext-filters [data-efilt]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      extFilter = btn.dataset.efilt;
+      container.querySelectorAll('#obs-ext-filters [data-efilt]').forEach((b) => {
+        b.className = `pill-btn ${b.dataset.efilt === extFilter ? 'active active-exact' : ''}`;
+      });
+      updateExtremes();
+    });
+  });
+
+  extSel.addEventListener('change', () => {
+    extSpinOverride = null;
+    engine.bus.publish({ obsExtremeId: extSel.value });
+  });
+
+  extSpinSlider.addEventListener('input', () => {
+    extSpinOverride = Number(extSpinSlider.value) / 1000;
+    updateExtremes();
+  });
+
+  container.querySelector('#obs-ext-gravity-btn').addEventListener('click', () => {
+    const ext = engine.astrophysics.getExtreme(engine.bus.getSnapshot().obsExtremeId) ?? extremes[0];
+    let targetBodyId = 'custom-bh';
+    if (ext.id === 'sgr-a-star-ext') targetBodyId = 'sgr-a-star';
+    else if (ext.id === 'm87-star-ext') targetBodyId = 'm87-star';
+    else if (ext.category === 'pulsar' || ext.category === 'magnetar') {
+      const nsMatch = engine.cosmicBodies.bodies.find((b) => b.id.includes('neutron'));
+      if (nsMatch) targetBodyId = nsMatch.id;
+    }
+    engine.bus.publish({
+      activeWorkspace: 'gravity',
+      bodyId: targetBodyId,
+      mass_kg: ext.mass_solar * engine.constants.M_sun.value,
+    });
+  });
+
+  mmEventSel.addEventListener('change', () => {
+    engine.bus.publish({ obsEventId: mmEventSel.value });
+  });
+
+  container.querySelectorAll('#obs-mm-wave-pills [data-wave]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      mmWavelength_m = Number(btn.dataset.wave);
+      mmWaveInput.value = String(btn.dataset.wave);
+      container.querySelectorAll('#obs-mm-wave-pills [data-wave]').forEach((b) => {
+        b.className = `pill-btn ${b === btn ? 'active active-exact' : ''}`;
+      });
+      updateMultiMessenger();
+    });
+  });
+
+  mmWaveInput.addEventListener('input', () => {
+    const parsed = Number(mmWaveInput.value.trim());
+    if (Number.isFinite(parsed) && parsed > 0) {
+      mmWavelength_m = parsed;
+      updateMultiMessenger();
+    }
+  });
+
   engine.bus.subscribe((_, patch) => {
-    if ('obsStarId' in patch || 'obsCompareStarId' in patch || 'obsPlanetId' in patch || 'obsGalaxyId' in patch || 'cosmoModelId' in patch) {
+    if ('obsStarId' in patch || 'obsCompareStarId' in patch || 'obsPlanetId' in patch || 'obsGalaxyId' in patch || 'obsExtremeId' in patch || 'obsEventId' in patch || 'cosmoModelId' in patch) {
       update();
     }
   });

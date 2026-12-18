@@ -12,7 +12,7 @@ export function createObservatoryRenderer(canvas) {
   let height = 0;
 
   let state = {
-    mode: 'hr', // 'hr' | 'evolution' | 'exoplanets' | 'galaxies'
+    mode: 'hr', // 'hr' | 'evolution' | 'exoplanets' | 'galaxies' | 'extremes' | 'multimessenger'
     stars: [],
     starAId: 'sun',
     starBId: 'sirius-a',
@@ -28,6 +28,11 @@ export function createObservatoryRenderer(canvas) {
     obsApertureLabel: 'HST 2.4 m',
     obsAperture_m: 2.4,
     obsWavelength_nm: 550,
+    extremeObj: null,
+    extremeData: null,
+    mmEvent: null,
+    mmChannelKey: 'gw',
+    mmPhoton: null,
   };
 
   function resize() {
@@ -581,12 +586,239 @@ export function createObservatoryRenderer(canvas) {
     ctx.fillText('Colors: Blue=Spiral · Amber=Elliptical · Purple=Lenticular · Teal=Irregular · Pink=Quasar (NOT actual photos)', width * 0.5, height - 6);
   }
 
+  function drawExtremesDiagram() {
+    ctx.fillStyle = '#08101C';
+    ctx.fillRect(0, 0, width, height);
+    const obj = state.extremeObj;
+    const data = state.extremeData;
+    if (!obj || !data) return;
+
+    const cx = width * 0.36;
+    const cy = height * 0.5;
+    const maxR = Math.min(width * 0.28, height * 0.38);
+
+    ctx.fillStyle = '#9FB1C8';
+    ctx.font = '700 10px ui-monospace, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(`COMPACT & HORIZON ANATOMY (SCHEMATIC): ${obj.name.toUpperCase()}`, 18, 22);
+
+    if (data.isBlackHole) {
+      // Normalize against prograde ISCO (<= 6 r_g = 3 r_s) so outer rings always fit nicely
+      const scaleR = (rM) => (rM / Math.max(data.isco_m, data.rs_m * 3.1)) * maxR;
+      const rsPx = Math.max(10, scaleR(data.rs_m));
+      const rPlusPx = Math.max(8, scaleR(data.rPlus_m));
+      const phPx = scaleR(data.photon_m);
+      const iscoPx = Math.min(maxR * 1.05, scaleR(data.isco_m));
+
+      // Ergosphere faint dashed outer boundary at r_s
+      if (data.spinChi > 0.01) {
+        ctx.strokeStyle = 'rgba(168, 85, 247, 0.55)';
+        ctx.setLineDash([4, 3]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rsPx, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Outer Event Horizon r_+
+      ctx.fillStyle = '#020408';
+      ctx.strokeStyle = '#EF4444';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rPlusPx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Photon sphere r_ph+
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, phPx, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Prograde ISCO
+      ctx.strokeStyle = '#2DD4BF';
+      ctx.setLineDash([6, 4]);
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(cx, cy, iscoPx, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Right-side legend panel
+      const lx = Math.max(cx + maxR + 22, width * 0.62);
+      ctx.textAlign = 'left';
+      ctx.font = '700 10px ui-monospace, monospace';
+      ctx.fillStyle = '#EF4444';
+      ctx.fillText(`● Event Horizon r_+`, lx, 70);
+      ctx.fillStyle = '#F59E0B';
+      ctx.fillText(`○ Photon Orbit r_ph+`, lx, 95);
+      ctx.fillStyle = '#2DD4BF';
+      ctx.fillText(`◌ Prograde ISCO`, lx, 120);
+      ctx.fillStyle = '#A855F7';
+      ctx.fillText(`◌ Ergosphere (eq. r_s)`, lx, 145);
+
+      ctx.fillStyle = data.spaghettifiesOutsideHorizon ? '#EF4444' : '#2DD4BF';
+      ctx.font = '700 10.5px ui-monospace, monospace';
+      ctx.fillText(
+        data.spaghettifiesOutsideHorizon ? 'TIDAL: SPAGHETTIFIES >10g OUTSIDE' : 'TIDAL: GENTLE AT HORIZON (<10g)',
+        lx,
+        185,
+      );
+      ctx.fillStyle = '#E6EDF5';
+      ctx.font = '600 9.5px ui-monospace, monospace';
+      ctx.fillText(`Horizon (2m): ${data.horizonTidal_g.toExponential(2)} g`, lx, 204);
+      ctx.fillText(`Kerr Spin a*: ${data.spinChi.toFixed(3)}`, lx, 222);
+    } else {
+      // Compact Degenerate Remnant: Neutron Star / Magnetar / White Dwarf
+      const bodyR = Math.min(maxR * 0.85, Math.max(24, maxR * 0.72));
+      const rsFrac = Math.min(0.95, Math.max(0.08, data.compactness));
+      const rsPx = bodyR * rsFrac;
+
+      ctx.fillStyle = obj.category === 'magnetar' ? 'rgba(168, 85, 247, 0.25)' : obj.category === 'white-dwarf' ? 'rgba(226, 232, 240, 0.25)' : 'rgba(56, 189, 248, 0.28)';
+      ctx.strokeStyle = obj.category === 'magnetar' ? '#A855F7' : obj.category === 'white-dwarf' ? '#E2E8F0' : '#38BDF8';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, bodyR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner dashed r_s reference (schematic fraction)
+      ctx.strokeStyle = '#EF4444';
+      ctx.setLineDash([4, 3]);
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rsPx, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const lx = Math.max(cx + bodyR + 22, width * 0.62);
+      ctx.textAlign = 'left';
+      ctx.font = '700 10px ui-monospace, monospace';
+      ctx.fillStyle = '#38BDF8';
+      ctx.fillText(`● Surface R = ${obj.radius_km} km`, lx, 75);
+      ctx.fillStyle = '#EF4444';
+      ctx.fillText(`◌ Schwarzschild r_s = ${data.rs_km.toFixed(2)} km`, lx, 100);
+      ctx.fillStyle = '#F59E0B';
+      ctx.fillText(`Compactness r_s/R: ${data.compactness.toFixed(4)}`, lx, 125);
+      ctx.fillStyle = '#2DD4BF';
+      ctx.fillText(`Surface Redshift z: ${data.gravRedshiftZ.toFixed(4)}`, lx, 150);
+      if (data.equatorialSpeed_overC !== null) {
+        ctx.fillStyle = '#E6EDF5';
+        ctx.fillText(`Equator Spin v/c: ${(data.equatorialSpeed_overC * 100).toFixed(2)}% c`, lx, 175);
+      }
+      if (obj.bField_T) {
+        ctx.fillStyle = '#A855F7';
+        ctx.fillText(`B-Field: ${obj.bField_T.toExponential(1)} T`, lx, 200);
+      }
+    }
+
+    ctx.fillStyle = '#7A8CA3';
+    ctx.textAlign = 'center';
+    ctx.font = '600 8.5px ui-monospace, monospace';
+    ctx.fillText('Schematic relativity scale using gr.js Schwarzschild/Kerr & gravitational redshift (NOT direct optical picture)', width * 0.5, height - 8);
+  }
+
+  function drawMultiMessengerBoard() {
+    ctx.fillStyle = '#08101C';
+    ctx.fillRect(0, 0, width, height);
+    const ev = state.mmEvent;
+    if (!ev) return;
+
+    ctx.fillStyle = '#9FB1C8';
+    ctx.font = '700 10px ui-monospace, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(`8-CHANNEL MULTI-MESSENGER MATRIX: ${ev.name.split('(')[0].trim().toUpperCase()}`, 16, 22);
+
+    const orderedKeys = [
+      { k: 'gw', label: 'Grav. Waves' },
+      { k: 'neutrino', label: 'Neutrinos' },
+      { k: 'gamma', label: 'Gamma-Ray' },
+      { k: 'xray', label: 'X-Ray' },
+      { k: 'uv', label: 'Ultraviolet' },
+      { k: 'optical', label: 'Optical' },
+      { k: 'infrared', label: 'Infrared' },
+      { k: 'radio', label: 'Radio' },
+    ];
+
+    const cols = 4;
+    const padX = 16;
+    const gap = 8;
+    const cardW = (width - padX * 2 - gap * (cols - 1)) / cols;
+    const cardH = Math.min(62, Math.round((height * 0.54) / 2));
+
+    orderedKeys.forEach((item, idx) => {
+      const colIdx = idx % cols;
+      const rowIdx = Math.floor(idx / cols);
+      const x = padX + colIdx * (cardW + gap);
+      const y = 36 + rowIdx * (cardH + gap);
+      const ch = ev.channels?.[item.k] ?? { observed: false, reason: 'Not recorded' };
+      const isSelected = item.k === state.mmChannelKey;
+
+      ctx.fillStyle = ch.observed ? 'rgba(45, 212, 191, 0.14)' : 'rgba(148, 163, 184, 0.06)';
+      ctx.strokeStyle = isSelected ? '#F59E0B' : ch.observed ? '#2DD4BF' : 'rgba(148, 163, 184, 0.28)';
+      ctx.lineWidth = isSelected ? 2.2 : 1.1;
+      if (!ch.observed && !isSelected) ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.rect(x, y, cardW, cardH);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = ch.observed ? '#E6EDF5' : '#94A3B8';
+      ctx.font = '700 10px ui-monospace, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(item.label, x + 7, y + 17);
+
+      ctx.fillStyle = ch.observed ? '#2DD4BF' : '#F87171';
+      ctx.font = '700 8.5px ui-monospace, monospace';
+      ctx.fillText(ch.observed ? 'DETECTED' : 'NOT DETECTED', x + 7, y + 32);
+
+      ctx.fillStyle = '#9FB1C8';
+      ctx.font = '600 8px ui-monospace, monospace';
+      const detail = ch.observed ? (ch.delayText || '') : 'Upper limit / N/A';
+      ctx.fillText(detail.slice(0, 18), x + 7, y + 46);
+    });
+
+    // Bottom photon spectrum ladder
+    const ph = state.mmPhoton;
+    const barY = height - 56;
+    const barX = 20;
+    const barW = Math.max(100, width - 40);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+    ctx.fillStyle = 'rgba(13, 25, 42, 0.9)';
+    ctx.beginPath();
+    ctx.rect(barX, barY, barW, 32);
+    ctx.fill();
+    ctx.stroke();
+
+    if (ph) {
+      // log10(energy_eV) across -7 (Radio) to +15 (PeV Gamma)
+      const logE = Math.log10(Math.max(1e-7, Math.min(1e16, ph.energy_eV)));
+      const px = barX + ((logE + 7) / 23) * barW;
+      ctx.fillStyle = '#38BDF8';
+      ctx.fillRect(Math.max(barX + 2, Math.min(barX + barW - 6, px - 3)), barY + 4, 6, 24);
+      ctx.fillStyle = '#E6EDF5';
+      ctx.font = '700 9px ui-monospace, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(`Messenger Photon: E = ${ph.energy_eV.toExponential(3)} eV (${ph.channel})`, barX + 10, barY - 7);
+    }
+
+    ctx.fillStyle = '#7A8CA3';
+    ctx.textAlign = 'center';
+    ctx.font = '600 8.5px ui-monospace, monospace';
+    ctx.fillText('Explicit non-detections distinguish missing instruments, beamed off-axis jets, or pure vacuum mergers', width * 0.5, height - 8);
+  }
+
   function draw() {
     if (width < 10 || height < 10) return;
     ctx.clearRect(0, 0, width, height);
     if (state.mode === 'evolution') drawEvolutionCurve();
     else if (state.mode === 'exoplanets') drawExoplanetSystem();
     else if (state.mode === 'galaxies') drawGalaxiesChart();
+    else if (state.mode === 'extremes') drawExtremesDiagram();
+    else if (state.mode === 'multimessenger') drawMultiMessengerBoard();
     else drawHrDiagram();
   }
 

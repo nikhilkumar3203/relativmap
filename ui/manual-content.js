@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '3.4.0';
+export const MANUAL_VERSION = '3.5.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -547,11 +547,11 @@ export const MANUAL_CHAPTERS = Object.freeze([
   Object.freeze({
     id: 'observatory',
     label: 'Observatory',
-    title: 'Observatory — Stars, Exoplanets & Galaxies',
+    title: 'Observatory — Stars, Exoplanets, Galaxies & Extremes',
     workspace: 'observatory',
     guidePoints: [
-      'Explore 26 benchmark stars on an interactive Hertzsprung–Russell diagram (Gaia DR3 / Hipparcos), 19 exoplanets (NASA Archive), and 13 galaxies/quasars spanning Milky Way to z=14.32.',
-      'Observed/catalog measurements stay visibly separate from dashed theoretical ZAMS tracks, radiative T_eq approximations, FLRW D_A/D_L distances, and schematic diffraction bars.',
+      'Explore 26 benchmark stars on an interactive Hertzsprung–Russell diagram (Gaia DR3 / Hipparcos), 19 exoplanets (NASA Archive), 13 galaxies/quasars spanning Milky Way to z=14.32, 11 compact/black-hole extremes, and 5 multi-messenger events.',
+      'Observed/catalog measurements stay visibly separate from dashed theoretical ZAMS tracks, radiative T_eq approximations, FLRW D_A/D_L distances, schematic diffraction bars, and explicit non-detection channel caveats.',
     ],
     sections: [
       {
@@ -599,6 +599,19 @@ export const MANUAL_CHAPTERS = Object.freeze([
           {
             term: 'Aperture Diffraction Simulator (1.22λ/D) & D_A vs. D_L Duality',
             detail: 'Test Eye (7 mm), 80 mm, HST (2.4 m), JWST (6.5 m), ELT (39 m), and EHT (10,000 km) across Optical/UV/IR/Sub-mm bands, separating angular-diameter distance D_A (θ = D/D_A) from luminosity distance D_L (brightness) with clear seeing and non-imagery disclaimers.',
+          },
+        ],
+      },
+      {
+        heading: '5. Extreme Cosmic Objects & Multi-Messenger Astronomy',
+        items: [
+          {
+            term: 'Black Holes, Pulsars, Magnetars & White Dwarfs (via gr.js)',
+            detail: 'Compare Stellar BHs (Cygnus X-1, GW150914), IMBH, SMBHs (Sgr A*, M87*, TON 618), Millisecond Pulsars (PSR J0740+6620, J1748-2446ad), Extreme Magnetar SGR 1806-20 (2×10¹¹ T), and White Dwarf Sirius B. Uses gr.js directly for Kerr r_+, ISCO, horizon tidal gradients, and surface gravitational redshift z.',
+          },
+          {
+            term: '8-Channel Multi-Messenger Matrix & Photon Energy Lab',
+            detail: 'Inspect GW170817, SN 1987A (3-hour early neutrino arrival), TXS 0506+056, GW150914, and the Crab Nebula across GW, Neutrinos, and 6 EM bands — showing explicit scientific reasons for every non-detection — plus exact E = hν = hc/λ photon energy conversion.',
           },
         ],
       },
