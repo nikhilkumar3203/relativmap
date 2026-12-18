@@ -702,5 +702,137 @@
       "qualityTag": "MODEL_DEPENDENT",
       "sourceRef": "NASA JPL Voyager Interstellar Mission Escape Hyperbola (~16.9 km/s v_inf)"
     }
+  ],
+  "events": [
+    {
+      "id": "j2000-epoch",
+      "title": "IAU J2000.0 Fundamental Epoch",
+      "dateLabel": "2000-01-01 12:00 TDB",
+      "jdTdb": 2451545.0,
+      "category": "reference",
+      "bodyId": "earth",
+      "refId": "sun",
+      "camPreset": "solar-overview",
+      "qualityTag": "CATALOG_REPORTED",
+      "summary": "Canonical IAU J2000.0 dynamical reference epoch anchoring all mean ecliptic & equatorial frame reductions.",
+      "sourceRef": "IAU 2000 Resolution B1.3 / USNO Circular 179"
+    },
+    {
+      "id": "halley-1986",
+      "title": "1P/Halley 1986 Retrograde Perihelion",
+      "dateLabel": "1986-02-09 10:48 UT",
+      "jdTdb": 2446470.95,
+      "category": "comet",
+      "bodyId": "halley",
+      "refId": "sun",
+      "camPreset": "solar-overview",
+      "qualityTag": "MODEL_DEPENDENT",
+      "summary": "Comet 1P/Halley reaches 0.587 AU retrograde (i = 162.2°) perihelion ahead of the Giotto & Vega flyby armada.",
+      "sourceRef": "JPL Small-Body Database / ESA Giotto"
+    },
+    {
+      "id": "sl9-1994",
+      "title": "Shoemaker–Levy 9 Jupiter Impact",
+      "dateLabel": "1994-07-16 20:13 UTC",
+      "jdTdb": 2449550.343,
+      "category": "impact",
+      "bodyId": "jupiter",
+      "refId": "earth",
+      "camPreset": "jovian-system",
+      "qualityTag": "CATALOG_REPORTED",
+      "summary": "Fragment A of tidally disrupted comet D/1993 F2 strikes Jupiter's southern hemisphere after passing within its Roche limit.",
+      "sourceRef": "NASA JPL / STScI Hubble SL9 Campaign (1994)"
+    },
+    {
+      "id": "venus-transit-2012",
+      "title": "2012 Transit of Venus",
+      "dateLabel": "2012-06-06 01:30 UTC",
+      "jdTdb": 2456084.5625,
+      "category": "alignment",
+      "bodyId": "venus",
+      "refId": "earth",
+      "camPreset": "solar-overview",
+      "qualityTag": "CATALOG_REPORTED",
+      "summary": "Venus passes directly through inferior conjunction across the Sun–Earth line (last transit until 2117).",
+      "sourceRef": "NASA Goddard Eclipse/Transit Bulletins"
+    },
+    {
+      "id": "oumuamua-2017",
+      "title": "1I/'Oumuamua Hyperbolic Perihelion",
+      "dateLabel": "2017-09-09 12:00 TDB",
+      "jdTdb": 2458006.007,
+      "category": "interstellar",
+      "bodyId": "oumuamua",
+      "refId": "sun",
+      "camPreset": "solar-overview",
+      "qualityTag": "CATALOG_REPORTED",
+      "summary": "First confirmed interstellar visitor whips past the Sun at 0.255 AU along an unbound e = 1.201 hyperbola (v_inf ≈ 26.3 km/s).",
+      "sourceRef": "JPL Small-Body Database (1I/2017 U1)"
+    },
+    {
+      "id": "conj-2020",
+      "title": "Jupiter–Saturn Great Conjunction",
+      "dateLabel": "2020-12-21 18:20 UTC",
+      "jdTdb": 2459205.263889,
+      "category": "alignment",
+      "bodyId": "jupiter",
+      "refId": "saturn",
+      "camPreset": "outer-system",
+      "qualityTag": "CATALOG_REPORTED",
+      "summary": "Closest visual Jupiter–Saturn conjunction since 1623 (~0.10° apparent separation viewed from Earth).",
+      "sourceRef": "NASA JPL Horizons"
+    },
+    {
+      "id": "iss-tle-2024",
+      "title": "ISS Vallado SGP4 Reference Window",
+      "dateLabel": "2024-04-01 00:00 TDB",
+      "jdTdb": 2460402.0,
+      "category": "reference",
+      "bodyId": "iss",
+      "refId": "earth",
+      "camPreset": "focus-selected",
+      "qualityTag": "CATALOG_REPORTED",
+      "summary": "Zero-drag-drift reference epoch for the offline NORAD #25544 LEO element set in Local Focus scale mode.",
+      "sourceRef": "CelesTrak / Vallado SGP4"
+    },
+    {
+      "id": "ecl-2024",
+      "title": "2024 Total Solar Eclipse Alignment",
+      "dateLabel": "2024-04-08 18:17 UTC",
+      "jdTdb": 2460409.261806,
+      "category": "alignment",
+      "bodyId": "moon",
+      "refId": "sun",
+      "camPreset": "earth-moon",
+      "qualityTag": "CATALOG_REPORTED",
+      "summary": "Lunar perigee syzygy aligns Sun–Moon–Earth within ~0.46° geocentric ecliptic node.",
+      "sourceRef": "NASA GSFC Five Millennium Eclipse Canon"
+    },
+    {
+      "id": "apo-2029",
+      "title": "(99942) Apophis GEO-Belt Flyby",
+      "dateLabel": "2029-04-13 21:46 UTC",
+      "jdTdb": 2462240.406944,
+      "category": "flyby",
+      "bodyId": "apophis",
+      "refId": "earth",
+      "camPreset": "earth-moon",
+      "qualityTag": "MODEL_DEPENDENT",
+      "summary": "Pre-encounter osculating approach toward ~31,600 km Earth altitude; Earth gravity scatters post-2029 orbital elements.",
+      "sourceRef": "JPL CNEOS / MPC"
+    },
+    {
+      "id": "halley-2061",
+      "title": "1P/Halley 2061 Next Inner Perihelion",
+      "dateLabel": "2061-07-28 00:00 TDB",
+      "jdTdb": 2474033.5,
+      "category": "comet",
+      "bodyId": "halley",
+      "refId": "sun",
+      "camPreset": "solar-overview",
+      "qualityTag": "MODEL_DEPENDENT",
+      "summary": "Approximate 75.3-year return predicted by unperturbed Keplerian elements; non-gravitational outgassing & Jupiter shifts ~weeks.",
+      "sourceRef": "JPL Horizons / Yeomans & Kiang"
+    }
   ]
 }

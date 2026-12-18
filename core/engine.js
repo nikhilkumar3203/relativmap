@@ -33,6 +33,7 @@ import { createSgp4Module } from './physics/sgp4.js';
 import { createEphemerisModule } from './physics/ephemeris.js';
 import { createNBodyModule } from './physics/nbody.js';
 import * as trails from './physics/trails.js';
+import { createTimeflowAnalysisModule } from './physics/timeflow-analysis.js';
 import { createChallengesModule } from './physics/challenges.js';
 import { createFormulasModule } from './physics/formulas.js';
 import { createGeodesicsModule } from './geo/geodesics.js';
@@ -87,6 +88,7 @@ export function createRelativEngine(dataBundle, options = {}) {
   const sgp4 = createSgp4Module(constants, frames);
   const ephemeris = createEphemerisModule(constants, timeflowCatalog, { time, kepler, sgp4, frames });
   const nbody = createNBodyModule(constants, ephemeris);
+  const timeflowAnalysis = createTimeflowAnalysisModule(constants, timeflowCatalog, { time, ephemeris, astrophysics });
   const geo = createGeodesicsModule(constants);
   const gazetteer = createGazetteerStore(rawGazetteer, options.storageAdapter ?? null);
 
@@ -120,6 +122,7 @@ export function createRelativEngine(dataBundle, options = {}) {
     sgp4,
     ephemeris,
     nbody,
+    timeflowAnalysis,
     trails: Object.freeze({ ...trails }),
     challenges,
     formulas,

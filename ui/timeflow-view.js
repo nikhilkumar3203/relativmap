@@ -1,10 +1,8 @@
 /**
  * Workspace 7: RELATIVMAP: TIMEFLOW (Physics-Driven 3D Space & Time Machine).
- * Stages TF-3 & TF-4:
- *  - Interactive Canvas 2D Float64-shifted 3D Solar System & Spacecraft environment.
- *  - Symplectic N-Body Engine (Yoshida-4, Verlet, RK45, RK4, +1PN Solar GR, Web Worker + sync fallback).
- *  - Circular Float64Array ring-buffer trails & Hypothetical Sandbox (mass/velocity mutation + rogue planets).
- *  - Frame-rate-independent Kahan split-JD clock accumulator, 5 scale modes & telemetry inspector.
+ * Stages TF-3..TF-5:
+ *  - Interactive 3D Space, Symplectic N-Body + 1PN GR, Web Worker, Ring Trails.
+ *  - Astronomical Events, Alignments Scanner, Orbital Resonances & >5 Myr Deep-Time Chaos.
  */
 
 import { createTimeflowRenderer } from '../render/timeflow-canvas.js';
@@ -37,7 +35,7 @@ const QUICK_EPOCHS = [
 ];
 
 export function mountTimeflowView(container, { engine, inspector, toast, exportDialog }) {
-  const { time, ephemeris, nbody, trails, constants, accuracy } = engine;
+  const { time, ephemeris, nbody, trails, timeflowAnalysis, constants, accuracy } = engine;
   const bodies = ephemeris.listBodies();
   const auM = constants.AU.value;
 
@@ -48,6 +46,11 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
   let activeSim = null; // sync state when worker inactive or snapshot initialized
   let latestNBodyRes = null;
   let rogueCounter = 0;
+  let activeAnalysisTab = 'events'; // 'events' | 'alignments' | 'resonances' | 'chaos'
+  let eventCategoryFilter = 'all';
+  let chaosYearOffset = 0;
+  let latestChaosProfile = null;
+  let lastStaticAnalysisKey = '';
 
   let selectedId = engine.bus.getSnapshot().tfBodyId || 'earth';
   let referenceId = engine.bus.getSnapshot().tfReferenceId || 'sun';
@@ -263,6 +266,23 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
         </div>
       </div>
     </div>
+
+    <div class="card" id="tf-analysis-card" style="margin-top:12px;">
+      <div class="card-header">
+        <h2 class="card-title">Astronomical Events, Alignments, Resonances &amp; Deep-Time Chaos</h2>
+        <span id="tf-analysis-badge"></span>
+      </div>
+      <ul class="guide-points">
+        <li><strong>Scientific Time Explorers:</strong> jump to documented events, scan current planetary oppositions &amp; conjunctions, inspect <strong>4:2:1 / 3:2 / 5:2</strong> orbital resonances, or step past the <strong>5 Myr</strong> Lyapunov chaos horizon where deterministic planets dissolve into phase rings beside Solar Red Giant evolution.</li>
+      </ul>
+      <div class="subtab-row wrap-5" id="tf-analysis-tabs" role="tablist" aria-label="TIMEFLOW Analysis Explorers" style="margin-bottom:10px;">
+        <button type="button" class="subtab-btn active" data-tfanalysistab="events">Events (10)</button>
+        <button type="button" class="subtab-btn" data-tfanalysistab="alignments">Alignments</button>
+        <button type="button" class="subtab-btn" data-tfanalysistab="resonances">Resonances</button>
+        <button type="button" class="subtab-btn" data-tfanalysistab="chaos">Secular Chaos (&gt;5 Myr)</button>
+      </div>
+      <div id="tf-analysis-body"></div>
+    </div>
   `;
 
   const canvasEl = container.querySelector('#tf-canvas');
@@ -299,6 +319,9 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
   const sandboxToolsEl = container.querySelector('#tf-sandbox-tools');
   const togTrailsBtn = container.querySelector('#tf-tog-trails');
   const clearTrailsBtn = container.querySelector('#tf-clear-trails');
+  const analysisTabsEl = container.querySelector('#tf-analysis-tabs');
+  const analysisBadgeEl = container.querySelector('#tf-analysis-badge');
+  const analysisBodyEl = container.querySelector('#tf-analysis-body');
 
   const catalogById = new Map(bodies.map((b) => [b.id, b]));
   const renderer = createTimeflowRenderer(canvasEl, engine, {
@@ -614,6 +637,242 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
     togTrailsBtn.className = `pill-btn ${showTrails ? 'active' : ''}`;
     container.querySelector('#tf-tog-labels').className = `pill-btn ${showLabels ? 'active' : ''}`;
     container.querySelector('#tf-tog-beam').className = `pill-btn ${showRefBeam ? 'active' : ''}`;
+    for (const btn of analysisTabsEl.querySelectorAll('[data-tfanalysistab]')) {
+      btn.className = `subtab-btn ${btn.dataset.tfanalysistab === activeAnalysisTab ? 'active' : ''}`;
+    }
+  }
+
+  function applyChaosOffset(yearsFromJ2000) {
+    chaosYearOffset = Math.max(-4.5e9, Math.min(1.0e10, Number(yearsFromJ2000) || 0));
+    if (chaosYearOffset === 0) {
+      latestChaosProfile = null;
+      renderer.setChaosProfile(null);
+    } else {
+      const res = timeflowAnalysis.evaluateSecularChaos(chaosYearOffset);
+      latestChaosProfile = res.value;
+      renderer.setChaosProfile(latestChaosProfile);
+    }
+    renderSnapshot(false);
+  }
+
+  function jumpToCatalogEvent(ev) {
+    if (!ev) return;
+    isPlaying = false;
+    accumulator.setPaused(true);
+    stopLoop();
+    chaosYearOffset = 0;
+    latestChaosProfile = null;
+    renderer.setChaosProfile(null);
+    scrubAnchorJD = ev.jdTdb;
+    scrubSliderEl.value = '0';
+    scrubLblEl.textContent = '+0.00 yr';
+    accumulator.setEpoch(ev.jdTdb);
+    if (ev.bodyId) selectedId = ev.bodyId;
+    if (ev.refId) referenceId = ev.refId;
+    if (ev.camPreset) renderer.camera.applyPreset(ev.camPreset, { focusId: selectedId });
+    scaleMode = renderer.camera.state.scaleMode;
+    engine.bus.publish({ tfBodyId: selectedId, tfReferenceId: referenceId, tfScaleMode: scaleMode });
+    if (simMode !== 'ephemeris') initNBodySystem(nbodyPresetId);
+    populateSelectors();
+    renderSnapshot(true);
+    toast(`Jumped to ${ev.title}`);
+  }
+
+  function renderAnalysisPanel(tdbSplit, yrDelta) {
+    const effectiveChaosY = chaosYearOffset !== 0 ? chaosYearOffset : (Math.abs(yrDelta) > 3000 ? yrDelta : 0);
+    if (effectiveChaosY !== 0 && chaosYearOffset === 0) {
+      latestChaosProfile = timeflowAnalysis.evaluateSecularChaos(effectiveChaosY).value;
+    } else if (chaosYearOffset === 0) {
+      latestChaosProfile = null;
+    }
+    renderer.setChaosProfile(latestChaosProfile);
+
+    if (activeAnalysisTab === 'events') {
+      const staticKey = `events:${eventCategoryFilter}`;
+      if (lastStaticAnalysisKey === staticKey) return;
+      lastStaticAnalysisKey = staticKey;
+      const categories = [
+        { id: 'all', label: 'All (10)' },
+        { id: 'alignment', label: 'Alignments' },
+        { id: 'flyby', label: 'Close Flybys' },
+        { id: 'comet', label: 'Comets' },
+        { id: 'impact', label: 'Impacts' },
+        { id: 'interstellar', label: 'Interstellar' },
+        { id: 'reference', label: 'Reference' },
+      ];
+      const evList = timeflowAnalysis.listEvents({ category: eventCategoryFilter });
+      analysisBadgeEl.innerHTML = `<span class="overlay-chip exact">${evList.length} Documented</span>`;
+      analysisBodyEl.innerHTML = `
+        <div class="pill-row" id="tf-evcat-row" style="margin-bottom:8px;">
+          ${categories.map((c) => `<button type="button" class="pill-btn ${c.id === eventCategoryFilter ? 'active' : ''}" data-tfevcat="${c.id}">${escapeHtml(c.label)}</button>`).join('')}
+        </div>
+        <div class="bench-list">
+          ${evList.map((ev) => `
+            <div class="bench-row">
+              <div class="bench-top">
+                <span class="bench-title">${escapeHtml(ev.title)}</span>
+                <div class="btn-row">
+                  <span class="overlay-chip">${escapeHtml(ev.dateLabel)}</span>
+                  <button type="button" class="btn btn-sm btn-primary" data-tfeventjump="${escapeHtml(ev.id)}">Jump &rarr;</button>
+                </div>
+              </div>
+              <div class="metric-sub">${escapeHtml(ev.summary)} <span class="mono">(${escapeHtml(ev.sourceRef)})</span></div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+      for (const btn of analysisBodyEl.querySelectorAll('[data-tfevcat]')) {
+        btn.addEventListener('click', () => {
+          eventCategoryFilter = btn.dataset.tfevcat;
+          renderAnalysisPanel(tdbSplit, yrDelta);
+        });
+      }
+      for (const btn of analysisBodyEl.querySelectorAll('[data-tfeventjump]')) {
+        btn.addEventListener('click', () => {
+          const ev = timeflowAnalysis.listEvents().find((x) => x.id === btn.dataset.tfeventjump);
+          jumpToCatalogEvent(ev);
+        });
+      }
+      return;
+    }
+
+    if (activeAnalysisTab === 'alignments') {
+      lastStaticAnalysisKey = '';
+      const scanRes = timeflowAnalysis.scanAlignments(tdbSplit);
+      const scan = scanRes.value;
+      analysisBadgeEl.innerHTML = '';
+      analysisBadgeEl.appendChild(inspector.makeBadgeButton(scanRes, 'Planetary Alignment Scanner'));
+      const closest = scan.geocentricPairings[0];
+      const oppText = scan.oppositions.length ? scan.oppositions.map((o) => `${o.name} (${o.elongation_deg.toFixed(1)}°)`).join(', ') : 'None (>165°)';
+      const conjText = scan.solarConjunctions.length ? scan.solarConjunctions.map((c) => `${c.name} (${c.kind}, ${c.elongation_deg.toFixed(1)}°)`).join(', ') : 'None (<15°)';
+      analysisBodyEl.innerHTML = `
+        <div class="metric-grid" style="margin-bottom:8px;">
+          <div class="metric-box">
+            <div class="metric-top"><span class="metric-label">Oppositions (~180°)</span></div>
+            <div class="metric-value exact mono" style="font-size:12px;">${escapeHtml(oppText)}</div>
+            <div class="metric-sub mono">Earth Hel. λ = ${scan.earthHelioLon_deg.toFixed(1)}°</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-top"><span class="metric-label">Solar Conjunctions (&lt;15°)</span></div>
+            <div class="metric-value sr mono" style="font-size:12px;">${escapeHtml(conjText)}</div>
+            <div class="metric-sub mono">Quadratures (~90°): ${scan.quadratures.length}</div>
+          </div>
+        </div>
+        ${closest ? `
+          <div class="callout ${closest.isCloseConjunction ? 'exact' : ''}" style="margin-bottom:8px;">
+            <strong>Closest Apparent Sky Pair:</strong> ${escapeHtml(closest.nameA)} &ndash; ${escapeHtml(closest.nameB)} = <span class="mono">${closest.geocentricSep_deg.toFixed(3)}°</span>
+            ${closest.isCloseConjunction ? ' <strong>(CLOSE CONJUNCTION &lt; 5°!)</strong>' : ''}
+            <button id="tf-focus-pair-btn" type="button" class="btn btn-sm btn-sr" style="margin-left:8px;">Link Pair + Beam</button>
+          </div>
+        ` : ''}
+        <div class="bench-list">
+          ${scan.planetaryElongations.map((p) => `
+            <div class="bench-row">
+              <div class="bench-top">
+                <span class="bench-title">${escapeHtml(p.name)} &middot; <span class="mono">${p.elongation_deg.toFixed(1)}°</span> solar elong.</span>
+                <span class="overlay-chip">${escapeHtml(p.phaseTag)}</span>
+              </div>
+              <div class="metric-sub mono">Earth Dist ${p.geocentricDist_AU.toFixed(3)} AU &middot; Hel. r ${p.heliocentricDist_AU.toFixed(3)} AU &middot; λ_hel ${p.heliocentricLon_deg.toFixed(1)}°</div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+      const pairBtn = analysisBodyEl.querySelector('#tf-focus-pair-btn');
+      if (pairBtn && closest) {
+        pairBtn.addEventListener('click', () => {
+          selectedId = closest.idA;
+          referenceId = closest.idB;
+          showRefBeam = true;
+          engine.bus.publish({ tfBodyId: selectedId, tfReferenceId: referenceId, tfScaleMode: scaleMode });
+          populateSelectors();
+          renderSnapshot(true);
+          toast(`Linked ${closest.nameA} ↔ ${closest.nameB} (${closest.geocentricSep_deg.toFixed(2)}°)`);
+        });
+      }
+      return;
+    }
+
+    if (activeAnalysisTab === 'resonances') {
+      lastStaticAnalysisKey = '';
+      const resObj = timeflowAnalysis.analyzeResonances(tdbSplit);
+      const val = resObj.value;
+      analysisBadgeEl.innerHTML = '';
+      analysisBadgeEl.appendChild(inspector.makeBadgeButton(resObj, 'Orbital Resonance Analyzer'));
+      analysisBodyEl.innerHTML = `
+        <div class="bench-list">
+          ${val.resonances.map((r) => `
+            <div class="bench-row">
+              <div class="bench-top">
+                <span class="bench-title">${escapeHtml(r.title)}</span>
+                <button type="button" class="btn btn-sm btn-primary" data-tfresfocus="${escapeHtml(r.id)}">Focus System</button>
+              </div>
+              <div class="metric-sub mono">${escapeHtml(r.ratioText)} &middot; Phase ${r.livePhase_deg.toFixed(1)}°</div>
+              <div class="metric-sub">${escapeHtml(r.phaseLabel)} &mdash; ${escapeHtml(r.physicalNote)}</div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+      for (const btn of analysisBodyEl.querySelectorAll('[data-tfresfocus]')) {
+        btn.addEventListener('click', () => {
+          const item = val.resonances.find((x) => x.id === btn.dataset.tfresfocus);
+          if (!item) return;
+          selectedId = item.focusId;
+          if (item.camPreset) {
+            renderer.camera.applyPreset(item.camPreset, { focusId: selectedId });
+            scaleMode = renderer.camera.state.scaleMode;
+          }
+          engine.bus.publish({ tfBodyId: selectedId, tfReferenceId: referenceId, tfScaleMode: scaleMode });
+          populateSelectors();
+          renderSnapshot(true);
+          toast(`Focused ${item.title}`);
+        });
+      }
+      return;
+    }
+
+    // activeAnalysisTab === 'chaos'
+    const chaosKey = `chaos:${effectiveChaosY}`;
+    if (lastStaticAnalysisKey === chaosKey) return;
+    lastStaticAnalysisKey = chaosKey;
+    const chaosRes = timeflowAnalysis.evaluateSecularChaos(effectiveChaosY);
+    const ch = chaosRes.value;
+    latestChaosProfile = ch.showChaosRings ? ch : null;
+    renderer.setChaosProfile(latestChaosProfile);
+    analysisBadgeEl.innerHTML = '';
+    analysisBadgeEl.appendChild(inspector.makeBadgeButton(chaosRes, 'Secular Chaos & Solar Evolution'));
+    const chaosPresets = [
+      { y: 0, label: 'Present 2025' },
+      { y: 1e5, label: '+100 kyr' },
+      { y: 5e6, label: '+5 Myr (Lyapunov)' },
+      { y: 1.5e7, label: '+15 Myr (360° Ring)' },
+      { y: 1.1e9, label: '+1.1 Gyr Warm Sun' },
+      { y: 5.4e9, label: '+5.4 Gyr Red Giant' },
+      { y: 7.2e9, label: '+7.2 Gyr Tip-RGB' },
+      { y: 8.0e9, label: '+8.0 Gyr C-O Dwarf' },
+    ];
+    analysisBodyEl.innerHTML = `
+      <div class="pill-row" style="margin-bottom:8px;">
+        ${chaosPresets.map((p) => `<button type="button" class="pill-btn ${Math.abs(effectiveChaosY - p.y) < 1 ? 'active active-sr' : ''}" data-tfchaos="${p.y}">${escapeHtml(p.label)}</button>`).join('')}
+      </div>
+      <div class="metric-grid" style="margin-bottom:8px;">
+        <div class="metric-box">
+          <div class="metric-top"><span class="metric-label">Dynamical Phase Regime</span></div>
+          <div class="metric-value ${ch.deterministicPhasesValid ? 'exact' : 'warn'} mono" style="font-size:12px;">${escapeHtml(ch.regimeId)}</div>
+          <div class="metric-sub mono">Δθ spread ${ch.phaseSpread_deg.toFixed(1)}° &middot; e-folds ${ch.efolds.toFixed(2)}</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-top"><span class="metric-label">Sun (${escapeHtml(ch.solarPhase)})</span></div>
+          <div class="metric-value gr mono" style="font-size:12px;">L = ${ch.solarLuminosity_L.toExponential(2)} L☉</div>
+          <div class="metric-sub mono">Age ${ch.solarAge_Gyr.toFixed(2)} Gyr &middot; R = ${ch.solarRadius_R.toFixed(1)} R☉ (${ch.solarRadius_AU.toFixed(3)} AU) &middot; M = ${ch.solarMass_M.toFixed(2)} M☉</div>
+        </div>
+      </div>
+      <div id="tf-chaos-callout" class="callout ${ch.showChaosRings ? 'warn' : 'exact'}">
+        <strong>Secular Chaos &amp; Habitability Guard:</strong> ${ch.deterministicPhasesValid ? 'Inside deterministic planetary ephemeris horizon.' : 'Past Lyapunov horizon (~5 Myr): planetary dots dissolve into phase-uncertainty rings.'} ${escapeHtml(ch.innerOrbitNote)}
+      </div>
+    `;
+    for (const btn of analysisBodyEl.querySelectorAll('[data-tfchaos]')) {
+      btn.addEventListener('click', () => applyChaosOffset(Number(btn.dataset.tfchaos)));
+    }
   }
 
   function evaluateActiveGeometry(tdbSplit) {
@@ -781,6 +1040,8 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
     const isWarn = Boolean(selState.outOfFitSpan || selMeta.perturbationWarning || simMode === 'sandbox' || scaleMode === 'schematic' || scaleMode === 'log');
     caveatBoxEl.className = `callout ${isWarn ? 'warn' : 'exact'}`;
     caveatBoxEl.innerHTML = `<strong>Model &amp; Uncertainty Note:</strong> ${escapeHtml(selState.validityNote || selMeta.perturbationWarning || activeScaleMeta.summary)}`;
+
+    renderAnalysisPanel(tdbSplit, yrDelta);
 
     if (publishBus) {
       engine.bus.publish({ tfEpochJD: jdTdb });
@@ -1097,6 +1358,13 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
     });
   }
 
+  for (const btn of analysisTabsEl.querySelectorAll('[data-tfanalysistab]')) {
+    btn.addEventListener('click', () => {
+      activeAnalysisTab = btn.dataset.tfanalysistab;
+      renderSnapshot(false);
+    });
+  }
+
   for (const btn of scalePillsEl.querySelectorAll('[data-tfscale]')) {
     btn.addEventListener('click', () => {
       scaleMode = btn.dataset.tfscale;
@@ -1275,6 +1543,9 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
     stepNBody,
     getNBodyState: () => latestNBodyRes?.value ?? null,
     getTrailStats: () => trailBuffer.stats(),
+    getActiveAnalysisTab: () => activeAnalysisTab,
+    setChaosYearOffset: applyChaosOffset,
+    getChaosProfile: () => latestChaosProfile,
     getAccumulator: () => accumulator,
     getRenderer: () => renderer,
     destroy() {

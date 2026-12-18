@@ -276,6 +276,24 @@ const FORMULA_ENTRIES = Object.freeze([
     caveat: 'Weak-field solar 1PN approximation; reproduces Einstein’s +42.98″/century Mercury advance directly inside live N-body runs.',
     tier: ACCURACY_TIERS.NUMERICAL_SIM,
   },
+  {
+    id: 'tf-laplace-resonances',
+    category: 'Timeflow',
+    name: 'Laplace 4:2:1 Galilean Lock, 3:2 Neptune–Pluto & Kirkwood Gaps',
+    equation: 'Φ_L = λ_Io − 3λ_Eu + 2λ_Ga ≈ 180°,   a_gap = a_Jup (p/q)^{2/3}',
+    variables: 'Mean longitudes λᵢ and orbital period commensurabilities (Io:Eu:Ga = 4:2:1, Pluto:Nep = 2:3)',
+    caveat: 'Mean circular elements reveal instantaneous phase geometry; real Io–Europa–Ganymede tidal libration oscillates around 180°.',
+    tier: ACCURACY_TIERS.WEAK_FIELD_APPROX,
+  },
+  {
+    id: 'tf-lyapunov-faint-young-sun',
+    category: 'Timeflow',
+    name: 'Solar System Lyapunov Chaos Horizon & Gough Solar Evolution',
+    equation: 'τ_L ≈ 5 Myr (Δθ → 360°),   L(t) / L☉ ≈ [1 + 0.4(1 − t / 4.60 Gyr)]⁻¹',
+    variables: 'τ_L = planetary orbital chaos e-folding scale; Solar luminosity & RGB radius track from M₀ = 1 M☉',
+    caveat: 'Deterministically computing daily planetary longitudes past ~5 Myr is physically meaningless; Timeflow dissolves points into chaos phase rings.',
+    tier: ACCURACY_TIERS.EDUCATIONAL_VISUAL,
+  },
 ]);
 
 export function createFormulasModule() {

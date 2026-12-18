@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '4.4.0';
+export const MANUAL_VERSION = '4.5.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -713,6 +713,27 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
         ],
       },
+      {
+        heading: '5. Astronomical Events, Alignment Scanner, Resonances & Deep-Time Chaos (>5 Myr)',
+        items: [
+          {
+            term: 'Documented Astronomical Events Catalog (10)',
+            detail: 'Filter and jump instantaneously to J2000.0, Halley 1986 & 2061, Shoemaker–Levy 9 Jupiter Impact (1994), Transit of Venus (2012), 1I/′Oumuamua (2017), Jupiter–Saturn Great Conjunction (2020), ISS TLE Window, 2024 Total Eclipse, and Apophis 2029 Earth Flyby.',
+          },
+          {
+            term: 'Opposition, Conjunction & Quadrature Alignment Scanner',
+            detail: 'Scans live geocentric solar elongations, distinguishes Inferior vs. Superior Conjunctions and Oppositions, and detects close apparent planet pairings (like the 2020-12-21 0.10° Jupiter–Saturn conjunction) with one-tap reference linking.',
+          },
+          {
+            term: 'Orbital Resonance Explorer (4:2:1, 3:2, 5:2 & Kirkwood Gaps)',
+            detail: 'Inspects period commensurabilities and live phase angles for Io:Europa:Ganymede (Laplace Φ_L = λ_Io − 3λ_Eu + 2λ_Ga), Neptune–Pluto 3:2 protection, Jupiter–Saturn 5:2 Great Inequality, and main-belt 3:1 / 5:2 / 2:1 Kirkwood gaps.',
+          },
+          {
+            term: 'Lyapunov Chaos Horizon (>5 Myr) & Solar Evolution Coupling',
+            detail: 'Deterministically extrapolating planetary longitudes past ~5 Myr violates chaotic dynamics. Timeflow couples Laskar’s Lyapunov phase-dispersion rings in 3D with canonical 1 M☉ Solar Main Sequence brightening (Gough 1981) and Red Giant / C-O White Dwarf tracks from astrophysics.js.',
+          },
+        ],
+      },
     ],
   }),
 
@@ -722,7 +743,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
     title: 'Verify, Home City & Constants',
     workspace: 'verify',
       guidePoints: [
-        'Verify lets you independently check RelativMap’s live pure core/ physics engine against 52 published and analytical benchmarks across SR, GR, Strong-Field Kerr/NS/GW, Cosmology (FLRW & Horizons), Astrophysics, Timeflow Ephemeris/SGP4 & Symplectic N-Body/1PN GR, and WGS84 Geodesy.',
+        'Verify lets you independently check RelativMap’s live pure core/ physics engine against 54 published and analytical benchmarks across SR, GR, Strong-Field Kerr/NS/GW, Cosmology (FLRW & Horizons), Astrophysics, Timeflow Ephemeris/SGP4, N-Body/1PN GR & Resonances/Deep-Time Solar Evolution, and WGS84 Geodesy.',
         'Customize your Home city and personal gazetteer right here without granting location permission.',
       ],
     sections: [
@@ -730,8 +751,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: 'Published Experiment Benchmarks',
         items: [
           {
-            term: 'Re-run Live (52 Checks + Bias Diagnostics)',
-            detail: 'Recalculates GPS, ISS, JILA 1 mm, NIST 33 cm, Everest, Gravity Probe A, Eddington 1919, Mercury precession, muons, equatorial AND 38°N multi-leg Hafele–Keating flights, SR velocity addition, transverse Doppler, relativistic aberration/headlight cone, 3-phase spacecraft proper time, Kerr ISCO, Schwarzschild proper radial distance stretch, GW150914 quadrupole chirp frequency, Beloborodov NS bending, RK4 orbit convergence, Moon echo, WGS84 spin, Vincenty ellipsoidal geodesy, Somigliana polar normal gravity, FLRW Cosmology & Lensing, 6 Astrophysics checks, 10 Timeflow TF-1/TF-2 Ephemeris/SGP4 checks, AND 2 Timeflow TF-4 Symplectic N-Body checks (100-orbit Yoshida-4 ΔE/E0 conservation & 1PN GR Mercury precession excess) right in your browser.',
+            term: 'Re-run Live (54 Checks + Bias Diagnostics)',
+            detail: 'Recalculates GPS, ISS, JILA 1 mm, NIST 33 cm, Everest, Gravity Probe A, Eddington 1919, Mercury precession, muons, equatorial AND 38°N multi-leg Hafele–Keating flights, SR velocity addition, transverse Doppler, relativistic aberration/headlight cone, 3-phase spacecraft proper time, Kerr ISCO, Schwarzschild proper radial distance stretch, GW150914 quadrupole chirp frequency, Beloborodov NS bending, RK4 orbit convergence, Moon echo, WGS84 spin, Vincenty ellipsoidal geodesy, Somigliana polar normal gravity, FLRW Cosmology & Lensing, 6 Astrophysics checks, 10 Timeflow TF-1/TF-2 Ephemeris/SGP4 checks, 2 Timeflow TF-4 Symplectic N-Body/1PN checks, AND 2 Timeflow TF-5 Resonance & Faint Young Sun checks right in your browser.',
           },
           {
             term: 'PASS / FAIL Tags',
@@ -770,7 +791,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
         items: [
           {
             term: 'Interactive Equation & Numerical Reference Sheet',
-            detail: 'Filter 30 fundamental RelativMap formulas (Lorentz rapidity, Doppler spectrum, Minkowski interval s², Terrell rotation, Geoid W0, Kerr ZAMO ω(r), horizon tides, Ackeret rocket mass ratios, FLRW Cosmology, AND Timeflow UTC/TAI/TT/TDB scales, Kepler Universal Stumpff orbits, J2000 Frame transforms, Standish/ELP2000 Barycentric Ephemeris, Vallado SGP4 & Yoshida-4 Symplectic + 1PN GR N-Body) alongside their Float64 cancellation notes.',
+            detail: 'Filter 32 fundamental RelativMap formulas (Lorentz rapidity, Doppler spectrum, Minkowski interval s², Terrell rotation, Geoid W0, Kerr ZAMO ω(r), horizon tides, Ackeret rocket mass ratios, FLRW Cosmology, AND Timeflow UTC/TAI/TT/TDB scales, Kepler Universal Stumpff orbits, J2000 Frame transforms, Standish/ELP2000 Barycentric Ephemeris, Vallado SGP4, Yoshida-4 Symplectic + 1PN GR N-Body, Laplace Resonances & Lyapunov Chaos/Gough Sun) alongside their Float64 cancellation notes.',
           },
           {
             term: 'Five Accuracy Tiers',

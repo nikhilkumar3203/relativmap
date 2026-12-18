@@ -6,7 +6,7 @@
 import { deepFreeze } from './accuracy.js';
 
 export function runAllBenchmarks(engine, benchmarksData) {
-  const { constants, sr, gr, journeys, lensing, orbits, cosmology, astrophysics, time, frames, kepler, sgp4, ephemeris, nbody, geo } = engine;
+  const { constants, sr, gr, journeys, lensing, orbits, cosmology, astrophysics, time, frames, kepler, sgp4, ephemeris, nbody, timeflowAnalysis, geo } = engine;
   const rEq = constants.R_earth_eq.value;
   const rMean = constants.R_earth_mean.value;
   const muEarth = constants.GM_earth.value;
@@ -302,6 +302,14 @@ export function runAllBenchmarks(engine, benchmarksData) {
       const elP = kepler.stateToElements({ rVec: snapP.value.bodies.mercury.rVec, vVec: snapP.value.bodies.mercury.vVec, mu_m3s2: muSun }).value;
       const arcsecPerCy = (((elP.argPeriapsis_deg - elN.argPeriapsis_deg + 540) % 360 - 180) * 3600) * (100 / years);
       return { computed: arcsecPerCy, result: snapP };
+    },
+    'tf-galilean-laplace-ratio': () => {
+      const res = timeflowAnalysis.analyzeResonances(2451545.0);
+      return { computed: res.value.pGaOverPIo, result: res };
+    },
+    'tf-faint-young-sun-luminosity': () => {
+      const res = timeflowAnalysis.evaluateSecularChaos(-4.5e9);
+      return { computed: res.value.solarLuminosity_L, result: res };
     },
   };
 

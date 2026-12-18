@@ -679,6 +679,32 @@
       "comparisonMode": "exact-match",
       "note": "Direct dynamical integration with EIH 1PN solar correction minus Newtonian baseline reproduces Einstein's +42.98\"/cy perihelion advance.",
       "sourceRef": "Einstein (1915); EIH 1PN Gauge / JPL DE440"
+    },
+    {
+      "id": "tf-galilean-laplace-ratio",
+      "title": "Galilean Laplace Period Commensurability (P_Ganymede / P_Io ≈ 4.044)",
+      "category": "Timeflow",
+      "benchmarkOrigin": "catalog-derived",
+      "publishedValue": 4.04409,
+      "uncertainty": null,
+      "toleranceAbs": 0.005,
+      "unit": "ratio",
+      "comparisonMode": "exact-match",
+      "note": "Ratio of Ganymede (7.1546 d) to Io (1.7691 d) orbital periods near the 4:1 Laplace mean-motion lock.",
+      "sourceRef": "Peale (1976) / NASA JPL Planetary Satellite Mean Elements"
+    },
+    {
+      "id": "tf-faint-young-sun-luminosity",
+      "title": "Faint Young Sun Main-Sequence Luminosity at t = 0.10 Gyr (-4.5 Gyr)",
+      "category": "Timeflow",
+      "benchmarkOrigin": "theoretical-reference",
+      "publishedValue": 0.71875,
+      "uncertainty": 0.02,
+      "toleranceAbs": 0.005,
+      "unit": "L_sun",
+      "comparisonMode": "exact-match",
+      "note": "Gough (1981) main-sequence Solar brightening model yields ~0.719 L_sun 4.5 Gyr ago, coupled to astrophysics.stellarEvolutionTrack(1.0).",
+      "sourceRef": "Gough (1981) Solar Physics 74; Kippenhahn & Weigert"
     }
   ]
 }

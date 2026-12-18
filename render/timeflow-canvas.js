@@ -24,6 +24,7 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
   let snapshot = null; // output of ephemeris or nbody snapshot
   let trailBuffer = null;
   let showTrails = true;
+  let chaosProfile = null;
   let lastProjected = [];
 
   // Precompute deterministic deep background starfield directions
@@ -276,6 +277,48 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
       }
     }
 
+    // Deep-Time (>5 Myr) Lyapunov Chaos phase-uncertainty rings + expanded Solar Red Giant photosphere shell
+    if (chaosProfile?.showChaosRings) {
+      const spreadDeg = Math.max(8, Math.min(360, chaosProfile.phaseSpread_deg ?? 360));
+      for (const body of catalog) {
+        const st = snapshot.bodies[body.id];
+        if (!st || body.kind !== 'planet' || !isBodyVisibleByFilter(body)) continue;
+        const ptsAU = getHelioOrbitCurveAU(body);
+        if (!ptsAU || ptsAU.length < 12) continue;
+        const isSel = body.id === selectedId;
+        if (spreadDeg >= 350) {
+          drawRingPolyline3D(ptsAU, body, focusPosAU, focusMeta, basis, isSel ? 'rgba(245, 158, 11, 0.58)' : `${body.colorHex}44`, isSel ? 5.0 : 3.5, false);
+        } else {
+          const curAng = Math.atan2(st.rVec[1], st.rVec[0]);
+          const halfRad = (spreadDeg * 0.5) * DEG2RAD;
+          const arcPts = ptsAU.filter((pt) => {
+            const pa = Math.atan2(pt[1], pt[0]);
+            let diff = pa - curAng;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            return Math.abs(diff) <= halfRad;
+          });
+          if (arcPts.length >= 2) {
+            drawRingPolyline3D(arcPts, body, focusPosAU, focusMeta, basis, isSel ? 'rgba(245, 158, 11, 0.72)' : `${body.colorHex}66`, isSel ? 5.0 : 3.5, false);
+          }
+        }
+      }
+
+      if (chaosProfile.solarRadius_AU > 0.01 && snapshot.bodies.sun) {
+        const sunPosAU = [snapshot.bodies.sun.rVec[0] / auM, snapshot.bodies.sun.rVec[1] / auM, snapshot.bodies.sun.rVec[2] / auM];
+        const rgbPts = [];
+        for (let k = 0; k <= 64; k += 1) {
+          const a = (k / 64) * Math.PI * 2;
+          rgbPts.push([
+            sunPosAU[0] + chaosProfile.solarRadius_AU * Math.cos(a),
+            sunPosAU[1] + chaosProfile.solarRadius_AU * Math.sin(a),
+            sunPosAU[2],
+          ]);
+        }
+        drawRingPolyline3D(rgbPts, snapshot.bodies.sun, focusPosAU, focusMeta, basis, 'rgba(249, 115, 22, 0.78)', 2.2, false);
+      }
+    }
+
     // Dynamic ring-buffer trajectory trails (age-colored alpha ribbon past -> present)
     if (showTrails && trailBuffer) {
       for (const body of catalog) {
@@ -355,13 +398,15 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
       }
 
       if (body.id === 'sun') {
-        const g = ctx.createRadialGradient(proj.x, proj.y, drawR * 0.2, proj.x, proj.y, drawR * 2.1);
-        g.addColorStop(0, '#FFFBEB');
-        g.addColorStop(0.45, '#FDB813');
-        g.addColorStop(1, 'rgba(253, 184, 19, 0)');
+        const isRgb = Boolean(chaosProfile?.solarRadius_AU > 0.05);
+        const rgbPx = isRgb ? Math.min(72, Math.max(drawR, chaosProfile.solarRadius_AU * proj.scale)) : drawR;
+        const g = ctx.createRadialGradient(proj.x, proj.y, rgbPx * 0.2, proj.x, proj.y, rgbPx * 2.1);
+        g.addColorStop(0, isRgb ? '#FED7AA' : '#FFFBEB');
+        g.addColorStop(0.45, isRgb ? '#EA580C' : '#FDB813');
+        g.addColorStop(1, isRgb ? 'rgba(234, 88, 12, 0)' : 'rgba(253, 184, 19, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(proj.x, proj.y, drawR * 2.1, 0, Math.PI * 2);
+        ctx.arc(proj.x, proj.y, rgbPx * 2.1, 0, Math.PI * 2);
         ctx.fill();
       } else if (body.isArtificial) {
         // Distinct diamond + solar wing glyph for spacecraft
@@ -550,7 +595,11 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
       trailBuffer = buf;
       draw();
     },
-    setOptions({ orbits, trails, labels, refBeam, filter, select, ref } = {}) {
+    setChaosProfile(nextProfile) {
+      chaosProfile = nextProfile;
+      draw();
+    },
+    setOptions({ orbits, trails, labels, refBeam, filter, select, ref, chaosProfile: nextChaos } = {}) {
       if (orbits !== undefined) showOrbits = Boolean(orbits);
       if (trails !== undefined) showTrails = Boolean(trails);
       if (labels !== undefined) showLabels = Boolean(labels);
@@ -558,6 +607,7 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
       if (filter !== undefined) activeFilter = filter;
       if (select !== undefined) selectedId = select;
       if (ref !== undefined) referenceId = ref;
+      if (nextChaos !== undefined) chaosProfile = nextChaos;
       draw();
     },
     getProjectedBodies: () => lastProjected,

@@ -209,21 +209,20 @@ test('Stage TF-4 Workspace UI switches modes, steps sync fallback, accumulates t
   });
 });
 
-test('Stage TF-4 v4.4.0 parity: 52 benchmarks, 30 formulas, Web Worker asset, precache & manual sync', () => {
+test('Stage TF-4 v4.4.0+ parity: 52+ benchmarks, 30+ formulas, Web Worker asset, precache & manual sync', () => {
   const report = engine.runBenchmarks();
   assert.ok(report.total >= 52 && report.allPassed === true, `Expected >=52 passing benchmarks, got ${report.total}/${report.passed}`);
   assert.ok(engine.formulas.list().length >= 30);
 
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '4.4.0');
-  assert.equal(MANUAL_VERSION, '4.4.0');
+  assert.equal(MANUAL_VERSION, pkg.version);
   assert.ok(semverToVersionCode(pkg.version) >= 40400);
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  assert.ok(html.includes('v4.4.0'));
+  assert.ok(html.includes(`>v${pkg.version}<`));
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes('relativmap-v4.4.0-release'));
+  assert.ok(sw.includes(`relativmap-v${pkg.version}-release`));
   for (const asset of ['./core/physics/trails.js', './core/physics/nbody.js', './workers/timeflow-worker.js']) {
     assert.ok(sw.includes(`'${asset}'`), `sw.js missing precache entry ${asset}`);
   }

@@ -966,6 +966,33 @@ export const MODEL_PROVENANCE = Object.freeze({
     numericalMethod: 'Symplectic Yoshida 4 / Verlet or Dormand-Prince RK45 adaptive integrator',
     uncertainty: 'HYPOTHETICAL sandbox — NOT an observational forecast of the real Solar System.',
   },
+  'timeflow-alignment-scanner': {
+    scientificLevel: 2,
+    formula: 'cos(epsilon) = ((-r_E) . (r_P - r_E)) / (|r_E| |r_P - r_E|),   delta_sep = acos(u_A . u_B)',
+    variables: 'Elongation (0 deg conjunction, 90 deg quadrature, 180 deg opposition), geocentric pair separation',
+    constantsUsed: 'AU (IAU 2012), GM_sun',
+    assumptions: 'Standish/ELP2000 osculating HEJ2000 positions across 3000 BCE - 3000 CE.',
+    numericalMethod: '3D spherical dot-product with unit-clamped acos',
+    uncertainty: '~arcminutes on planetary elongation; reproduces Dec 2020 Jup-Sat ~0.10 deg conjunction.',
+  },
+  'timeflow-orbital-resonances': {
+    scientificLevel: 2,
+    formula: 'Phi_L = lambda_Io - 3*lambda_Eu + 2*lambda_Ga,   phi_3:2 = 3*lambda_Pluto - 2*lambda_Nep - varpi_Pluto',
+    variables: 'Orbital period ratios P_i / P_j, Kirkwood gap semi-major axes a_Jup * (p/q)^(2/3)',
+    constantsUsed: 'AU, GM_sun, GM_jupiter',
+    assumptions: 'Catalog mean-motion periods quantify exact Laplace 4:2:1, Pluto 3:2, and Great Inequality 5:2 locks.',
+    numericalMethod: 'Catalog longitude & Keplerian commensurability synthesis',
+    uncertainty: 'Mean circular elements omit short-period forced libration amplitudes.',
+  },
+  'timeflow-secular-chaos-evolution': {
+    scientificLevel: 5,
+    formula: 'tau_L ~ 5 Myr,   L(t) = L0 / [1 + 0.4(1 - t / 4.60 Gyr)],   R(t), M(t) from stellarEvolutionTrack(1.0)',
+    variables: 'Lyapunov phase dispersion (deg -> 360 deg ring), Solar MS brightening -> RGB/AGB -> C-O WD',
+    constantsUsed: 'R_sun, AU, astrophysics.stellarEvolutionTrack(1.0)',
+    assumptions: 'Deterministic planetary longitudes break down across ~5 Myr Lyapunov horizon; stellar evolution coupled from canonical 1.0 M_sun track.',
+    numericalMethod: 'Gough (1981) main-sequence scaling + Kalirai (2008) / Kippenhahn track interpolation',
+    uncertainty: 'Chaos phase rings >5 Myr intentionally represent lost angular determinism; Solar tip-RGB Earth engulfment hinges sensitively on mass loss.',
+  },
 });
 
 export function resolveModelProvenance({
