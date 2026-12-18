@@ -1,7 +1,7 @@
 /**
- * Unified RelativMap Stage 0 Engine Factory.
+ * Unified RelativMap Pure Core Engine Factory.
  * Accepts plain JSON data bundles via Dependency Injection (safe in Node,
- * browser PWAs, Web Workers, and older Android WebViews without import assertions).
+ * browser PWAs, Web Workers, and Capacitor Android WebViews without import assertions).
  */
 
 import { deepFreeze, ACCURACY_TIERS, ACCURACY_TIER_META, REPRESENTATIONS, createScienceResult, isValidScienceResult } from './accuracy.js';

@@ -1,66 +1,56 @@
 # RelativMap
 
 > **Precision Spacetime Cartography & Relativity Instrument**  
-> **Current milestone:** Stage 5 Release Candidate (`v1.0.0-rc1`) — Complete 5-workspace offline scientific instrument with optional lazy `50m` Earth map, Capacitor + GitHub Actions Android APK workflow, and GitHub Pages PWA deployment. See [RELEASE.md](./RELEASE.md) for phone-only deploy & APK build instructions.
+> **Current milestone:** **v2.1.0** (RelativMap 3.0 Stage 13: Foundation Hardening, Telemetry Unification & UI/DOM Test Harness) — Zero-dependency, offline-first PWA & Capacitor 6 signed Android APK. See [RELEASE.md](./RELEASE.md) for phone-only deploy & APK signing instructions.
 
-RelativMap anchors Special Relativity, General Relativity, astronomy, and Earth geodesy onto real coordinates, altitudes, and published experiments. Every quantitative output carries a formal **5-tier epistemic accuracy envelope** (`ScienceResult`) separating exact models, weak-field approximations, numerical simulations, illustrative visuals, and hypothetical thought experiments.
+RelativMap anchors Special Relativity, General Relativity, astronomy, and Earth geodesy onto real coordinates, altitudes, and published experiments. Every quantitative output carries a formal **5-tier epistemic accuracy envelope** (`ScienceResult`) separating exact closed-form models, weak-field approximations, numerical integrators, illustrative visualizations, and hypothetical thought experiments.
 
-## Planned 5-Workspace Instrument (Stages 1–5)
-1. **Atlas** — Offline Earth explorer, light/fiber propagation, GPS drift rings, geoid clock deltas
-2. **Velocity** — Rapidity-driven Special Relativity lab (`MEASUREMENT` vs Stage 4 `OPTICAL`/Terrell–Penrose)
-3. **Gravity** — Vertical clock ladder (`1 mm → Everest → ISS → GPS`), Schwarzschild objects, lensing & orbits
-4. **Transit** — Solar System light-time pings, relativistic journeys, Minkowski twin diagrams
-5. **Verify** — Live experimental benchmark runner, constants inspector, saved runs
+## Five Workspaces + Searchable Offline Manual
+1. **Atlas** — Offline `110m`/`50m` Earth explorer (`Orthographic`, `Equal Earth`, `Mercator`), Tissot Indicatrix shield, tap-anywhere custom pins, light vs. fiber pulses with `10/20/30 ms` isochrone rings, GPS drift inset, and height/escape deltas.
+2. **Velocity** — Rapidity-driven Special Relativity lab contrasting Ruler-Frame (`MEASUREMENT`) against Terrell–Penrose pinhole camera (`OPTICAL`), Andromeda Paradox slicer, 1D velocity addition, relativistic optical Doppler spectrum, relativistic momentum (`sinh(eta)*m*c`) & energy, and invariant interval ($s^2$) lab.
+3. **Gravity** — Seven interactive modules: Vertical Clock Ladder (`1 mm -> GEO`) + Sea-Level Geoid $W_0$ table, Flamm Slice / Black Hole Scale-Shadow / Kerr spin ($\chi \le 0.998$) & ZAMO frame dragging / radial tides, single-lap & Multi-Leg Hafele–Keating flight planner, atmospheric muons, draggable weak-field lensing, Eddington 1919 plate, and RK4 Schwarzschild orbits + Beloborodov neutron-star bending.
+4. **Transit** — Cosmic brachistochrone Mission Board (`10` targets + `4` Ackeret exhaust drives), animated Twin Lab Minkowski diagram, Mars Shapiro conjunction + real-time `2.56 s` Moon echo + DSN Radio Lag (`165 AU`), and IndexedDB snapshot manager.
+5. **Verify** — Live runner for `11` published benchmarks, `8` Predict-First Field Challenges, editable `30+` place/observatory gazetteer, `15` searchable formulas, `25` frozen constants, Full Workspace JSON Backup/Restore, and Self-Diagnostics.
+6. **`? Manual` & `Clean` Mode** — Offline searchable 8-chapter manual synced to active UI controls + one-tap `Clean` toggle for distraction-free visuals.
 
-## Stage 0 Guarantees
-- **Zero third-party dependencies** (`node_modules/` is not needed).
-- **Zero DOM / Web / Node imports** inside `core/` (except isolated `core/data-node.js` for CLI/tests).
-- **Canonical plain JSON data** (`data/*.json`) injected via `createRelativEngine(...)` for full Android WebView, PWA, and Node portability.
-- **Float64 cancellation safety**: rapidity (`η`) canonical SR state, rationalized `x / (1 + sqrt(1 - x))`, and differential geopotential (`W₀`) arithmetic.
-- **No forced location permissions**, no paid services, no API keys, no AI dependency.
+## Architecture Guarantees
+- **Zero external runtime dependencies** (`node_modules/` and internet access are never required to run or test the app).
+- **Pure `core/` separation**: `core/` stays strictly free of DOM, browser, and Node globals (except `core/data-node.js` for CLI/tests).
+- **Float64 cancellation safety**: canonical rapidity ($\eta$) kinematics, rationalized $x / (1 + \sqrt{1 - x})$, differential geopotential ($W_0$), and logarithmic Ackeret rocket ratios (`log10MassRatio`).
+- **Privacy by construction**: zero `navigator.geolocation`, zero cloud AI APIs, zero analytics, and zero external requests.
 
-## Run Stage 1 PWA Locally in Termux
+## Run Locally (Termux / Linux / macOS)
 ```bash
 cd relativmap
-python3 -m http.server 8080 --bind 127.0.0.1
+node tools/prepare-web.mjs www
+python3 -m http.server 8080 --directory www --bind 127.0.0.1
 ```
-Open `http://127.0.0.1:8080` in Chrome on your phone (and tap **Install app** / **Add to Home screen** once hosted over HTTPS via GitHub Pages for full standalone offline use).
+Open `http://127.0.0.1:8080` in Chrome (or install from HTTPS GitHub Pages as a standalone offline PWA).
 
-## Independent Verification (Termux / Linux / macOS)
-Requires Node.js >= 20 (built-in `node --test`).
+## Independent Verification
+Requires Node.js `>= 20` (uses built-in `node --test`, zero third-party packages):
 
 ```bash
 cd relativmap
-node --test
+node --test tests/*.test.mjs
 node tools/verify-cli.mjs
 ```
 
-- `node --test` runs all 6 automated test suites (`accuracy-schema`, `sr`, `gr`, `journeys-geo`, `gazetteer-bus`, `benchmarks-errors`) and must exit with status `0` and 0 failures.
-- `node tools/verify-cli.mjs` prints live comparisons against published experiments, Jamshedpur baseline corridors, and the Float64 cancellation audit.
+- `node --test tests/*.test.mjs` runs all `22` unit, physics, PWA, APK-tool, and UI/DOM integration test suites.
+- `node tools/verify-cli.mjs` audits all `11` published experimental benchmarks, `26` terrestrial baseline corridors anchored to Jamshedpur, and Float64 precision safeguards.
 
-## Offline Backup & GitHub Workflow
+## Offline Backup & GitHub CI Workflows
 ```bash
-# Single-file offline backup archive
 git bundle create ../relativmap-backup.bundle --all
 ```
-Push to GitHub (via SSH or fine-grained token stored outside the repo) to run `.github/workflows/test.yml` independently on Ubuntu CI.
-
-## Five Accuracy Tiers
-| Enum ID | Label | Meaning |
-| :--- | :--- | :--- |
-| `EXACT_MODEL` | `EXACT` | Closed-form analytical result inside stated idealized assumptions |
-| `WEAK_FIELD_APPROX` | `WEAK-FIELD` | Perturbative formula valid only when `|Φ|/c² ≪ 1` and `v/c ≪ 1` |
-| `NUMERICAL_SIM` | `NUMERICAL` | Stepped numerical integration / solver (Stages 3–4) |
-| `EDUCATIONAL_VISUAL` | `ILLUSTRATIVE` | Deliberately exaggerated scale or spatial embedding |
-| `HYPOTHETICAL` | `HYPOTHETICAL` | Idealized thought experiment omitting major engineering constraints |
+- `.github/workflows/test.yml`: runs `node --test` and `node tools/verify-cli.mjs` on push/PR.
+- `.github/workflows/pages.yml`: builds clean `www/` and deploys GitHub Pages PWA.
+- `.github/workflows/build-apk.yml`: registers Capacitor 6 plugins cleanly in an ephemeral runner build, verifies `capacitor.plugins.json`, and builds Debug + signed Release APKs.
 
 ## Primary Standards & References
-- SI (1983/2019), **CODATA 2022** (`G = 6.67430(15)e-11 m³ kg⁻¹ s⁻²`)
-- **WGS84** & **IAG 2015 Resolution No. 1** (`W₀ = 62,636,853.4 m²/s²`)
+- SI (1983/2019), **CODATA 2022** ($G = 6.67430(15)\times 10^{-11}\text{ m}^3\text{ kg}^{-1}\text{ s}^{-2}$)
+- **WGS84** & **IAG 2015 Resolution No. 1** ($W_0 = 62,636,853.4\text{ m}^2/\text{s}^2$)
 - **IAU 2012** (`AU`) & **IAU 2015 Resolution B3** (nominal solar constants)
-- Ashby, N. (2003), *Living Reviews in Relativity* 6, 1 (GPS relativity)
-- Hafele & Keating (1972), *Science* 177, 166–170
-- Frisch & Smith (1963), *Am. J. Phys.* 31, 342
-- Vessot et al. (1980), Gravity Probe A (1976 flight)
-- Chou et al. (2010), *Science* 329, 1630; Bothwell et al. (2022), *Nature* 602, 420–424
-- Event Horizon Telescope Collaboration (2019 M87*, 2022 Sgr A*)
+- Ashby (2003), *Living Reviews in Relativity* 6, 1; Hafele & Keating (1972), *Science* 177, 166; Frisch & Smith (1963), *Am. J. Phys.* 31, 342
+- Vessot et al. (1980), *PRL* 45, 2081; Chou et al. (2010), *Science* 329, 1630; Bothwell et al. (2022), *Nature* 602, 420
+- Terrell (1959), *Phys. Rev.* 116, 1041; Penrose (1959); Kerr (1963); Bardeen, Press & Teukolsky (1972), *ApJ* 178, 347; Beloborodov (2002), *ApJ* 566, L85; EHT Collaboration (2019, 2022)

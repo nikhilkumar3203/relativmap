@@ -1,6 +1,6 @@
 /**
- * Workspace 2: Velocity (Special Relativity & Rapidity Lab — Stage 1 MVP).
- * Explicitly strictly MEASUREMENT representation (Terrell-Penrose OPTICAL view is Stage 4).
+ * Workspace 2: Velocity (Special Relativity & Optical Lab).
+ * Separates coordinated MEASUREMENT frames from Terrell-Penrose OPTICAL camera views.
  */
 
 import { createVelocityRenderer } from '../render/velocity-canvas.js';
@@ -530,12 +530,39 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
       'gr',
       keRes,
     );
+    const momRes = engine.sr.momentumFromRapidity(eta, mass_kg);
+    const momVal = momRes.value;
+    const totalEnergy_J = gamma * mass_kg * c * c;
+    const totEnergyRes = engine.accuracy.createScienceResult({
+      value: totalEnergy_J,
+      unit: 'J',
+      tier: engine.accuracy.ACCURACY_TIERS.EXACT_MODEL,
+      model: 'sr-total-energy-rapidity',
+      validRange: '0 <= eta <= 15, non-negative rest mass',
+      approximationNote: 'Full relativistic energy E = gamma*m*c^2 satisfying E^2 = (p*c)^2 + (m*c^2)^2.',
+      sourceRef: 'SI Definition (1983/2019)',
+      representation: engine.accuracy.REPRESENTATIONS.MEASUREMENT,
+    });
     addMetric(
       'Mass-Energy (K/c²)',
       eq.massEquivalent_kg === 0 ? '0 kg' : `${eq.massEquivalent_kg.toExponential(3)} kg`,
       `Rest mass: ${mass_kg} kg`,
       'warn',
       engine.journeys.energyEquivalency(ke_J),
+    );
+    addMetric(
+      'Momentum (γmv)',
+      momVal === 0 ? '0 kg·m/s' : `${momVal.toExponential(3)} kg·m/s`,
+      'p = sinh(η)·m·c',
+      'sr',
+      momRes,
+    );
+    addMetric(
+      'Total Energy (E)',
+      totalEnergy_J === 0 ? '0 J' : `${totalEnergy_J.toExponential(3)} J`,
+      'E = γ·m·c² (includes mc²)',
+      'exact',
+      totEnergyRes,
     );
 
     const isOptical = !andromedaActive && snap.representationMode === 'OPTICAL';
@@ -713,25 +740,6 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
     const curBeta = engine.sr.betaFromRapidity(engine.bus.getSnapshot().rapidity || 0).value.beta;
     addU = Math.min(0.99, Math.round(curBeta * 1000) / 1000);
     renderVelocityAddition();
-  container.querySelectorAll('#vel-spec-pills [data-nm]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      restWavelength_nm = Number(btn.dataset.nm);
-      renderSpectrum(Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0)));
-    });
-  });
-  causalDtSlider.addEventListener('input', () => {
-    causalDt_ms = Number(causalDtSlider.value) / 10;
-    renderCausality(Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0)));
-  });
-  causalDxSlider.addEventListener('input', () => {
-    causalDx_km = Number(causalDxSlider.value);
-    renderCausality(Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0)));
-  });
-  container.querySelector('#vel-causal-sync').addEventListener('click', () => {
-    const snap = engine.bus.getSnapshot();
-    causalDx_km = Math.max(500, Math.min(40000, Math.round((snap.distance_m || 12538000) / 1000 / 500) * 500));
-    renderCausality(Math.max(0, Math.min(MAX_ETA, snap.rapidity || 0)));
-  });
   });
   container.querySelectorAll('[data-uv]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -739,25 +747,6 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
       addU = u;
       addV = v;
       renderVelocityAddition();
-  container.querySelectorAll('#vel-spec-pills [data-nm]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      restWavelength_nm = Number(btn.dataset.nm);
-      renderSpectrum(Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0)));
-    });
-  });
-  causalDtSlider.addEventListener('input', () => {
-    causalDt_ms = Number(causalDtSlider.value) / 10;
-    renderCausality(Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0)));
-  });
-  causalDxSlider.addEventListener('input', () => {
-    causalDx_km = Number(causalDxSlider.value);
-    renderCausality(Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0)));
-  });
-  container.querySelector('#vel-causal-sync').addEventListener('click', () => {
-    const snap = engine.bus.getSnapshot();
-    causalDx_km = Math.max(500, Math.min(40000, Math.round((snap.distance_m || 12538000) / 1000 / 500) * 500));
-    renderCausality(Math.max(0, Math.min(MAX_ETA, snap.rapidity || 0)));
-  });
     });
   });
   renderVelocityAddition();

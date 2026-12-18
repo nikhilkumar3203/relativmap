@@ -309,6 +309,22 @@ export function createSrModule(constants) {
     });
   }
 
+  function momentumFromRapidity(eta, mass_kg = 1) {
+    assertRapidity(eta, 'eta', false);
+    assertNonNegative(mass_kg, 'mass_kg');
+    const p = Math.sinh(eta) * mass_kg * c; // exact identity: gamma * beta = sinh(eta)
+    return createScienceResult({
+      value: p,
+      unit: 'kg*m/s',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      model: 'sr-momentum-rapidity',
+      validRange: `-20 <= eta <= 20, non-negative rest mass`,
+      approximationNote: 'Computed directly via sinh(eta)*m*c without Float64 beta -> 1 cancellation.',
+      sourceRef: 'SI Definition (1983/2019)',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
   function momentum(mass_kg, beta) {
     assertNonNegative(mass_kg, 'mass_kg');
     assertSpeedBeta(beta);
@@ -465,7 +481,7 @@ export function createSrModule(constants) {
       unit: 'nm',
       tier: ACCURACY_TIERS.EXACT_MODEL,
       model: 'sr-doppler-em-spectrum',
-      validRange: '0 <= eta <= 35, positive rest wavelength (vacuum dispersion)',
+      validRange: '0 <= eta <= 20, positive rest wavelength (vacuum dispersion)',
       approximationNote: 'Longitudinal shifts use exact exp(+/- eta); 90-deg transverse shift equals gamma*lambda0 from pure time dilation. Swatch hex approximates visible CIE bands outside camera tone-mapping.',
       sourceRef: 'Einstein (1905); Ives-Stilwell (1938)',
       representation: REPRESENTATIONS.OPTICAL,
@@ -560,6 +576,7 @@ export function createSrModule(constants) {
     kineticEnergy,
     totalEnergy,
     momentum,
+    momentumFromRapidity,
     lorentzTransform1D,
     invariantInterval1D,
     muonSurvival,

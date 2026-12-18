@@ -16,7 +16,7 @@ export function createOrbitsModule() {
     dPhi = 0.01,
     includeGR = true,
   } = {}) {
-    assertRange(ellTilde, 2.2, 100, 'ellTilde');
+    assertRange(ellTilde, 1.2, 100, 'ellTilde');
     assertRange(eccentricity, 0, 0.75, 'eccentricity');
     assertRange(orbits, 0.5, 10, 'orbits');
     assertPositive(dPhi, 'dPhi');

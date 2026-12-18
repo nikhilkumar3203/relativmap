@@ -263,46 +263,47 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     inspector.makeBadgeButton(engine.gr.gpsClockComparison(), 'WGS84 / IAG 2015 Geoid W0'),
   );
 
-  function renderLadder() {
-    const home = engine.gazetteer.getHomeCity();
+  function getLadderData() {
     const mu = engine.constants.GM_earth.value;
     const rMean = engine.constants.R_earth_mean.value;
     const W0 = engine.constants.W0_geoid.value;
-    const c = engine.constants.c.value;
-    const dayS = engine.constants.day_s.value;
     const rTarget = rMean + ladderHeight_m;
-    let resObj;
-    let grUs = 0;
-    let srUs = 0;
-    let netUs = 0;
-    let desc = '';
-
     if (ladderMode === 'orbital' && ladderHeight_m >= 100000) {
       const vOrb = Math.sqrt(mu / rTarget);
-      resObj = engine.gr.orbitalClockBreakdown({
+      const resObj = engine.gr.orbitalClockBreakdown({
         orbitalRadius_m: rTarget,
         orbitalSpeed_ms: vOrb,
         referencePotential_m2s2: W0,
         mu_m3s2: mu,
         referenceLabel: 'IAG 2015 rotating geoid W0',
       });
-      grUs = resObj.value.grUsPerDay;
-      srUs = resObj.value.srUsPerDay;
-      netUs = resObj.value.netUsPerDay;
-      desc = `Circular orbit v = ${vOrb.toFixed(0)} m/s vs W0 geoid`;
-    } else if (ladderHeight_m <= 50000) {
-      resObj = engine.gr.weakFieldHeightClockShift(ladderHeight_m);
-      grUs = resObj.value.nsPerDay / 1000;
-      srUs = 0;
-      netUs = grUs;
-      desc = 'Static hovering clock (g0 * h / c^2) vs sea-level geoid';
-    } else {
-      resObj = engine.gr.gravitationalPotentialDiff(rMean, rTarget, mu);
-      grUs = resObj.value.fractionalShift * dayS * 1e6;
-      srUs = 0;
-      netUs = grUs;
-      desc = 'Static hovering clock potential diff vs mean Earth radius';
+      return {
+        resObj,
+        grUs: resObj.value.grUsPerDay,
+        srUs: resObj.value.srUsPerDay,
+        netUs: resObj.value.netUsPerDay,
+        desc: `Circular orbit v = ${vOrb.toFixed(0)} m/s vs W0 geoid`,
+        subtitle: 'Circular Orbit (GR+SR) vs sea-level geoid W0',
+      };
     }
+    const resObj = engine.gr.evaluateHeightClockDelta({ altA_m: 0, altB_m: ladderHeight_m });
+    const grUs = resObj.value.usPerDay;
+    return {
+      resObj,
+      grUs,
+      srUs: 0,
+      netUs: grUs,
+      desc: resObj.value.usedInverseSquare
+        ? 'Static hovering clock potential diff vs mean Earth radius'
+        : 'Static hovering clock (g0 * h / c^2) vs sea-level geoid',
+      subtitle: 'Static Hover (GR only) vs sea-level geoid W0',
+    };
+  }
+
+  function renderLadder() {
+    const home = engine.gazetteer.getHomeCity();
+    const c = engine.constants.c.value;
+    const { resObj, grUs, srUs, netUs, desc } = getLadderData();
 
     const fmtRate = (us) => {
       const abs = Math.abs(us);
@@ -1188,24 +1189,11 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
           filename: 'relativmap-orbits-ns.png',
         };
       } else {
-        const mu = engine.constants.GM_earth.value;
-        const rMean = engine.constants.R_earth_mean.value;
-        const rTarget = rMean + ladderHeight_m;
-        let grUs = 0;
-        let srUs = 0;
-        let netUs = 0;
-        if (ladderMode === 'orbital' && ladderHeight_m >= 100000) {
-          const r = engine.gr.orbitalClockBreakdown({ orbitalRadius_m: rTarget, orbitalSpeed_ms: Math.sqrt(mu / rTarget), referencePotential_m2s2: engine.constants.W0_geoid.value, mu_m3s2: mu }).value;
-          grUs = r.grUsPerDay; srUs = r.srUsPerDay; netUs = r.netUsPerDay;
-        } else if (ladderHeight_m <= 50000) {
-          netUs = grUs = engine.gr.weakFieldHeightClockShift(ladderHeight_m).value.nsPerDay / 1000;
-        } else {
-          netUs = grUs = engine.gr.gravitationalPotentialDiff(rMean, rTarget, mu).value.fractionalShift * engine.constants.day_s.value * 1e6;
-        }
+        const { grUs, srUs, netUs, subtitle } = getLadderData();
         const fmt = (u) => (Math.abs(u) < 0.01 ? `${(u * 1000).toFixed(3)} ns/d` : `${u.toFixed(3)} us/d`);
         spec = {
           title: `Gravity Clock Ladder: ${engine.units.formatDistance(ladderHeight_m)}`,
-          subtitle: `${ladderMode === 'orbital' && ladderHeight_m >= 100000 ? 'Circular Orbit (GR+SR)' : 'Static Hover (GR only)'} vs sea-level geoid W0`,
+          subtitle,
           tierLabel: 'WEAK-FIELD',
           tierColor: '#F59E0B',
           rows: [

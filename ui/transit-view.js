@@ -540,29 +540,17 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
           filename: `relativmap-lag-${target.id}.png`,
         };
       } else {
-        const AU = engine.constants.AU.value;
-        const rSun = engine.constants.R_sun.value;
-        const rE = AU;
-        const rM = 1.524 * AU;
-        const phi = (marsPhaseDeg * Math.PI) / 180;
-        const dx = rM * Math.cos(phi) - rE;
-        const dy = rM * Math.sin(phi);
-        const dist_m = Math.hypot(dx, dy);
-        const tProj = -(rE * dx) / (dist_m * dist_m);
-        const b_m = Math.abs(rE * dy) / dist_m;
-        const passesSolar = tProj > 0 && tProj < 1;
-        const lt = engine.journeys.lightTravelTime(dist_m).value;
-        const sh = passesSolar && b_m > rSun ? engine.gr.shapiroDelay(rE, rM, b_m).value : null;
+        const mars = engine.gr.marsConjunctionState({ phaseDeg: marsPhaseDeg }).value;
         spec = {
           title: `Mars Conjunction (${marsPhaseDeg.toFixed(1)} deg)`,
           subtitle: 'Shapiro gravitational time delay bends radio clocks near the Sun',
           tierLabel: 'WEAK-FIELD',
           tierColor: '#F59E0B',
           rows: [
-            { label: 'Earth–Mars Distance', value: `${(dist_m / AU).toFixed(3)} AU`, color: '#E6EDF5' },
-            { label: '1-Way Light Time', value: `${(lt / 60).toFixed(2)} min`, color: '#2DD4BF' },
-            { label: 'Impact Parameter b', value: `${(b_m / rSun).toFixed(2)} R_sun`, color: '#38BDF8' },
-            { label: 'Shapiro GR Round-Trip', value: sh ? `+${(sh.roundTrip_s * 1e6).toFixed(1)} us` : passesSolar ? 'SOLAR BLACKOUT' : 'Same side (N/A)', color: '#F59E0B' },
+            { label: 'Earth–Mars Distance', value: `${mars.dist_AU.toFixed(3)} AU`, color: '#E6EDF5' },
+            { label: '1-Way Light Time', value: `${(mars.lightOneWay_s / 60).toFixed(2)} min`, color: '#2DD4BF' },
+            { label: 'Impact Parameter b', value: `${mars.bOverRsun.toFixed(2)} R_sun`, color: '#38BDF8' },
+            { label: 'Shapiro GR Round-Trip', value: mars.shapiroRoundTrip_s !== null ? `+${(mars.shapiroRoundTrip_s * 1e6).toFixed(1)} us` : mars.passesSolarSide ? 'SOLAR BLACKOUT' : 'Same side (N/A)', color: '#F59E0B' },
           ],
           footerNote: 'Grazing signals near the solar limb pick up ~200+ us of extra spacetime delay.',
           sourceText: 'RelativMap · Shapiro (1964) / Viking & Cassini Tests',
@@ -627,42 +615,32 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       return;
     }
 
-    const AU = engine.constants.AU.value;
-    const rSun = engine.constants.R_sun.value;
-    const rE = AU;
-    const rM = 1.524 * AU;
-    const phi = (marsPhaseDeg * Math.PI) / 180;
-    const dx = rM * Math.cos(phi) - rE;
-    const dy = rM * Math.sin(phi);
-    const dist_m = Math.hypot(dx, dy);
-    const tProj = -(rE * dx) / (dist_m * dist_m); // Sun lies between Earth & Mars iff 0 < tProj < 1
-    const b_m = Math.abs(rE * (rM * Math.sin(phi))) / dist_m;
-    const passesSolarSide = tProj > 0 && tProj < 1;
-    const blackout = passesSolarSide && b_m <= 1.05 * rSun;
-    const lightRes = engine.journeys.lightTravelTime(dist_m);
+    const marsRes = engine.gr.marsConjunctionState({ phaseDeg: marsPhaseDeg });
+    const mars = marsRes.value;
+    const lightRes = engine.journeys.lightTravelTime(mars.dist_m);
 
-    solarRenderer.setState({ mode: 'mars', phaseDeg: marsPhaseDeg, blackout });
+    solarRenderer.setState({ mode: 'mars', phaseDeg: marsPhaseDeg, blackout: mars.blackout });
     pingControls.querySelector('#tp-phase-lbl').textContent = `${marsPhaseDeg.toFixed(1)}°`;
 
     let shapiroText = 'N/A (same side)';
     let shapiroSub = 'Sun is not between Earth & Mars';
     let shapiroRes = lightRes;
-    if (passesSolarSide && b_m > rSun) {
-      shapiroRes = engine.gr.shapiroDelay(rE, rM, b_m);
-      shapiroText = `+${(shapiroRes.value.roundTrip_s * 1e6).toFixed(1)} us`;
-      shapiroSub = `Round-trip delay (b = ${(b_m / rSun).toFixed(2)} R_sun)`;
-    } else if (blackout) {
+    if (mars.shapiroRoundTrip_s !== null) {
+      shapiroRes = marsRes;
+      shapiroText = `+${(mars.shapiroRoundTrip_s * 1e6).toFixed(1)} us`;
+      shapiroSub = `Round-trip delay (b = ${mars.bOverRsun.toFixed(2)} R_sun)`;
+    } else if (mars.blackout) {
       shapiroText = 'BLACKOUT';
-      shapiroSub = `Ray hits Sun (b = ${(b_m / rSun).toFixed(2)} R_sun)`;
+      shapiroSub = `Ray hits Sun (b = ${mars.bOverRsun.toFixed(2)} R_sun)`;
     }
 
     badgeSlot.appendChild(inspector.makeBadgeButton(shapiroRes, 'Shapiro Solar Conjunction Delay'));
     metrics.append(
-      makeMetricCard('Earth–Mars Dist', `${(dist_m / AU).toFixed(3)} AU`, `b = ${(b_m / rSun).toFixed(2)} R_sun`, '', lightRes),
-      makeMetricCard('1-Way Light Time', `${(lightRes.value / 60).toFixed(2)} min`, `RT: ${((lightRes.value * 2) / 60).toFixed(2)} min`, 'exact', lightRes),
-      makeMetricCard('Shapiro GR Delay', shapiroText, shapiroSub, blackout ? 'warn' : passesSolarSide ? 'gr' : '', shapiroRes),
+      makeMetricCard('Earth–Mars Dist', `${mars.dist_AU.toFixed(3)} AU`, `b = ${mars.bOverRsun.toFixed(2)} R_sun`, '', lightRes),
+      makeMetricCard('1-Way Light Time', `${(mars.lightOneWay_s / 60).toFixed(2)} min`, `RT: ${(mars.lightRoundTrip_s / 60).toFixed(2)} min`, 'exact', lightRes),
+      makeMetricCard('Shapiro GR Delay', shapiroText, shapiroSub, mars.blackout ? 'warn' : mars.passesSolarSide ? 'gr' : '', shapiroRes),
     );
-    pingControls.querySelector('#tp-callout').innerHTML = blackout
+    pingControls.querySelector('#tp-callout').innerHTML = mars.blackout
       ? `<strong>Solar Conjunction Blackout:</strong> Radio signal intersects the solar limb — real Mars rovers pause commands during blackout!`
       : `<strong>Simplified Circular Plane:</strong> Drag toward <span class="mono">179°</span> to watch gravity near the Sun add <strong>~215–240 µs</strong> of extra round-trip travel time (measured by Viking &amp; Cassini).`;
   }

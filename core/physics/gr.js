@@ -26,6 +26,7 @@ export function createGrModule(constants) {
   const W0 = constants.W0_geoid.value;
   const muSun = constants.GM_sun.value;
   const rSun = constants.R_sun.value;
+  const auM = constants.AU.value;
   const dayS = constants.day_s.value;
   const julianYearS = constants.julian_year_s.value;
   const arcsecPerRad = constants.arcsec_per_rad.value;
@@ -669,6 +670,124 @@ export function createGrModule(constants) {
     });
   }
 
+  /**
+   * Unified weak-field clock comparison between two altitudes above a planetary body.
+   * Switches seamlessly from local constant-g (|alt| <= 50 km) to inverse-square potential diff
+   * above 50 km so Atlas and Gravity always share consistent physical scaling.
+   */
+  function evaluateHeightClockDelta({
+    altA_m = 0,
+    altB_m = 0,
+    bodyRadius_m = rEarthMean,
+    mu_m3s2 = muEarth,
+    g_ms2 = g0,
+  } = {}) {
+    assertFinite(altA_m, 'altA_m');
+    assertFinite(altB_m, 'altB_m');
+    assertPositive(bodyRadius_m, 'bodyRadius_m');
+    assertPositive(mu_m3s2, 'mu_m3s2');
+    assertPositive(g_ms2, 'g_ms2');
+    const rA = bodyRadius_m + altA_m;
+    const rB = bodyRadius_m + altB_m;
+    if (rA <= 0 || rB <= 0) {
+      throw new PhysicsValidationError('INVALID_ALTITUDE', 'Body radius + altitude must remain > 0', {
+        field: 'alt_m',
+        value: Math.min(altA_m, altB_m),
+      });
+    }
+
+    const deltaH_m = altB_m - altA_m;
+    if (Math.abs(deltaH_m) <= 50000 && Math.abs(altA_m) <= 50000 && Math.abs(altB_m) <= 50000) {
+      const res = weakFieldHeightClockShift(deltaH_m, g_ms2);
+      return createScienceResult({
+        value: {
+          deltaH_m,
+          fractionalShift: res.value.fractionalShift,
+          nsPerDay: res.value.nsPerDay,
+          nsPerYear: res.value.nsPerYear,
+          usPerDay: res.value.nsPerDay / 1000,
+          usedInverseSquare: false,
+        },
+        unit: 'ns/day',
+        tier: res.tier,
+        model: res.model,
+        validRange: res.validRange,
+        approximationNote: res.approximationNote,
+        sourceRef: res.sourceRef,
+        representation: res.representation,
+      });
+    }
+
+    const pot = gravitationalPotentialDiff(rA, rB, mu_m3s2);
+    const fractionalShift = pot.value.fractionalShift;
+    return createScienceResult({
+      value: {
+        deltaH_m,
+        fractionalShift,
+        nsPerDay: fractionalShift * dayS * 1e9,
+        nsPerYear: fractionalShift * julianYearS * 1e9,
+        usPerDay: fractionalShift * dayS * 1e6,
+        usedInverseSquare: true,
+      },
+      unit: 'ns/day',
+      tier: pot.tier,
+      model: pot.model,
+      validRange: '|h| > 50 km weak-field inverse-square GM*(1/rA - 1/rB)/c^2',
+      approximationNote: 'Accounts for radial fall-off of Earth gravity g(r) above 50 km altitude.',
+      sourceRef: 'WGS84 / Vessot et al. (1980)',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
+  /**
+   * Canonical coplanar circular Earth-Sun-Mars geometry & Shapiro conjunction delay.
+   * Shared by Transit interactive Ping lab and 1080x1920 PNG card export.
+   */
+  function marsConjunctionState({ phaseDeg = 175, marsOrbitAU = 1.524 } = {}) {
+    assertRange(phaseDeg, 0, 180, 'phaseDeg', 'OUT_OF_RANGE');
+    assertPositive(marsOrbitAU, 'marsOrbitAU');
+
+    const rE = auM;
+    const rM = marsOrbitAU * auM;
+    const phi = (phaseDeg * Math.PI) / 180;
+    const dx = rM * Math.cos(phi) - rE;
+    const dy = rM * Math.sin(phi);
+    const dist_m = Math.hypot(dx, dy);
+    const tProj = -(rE * dx) / (dist_m * dist_m);
+    const b_m = Math.abs(rE * dy) / dist_m;
+    const passesSolarSide = tProj > 0 && tProj < 1;
+    const blackout = passesSolarSide && b_m <= 1.05 * rSun;
+    const lightOneWay_s = dist_m / c;
+    const lightRoundTrip_s = 2 * lightOneWay_s;
+
+    let shapiroRoundTrip_s = null;
+    if (passesSolarSide && b_m > rSun) {
+      shapiroRoundTrip_s = shapiroDelay(rE, rM, b_m).value.roundTrip_s;
+    }
+
+    return createScienceResult({
+      value: {
+        phaseDeg,
+        dist_m,
+        dist_AU: dist_m / auM,
+        b_m,
+        bOverRsun: b_m / rSun,
+        passesSolarSide,
+        blackout,
+        lightOneWay_s,
+        lightRoundTrip_s,
+        shapiroRoundTrip_s,
+      },
+      unit: 's',
+      tier: passesSolarSide && b_m > rSun ? ACCURACY_TIERS.WEAK_FIELD_APPROX : ACCURACY_TIERS.EXACT_MODEL,
+      model: passesSolarSide && b_m > rSun ? 'gr-shapiro-mars-conjunction' : 'sr-vacuum-light-time',
+      validRange: '0 <= phaseDeg <= 180 circular coplanar Mars orbit (1.524 AU)',
+      approximationNote: 'Coplanar circular Earth (1 AU) and Mars (1.524 AU) orbits; blackout triggers when ray impact b <= 1.05 R_sun.',
+      sourceRef: 'Shapiro (1964) PRL 13, 789 / Viking & Cassini Tests',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
   return Object.freeze({
     schwarzschildRadius,
     schwarzschildRadiusFromGM,
@@ -679,12 +798,14 @@ export function createGrModule(constants) {
     schwarzschildRedshift,
     gravitationalPotentialDiff,
     weakFieldHeightClockShift,
+    evaluateHeightClockDelta,
     orbitalClockBreakdown,
     gpsClockComparison,
     hafeleKeatingIdealized,
     solarLightDeflection,
     mercuryPrecessionRate,
     shapiroDelay,
+    marsConjunctionState,
     flammEmbeddingZ,
     kerrBlackHoleProfile,
     kerrFrameDraggingAtRadius,

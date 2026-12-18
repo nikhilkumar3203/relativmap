@@ -33,8 +33,8 @@ jobs:
       - name: Stage clean offline web assets into www/
         run: node tools/prepare-web.mjs www
 
-      - name: Install Capacitor temporarily (never committed to repo)
-        run: npm install --no-save @capacitor/core@^6 @capacitor/cli@^6 @capacitor/android@^6 @capacitor/filesystem@^6 @capacitor/share@^6
+      - name: Install Capacitor temporarily (registered in runner package.json, never committed)
+        run: npm install @capacitor/core@^6 @capacitor/cli@^6 @capacitor/android@^6 @capacitor/filesystem@^6 @capacitor/share@^6
 
       - name: Generate and sync Android project
         run: |
@@ -47,6 +47,13 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
+
+      - name: Verify Capacitor Share & Filesystem plugins are linked in APK
+        run: |
+          PLUGINS_JSON=$(unzip -p android/app/build/outputs/apk/debug/app-debug.apk assets/capacitor.plugins.json)
+          echo "APK capacitor.plugins.json: $PLUGINS_JSON"
+          echo "$PLUGINS_JSON" | grep -q '@capacitor/filesystem'
+          echo "$PLUGINS_JSON" | grep -q '@capacitor/share'
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v7

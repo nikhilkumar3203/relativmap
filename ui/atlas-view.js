@@ -1,7 +1,7 @@
 /**
- * Workspace 1: Atlas (Earth Explorer — Stage 1 MVP).
- * Features: 110m offline map, 3 projections + Tissot shield, light vs fiber pulse,
- * GPS 11.56 km/day drift ring + true-scale local inset, elevation clock delta.
+ * Workspace 1: Atlas (Earth Explorer).
+ * Features: 110m/50m offline map, 3 projections + Tissot shield, tap-anywhere custom pins,
+ * light vs fiber pulse + 10-30 ms isochrones, GPS drift ring + inset, height & spin deltas.
  */
 
 import { decodeWorldCountries } from '../render/projections.js';
@@ -247,9 +247,11 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
     const arcRes = engine.geo.interpolateGreatCircle(origin, dest, 48);
     const gpsRes = engine.gr.gpsClockComparison();
     const driftRes = engine.geo.gpsDriftRadius(gpsRes.value.netUsPerDay, gpsDays);
-    const dhRaw = dest.elevation_m - origin.elevation_m;
-    const dh = Math.max(-450000, Math.min(450000, dhRaw));
-    const hShiftRes = engine.gr.weakFieldHeightClockShift(dh);
+    const hShiftRes = engine.gr.evaluateHeightClockDelta({
+      altA_m: origin.elevation_m,
+      altB_m: dest.elevation_m,
+    });
+    const dh = hShiftRes.value.deltaH_m;
     const rotARes = engine.geo.earthRotationSpeedAtLat(origin.lat);
     const rotBRes = engine.geo.earthRotationSpeedAtLat(dest.lat);
 
@@ -610,8 +612,11 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
       if (!origin || !dest) return;
       const paths = engine.geo.lightPathComparison(origin, dest).value;
       const gps = engine.gr.gpsClockComparison().value;
-      const dh = Math.max(-450000, Math.min(450000, dest.elevation_m - origin.elevation_m));
-      const hShift = engine.gr.weakFieldHeightClockShift(dh).value;
+      const hShift = engine.gr.evaluateHeightClockDelta({
+        altA_m: origin.elevation_m,
+        altB_m: dest.elevation_m,
+      }).value;
+      const dh = hShift.deltaH_m;
       const rotA = engine.geo.earthRotationSpeedAtLat(origin.lat).value;
 
       let cardSpec;

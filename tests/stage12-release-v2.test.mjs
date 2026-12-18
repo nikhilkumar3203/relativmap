@@ -55,17 +55,16 @@ test('Self-Diagnostics audit verifies frozen constants, benchmarks, Float64 safe
   assert.equal(report.runtime.exportCapabilityLabel, 'Capacitor APK');
 });
 
-test('Stage 12 (v2.0.0) final milestone parity, Node 24 workflows, precache, a11y, and User Manual', () => {
+test('Stage 12 (v2.0.0+) final milestone parity, Node 24 workflows, precache, a11y, and User Manual', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '2.0.0');
-  assert.equal(MANUAL_VERSION, '2.0.0');
-  assert.equal(semverToVersionCode(pkg.version), 20000);
+  assert.equal(pkg.version, MANUAL_VERSION);
+  assert.ok(semverToVersionCode(pkg.version) >= 20000);
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  assert.ok(html.includes('>v2.0.0<'));
+  assert.ok(html.includes(`>v${pkg.version}<`));
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes("relativmap-v6.0.0-release"));
+  assert.match(sw, /const CACHE_VERSION = 'relativmap-v\d+\.\d+\.\d+-[a-z0-9-]+';/);
   assert.ok(sw.includes("./core/workspace-backup.js"));
   assert.ok(sw.includes("./core/diagnostics.js"));
 

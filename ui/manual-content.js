@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '2.0.0';
+export const MANUAL_VERSION = '2.1.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -169,7 +169,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Height & Spin (Escape Speed Bridge)',
-            detail: 'Compares elevation clock shift (g0·Δh/c² in ns/day and ns/year) separately from latitude Earth spin speed (m/s), and shows local escape velocity v_esc vs circular orbit speed v_circ anchored to Schwarzschild compactness r_s/r = (v_esc/c)².',
+            detail: 'Compares elevation clock shift (using g0·Δh/c² within ±50 km and exact inverse-square potential difference above 50 km) separately from latitude Earth spin speed (m/s), and shows local escape velocity v_esc vs circular orbit speed v_circ anchored to Schwarzschild compactness r_s/r = (v_esc/c)².',
           },
           {
             term: 'Export 1080×1920 Card',
@@ -238,7 +238,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
         ],
       },
       {
-        heading: 'Six Live Readouts',
+        heading: 'Live Readouts (8 Cards)',
         items: [
           {
             term: 'γ, L, Time Dilation (1 hr)',
@@ -249,8 +249,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Exact longitudinal factor exp(±η) for approaching vs receding light sources.',
           },
           {
-            term: 'Kinetic Energy & K/c²',
-            detail: 'Relativistic kinetic energy (2·sinh²(η/2)·m·c²) and equivalent mass-energy to illustrate why accelerating real objects near c is astronomically costly.',
+            term: 'Kinetic Energy, Momentum (γmv) & Total Energy (γmc²)',
+            detail: 'Computes kinetic energy (2·sinh²(η/2)·m·c²), mass-energy K/c², cancellation-free relativistic momentum p = sinh(η)·m·c, and full rest+kinetic energy E = γ·m·c².',
           },
           {
             term: 'Velocity Addition (1D Combiner)',
@@ -508,7 +508,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Full Workspace Backup & Self-Diagnostics',
-            detail: 'Export or restore one portable JSON file containing your Home city, custom places, Saved Voyages, Field Challenge score, and active bus context — plus inspect runtime frozen constants, Float64 safety, storage backend, and offline map readiness.',
+            detail: 'Export or restore one portable JSON file containing your Home city, custom places, Saved Voyages, Field Challenge score, and active bus context — plus inspect frozen constants, Float64 safety, storage backend, native Capacitor vs Web Share export capability, and offline map readiness.',
           },
         ],
       },

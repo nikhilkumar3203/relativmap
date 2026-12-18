@@ -4,7 +4,13 @@
  */
 
 import { ACCURACY_TIERS, REPRESENTATIONS, createScienceResult } from '../accuracy.js';
-import { assertFinite, assertNonNegative, assertPositive, assertRange } from '../errors.js';
+import {
+  assertFinite,
+  assertNonNegative,
+  assertPositive,
+  assertRange,
+  PhysicsValidationError,
+} from '../errors.js';
 
 export function createLensingModule(constants) {
   const c = constants.c.value;
@@ -16,7 +22,11 @@ export function createLensingModule(constants) {
     assertPositive(dLens_m, 'dLens_m');
     assertPositive(dSource_m, 'dSource_m');
     if (dSource_m <= dLens_m) {
-      throw new Error('dSource_m must exceed dLens_m');
+      throw new PhysicsValidationError(
+        'INVALID_LENS_GEOMETRY',
+        'dSource_m must exceed dLens_m',
+        { field: 'dSource_m', value: dSource_m, min: dLens_m },
+      );
     }
     const dLS = dSource_m - dLens_m;
     const thetaE_rad = Math.sqrt(((4 * gm_m3s2) / c2) * (dLS / (dLens_m * dSource_m)));

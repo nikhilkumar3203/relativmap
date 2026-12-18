@@ -600,7 +600,15 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       has50mCached = false;
     }
     const caps = detectExportCapabilities();
-    const exportCapabilityLabel = caps.capacitor ? 'Capacitor APK' : caps.webShare ? 'PWA Web Share' : 'Browser Blob';
+    const exportCapabilityLabel = caps.hasCapacitorShareFs
+      ? 'Capacitor Native Share'
+      : caps.isCapacitorNative
+        ? 'Capacitor APK (Fallback)'
+        : caps.hasWebShareFiles
+          ? 'PWA Web Share'
+          : caps.hasWebShare
+            ? 'PWA Share (Text)'
+            : 'Browser Blob';
     const report = buildDiagnosticsReport(engine, {
       storageBackend: runsStore?.backend ?? 'memory',
       hasLocalStorage: Boolean(window.localStorage),

@@ -1,5 +1,5 @@
 /**
- * RelativMap Stage 1 PWA Bootstrapper.
+ * RelativMap Offline PWA & Capacitor WebView Bootstrapper.
  * Loads plain JSON offline assets via fetch() and injects them into core/engine.js.
  * Zero CDN dependencies, zero geolocation calls, zero AI integration.
  */
@@ -45,7 +45,15 @@ async function registerServiceWorker(offlineDot) {
   window.addEventListener('offline', updateNetStatus);
   updateNetStatus();
 
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  const cap = window.Capacitor;
+  const isCapacitorNative = Boolean(
+    cap && (typeof cap.isNativePlatform === 'function' ? cap.isNativePlatform() : cap.isNative === true),
+  );
+  if (
+    !isCapacitorNative &&
+    'serviceWorker' in navigator &&
+    (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+  ) {
     try {
       await navigator.serviceWorker.register('./sw.js');
     } catch {
