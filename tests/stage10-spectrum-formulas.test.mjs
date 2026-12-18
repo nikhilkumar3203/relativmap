@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { loadDataBundleFromDisk } from '../core/data-node.js';
 import { createRelativEngine } from '../core/engine.js';
 import { MANUAL_CHAPTERS, MANUAL_VERSION } from '../ui/manual-content.js';
+import { semverToVersionCode } from '../tools/configure-android-release.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -65,13 +66,13 @@ test('Formula Reference catalog is searchable and covers valid tiers', () => {
 test('Stage 10 UI wiring, precache, version parity, and User Manual updates', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(pkg.version, MANUAL_VERSION);
-  assert.match(pkg.version, /^1\.(7|[8-9]|\d{2,})\.\d+$/);
+  assert.ok(semverToVersionCode(pkg.version) >= 10700);
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   assert.ok(html.includes(`>v${pkg.version}<`));
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.match(sw, /const CACHE_VERSION = 'relativmap-v5\.(8|[9]|\d{2,})\.\d+-[a-z0-9-]+';/);
+  assert.match(sw, /const CACHE_VERSION = 'relativmap-v\d+\.\d+\.\d+-[a-z0-9-]+';/);
   assert.ok(sw.includes("./core/physics/formulas.js"));
 
   assert.ok(fs.readFileSync(path.join(ROOT, 'ui/atlas-view.js'), 'utf8').includes('orbitalAndEscapeProfile'));

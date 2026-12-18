@@ -14,10 +14,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
 
@@ -49,7 +49,7 @@ jobs:
           ./gradlew assembleDebug --stacktrace
 
       - name: Upload Debug APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: relativmap-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
@@ -109,7 +109,7 @@ jobs:
 
       - name: Upload Signed Release APK artifact
         if: steps.signing_check.outputs.enabled == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: relativmap-release-apk
           path: android/app/build/outputs/apk/release/app-release.apk

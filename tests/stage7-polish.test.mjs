@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { loadDataBundleFromDisk } from '../core/data-node.js';
 import { createRelativEngine } from '../core/engine.js';
 import { MANUAL_CHAPTERS, MANUAL_VERSION } from '../ui/manual-content.js';
+import { semverToVersionCode } from '../tools/configure-android-release.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -35,7 +36,7 @@ test('Custom black hole mass scaling (e.g. 1e8 Msun) computes exact Schwarzschil
 test('Stage 7+ wires Swap A<->B, Custom BH, Polar HK, animation playback, universal PNG exports, and User Manual', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(pkg.version, MANUAL_VERSION);
-  assert.match(pkg.version, /^1\.(4|[5-9]|\d{2,})\.\d+$/);
+  assert.ok(semverToVersionCode(pkg.version) >= 10400);
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   assert.match(sw, /const CACHE_VERSION = 'relativmap-v\d+\.\d+\.\d+-[a-z0-9-]+';/);

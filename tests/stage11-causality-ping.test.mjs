@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { loadDataBundleFromDisk } from '../core/data-node.js';
 import { createRelativEngine } from '../core/engine.js';
 import { MANUAL_CHAPTERS, MANUAL_VERSION } from '../ui/manual-content.js';
+import { semverToVersionCode } from '../tools/configure-android-release.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -36,19 +37,19 @@ test('invariantInterval1D classifies TIMELIKE, LIGHTLIKE, and SPACELIKE interval
   assert.ok(Math.abs(sl.transformedIntervalSq_m2 - sl.intervalSq_m2) / Math.abs(sl.intervalSq_m2) < 1e-12);
 });
 
-test('Stage 11 (v1.8.0) UI wiring, Clean Recording toggle, precache, version parity, and User Manual', () => {
+test('Stage 11 UI wiring, Clean Recording toggle, precache, version parity, and User Manual', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.8.0');
-  assert.equal(MANUAL_VERSION, '1.8.0');
+  assert.equal(pkg.version, MANUAL_VERSION);
+  assert.ok(semverToVersionCode(pkg.version) >= 10800);
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  assert.ok(html.includes('id="clean-mode-btn"') && html.includes('>v1.8.0<'));
+  assert.ok(html.includes('id="clean-mode-btn"') && html.includes(`>v${pkg.version}<`));
 
   const css = fs.readFileSync(path.join(ROOT, 'css/layout.css'), 'utf8');
   assert.ok(css.includes('body.clean-ui .guide-points'));
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes("relativmap-v5.9.0-causality"));
+  assert.match(sw, /const CACHE_VERSION = 'relativmap-v\d+\.\d+\.\d+-[a-z0-9-]+';/);
 
   assert.ok(fs.readFileSync(path.join(ROOT, 'render/globe-canvas.js'), 'utf8').includes('[10, 20, 30]'));
   assert.ok(fs.readFileSync(path.join(ROOT, 'render/solar-canvas.js'), 'utf8').includes("state.mode === 'ladder'"));

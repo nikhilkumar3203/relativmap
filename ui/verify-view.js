@@ -3,8 +3,11 @@
  */
 
 import { escapeHtml } from './badges.js';
+import { buildDiagnosticsReport } from '../core/diagnostics.js';
+import { serializeWorkspaceBackup, parseWorkspaceBackup } from '../core/workspace-backup.js';
+import { detectExportCapabilities } from './export-helper.js';
 
-export function mountVerifyView(container, { engine, inspector, toast, onGazetteerChange, onOpenManual, exportDialog }) {
+export function mountVerifyView(container, { engine, inspector, toast, runsStore = null, onGazetteerChange, onRunsChange = null, onOpenManual, exportDialog }) {
   container.innerHTML = `
     <div class="card">
       <div class="card-header">
@@ -121,6 +124,24 @@ export function mountVerifyView(container, { engine, inspector, toast, onGazette
         <input id="ver-const-filter" type="text" placeholder="Filter constants (e.g. W0, CODATA, WGS84, GM_sun)..." aria-label="Filter scientific constants" autocomplete="off" />
       </div>
       <div id="ver-constants-list"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Full Workspace Backup &amp; Self-Diagnostics</h2>
+        <button type="button" class="btn btn-sm btn-primary" id="ver-diag-rerun">Audit Health</button>
+      </div>
+      <ul class="guide-points">
+        <li><strong>Full Backup JSON:</strong> packages your Home city, custom places, Saved Voyages, Field Challenge progress, and Experiment Bus state into 1 file so upgrading or switching devices preserves everything.</li>
+        <li><strong>Self-Diagnostics:</strong> live runtime audit of frozen constants, Float64 cancellation safety, local storage backends, and offline cache readiness.</li>
+      </ul>
+      <div id="ver-diag-grid" class="metric-grid" style="margin-bottom:10px;"></div>
+      <div class="btn-row">
+        <button type="button" class="btn btn-sr" id="ver-backup-export">Export Full Backup</button>
+        <button type="button" class="btn" id="ver-backup-preview">Preview / Copy Backup</button>
+        <button type="button" class="btn" id="ver-backup-import">Restore Full Backup</button>
+      </div>
+      <input id="ver-backup-file" type="file" accept="application/json,.json" style="display:none;" />
     </div>
   `;
 
@@ -557,11 +578,166 @@ export function mountVerifyView(container, { engine, inspector, toast, onGazette
   }
   formulaFilter?.addEventListener('input', renderFormulas);
 
+  // Full Workspace Backup & Self-Diagnostics (v2.0.0)
+  const diagGrid = container.querySelector('#ver-diag-grid');
+  const backupFileInput = container.querySelector('#ver-backup-file');
+
+  async function renderDiagnostics() {
+    let runsCount = 0;
+    try {
+      if (runsStore) {
+        runsCount = (await runsStore.list()).length;
+      }
+    } catch {
+      runsCount = 0;
+    }
+    let has50mCached = false;
+    try {
+      if (typeof caches !== 'undefined') {
+        has50mCached = Boolean(await caches.match('./data/countries-50m.json'));
+      }
+    } catch {
+      has50mCached = false;
+    }
+    const caps = detectExportCapabilities();
+    const exportCapabilityLabel = caps.capacitor ? 'Capacitor APK' : caps.webShare ? 'PWA Web Share' : 'Browser Blob';
+    const report = buildDiagnosticsReport(engine, {
+      storageBackend: runsStore?.backend ?? 'memory',
+      hasLocalStorage: Boolean(window.localStorage),
+      hasServiceWorker: 'serviceWorker' in navigator,
+      has50mCached,
+      exportCapabilityLabel,
+    });
+
+    const diagItems = [
+      {
+        label: 'Engine & Benchmarks',
+        val: report.benchmarks.allPassed ? `${report.benchmarks.passed}/${report.benchmarks.total} PASS` : `${report.benchmarks.passed}/${report.benchmarks.total} WARN`,
+        sub: report.constantsFrozen ? 'Constants frozen OK' : 'Constants mutable!',
+        cls: report.benchmarks.allPassed && report.constantsFrozen ? 'exact' : 'warn',
+      },
+      {
+        label: 'Float64 Guard',
+        val: report.float64Safety.passed ? 'SAFE' : 'CHECK',
+        sub: `Avoids ${(report.float64Safety.naiveEarthRelativeError * 1e6).toFixed(1)} ppm naive loss`,
+        cls: report.float64Safety.passed ? 'exact' : 'warn',
+      },
+      {
+        label: 'Offline Storage',
+        val: `${runsCount} Saved Runs`,
+        sub: `${report.runtime.storageBackend} · ${report.catalog.gazetteerCount} places`,
+        cls: 'sr',
+      },
+      {
+        label: 'Runtime & Maps',
+        val: report.runtime.exportCapabilityLabel,
+        sub: `SW: ${report.runtime.hasServiceWorker ? 'ready' : 'off'} · 50m: ${report.runtime.has50mCached ? 'cached' : '110m core'}`,
+        cls: report.runtime.hasServiceWorker ? 'exact' : '',
+      },
+    ];
+    diagGrid.innerHTML = '';
+    for (const d of diagItems) {
+      const box = document.createElement('div');
+      box.className = 'metric-box';
+      box.innerHTML = `
+        <div class="metric-top"><span class="metric-label">${escapeHtml(d.label)}</span></div>
+        <div class="metric-value ${d.cls}">${escapeHtml(d.val)}</div>
+        <div class="metric-sub">${escapeHtml(d.sub)}</div>
+      `;
+      diagGrid.appendChild(box);
+    }
+  }
+
+  container.querySelector('#ver-diag-rerun').addEventListener('click', async () => {
+    await renderDiagnostics();
+    toast('Diagnostics audit refreshed');
+  });
+
+  async function handleWorkspaceBackupExport(preferPreview = false) {
+    try {
+      const runs = runsStore ? await runsStore.list() : [];
+      const verBadge = document.getElementById('manual-version')?.textContent?.replace(/^v/, '') || '2.0.0';
+      const json = serializeWorkspaceBackup({
+        appVersion: verBadge,
+        homeCityId: engine.gazetteer.getHomeCity()?.id ?? null,
+        gazetteerPayload: JSON.parse(engine.gazetteer.exportJson()),
+        runs,
+        challengeProgress: solvedMap,
+        busContext: engine.bus.getSnapshot(),
+      });
+      const blob = new Blob([json], { type: 'application/json' });
+      if (exportDialog) {
+        const res = await exportDialog.exportFile({
+          blob,
+          filename: 'relativmap-workspace-backup-v2.json',
+          mimeType: 'application/json',
+          title: 'RelativMap Full Workspace Backup',
+          textContent: json,
+          preferPreview,
+        });
+        if (res.method === 'download') toast('Exported Full Workspace Backup JSON');
+        else if (res.method === 'capacitor-share' || res.method === 'web-share') toast('Opened share sheet for Full Backup');
+        return;
+      }
+      toast('Full Workspace Backup prepared');
+    } catch (err) {
+      toast(`Backup failed: ${err.message}`);
+    }
+  }
+
+  container.querySelector('#ver-backup-export').addEventListener('click', () => handleWorkspaceBackupExport(false));
+  container.querySelector('#ver-backup-preview').addEventListener('click', () => handleWorkspaceBackupExport(true));
+  container.querySelector('#ver-backup-import').addEventListener('click', () => backupFileInput.click());
+
+  backupFileInput.addEventListener('change', async () => {
+    const file = backupFileInput.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const backup = parseWorkspaceBackup(text);
+      engine.gazetteer.importJson(JSON.stringify(backup.gazetteer));
+      if (backup.homeCityId && engine.gazetteer.getById(backup.homeCityId)) {
+        engine.gazetteer.setHomeCity(backup.homeCityId);
+      }
+      if (runsStore && backup.runs.length > 0) {
+        for (const r of backup.runs) {
+          await runsStore.save(r);
+        }
+      }
+      if (Object.keys(backup.challengeProgress).length > 0) {
+        solvedMap = { ...solvedMap, ...backup.challengeProgress };
+        saveChallengeProgress();
+      }
+      if (backup.busContext && Object.keys(backup.busContext).length > 0) {
+        const safePatch = {};
+        for (const k of ['originId', 'destId', 'destLabel', 'distance_m', 'altA_m', 'altB_m', 'rapidity', 'mass_kg', 'bodyId', 'radius_m', 'referenceClock', 'representationMode']) {
+          if (k in backup.busContext) safePatch[k] = backup.busContext[k];
+        }
+        try {
+          engine.bus.publish(safePatch);
+        } catch {
+          // Ignore incompatible partial bus context from older exports
+        }
+      }
+      renderChallenges();
+      renderCities();
+      onGazetteerChange();
+      onRunsChange?.();
+      await renderDiagnostics();
+      toast(`Restored backup (${backup.runs.length} runs, home: ${engine.gazetteer.getHomeCity()?.name ?? 'default'})`);
+    } catch (err) {
+      toast(`Restore failed: ${err.message}`);
+    } finally {
+      backupFileInput.value = '';
+    }
+  });
+
   renderBenchmarks();
   renderChallenges();
   renderCities();
   renderFormulas();
   renderConstants();
+  renderDiagnostics();
 
   return {
     onShow() {
@@ -570,6 +746,7 @@ export function mountVerifyView(container, { engine, inspector, toast, onGazette
       renderCities();
       renderFormulas();
       renderConstants();
+      renderDiagnostics();
     },
   };
 }

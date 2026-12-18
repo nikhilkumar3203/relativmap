@@ -8,6 +8,7 @@ import { loadDataBundleFromDisk } from '../core/data-node.js';
 import { createRelativEngine } from '../core/engine.js';
 import { invertProjectionPoint } from '../render/projections.js';
 import { MANUAL_CHAPTERS, MANUAL_VERSION } from '../ui/manual-content.js';
+import { semverToVersionCode } from '../tools/configure-android-release.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -73,7 +74,7 @@ test('Experiment Bus accepts custom tap destLabel string/null and rejects invali
 test('v1.3+ UI, User Manual, CI Capacitor Share/Filesystem plugins, and SW precache parity', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(pkg.version, MANUAL_VERSION);
-  assert.match(pkg.version, /^1\.(3|[4-9]|\d{2,})\.\d+$/);
+  assert.ok(semverToVersionCode(pkg.version) >= 10300);
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   assert.ok(sw.includes("'./render/andromeda-canvas.js'"), 'sw.js must precache andromeda-canvas.js');

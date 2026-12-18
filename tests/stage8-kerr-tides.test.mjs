@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { loadDataBundleFromDisk } from '../core/data-node.js';
 import { createRelativEngine } from '../core/engine.js';
 import { MANUAL_CHAPTERS, MANUAL_VERSION } from '../ui/manual-content.js';
+import { semverToVersionCode } from '../tools/configure-android-release.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -54,7 +55,7 @@ test('Terrell City Corridor Grid mesh projects finite retarded coordinates and D
 test('Observatory gazetteer, Verify filter, UI hooks, and User Manual parity', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(pkg.version, MANUAL_VERSION);
-  assert.match(pkg.version, /^1\.(5|[6-9]|\d{2,})\.\d+$/);
+  assert.ok(semverToVersionCode(pkg.version) >= 10500);
 
   const engine = createRelativEngine(loadDataBundleFromDisk());
   assert.equal(engine.gazetteer.list().length, 30);

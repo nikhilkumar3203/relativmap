@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '1.8.0';
+export const MANUAL_VERSION = '2.0.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -66,6 +66,10 @@ export const MANUAL_CHAPTERS = Object.freeze([
       {
         heading: 'Interface Overview',
         items: [
+          {
+            term: 'Navigation & Keyboard Support',
+            detail: 'Tap the 5 bottom tabs (or use Left/Right/Home/End keys on hardware keyboards) to move between Atlas, Velocity, Gravity, Transit, and Verify.',
+          },
           {
             term: 'Top Context Pill',
             detail: 'Shows your active route (e.g., Jamshedpur ↔ New York City), or your live relativistic speed when inside Velocity.',
@@ -502,6 +506,10 @@ export const MANUAL_CHAPTERS = Object.freeze([
             term: 'Frozen & Searchable Constants Registry',
             detail: 'Filter read-only SI, CODATA 2022, WGS84, IAG 2015 (W0), and IAU 2015 constants live by symbol, source, or unit.',
           },
+          {
+            term: 'Full Workspace Backup & Self-Diagnostics',
+            detail: 'Export or restore one portable JSON file containing your Home city, custom places, Saved Voyages, Field Challenge score, and active bus context — plus inspect runtime frozen constants, Float64 safety, storage backend, and offline map readiness.',
+          },
         ],
       },
     ],
@@ -545,7 +553,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Local Data Storage',
-            detail: 'Custom Home city/gazetteer uses localStorage (safely falling back to the built-in 16 entries if storage gets corrupted); Saved Voyages use IndexedDB. Export JSON backups before clearing browser/app storage.',
+            detail: 'Custom Home city/gazetteer uses localStorage (safely falling back to the 30 built-in entries if storage gets corrupted); Saved Voyages use IndexedDB. Use Verify → Export Full Backup JSON before switching builds or clearing app storage.',
           },
         ],
       },

@@ -788,12 +788,21 @@ dialog.inspector::backdrop {
   border-bottom: none;
 }
 
-/* Accessibility focus outlines */
+/* Accessibility focus outlines & reduced motion guard */
 button:focus-visible,
 select:focus-visible,
-input:focus-visible {
+input:focus-visible,
+.badge-btn:focus-visible {
   outline: 2px solid var(--color-exact);
   outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }
 
 /* Compact inline usage guide points above options, tools, and controls */

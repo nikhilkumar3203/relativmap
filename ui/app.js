@@ -118,7 +118,9 @@ async function boot() {
       engine,
       inspector,
       toast,
+      runsStore,
       onGazetteerChange: notifyGazetteerChange,
+      onRunsChange: () => views.transit?.onShow?.(),
       onOpenManual: (chapterId) => manual.open(chapterId || 'all'),
       exportDialog,
     });
@@ -161,9 +163,23 @@ async function boot() {
       views[name]?.onShow?.();
     }
 
-    for (const btn of tabButtons) {
+    for (let idx = 0; idx < tabButtons.length; idx += 1) {
+      const btn = tabButtons[idx];
       btn.addEventListener('click', () => {
         engine.bus.publish({ activeWorkspace: btn.dataset.workspace });
+      });
+      btn.addEventListener('keydown', (e) => {
+        let nextIdx = -1;
+        if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabButtons.length;
+        else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabButtons.length) % tabButtons.length;
+        else if (e.key === 'Home') nextIdx = 0;
+        else if (e.key === 'End') nextIdx = tabButtons.length - 1;
+        if (nextIdx >= 0) {
+          e.preventDefault();
+          const target = tabButtons[nextIdx];
+          target.focus();
+          engine.bus.publish({ activeWorkspace: target.dataset.workspace });
+        }
       });
     }
 
