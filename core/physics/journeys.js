@@ -222,9 +222,103 @@ export function createJourneysModule(constants, srModule) {
     });
   }
 
+  /**
+   * 3-phase relativistic journey: Accelerate (proper accel a) -> Coast (maxBeta) -> Decelerate (a).
+   * Automatically degrades to a symmetric triangle brachistochrone when distance < 2 * d_accel.
+   */
+  function threePhaseJourney({ distance_m, accel_ms2 = g0, maxBeta = 0.5 }) {
+    assertPositive(distance_m, 'distance_m');
+    assertPositive(accel_ms2, 'accel_ms2');
+    assertFinite(maxBeta, 'maxBeta');
+    if (maxBeta <= 0 || maxBeta >= 1) {
+      throw new PhysicsValidationError(
+        maxBeta >= 1 ? 'SUPERLUMINAL_BETA' : 'NON_POSITIVE_BETA',
+        `maxBeta must satisfy 0 < maxBeta < 1 (received ${maxBeta})`,
+        { field: 'maxBeta', value: maxBeta, constraint: '(0, 1)' },
+      );
+    }
+
+    const etaMax = Math.atanh(maxBeta);
+    const gammaMinusOneMax = rawGammaMinusOneFromRapidity(etaMax);
+    const dAccel = (c2 / accel_ms2) * gammaMinusOneMax;
+
+    let reachedMaxBeta;
+    let peakRapidity;
+    let peakGamma;
+    let peakBeta;
+    let peakOneMinusBeta;
+    let peakKineticEnergyPerKg_J;
+    let phaseAccel;
+    let phaseCoast;
+    let phaseDecel;
+
+    if (2 * dAccel >= distance_m) {
+      reachedMaxBeta = false;
+      const halfD = distance_m / 2;
+      peakRapidity = Math.acosh(1 + (accel_ms2 * halfD) / c2);
+      peakGamma = Math.cosh(peakRapidity);
+      peakBeta = Math.tanh(peakRapidity);
+      peakOneMinusBeta = rawOneMinusBetaFromRapidity(peakRapidity);
+      peakKineticEnergyPerKg_J = rawGammaMinusOneFromRapidity(peakRapidity) * c2;
+      const tauLeg = (c / accel_ms2) * peakRapidity;
+      const tLeg = (c / accel_ms2) * Math.sinh(peakRapidity);
+      phaseAccel = { distance_m: halfD, coordTime_s: tLeg, properTime_s: tauLeg };
+      phaseCoast = { distance_m: 0, coordTime_s: 0, properTime_s: 0 };
+      phaseDecel = { distance_m: halfD, coordTime_s: tLeg, properTime_s: tauLeg };
+    } else {
+      reachedMaxBeta = true;
+      peakRapidity = etaMax;
+      peakGamma = Math.cosh(etaMax);
+      peakBeta = maxBeta;
+      peakOneMinusBeta = rawOneMinusBetaFromRapidity(etaMax);
+      peakKineticEnergyPerKg_J = gammaMinusOneMax * c2;
+      const tauLeg = (c / accel_ms2) * etaMax;
+      const tLeg = (c / accel_ms2) * Math.sinh(etaMax);
+      const dCoast = distance_m - 2 * dAccel;
+      const tCoast = dCoast / (maxBeta * c);
+      const tauCoast = tCoast / peakGamma;
+      phaseAccel = { distance_m: dAccel, coordTime_s: tLeg, properTime_s: tauLeg };
+      phaseCoast = { distance_m: dCoast, coordTime_s: tCoast, properTime_s: tauCoast };
+      phaseDecel = { distance_m: dAccel, coordTime_s: tLeg, properTime_s: tauLeg };
+    }
+
+    const coordTime_s = phaseAccel.coordTime_s + phaseCoast.coordTime_s + phaseDecel.coordTime_s;
+    const properTime_s = phaseAccel.properTime_s + phaseCoast.properTime_s + phaseDecel.properTime_s;
+    const totalDeltaEta = 2 * peakRapidity;
+
+    return createScienceResult({
+      value: {
+        distance_m,
+        accel_ms2,
+        maxBetaCap: maxBeta,
+        reachedMaxBeta,
+        coordTime_s,
+        properTime_s,
+        peakRapidity,
+        peakGamma,
+        peakBeta,
+        peakOneMinusBeta,
+        totalDeltaEta,
+        peakKineticEnergyPerKg_J,
+        phaseAccel,
+        phaseCoast,
+        phaseDecel,
+      },
+      unit: 's',
+      tier: ACCURACY_TIERS.HYPOTHETICAL,
+      scientificLevel: 5,
+      model: 'sr-three-phase-journey',
+      validRange: '0 < maxBeta < 1, positive proper acceleration, flat SR spacetime',
+      approximationNote: 'Idealized accel -> constant-cruise -> brake kinematics; omits propellant staging, dust drag, and cosmic expansion.',
+      sourceRef: 'Rindler hyperbolic motion + flat SR cruise leg',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
   return Object.freeze({
     constantSpeedJourney,
     brachistochroneJourney,
+    threePhaseJourney,
     twinParadoxRoundTrip,
     lightTravelTime,
     fiberTravelTime,

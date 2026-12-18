@@ -54,6 +54,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   let selectedDestId = 'proxima-centauri';
   let selectedTripMode = 'brach';
   let accelG = 1.0;
+  let maxCruiseBeta = 0.5;
   let selectedDriveId = 'photon';
   let twinDistLy = 4.0;
 
@@ -110,7 +111,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
         <span id="tv-badge"></span>
       </div>
       <ul class="guide-points">
-        <li><strong>Pick a destination, trip profile &amp; acceleration:</strong> switch between <em>Flip-and-Burn Brachistochrone</em> and steady <em>Constant Cruise Speed</em> (inertial flat SR).</li>
+        <li><strong>Pick a destination, trip profile &amp; acceleration:</strong> switch between <em>Flip-and-Burn Brachistochrone</em>, <em>3-Phase Accel &rarr; Coast &rarr; Brake</em> (with custom speed cap <span class="mono">v<sub>max</sub></span>), or steady <em>Constant Cruise Speed</em>.</li>
         <li><strong>Save / Export / Share:</strong> save snapshots to offline IndexedDB, download a 1080&times;1920 PNG poster card, or tap <em>Share / Preview</em> for reliable saving inside Android APKs.</li>
       </ul>
       <div class="field-grid">
@@ -122,6 +123,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
           <label for="tv-trip-mode">Trajectory Profile</label>
           <select id="tv-trip-mode">
             <option value="brach">Flip-and-Burn (Accel/Brake)</option>
+            <option value="three-phase">3-Phase (Accel &rarr; Coast &rarr; Brake)</option>
             <option value="cruise-50">Constant Cruise (0.50c)</option>
             <option value="cruise-80">Constant Cruise (0.80c)</option>
             <option value="cruise-95">Constant Cruise (0.95c)</option>
@@ -138,7 +140,17 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
           <select id="tv-drive"></select>
         </div>
       </div>
+      <div id="tv-vmax-wrap" class="field" style="display:none;margin-top:8px;">
+        <label for="tv-vmax">Cruise Speed Cap (v<sub>max</sub>): <span id="tv-vmax-lbl" class="mono">0.500c</span></label>
+        <input id="tv-vmax" type="range" min="50" max="995" step="5" value="500" />
+      </div>
       <div class="metric-grid" id="tv-metrics" style="margin-top:10px;"></div>
+      <div id="tv-phases-card" style="display:none;margin-top:10px;">
+        <ul class="guide-points">
+          <li><strong>3-Phase Timeline:</strong> shows distance, Earth time, and ship proper time for Accel, Coast, and Brake legs (short trips automatically switch to pure flip-and-burn if <span class="mono">v<sub>max</sub></span> cannot be reached).</li>
+        </ul>
+        <div class="list-stack" id="tv-phases-list"></div>
+      </div>
       <div class="callout warn" id="tv-callout" style="margin-top:10px;"></div>
       <div class="btn-row" style="margin-top:10px;">
         <button type="button" class="btn btn-primary" id="tv-save-btn">Save Snapshot</button>
@@ -166,6 +178,11 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   const tvDestSel = voyagesEl.querySelector('#tv-dest');
   const tvTripSel = voyagesEl.querySelector('#tv-trip-mode');
   const tvAccelInput = voyagesEl.querySelector('#tv-accel');
+  const tvVmaxWrap = voyagesEl.querySelector('#tv-vmax-wrap');
+  const tvVmaxInput = voyagesEl.querySelector('#tv-vmax');
+  const tvVmaxLbl = voyagesEl.querySelector('#tv-vmax-lbl');
+  const tvPhasesCard = voyagesEl.querySelector('#tv-phases-card');
+  const tvPhasesList = voyagesEl.querySelector('#tv-phases-list');
   const tvDriveSel = voyagesEl.querySelector('#tv-drive');
   tvDestSel.innerHTML = engine.cosmicBodies.destinations
     .map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.name)}</option>`)
@@ -177,6 +194,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   tvDestSel.addEventListener('change', () => { selectedDestId = tvDestSel.value; renderVoyages(); });
   tvTripSel.addEventListener('change', () => { selectedTripMode = tvTripSel.value; renderVoyages(); });
   tvAccelInput.addEventListener('input', () => { accelG = Number(tvAccelInput.value) / 10; renderVoyages(); });
+  tvVmaxInput.addEventListener('input', () => { maxCruiseBeta = Number(tvVmaxInput.value) / 1000; renderVoyages(); });
   tvDriveSel.addEventListener('change', () => { selectedDriveId = tvDriveSel.value; renderVoyages(); });
 
   function getSelectedVoyageData() {
@@ -209,6 +227,33 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       };
     }
     const accel_ms2 = accelG * engine.constants.g0.value;
+    if (selectedTripMode === 'three-phase') {
+      const tp = engine.journeys.threePhaseJourney({
+        distance_m: dest.distance_m,
+        accel_ms2,
+        maxBeta: maxCruiseBeta,
+      });
+      const eq = engine.journeys.energyEquivalency(tp.value.peakKineticEnergyPerKg_J);
+      const rocket = engine.journeys.relativisticRocketRatio(tp.value.totalDeltaEta, getDriveSpeedMs(drive));
+      return {
+        mode: 'three-phase',
+        cruiseBeta: tp.value.maxBetaCap,
+        dest,
+        primaryRes: tp,
+        coordTime_s: tp.value.coordTime_s,
+        properTime_s: tp.value.properTime_s,
+        peakRapidity: tp.value.peakRapidity,
+        peakGamma: tp.value.peakGamma,
+        contractedDistance_m: null,
+        deltaEta: tp.value.totalDeltaEta,
+        peakKineticEnergyPerKg_J: tp.value.peakKineticEnergyPerKg_J,
+        light,
+        eq,
+        drive,
+        rocket,
+        threePhase: tp.value,
+      };
+    }
     const brach = engine.journeys.brachistochroneJourney(dest.distance_m, accel_ms2);
     const eq = engine.journeys.energyEquivalency(brach.value.peakKineticEnergyPerKg_J);
     const rocket = engine.journeys.relativisticRocketRatio(2 * brach.value.peakRapidity, getDriveSpeedMs(drive));
@@ -288,22 +333,56 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     const { dest, primaryRes, light, eq, drive, rocket } = v;
     const accel_ms2 = accelG * engine.constants.g0.value;
     tvAccelInput.disabled = v.mode === 'cruise';
+    tvVmaxWrap.style.display = v.mode === 'three-phase' ? 'block' : 'none';
+    tvVmaxLbl.textContent = `${maxCruiseBeta.toFixed(3)}c`;
+    tvPhasesCard.style.display = v.mode === 'three-phase' ? 'block' : 'none';
 
     voyagesEl.querySelector('#tv-accel-lbl').textContent = v.mode === 'cruise' ? 'Coast (0 g)' : `${accelG.toFixed(2)} g`;
     const badgeSlot = voyagesEl.querySelector('#tv-badge');
     badgeSlot.innerHTML = '';
-    badgeSlot.appendChild(inspector.makeBadgeButton(primaryRes, `${v.mode === 'cruise' ? `${v.cruiseBeta.toFixed(2)}c Cruise` : 'Brachistochrone'} to ${dest.name}`));
+    const modeLabel = v.mode === 'cruise' ? `${v.cruiseBeta.toFixed(2)}c Cruise` : v.mode === 'three-phase' ? `3-Phase (≤${maxCruiseBeta.toFixed(2)}c)` : 'Brachistochrone';
+    badgeSlot.appendChild(inspector.makeBadgeButton(primaryRes, `${modeLabel} to ${dest.name}`));
 
     const metrics = voyagesEl.querySelector('#tv-metrics');
     metrics.innerHTML = '';
     metrics.append(
       makeMetricCard('Earth Time', engine.units.formatDuration(v.coordTime_s), `Light only: ${engine.units.formatDuration(light.value)}`, '', primaryRes),
-      makeMetricCard('Ship Time (τ)', engine.units.formatDuration(v.properTime_s), v.mode === 'cruise' ? `L_ship: ${engine.units.formatDistance(v.contractedDistance_m, { auM: engine.constants.AU.value, lyM: engine.constants.ly.value })}` : 'Constant flip-and-burn', 'exact', primaryRes),
+      makeMetricCard(
+        'Ship Time (τ)',
+        engine.units.formatDuration(v.properTime_s),
+        v.mode === 'cruise'
+          ? `L_ship: ${engine.units.formatDistance(v.contractedDistance_m, { auM: engine.constants.AU.value, lyM: engine.constants.ly.value })}`
+          : v.mode === 'three-phase'
+            ? (v.threePhase.reachedMaxBeta ? 'Accel → Coast → Brake' : 'Short hop: flip-and-burn!')
+            : 'Constant flip-and-burn',
+        'exact',
+        primaryRes,
+      ),
       makeMetricCard(v.mode === 'cruise' ? 'Cruise Speed' : 'Peak Speed', engine.units.formatBetaFromRapidity(v.peakRapidity), `γ = ${v.peakGamma >= 1e4 ? v.peakGamma.toExponential(2) : v.peakGamma.toFixed(3)}`, 'sr', primaryRes),
       makeMetricCard('Mass Ratio M0/Mf', formatMassRatioValue(rocket.value), v.mode === 'cruise' ? `1-way boost · ${drive.name}` : drive.name, rocket.value.log10MassRatio > 3 ? 'warn' : 'sr', rocket),
       makeMetricCard('Energy / kg', `${v.peakKineticEnergyPerKg_J.toExponential(2)} J`, `${eq.value.tonnesTNT >= 1e6 ? `${(eq.value.tonnesTNT / 1e6).toExponential(2)} Mt` : `${eq.value.tonnesTNT.toExponential(2)} t`} TNT/kg`, 'warn', eq),
     );
-    voyagesEl.querySelector('#tv-callout').innerHTML = `<strong>Propulsion &amp; Energy Reality:</strong> ${v.mode === 'cruise' ? `1-way inertial cruise boost takes <span class="mono">Δη = ${v.deltaEta.toFixed(2)}</span> (omits braking burn)` : `Ideal flip-and-burn takes <span class="mono">Δη = ${v.deltaEta.toFixed(2)}</span>`}; with <span class="mono">${escapeHtml(drive.name)}</span>, fuel-to-payload ratio hits <span class="mono">${escapeHtml(formatMassRatioValue(rocket.value))}</span>.`;
+    if (v.mode === 'three-phase' && v.threePhase) {
+      const distOpts = { auM: engine.constants.AU.value, lyM: engine.constants.ly.value };
+      const phases = [
+        { name: '1. Accelerate', leg: v.threePhase.phaseAccel },
+        { name: '2. Coast', leg: v.threePhase.phaseCoast },
+        { name: '3. Decelerate', leg: v.threePhase.phaseDecel },
+      ];
+      tvPhasesList.innerHTML = phases
+        .map(
+          (p) => `
+          <div class="bench-row">
+            <div class="bench-top">
+              <span class="bench-title">${p.name}</span>
+              <span class="mono" style="font-size:11px;color:var(--color-exact);">${escapeHtml(engine.units.formatDistance(p.leg.distance_m, distOpts))}</span>
+            </div>
+            <div class="muted-note mono">Earth: ${escapeHtml(engine.units.formatDuration(p.leg.coordTime_s))} · Ship τ: ${escapeHtml(engine.units.formatDuration(p.leg.properTime_s))}</div>
+          </div>`,
+        )
+        .join('');
+    }
+    voyagesEl.querySelector('#tv-callout').innerHTML = `<strong>Propulsion &amp; Energy Reality:</strong> ${v.mode === 'cruise' ? `1-way inertial cruise boost takes <span class="mono">Δη = ${v.deltaEta.toFixed(2)}</span> (omits braking burn)` : v.mode === 'three-phase' ? `3-phase profile takes <span class="mono">Δη = ${v.deltaEta.toFixed(2)}</span>${v.threePhase.reachedMaxBeta ? ` (coasts at ${maxCruiseBeta.toFixed(3)}c)` : ' (distance too short to hit speed cap)'}` : `Ideal flip-and-burn takes <span class="mono">Δη = ${v.deltaEta.toFixed(2)}</span>`}; with <span class="mono">${escapeHtml(drive.name)}</span>, fuel-to-payload ratio hits <span class="mono">${escapeHtml(formatMassRatioValue(rocket.value))}</span>.`;
 
     const propListEl = voyagesEl.querySelector('#tv-propulsion-list');
     propListEl.innerHTML = '';
@@ -333,7 +412,9 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       const dRes =
         v.mode === 'cruise'
           ? engine.journeys.constantSpeedJourney(d.distance_m, v.cruiseBeta)
-          : engine.journeys.brachistochroneJourney(d.distance_m, accel_ms2);
+          : v.mode === 'three-phase'
+            ? engine.journeys.threePhaseJourney({ distance_m: d.distance_m, accel_ms2, maxBeta: maxCruiseBeta })
+            : engine.journeys.brachistochroneJourney(d.distance_m, accel_ms2);
       const lRes = engine.journeys.lightTravelTime(d.distance_m);
       const row = document.createElement('div');
       row.className = 'bench-row';

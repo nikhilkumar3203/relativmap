@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '2.3.0';
+export const MANUAL_VERSION = '2.4.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -118,7 +118,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: '4. Verify',
-            detail: 'Tap Re-run Live to watch all 23 published benchmarks pass right on your device.',
+            detail: 'Tap Re-run Live to watch all 25 published benchmarks pass right on your device.',
           },
         ],
       },
@@ -225,6 +225,14 @@ export const MANUAL_CHAPTERS = Object.freeze([
           {
             term: 'Andromeda Paradox (Simultaneity)',
             detail: 'Reveals how slow walking (−10 to +10 m/s) tilts your flat "Now" slice across 2.537 Mly: strolling at ±1.4 m/s creates a 4.33-day single shift and an 8.65-day disagreement between two passersby.',
+          },
+          {
+            term: 'Minkowski Boost (x, ct) & Invariant Hyperbolas',
+            detail: 'Plots rest axes (x, ct), invariant 45° light cone, unit hyperbolas (ct)² − x² = ±1, boosted primed axes (x′, ct′) scissoring by ±atan(β), and your live Causal Light-Cone event projected onto ct′.',
+          },
+          {
+            term: 'Relativistic Aberration & Headlight Beaming (δ³ / δ⁴)',
+            detail: 'Maps source rest-frame photon emission angle (0° ahead to 180° behind) into observer angle θ′ via tan(θ′/2) = e⁻ᶯ·tan(θ/2), headlight half-cone (1/γ), spectral flux δ³, and bolometric beaming δ⁴.',
           },
         ],
       },
@@ -395,8 +403,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: '1. Voyages (Brachistochrone Mission Board)',
         items: [
           {
-            term: 'Flip-and-Burn, Constant Cruise & Ackeret Propulsion Ratios',
-            detail: 'Select any of 10 cosmic targets (Moon → Andromeda Galaxy), switch Trajectory Profile between Constant-Acceleration Flip-and-Burn and Steady Constant Cruise Speed (0.50c–0.95c with Lorentz-contracted ship distance), and inspect exponential Ackeret fuel-to-payload mass ratios M0/Mf = exp(Δη / β_exhaust).',
+            term: 'Flip-and-Burn, 3-Phase Accel/Coast/Brake, Constant Cruise & Ackeret Propulsion Ratios',
+            detail: 'Select any of 10 cosmic targets (Moon → Andromeda Galaxy), switch Trajectory Profile between Flip-and-Burn, 3-Phase (Accel → Coast at v_max → Brake with automatic short-trip triangle fallback and leg-by-leg timeline), or Steady Constant Cruise Speed (0.50c–0.95c with Lorentz-contracted ship distance), and inspect exponential Ackeret fuel-to-payload mass ratios M0/Mf = exp(Δη / β_exhaust).',
           },
           {
             term: 'Save Snapshot, Export & Share Card',
@@ -456,7 +464,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
     title: 'Verify, Home City & Constants',
     workspace: 'verify',
       guidePoints: [
-        'Verify lets you independently check RelativMap’s live pure core/ physics engine against 23 published and analytical benchmarks across SR, GR, Strong-Field Kerr/NS, Orbits, Astronomy, and WGS84 Geodesy.',
+        'Verify lets you independently check RelativMap’s live pure core/ physics engine against 25 published and analytical benchmarks across SR, GR, Strong-Field Kerr/NS, Orbits, Astronomy, and WGS84 Geodesy.',
         'Customize your Home city and personal gazetteer right here without granting location permission.',
       ],
     sections: [
@@ -464,8 +472,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: 'Published Experiment Benchmarks',
         items: [
           {
-            term: 'Re-run Live (23 Checks + Bias Diagnostics)',
-            detail: 'Recalculates GPS, ISS, JILA 1 mm, NIST 33 cm, Everest, Gravity Probe A, Eddington 1919, Mercury precession, muons, equatorial AND 38°N multi-leg Hafele–Keating flights, SR velocity addition, transverse Doppler, Kerr ISCO, Beloborodov NS bending, RK4 orbit convergence, Moon echo, WGS84 spin, Vincenty ellipsoidal geodesy (Flinders–Buninyong), and Somigliana polar normal gravity right in your browser, showing explicit origin tags and bias notes.',
+            term: 'Re-run Live (25 Checks + Bias Diagnostics)',
+            detail: 'Recalculates GPS, ISS, JILA 1 mm, NIST 33 cm, Everest, Gravity Probe A, Eddington 1919, Mercury precession, muons, equatorial AND 38°N multi-leg Hafele–Keating flights, SR velocity addition, transverse Doppler, relativistic aberration/headlight cone, 3-phase spacecraft proper time, Kerr ISCO, Beloborodov NS bending, RK4 orbit convergence, Moon echo, WGS84 spin, Vincenty ellipsoidal geodesy (Flinders–Buninyong), and Somigliana polar normal gravity right in your browser, showing explicit origin tags and bias notes.',
           },
           {
             term: 'PASS / FAIL Tags',

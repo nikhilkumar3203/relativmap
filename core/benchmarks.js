@@ -115,6 +115,18 @@ export function runAllBenchmarks(engine, benchmarksData) {
       const res = gr.somiglianaGravity(90, 0);
       return { computed: res.value.gamma0_ms2, result: res };
     },
+    'sr-aberration-headlight-60c': () => {
+      const res = sr.aberrationAndBeaming(90, 0.6);
+      return { computed: res.value.thetaObsDeg, result: res };
+    },
+    'sr-three-phase-1ly-50c': () => {
+      const res = journeys.threePhaseJourney({
+        distance_m: constants.ly.value,
+        accel_ms2: constants.g0.value,
+        maxBeta: 0.5,
+      });
+      return { computed: res.value.properTime_s / constants.julian_year_s.value, result: res };
+    },
   };
 
   const results = (benchmarksData.benchmarks ?? []).map((spec) => {

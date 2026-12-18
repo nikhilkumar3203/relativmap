@@ -302,6 +302,32 @@
       "comparisonMode": "exact-match",
       "note": "Exact polar surface gravity on rotating WGS84 ellipsoid (up from 9.780325 m/s^2 at Equator).",
       "sourceRef": "WGS84 / Somigliana (1929) / NIMA TR8350.2"
+    },
+    {
+      "id": "sr-aberration-headlight-60c",
+      "title": "Relativistic Aberration of 90° Emitted Light at 0.60c",
+      "category": "SR",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 53.1301,
+      "uncertainty": null,
+      "toleranceAbs": 0.001,
+      "unit": "deg",
+      "comparisonMode": "exact-match",
+      "note": "Forward beaming maps source 90 deg light into arccos(0.6) = 53.1301 deg (headlight cone half-angle).",
+      "sourceRef": "Einstein (1905); Rybicki & Lightman (1979)"
+    },
+    {
+      "id": "sr-three-phase-1ly-50c",
+      "title": "3-Phase 1g Accel/Coast/Brake (1 ly, 0.50c Cap) Proper Time",
+      "category": "SR+Hypothetical",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 2.2772,
+      "uncertainty": null,
+      "toleranceAbs": 0.002,
+      "unit": "yr",
+      "comparisonMode": "exact-match",
+      "note": "Rindler hyperbolic legs (d_acc = 0.1499 ly each) + 0.7003 ly cruise at 0.50c yields 2.2772 yr ship proper time (2.5191 yr Earth).",
+      "sourceRef": "Rindler hyperbolic motion + flat SR cruise leg"
     }
   ]
 }

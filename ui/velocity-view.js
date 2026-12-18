@@ -6,6 +6,7 @@
 import { createVelocityRenderer } from '../render/velocity-canvas.js';
 import { createTerrellRenderer } from '../render/terrell-canvas.js';
 import { createAndromedaRenderer } from '../render/andromeda-canvas.js';
+import { createBoostRenderer } from '../render/boost-canvas.js';
 import { exportVerticalCardPng } from '../render/card-exporter.js';
 
 const MAX_ETA = 15; // cosh(15) ~ 1.63e6 (above Andromeda 1g peak ~14.78)
@@ -18,11 +19,13 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
           <li><strong>Ruler-Frame (MEASUREMENT):</strong> equal-time length measured by synchronized lab rulers (<span class="mono">L0/&gamma;</span>).</li>
           <li><strong>Camera View (OPTICAL):</strong> what a pinhole lens actually photographs (Terrell&ndash;Penrose rotation + Doppler colors).</li>
           <li><strong>Andromeda Paradox:</strong> stroll at <span class="mono">&plusmn;1.4 m/s</span> and watch your tilted &ldquo;Now&rdquo; plane jump by <strong>&plusmn;4.33 days</strong> at Andromeda!</li>
+          <li><strong>Minkowski Boost (x, ct):</strong> watch moving observer axes (<span class="mono">x&prime;, ct&prime;</span>) scissor symmetrically toward the 45&deg; light cone around your live spacetime event.</li>
         </ul>
         <div class="pill-row" style="margin-bottom:8px;" role="group" aria-label="Velocity representation mode">
           <button type="button" class="pill-btn active active-sr" id="vel-mode-meas">Ruler-Frame (MEASUREMENT)</button>
           <button type="button" class="pill-btn" id="vel-mode-opt">Camera View (OPTICAL / Terrell–Penrose)</button>
           <button type="button" class="pill-btn" id="vel-mode-andromeda">Andromeda Paradox (Simultaneity)</button>
+          <button type="button" class="pill-btn" id="vel-mode-boost">Minkowski Boost (x, ct)</button>
         </div>
         <div id="vel-shape-row" class="pill-row" style="display:none;margin-bottom:8px;">
           <button type="button" class="pill-btn active active-exact" id="vel-shape-cube">Wireframe Cube</button>
@@ -37,6 +40,9 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
         </div>
         <div class="canvas-stage velocity-stage" id="vel-andromeda-stage" style="display:none;">
           <canvas id="andromeda-canvas" aria-label="Andromeda Paradox simultaneity slice across cosmic distances"></canvas>
+        </div>
+        <div class="canvas-stage velocity-stage" id="vel-boost-stage" style="display:none;">
+          <canvas id="boost-canvas" aria-label="Interactive Minkowski Lorentz boost axes and light cone"></canvas>
         </div>
         <div class="callout" id="vel-mode-callout" style="margin-top:8px;">
           <strong>MEASUREMENT Mode:</strong> Equal-time coordinate ruler contraction (<span class="mono">L0 / gamma</span>) measured by synchronized clocks. Switch to <strong>Camera View</strong> to see what a pinhole lens actually photographs.
@@ -193,6 +199,28 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
           </div>
           <div class="metric-grid" id="vel-causal-metrics" style="margin-top:10px;"></div>
         </div>
+
+        <div class="card" id="vel-beam-card">
+          <div class="card-header">
+            <h2 class="card-title">Relativistic Aberration &amp; Headlight Beaming</h2>
+            <span id="vel-beam-badge"></span>
+          </div>
+          <ul class="guide-points">
+            <li><strong>Why fast stars &amp; jets pile forward:</strong> drag Emission Angle (<span class="mono">&theta;</span> in the source rest frame; <span class="mono">0&deg;</span> = straight ahead, <span class="mono">90&deg;</span> = sideways) while adjusting speed <span class="mono">&eta;</span> to inspect apparent angle <span class="mono">&theta;&prime;</span> and bolometric beaming (<span class="mono">&delta;<sup>4</sup></span>).</li>
+          </ul>
+          <div class="field">
+            <label for="vel-beam-angle">Source Emission Angle &theta;: <span id="vel-beam-angle-lbl" class="mono">90°</span></label>
+            <input id="vel-beam-angle" type="range" min="0" max="180" step="1" value="90" />
+          </div>
+          <div class="pill-row" style="margin-top:8px;">
+            <button type="button" class="pill-btn" data-bdeg="0">0° Ahead</button>
+            <button type="button" class="pill-btn" data-bdeg="45">45°</button>
+            <button type="button" class="pill-btn active active-exact" data-bdeg="90">90° Sideways</button>
+            <button type="button" class="pill-btn" data-bdeg="135">135°</button>
+            <button type="button" class="pill-btn" data-bdeg="180">180° Behind</button>
+          </div>
+          <div class="metric-grid" id="vel-beam-metrics" style="margin-top:10px;"></div>
+        </div>
       </div>
     </div>
   `;
@@ -200,9 +228,11 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   const canvas = container.querySelector('#velocity-canvas');
   const terrellCanvas = container.querySelector('#terrell-canvas');
   const andromedaCanvas = container.querySelector('#andromeda-canvas');
+  const boostCanvas = container.querySelector('#boost-canvas');
   const measStage = container.querySelector('#vel-meas-stage');
   const optStage = container.querySelector('#vel-opt-stage');
   const andromedaStage = container.querySelector('#vel-andromeda-stage');
+  const boostStage = container.querySelector('#vel-boost-stage');
   const rapidityCard = container.querySelector('#vel-rapidity-card');
   const andromedaCard = container.querySelector('#vel-andromeda-card');
   const shapeRow = container.querySelector('#vel-shape-row');
@@ -210,6 +240,7 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   const modeMeasBtn = container.querySelector('#vel-mode-meas');
   const modeOptBtn = container.querySelector('#vel-mode-opt');
   const modeAndrBtn = container.querySelector('#vel-mode-andromeda');
+  const modeBoostBtn = container.querySelector('#vel-mode-boost');
   const shapeCubeBtn = container.querySelector('#vel-shape-cube');
   const shapeSphereBtn = container.querySelector('#vel-shape-sphere');
   const shapeGridBtn = container.querySelector('#vel-shape-grid');
@@ -234,11 +265,16 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   const causalDxLbl = container.querySelector('#vel-causal-dx-lbl');
   const causalBadgeEl = container.querySelector('#vel-causal-badge');
   const causalMetricsEl = container.querySelector('#vel-causal-metrics');
+  const beamAngleSlider = container.querySelector('#vel-beam-angle');
+  const beamAngleLbl = container.querySelector('#vel-beam-angle-lbl');
+  const beamBadgeEl = container.querySelector('#vel-beam-badge');
+  const beamMetricsEl = container.querySelector('#vel-beam-metrics');
   let addU = 0.8;
   let addV = 0.8;
   let restWavelength_nm = 532;
   let causalDt_ms = 45.0;
   let causalDx_km = 10000;
+  let beamAngleDeg = 90;
 
   function renderCausality(eta) {
     const safeBeta = Math.min(0.999999999, Math.tanh(Math.max(0, eta)));
@@ -298,6 +334,61 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
         v.orderReversed ? 'warn' : 'sr',
       ),
     );
+    return res;
+  }
+
+  function renderBeaming(eta) {
+    const safeBeta = Math.min(0.999999999, Math.tanh(Math.max(0, eta)));
+    const res = engine.sr.aberrationAndBeaming(beamAngleDeg, safeBeta);
+    const v = res.value;
+    beamAngleLbl.textContent = `${Math.round(beamAngleDeg)}°`;
+    beamAngleSlider.value = String(Math.round(beamAngleDeg));
+    container.querySelectorAll('[data-bdeg]').forEach((btn) => {
+      btn.className = `pill-btn ${Number(btn.dataset.bdeg) === Math.round(beamAngleDeg) ? 'active active-exact' : ''}`;
+    });
+    beamBadgeEl.innerHTML = '';
+    beamBadgeEl.appendChild(inspector.makeBadgeButton(res, 'Relativistic Aberration & Headlight Beaming'));
+    beamMetricsEl.innerHTML = '';
+    const mkBeam = (label, valueText, subText, cls) => {
+      const box = document.createElement('div');
+      box.className = 'metric-box';
+      const top = document.createElement('div');
+      top.className = 'metric-top';
+      const lbl = document.createElement('span');
+      lbl.className = 'metric-label';
+      lbl.textContent = label;
+      top.append(lbl, inspector.makeBadgeButton(res, label));
+      const val = document.createElement('div');
+      val.className = `metric-value ${cls || ''}`;
+      val.textContent = valueText;
+      const sub = document.createElement('div');
+      sub.className = 'metric-sub';
+      sub.textContent = subText;
+      box.append(top, val, sub);
+      return box;
+    };
+    beamMetricsEl.append(
+      mkBeam('Observed Angle θ′', `${v.thetaObsDeg.toFixed(2)}°`, `Shift: ${v.angleShiftDeg >= 0 ? '+' : ''}${v.angleShiftDeg.toFixed(2)}° vs rest`, v.isBeamedForward ? 'exact' : 'gr'),
+      mkBeam('Headlight Cone (1/γ)', `${v.headlightConeDeg.toFixed(2)}°`, 'Half-angle of forward hemisphere', 'sr'),
+      mkBeam('Doppler Factor (δ)', v.dopplerFactor >= 1e4 ? `${v.dopplerFactor.toExponential(2)}×` : `${v.dopplerFactor.toFixed(4)}×`, `Spectral flux δ³ = ${v.beamingSpectral >= 1e4 ? v.beamingSpectral.toExponential(2) : v.beamingSpectral.toFixed(3)}×`, 'exact'),
+      mkBeam('Bolometric Beam (δ⁴)', v.beamingBolometric >= 1e4 ? `${v.beamingBolometric.toExponential(2)}×` : `${v.beamingBolometric.toFixed(3)}×`, 'Integrated intensity boost', v.beamingBolometric >= 2 ? 'warn' : ''),
+    );
+  }
+
+  function syncBoostDiagram(eta, causalRes) {
+    const boostGrid = engine.sr.minkowskiBoostGrid(eta).value;
+    const c = engine.constants.c.value;
+    const cDt = causalDt_ms * 1e-3 * c;
+    const dx = causalDx_km * 1000;
+    const maxRef = Math.max(cDt, dx, 1e6);
+    boostRenderer.setState({
+      beta: Math.tanh(eta),
+      eta,
+      boostGrid,
+      eventNormX: (dx / maxRef) * 1.5,
+      eventNormT: (cDt / maxRef) * 1.5,
+      classification: causalRes?.value?.classification ?? 'TIMELIKE',
+    });
   }
 
   function formatWavelengthNm(nm) {
@@ -375,8 +466,10 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   const renderer = createVelocityRenderer(canvas);
   const terrellRenderer = createTerrellRenderer(terrellCanvas, engine.terrell);
   const andromedaRenderer = createAndromedaRenderer(andromedaCanvas);
+  const boostRenderer = createBoostRenderer(boostCanvas);
   let terrellShape = 'cube';
   let andromedaActive = false;
+  let boostActive = false;
   let walkSpeed_ms = 1.4;
 
   // Non-linear slider curve gives fine control at everyday/moderate AND extreme gamma
@@ -565,15 +658,17 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
       totEnergyRes,
     );
 
-    const isOptical = !andromedaActive && snap.representationMode === 'OPTICAL';
-    const isMeas = !andromedaActive && !isOptical;
+    const isOptical = !andromedaActive && !boostActive && snap.representationMode === 'OPTICAL';
+    const isMeas = !andromedaActive && !boostActive && !isOptical;
     modeMeasBtn.className = `pill-btn ${isMeas ? 'active active-sr' : ''}`;
     modeOptBtn.className = `pill-btn ${isOptical ? 'active active-exact' : ''}`;
     modeAndrBtn.className = `pill-btn ${andromedaActive ? 'active active-exact' : ''}`;
+    modeBoostBtn.className = `pill-btn ${boostActive ? 'active active-sr' : ''}`;
 
     measStage.style.display = isMeas ? 'block' : 'none';
     optStage.style.display = isOptical ? 'block' : 'none';
     andromedaStage.style.display = andromedaActive ? 'block' : 'none';
+    boostStage.style.display = boostActive ? 'block' : 'none';
     shapeRow.style.display = isOptical ? 'flex' : 'none';
     rapidityCard.style.display = andromedaActive ? 'none' : 'block';
     andromedaCard.style.display = andromedaActive ? 'block' : 'none';
@@ -642,6 +737,11 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
 
       modeCallout.className = 'callout exact';
       modeCallout.innerHTML = `<strong>Andromeda Paradox:</strong> At just <span class="mono">±${Math.abs(walkSpeed_ms).toFixed(1)} m/s</span>, two passersby disagree on Andromeda&rsquo;s simultaneous &ldquo;present&rdquo; by <strong>${oppositeGapDays.toFixed(2)} days</strong> — though no signal can reach Andromeda faster than <span class="mono">2.537 Myr</span>.`;
+    } else if (boostActive) {
+      const bg = engine.sr.minkowskiBoostGrid(eta).value;
+      modeCallout.className = 'callout sr';
+      modeCallout.innerHTML = `<strong>Minkowski Boost (GEOMETRIC):</strong> Moving frame axes (<span class="mono">x&prime;, ct&prime;</span>) scissor symmetrically by <strong>&plusmn;${bg.axisTiltDeg.toFixed(1)}&deg;</strong> (opening angle <strong>${bg.scissorsAngleDeg.toFixed(1)}&deg;</strong>) around the invariant 45&deg; light cone. Adjust <em>Causal Light-Cone</em> sliders below to move the plotted event.`;
+      boostRenderer.resize();
     } else if (isOptical) {
       const optRes = engine.terrell.projectMesh({ shape: terrellShape, beta: Math.min(0.985, beta), mode: 'OPTICAL', cameraDist: 22 });
       modeCallout.className = 'callout exact';
@@ -662,11 +762,14 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
       contractedLabel,
     });
     renderSpectrum(eta);
-    renderCausality(eta);
+    const causalRes = renderCausality(eta);
+    renderBeaming(eta);
+    syncBoostDiagram(eta, causalRes);
   }
 
   modeMeasBtn.addEventListener('click', () => {
     andromedaActive = false;
+    boostActive = false;
     if (engine.bus.getSnapshot().representationMode !== 'MEASUREMENT') {
       engine.bus.publish({ representationMode: 'MEASUREMENT' });
     } else {
@@ -675,6 +778,7 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   });
   modeOptBtn.addEventListener('click', () => {
     andromedaActive = false;
+    boostActive = false;
     if (engine.bus.getSnapshot().representationMode !== 'OPTICAL') {
       engine.bus.publish({ representationMode: 'OPTICAL' });
     } else {
@@ -683,6 +787,12 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   });
   modeAndrBtn.addEventListener('click', () => {
     andromedaActive = true;
+    boostActive = false;
+    update();
+  });
+  modeBoostBtn.addEventListener('click', () => {
+    andromedaActive = false;
+    boostActive = true;
     update();
   });
   walkSlider.addEventListener('input', () => {
@@ -758,16 +868,29 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   });
   causalDtSlider.addEventListener('input', () => {
     causalDt_ms = Number(causalDtSlider.value) / 10;
-    renderCausality(Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0)));
+    const eta = Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0));
+    syncBoostDiagram(eta, renderCausality(eta));
   });
   causalDxSlider.addEventListener('input', () => {
     causalDx_km = Number(causalDxSlider.value);
-    renderCausality(Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0)));
+    const eta = Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0));
+    syncBoostDiagram(eta, renderCausality(eta));
   });
   container.querySelector('#vel-causal-sync').addEventListener('click', () => {
     const snap = engine.bus.getSnapshot();
     causalDx_km = Math.max(500, Math.min(40000, Math.round((snap.distance_m || 12538000) / 1000 / 500) * 500));
-    renderCausality(Math.max(0, Math.min(MAX_ETA, snap.rapidity || 0)));
+    const eta = Math.max(0, Math.min(MAX_ETA, snap.rapidity || 0));
+    syncBoostDiagram(eta, renderCausality(eta));
+  });
+  beamAngleSlider.addEventListener('input', () => {
+    beamAngleDeg = Number(beamAngleSlider.value);
+    renderBeaming(Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0)));
+  });
+  container.querySelectorAll('[data-bdeg]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      beamAngleDeg = Number(btn.dataset.bdeg);
+      renderBeaming(Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0)));
+    });
   });
   container.querySelector('#vel-send-transit').addEventListener('click', () => {
     engine.bus.publish({ activeWorkspace: 'transit' });
@@ -840,6 +963,7 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   engine.bus.subscribe((_, patch) => {
     if ('activeWorkspace' in patch && patch.activeWorkspace === 'velocity' && 'representationMode' in patch) {
       andromedaActive = false;
+      boostActive = false;
     }
     if ('rapidity' in patch || 'distance_m' in patch || 'originId' in patch || 'destId' in patch || 'destLabel' in patch || 'representationMode' in patch) {
       update();
@@ -853,6 +977,7 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
       renderer.resize();
       terrellRenderer.resize();
       andromedaRenderer.resize();
+      boostRenderer.resize();
       update();
     },
     onGazetteerChange() {

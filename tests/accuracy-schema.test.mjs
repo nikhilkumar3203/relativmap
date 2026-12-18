@@ -83,6 +83,9 @@ test('every public physics and geo calculation returns a frozen valid ScienceRes
     engine.geo.ellipsoidalDistanceVincenty({ lat: 22.8, lon: 86.18 }, { lat: 51.5074, lon: -0.1278 }),
     engine.geo.orbitalLinkGeometry(0, 26560000),
     engine.gr.somiglianaGravity(22.8, 135),
+    engine.sr.aberrationAndBeaming(90, 0.6),
+    engine.sr.minkowskiBoostGrid(0.8),
+    engine.journeys.threePhaseJourney({ distance_m: engine.constants.ly.value, accel_ms2: engine.constants.g0.value, maxBeta: 0.5 }),
   ];
 
   for (const res of samples) {

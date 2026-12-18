@@ -560,6 +560,118 @@ export function createSrModule(constants) {
     });
   }
 
+  /**
+   * Relativistic aberration of light & headlight beaming (Doppler factor delta,
+   * photon arrival / spectral flux boost delta^3, bolometric intensity delta^4).
+   * Convention: thetaEmitDeg is photon propagation angle in source rest frame relative
+   * to velocity vector +x (0 deg = straight ahead, 90 deg = sideways, 180 deg = behind).
+   */
+  function aberrationAndBeaming(thetaEmitDeg, beta) {
+    assertFinite(thetaEmitDeg, 'thetaEmitDeg');
+    if (thetaEmitDeg < 0 || thetaEmitDeg > 180) {
+      throw new PhysicsValidationError(
+        'OUT_OF_RANGE',
+        `thetaEmitDeg must be in [0, 180] (received ${thetaEmitDeg})`,
+        { field: 'thetaEmitDeg', value: thetaEmitDeg, constraint: '[0, 180]' },
+      );
+    }
+    assertSpeedBeta(beta);
+
+    const eta = Math.atanh(beta);
+    const gamma = Math.cosh(eta);
+    const thetaEmitRad = (thetaEmitDeg * Math.PI) / 180;
+    const halfEmit = thetaEmitRad / 2;
+    const thetaObsRad =
+      thetaEmitDeg === 180
+        ? Math.PI
+        : thetaEmitDeg === 0
+          ? 0
+          : 2 * Math.atan(Math.exp(-eta) * Math.tan(halfEmit));
+    const thetaObsDeg = (thetaObsRad * 180) / Math.PI;
+    const cosEmit = Math.cos(thetaEmitRad);
+    const cosObs = Math.cos(thetaObsRad);
+
+    // Exact Lorentz boost of photon frequency: nu'/nu = gamma * (1 + beta * cos(theta_emit))
+    const dopplerFactor = gamma * (1 + beta * cosEmit);
+    const beamingSpectral = dopplerFactor * dopplerFactor * dopplerFactor;
+    const beamingBolometric = beamingSpectral * dopplerFactor;
+    // Half-cone into which the entire forward emitter hemisphere (theta_emit <= 90 deg) beams:
+    // sin(theta_cone) = 1/gamma, cos(theta_cone) = beta, cancellation-free via 2*atan(e^-eta)
+    const headlightConeDeg = (2 * Math.atan(Math.exp(-eta)) * 180) / Math.PI;
+
+    return createScienceResult({
+      value: {
+        thetaEmitDeg,
+        thetaObsDeg,
+        angleShiftDeg: thetaObsDeg - thetaEmitDeg,
+        cosEmit,
+        cosObs,
+        beta,
+        eta,
+        gamma,
+        dopplerFactor,
+        beamingSpectral,
+        beamingBolometric,
+        headlightConeDeg,
+        isBeamedForward: thetaObsDeg < 90,
+      },
+      unit: 'deg',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      scientificLevel: 1,
+      model: 'sr-aberration-and-beaming',
+      validRange: '0 <= thetaEmitDeg <= 180, 0 <= beta < 1 (flat SR vacuum)',
+      approximationNote: 'Exact null 4-vector Lorentz boost in source-ahead convention (0° = forward motion, 180° = backward). Intensity scales as δ⁴ (bolometric) and δ³ (spectral at fixed rest frequency).',
+      sourceRef: 'Einstein (1905); Rybicki & Lightman (1979) Ch. 4',
+      representation: REPRESENTATIONS.OPTICAL,
+    });
+  }
+
+  /**
+   * Boosted Minkowski (x', ct') basis axes & invariant unit hyperbola samples
+   * rendered on the interactive 1+1D spacetime diagram.
+   */
+  function minkowskiBoostGrid(eta) {
+    assertRapidity(eta, 'eta', false);
+    const absEta = Math.min(Math.abs(eta), 3.0);
+    const signedEta = eta < 0 ? -absEta : absEta;
+    const beta = Math.tanh(eta);
+    const gamma = Math.cosh(eta);
+    const axisTiltDeg = (Math.atan(Math.abs(beta)) * 180) / Math.PI;
+    const scissorsAngleDeg = 90 - 2 * Math.atan(Math.abs(beta)) * (180 / Math.PI);
+
+    const tPrimeUnit = { x: Math.sinh(signedEta), ct: Math.cosh(signedEta) };
+    const xPrimeUnit = { x: Math.cosh(signedEta), ct: Math.sinh(signedEta) };
+    const timelikeHyperbola = [];
+    const spacelikeHyperbola = [];
+    for (let i = -24; i <= 24; i += 1) {
+      const s = (i / 24) * 2.2;
+      timelikeHyperbola.push({ x: Math.sinh(s), ct: Math.cosh(s) });
+      spacelikeHyperbola.push({ x: Math.cosh(s), ct: Math.sinh(s) });
+    }
+
+    return createScienceResult({
+      value: {
+        eta,
+        beta,
+        gamma,
+        axisTiltDeg,
+        scissorsAngleDeg,
+        tPrimeUnit,
+        xPrimeUnit,
+        timelikeHyperbola,
+        spacelikeHyperbola,
+      },
+      unit: 'dimensionless',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      scientificLevel: 1,
+      model: 'sr-minkowski-boost-axes',
+      validRange: '|eta| <= 20 (diagram unit vectors clamped at |eta| = 3.0 for legibility)',
+      approximationNote: 'Unit basis ticks lie along invariant hyperbolas (ct)^2 - x^2 = +/-1; axes close symmetrically around the 45 deg light cone.',
+      sourceRef: 'Minkowski (1908); Taylor & Wheeler Spacetime Physics',
+      representation: REPRESENTATIONS.GEOMETRIC,
+    });
+  }
+
   return Object.freeze({
     rapidityFromBeta,
     betaFromRapidity,
@@ -573,6 +685,8 @@ export function createSrModule(constants) {
     relativisticDoppler,
     dopplerWavelengthShift,
     dopplerSpectrumFromRapidity,
+    aberrationAndBeaming,
+    minkowskiBoostGrid,
     kineticEnergy,
     totalEnergy,
     momentum,

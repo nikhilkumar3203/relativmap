@@ -687,6 +687,33 @@ export const MODEL_PROVENANCE = Object.freeze({
     numericalMethod: 'Direct product',
     uncertainty: 'Order-of-magnitude single-pseudorange scale indicator.',
   },
+  'sr-aberration-and-beaming': {
+    scientificLevel: 1,
+    formula: "tan(theta'/2) = exp(-eta)*tan(theta/2); delta = gamma*(1 + beta*cos(theta)); I'/I = delta^4",
+    variables: 'theta = source emission angle (0=ahead), beta = v/c, eta = artanh(beta), delta = Doppler factor',
+    constantsUsed: 'c (implicit in beta)',
+    assumptions: SR_ASSUME,
+    numericalMethod: 'Half-angle hyperbolic identity avoiding acos cancellation near 0° / 180°',
+    uncertainty: EXACT_FLOAT,
+  },
+  'sr-minkowski-boost-axes': {
+    scientificLevel: 1,
+    formula: "ct' = gamma*(ct - beta*x), x' = gamma*(x - beta*ct); (ct)^2 - x^2 = const",
+    variables: 'eta = rapidity, beta = tanh(eta), axisTilt = atan(|beta|)',
+    constantsUsed: 'None (natural c=1 units)',
+    assumptions: 'Flat 1+1D Minkowski spacetime; unit ticks lie on invariant hyperbolas.',
+    numericalMethod: 'Closed-form hyperbolic rotation matrix',
+    uncertainty: EXACT_FLOAT,
+  },
+  'sr-three-phase-journey': {
+    scientificLevel: 5,
+    formula: 'd_acc = (c^2/a)*(cosh(eta_max)-1); t_coast = (D - 2*d_acc)/(beta_max*c); tau_coast = t_coast/gamma_max',
+    variables: 'D = distance (m), a = proper accel (m/s^2), maxBeta = cruise speed cap',
+    constantsUsed: 'c, g0',
+    assumptions: 'Hypothetical flat-spacetime spacecraft profile; omits propellant mass staging, dust impact, and expansion.',
+    numericalMethod: 'Exact Rindler hyperbolic legs + SR cruise (falls back to triangle brachistochrone if D <= 2*d_acc)',
+    uncertainty: 'Exact kinematics within idealized model assumptions.',
+  },
 });
 
 export function resolveModelProvenance({
