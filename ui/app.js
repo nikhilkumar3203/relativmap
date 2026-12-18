@@ -13,6 +13,7 @@ import { mountTransitView } from './transit-view.js';
 import { createRunsStore } from './storage-idb.js';
 import { mountCosmosView } from './cosmos-view.js';
 import { mountObservatoryView } from './observatory-view.js';
+import { mountTimeflowView } from './timeflow-view.js';
 import { mountVerifyView } from './verify-view.js';
 import { mountManualView } from './manual-view.js';
 import { createExportDialogController } from './export-helper.js';
@@ -129,6 +130,7 @@ async function boot() {
     views.transit = mountTransitView(document.getElementById('panel-transit'), { engine, inspector, toast, runsStore, exportDialog });
     views.cosmos = mountCosmosView(document.getElementById('panel-cosmos'), { engine, inspector, toast, exportDialog });
     views.observatory = mountObservatoryView(document.getElementById('panel-obs'), { engine, inspector, toast, runsStore, exportDialog });
+    views.timeflow = mountTimeflowView(document.getElementById('panel-timeflow'), { engine, inspector, toast, exportDialog });
     views.verify = mountVerifyView(document.getElementById('panel-verify'), {
       engine,
       inspector,
@@ -148,6 +150,7 @@ async function boot() {
       transit: document.getElementById('panel-transit'),
       cosmos: document.getElementById('panel-cosmos'),
       observatory: document.getElementById('panel-obs'),
+      timeflow: document.getElementById('panel-timeflow'),
       verify: document.getElementById('panel-verify'),
     };
 
@@ -163,6 +166,10 @@ async function boot() {
       } else if (snap.activeWorkspace === 'observatory') {
         const st = engine.astrophysics?.getStar(snap.obsStarId);
         contextPill.textContent = st ? `${st.name} (${st.spectralClass})` : 'Observatory';
+      } else if (snap.activeWorkspace === 'timeflow') {
+        const body = engine.ephemeris?.getBody(snap.tfBodyId);
+        const cal = engine.time?.convertFromTdb(engine.time.createSplitEpoch(snap.tfEpochJD ?? 2460676.5)).utcOrUt1.iso.slice(0, 10);
+        contextPill.textContent = `${body?.name ?? 'Earth'} · ${cal ?? '2025-01-01'}`;
       } else if (a && destName) {
         contextPill.textContent = `${a.name} ↔ ${destName}`;
       } else {

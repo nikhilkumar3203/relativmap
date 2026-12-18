@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '4.2.0';
+export const MANUAL_VERSION = '4.3.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -59,7 +59,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
     title: 'Quick Start & Navigation',
     workspace: null,
     guidePoints: [
-      'Use the bottom 7-tab bar to switch between Atlas, Velocity, Gravity, Transit, Cosmos, Observ., and Verify.',
+      'Use the bottom 8-tab bar (horizontally scrollable on narrow phones) to switch between Atlas, Velocity, Gravity, Transit, Cosmos, Observ., Timeflow, and Verify.',
       'Open this Manual anytime from the top-right Manual button without losing your active simulation.',
     ],
     sections: [
@@ -68,11 +68,11 @@ export const MANUAL_CHAPTERS = Object.freeze([
         items: [
           {
             term: 'Navigation & Keyboard Support',
-            detail: 'Tap the 7 bottom tabs (or use Left/Right/Home/End keys on hardware keyboards) to move between Atlas, Velocity, Gravity, Transit, Cosmos, Observ. (Observatory), and Verify.',
+            detail: 'Tap the 8 bottom tabs (or use Left/Right/Home/End keys on hardware keyboards) to move between Atlas, Velocity, Gravity, Transit, Cosmos, Observ. (Observatory), Timeflow, and Verify.',
           },
           {
             term: 'Top Context Pill',
-            detail: 'Shows your active route (e.g., Jamshedpur ↔ New York City), relativistic speed in Velocity, cosmic redshift z in Cosmos, or selected star in Observatory.',
+            detail: 'Shows your active route (e.g., Jamshedpur ↔ New York City), relativistic speed in Velocity, cosmic redshift z in Cosmos, selected star in Observatory, or active epoch & body in Timeflow.',
           },
           {
             term: 'Offline Status Dot',
@@ -625,6 +625,70 @@ export const MANUAL_CHAPTERS = Object.freeze([
           {
             term: 'Cross-Workspace Bridges (Transit, Cosmos, Gravity & Backup Sync)',
             detail: 'Send any star or exoplanet distance straight to Transit (Visit Star in Transit), launch high-z galaxies into Cosmos FLRW expansion, open Black Holes/Neutron Stars inside Gravity Spacetime, and include custom Data Packs inside Verify → Full Workspace Backup.',
+          },
+        ],
+      },
+    ],
+  }),
+
+  Object.freeze({
+    id: 'timeflow',
+    label: 'Timeflow',
+    title: 'TIMEFLOW — 3D Space & Time Machine',
+    workspace: 'timeflow',
+    guidePoints: [
+      'TIMEFLOW plots 36 real Solar System bodies & spacecraft in interactive Float64-shifted 3D using Standish planetary ephemerides, Meeus/ELP2000 Moon terms, Universal Kepler conics, and Vallado SGP4.',
+      'Use Play, Pause, Reverse, custom speed multipliers (e.g., 2.5 yr/s or 1 Myr/s), Date/JD jumps, and 5 explicit Scale Modes without confusing scaled visuals for 1:1 physical space.',
+    ],
+    sections: [
+      {
+        heading: '1. Time Control System & Astronomical Clocks',
+        items: [
+          {
+            term: 'UTC / TAI / TT / TDB & Split Julian Date',
+            detail: 'Tracks both civil UTC/UT1 (switching cleanly between IERS atomic leap seconds 1972+ and historical Delta-T polynomials prior to 1972) and continuous dynamical TDB using a twin-component Float64 { jdInt, dayFrac } accumulator immune to deep-time precision loss.',
+          },
+          {
+            term: 'Play, Pause, Reverse, Presets & Custom Speeds',
+            detail: 'Control time independently of display frame rate from 0.01x slow motion to 1 Myr/s via speed pills, custom expressions (1 d/s, 5 yr/s, 100 yr/s), ±50 yr scrubbing, or direct Date/JD and historical event jumps.',
+          },
+          {
+            term: 'Speed Capability vs. Physical Reliability',
+            detail: 'Fast speeds advance the clock cleanly, but Standish analytical fits apply mainly across 3000 BCE–3000 CE and deterministic planetary phases break down beyond the ~5 Myr Solar System Lyapunov chaos horizon.',
+          },
+        ],
+      },
+      {
+        heading: '2. 3D Space Controls & Five Viewing Scale Modes',
+        items: [
+          {
+            term: 'Touch Gestures & Camera Presets',
+            detail: 'One-finger drag orbits in 3D, two-finger pinch/drag zooms & pans, and single tap selects objects directly. Instant camera presets jump to Solar Overview, Top-Down Ecliptic, Edge-On Inclination, Outer System, Earth–Moon, Jovian Moons, or Saturn Rings.',
+          },
+          {
+            term: 'True 1:1, Enhanced, Log Radial, Local Focus & Schematic',
+            detail: 'True 1:1 uses calibrated sub-pixel reticles to show true emptiness without oversized disks; Enhanced keeps 1:1 AU distances; Log Radial preserves 3D angles while compressing AU ratios; Local Focus centers km/Earth-Moon scales in Float64; Schematic shows phase order.',
+          },
+          {
+            term: 'Heliocentric vs. Solar System Barycenter (SSB)',
+            detail: 'Switch frame origin to SSB to observe the Sun orbiting the barycenter (~1.6 solar radii offset from giant-planet torques in 2025).',
+          },
+        ],
+      },
+      {
+        heading: '3. Catalog, SGP4 Ephemeris Limits & Bridges',
+        items: [
+          {
+            term: 'Natural Bodies vs. Artificial Spacecraft',
+            detail: 'Inspect 8 planets, 8 moons (including Galilean Laplace 1:2:4 resonance & retrograde Triton), 5 dwarfs, 6 asteroids/NEAs, 4 comets/interstellar objects (Halley, 67P, NEOWISE, 1I/′Oumuamua), plus tagged diamond spacecraft icons (ISS/HST via Vallado SGP4, JWST L2 approx, Voyager 1).',
+          },
+          {
+            term: 'SGP4 Staleness & Apophis/Halley Perturbation Warnings',
+            detail: 'ISS and HST TLEs flag epoch age (FRESH/AGING/STALE and far-epoch schematic rings) because atmospheric drag degrades LEO predictions after ~1–2 weeks; Apophis warns that its 2029 Earth encounter scatters its post-flyby orbit.',
+          },
+          {
+            term: '1080×1920 PNG Cards & Transit / Gravity Links',
+            detail: 'Send any live planet/spacecraft distance & 1-way light lag directly to Transit or orbital radius to Gravity, and export dark-mode 1080×1920 infographic cards.',
           },
         ],
       },

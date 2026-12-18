@@ -88,7 +88,7 @@ test('Stage 19 (v2.7.0+) index tabbar, CSS grid, precache, manual, and README pa
   assert.ok(html.includes('id="tab-cosmos"') && html.includes('id="panel-cosmos"'));
 
   const css = fs.readFileSync(path.join(ROOT, 'css/layout.css'), 'utf8');
-  assert.ok(/repeat\([67],/.test(css), 'Expected 6- or 7-column tabbar CSS grid');
+  assert.ok(/repeat\([678],/.test(css), 'Expected 6-, 7-, or 8-column tabbar CSS grid');
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   assert.ok(sw.includes("'./render/cosmos-canvas.js'") && sw.includes("'./ui/cosmos-view.js'"));

@@ -1,12 +1,12 @@
 /**
- * Shared Experiment Bus interconnecting all 5 RelativMap workspaces
- * (Atlas, Velocity, Gravity, Transit, Verify) without DOM coupling.
+ * Shared Experiment Bus interconnecting all 8 RelativMap workspaces
+ * (Atlas, Velocity, Gravity, Transit, Cosmos, Observatory, Timeflow, Verify) without DOM coupling.
  */
 
 import { deepFreeze } from './accuracy.js';
 import { PhysicsValidationError } from './errors.js';
 
-export const WORKSPACES = Object.freeze(['atlas', 'velocity', 'gravity', 'transit', 'cosmos', 'observatory', 'verify']);
+export const WORKSPACES = Object.freeze(['atlas', 'velocity', 'gravity', 'transit', 'cosmos', 'observatory', 'timeflow', 'verify']);
 export const REFERENCE_CLOCKS = Object.freeze(['geoid', 'infinity']);
 export const REP_MODES = Object.freeze(['MEASUREMENT', 'OPTICAL']);
 
@@ -33,6 +33,12 @@ const ALLOWED_KEYS = new Set([
   'obsGalaxyId',
   'obsExtremeId',
   'obsEventId',
+  'tfBodyId',
+  'tfReferenceId',
+  'tfScaleMode',
+  'tfFrameOrigin',
+  'tfEpochJD',
+  'tfSpeed',
 ]);
 
 export function createExperimentBus(initialOverrides = {}) {
@@ -59,6 +65,12 @@ export function createExperimentBus(initialOverrides = {}) {
     obsGalaxyId: 'm87-galaxy',
     obsExtremeId: 'sgr-a-star-ext',
     obsEventId: 'gw170817',
+    tfBodyId: 'earth',
+    tfReferenceId: 'sun',
+    tfScaleMode: 'enhanced',
+    tfFrameOrigin: 'helio',
+    tfEpochJD: 2460676.5,
+    tfSpeed: 86400,
     ...initialOverrides,
   };
 
@@ -105,9 +117,17 @@ export function createExperimentBus(initialOverrides = {}) {
           value,
         });
       }
-      if (['obsStarId', 'obsCompareStarId', 'obsPlanetId', 'obsGalaxyId', 'obsExtremeId', 'obsEventId'].includes(key)) {
+      if (['obsStarId', 'obsCompareStarId', 'obsPlanetId', 'obsGalaxyId', 'obsExtremeId', 'obsEventId', 'tfBodyId', 'tfReferenceId', 'tfScaleMode', 'tfFrameOrigin'].includes(key)) {
         if (typeof value !== 'string' || !value.trim()) {
           throw new PhysicsValidationError('INVALID_VALUE', `${key} must be a non-empty string`, {
+            field: key,
+            value,
+          });
+        }
+      }
+      if (['tfEpochJD', 'tfSpeed'].includes(key)) {
+        if (typeof value !== 'number' || !Number.isFinite(value)) {
+          throw new PhysicsValidationError('NON_FINITE_NUMBER', `${key} must be a finite number`, {
             field: key,
             value,
           });

@@ -667,7 +667,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       {
         label: 'Offline Catalog & Storage',
         val: `${runsCount} Runs · ${datasetsCount} Packs`,
-        sub: `${report.runtime.storageBackend} · ${report.catalog.gazetteerCount} places · ${report.catalog.cosmoPresetsCount} cosmo · ${report.catalog.obsStarsCount}★/${report.catalog.obsExoplanetsCount}🪐/${report.catalog.obsGalaxiesCount}🌌`,
+        sub: `${report.runtime.storageBackend} · ${report.catalog.gazetteerCount} places · ${report.catalog.cosmoPresetsCount} cosmo · ${report.catalog.obsStarsCount}★/${report.catalog.obsExoplanetsCount}🪐 · ${report.catalog.timeflowBodiesCount} TF bodies`,
         cls: 'sr',
       },
       {
@@ -761,7 +761,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       }
       if (backup.busContext && Object.keys(backup.busContext).length > 0) {
         const safePatch = {};
-        for (const k of ['originId', 'destId', 'destLabel', 'distance_m', 'altA_m', 'altB_m', 'rapidity', 'mass_kg', 'bodyId', 'radius_m', 'referenceClock', 'representationMode', 'cosmoModelId', 'cosmoRedshift', 'cosmoCustomParams', 'obsStarId', 'obsCompareStarId', 'obsPlanetId', 'obsGalaxyId', 'obsExtremeId', 'obsEventId']) {
+        for (const k of ['originId', 'destId', 'destLabel', 'distance_m', 'altA_m', 'altB_m', 'rapidity', 'mass_kg', 'bodyId', 'radius_m', 'referenceClock', 'representationMode', 'cosmoModelId', 'cosmoRedshift', 'cosmoCustomParams', 'obsStarId', 'obsCompareStarId', 'obsPlanetId', 'obsGalaxyId', 'obsExtremeId', 'obsEventId', 'tfBodyId', 'tfReferenceId', 'tfScaleMode', 'tfFrameOrigin', 'tfEpochJD', 'tfSpeed']) {
           if (k in backup.busContext) safePatch[k] = backup.busContext[k];
         }
         try {

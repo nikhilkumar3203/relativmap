@@ -671,20 +671,31 @@ input[type='range'] {
   flex-shrink: 0;
 }
 
-/* Bottom 5-tab bar */
+/* Responsive 8-workspace bottom bar: horizontally scrollable snap rail on narrow phones, full 8-col grid >= 640px */
 .tabbar {
   height: var(--tabbar-h);
   min-height: var(--tabbar-h);
-  padding: 4px 3px calc(4px + env(safe-area-inset-bottom, 0px));
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 2px;
+  padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
   background: var(--bg-panel);
   border-top: 1px solid var(--border-subtle);
   flex-shrink: 0;
 }
 
+.tabbar::-webkit-scrollbar {
+  display: none;
+}
+
 .tab-btn {
+  flex: 0 0 auto;
+  min-width: 56px;
+  scroll-snap-align: center;
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-muted);
@@ -694,19 +705,27 @@ input[type='range'] {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  min-width: 0;
   font-family: var(--font-sans);
-  font-size: 9px;
+  font-size: 9.5px;
   font-weight: 600;
   cursor: pointer;
-  padding: 3px 1px;
+  padding: 3px 6px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-@media (min-width: 520px) {
+@media (min-width: 640px) {
+  .tabbar {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 2px;
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px));
+    overflow-x: visible;
+  }
+
   .tab-btn {
+    min-width: 0;
     font-size: 10px;
     padding: 4px 2px;
   }

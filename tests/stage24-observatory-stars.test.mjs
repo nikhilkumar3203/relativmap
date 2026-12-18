@@ -90,7 +90,7 @@ test('Stage Obs-2 (v3.2.0) 7-tab layout, precache, manual, and README parity', (
   assert.ok(html.includes(`>v${pkg.version}<`));
 
   const css = fs.readFileSync(path.join(ROOT, 'css/layout.css'), 'utf8');
-  assert.ok(css.includes('repeat(7,'), 'Expected 7-column tabbar CSS grid');
+  assert.ok(/repeat\([78],/.test(css), 'Expected 7+ column tabbar CSS grid');
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   assert.ok(sw.includes("'./ui/observatory-view.js'") && sw.includes("'./render/observatory-canvas.js'"));
@@ -101,5 +101,5 @@ test('Stage Obs-2 (v3.2.0) 7-tab layout, precache, manual, and README parity', (
   assert.ok(manualText.includes('Hertzsprung') && manualText.includes('Brown Dwarfs'));
 
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(/v[34]\./.test(readme) && readme.includes('Observatory') && readme.includes('Seven Workspaces'));
+  assert.ok(/v[345]\./.test(readme) && readme.includes('Observatory') && /(Seven|Eight) Workspaces/.test(readme));
 });
