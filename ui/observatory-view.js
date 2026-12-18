@@ -15,15 +15,17 @@ import { escapeHtml } from './badges.js';
 export function mountObservatoryView(container, { engine, inspector, toast, exportDialog }) {
   const stars = engine.astrophysics.stars;
   const exoplanets = engine.astrophysics.exoplanets;
+  const galaxies = engine.astrophysics.galaxies;
 
   container.innerHTML = `
     <ul class="guide-points">
-      <li><strong>Choose an Observatory lab:</strong> <em>Stars &amp; HR</em> (real catalog stars &amp; HR diagram), <em>Evolution Sim</em> (mass-dependent lifecycles), or <em>Exoplanets</em> (NASA Exoplanet Archive systems, Keplerian orbits &amp; radiative equilibrium caveats).</li>
+      <li><strong>Choose an Observatory lab:</strong> <em>Stars &amp; HR</em> (real catalog stars &amp; HR diagram), <em>Evolution Sim</em> (mass-dependent lifecycles), <em>Exoplanets</em> (NASA Exoplanet Archive systems), or <em>Galaxies &amp; Obs</em> (galaxies, FLRW distances &amp; telescope diffraction simulator).</li>
     </ul>
     <div class="subtab-row wrap-5" role="tablist" aria-label="Observatory modules">
       <button type="button" class="subtab-btn active" data-osub="stars">Stars &amp; HR</button>
       <button type="button" class="subtab-btn" data-osub="evolution">Evolution Sim</button>
       <button type="button" class="subtab-btn" data-osub="exoplanets">Exoplanets</button>
+      <button type="button" class="subtab-btn" data-osub="galaxies">Galaxies &amp; Obs</button>
     </div>
 
     <div class="split-layout">
@@ -181,6 +183,77 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
             <div class="metric-grid" id="obs-exo-cmp-metrics"></div>
           </div>
         </div>
+
+        <div id="obs-panel-galaxies" class="list-stack" style="display:none;">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Galaxy Exploration Laboratory</h2>
+              <span id="obs-gal-qbadge" class="badge-btn" style="pointer-events:none;"></span>
+            </div>
+            <ul class="guide-points">
+              <li><strong>Explore Galaxies &amp; Quasars:</strong> filter by Hubble morphology (Spiral, Elliptical, Lenticular, Irregular, Dwarf, Quasar), inspect coordinates (<span class="mono">RA/Dec</span>), and contrast physical diameter (<span class="mono">kpc</span>) vs. angular size.</li>
+              <li><strong>Redshift &amp; Distance Duality:</strong> Local Group galaxies like Andromeda (<span class="mono">z = &minus;0.0010</span>) are blueshifted by gravity, whereas distant galaxies (<span class="mono">z &gt; 0.005</span>) require Cosmos FLRW integration distinguishing Angular-Diameter (<span class="mono">D<sub>A</sub></span>) from Luminosity Distance (<span class="mono">D<sub>L</sub></span>).</li>
+            </ul>
+            <div class="pill-row" id="obs-gal-filters" style="margin-bottom:8px;">
+              <button type="button" class="pill-btn active active-exact" data-gfilt="all">All Galaxies</button>
+              <button type="button" class="pill-btn" data-gfilt="spiral">Spiral</button>
+              <button type="button" class="pill-btn" data-gfilt="elliptical">Elliptical</button>
+              <button type="button" class="pill-btn" data-gfilt="lenticular">Lenticular</button>
+              <button type="button" class="pill-btn" data-gfilt="irregular">Irregular</button>
+              <button type="button" class="pill-btn" data-gfilt="dwarf">Dwarf</button>
+              <button type="button" class="pill-btn" data-gfilt="quasar">Quasar / High-z</button>
+            </div>
+            <div class="field-grid">
+              <div class="field">
+                <label for="obs-gal-a">Selected Galaxy (A)</label>
+                <select id="obs-gal-a"></select>
+              </div>
+              <div class="field">
+                <label for="obs-gal-b">Compare Galaxy (B)</label>
+                <select id="obs-gal-b"></select>
+              </div>
+            </div>
+            <div class="metric-grid" id="obs-gal-metrics" style="margin-top:10px;"></div>
+            <div class="callout" id="obs-gal-note" style="margin-top:10px;"></div>
+            <div class="btn-row" style="margin-top:10px;">
+              <button type="button" class="btn btn-primary" id="obs-gal-cosmos-btn">Inspect Redshift in Cosmos &rarr;</button>
+            </div>
+            <ul class="guide-points" style="margin-top:12px;">
+              <li><strong>Galaxy A vs. Galaxy B Comparison:</strong> compare intrinsic diameter, luminosity distance, and apparent sky span.</li>
+            </ul>
+            <div class="metric-grid" id="obs-gal-cmp-metrics"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Observation Simulator (Aperture &amp; Wavelength)</h2>
+              <span id="obs-obs-badge"></span>
+            </div>
+            <ul class="guide-points">
+              <li><strong>Choose Telescope Aperture &amp; Wavelength:</strong> computes theoretical vacuum diffraction resolution (<span class="mono">1.22&lambda;/D</span>) against target angular diameter (<span class="mono">&theta; = D / D<sub>A</sub></span>) and flux (<span class="mono">D<sub>L</sub></span>).</li>
+              <li><strong>Optical caveat:</strong> atmospheric seeing blurs un-corrected ground telescopes to <span class="mono">~0.5&ndash;1.5&Prime;</span>; schematic bars above are NOT actual telescope images.</li>
+            </ul>
+            <div class="pill-row" id="obs-obs-ap-pills" style="margin-bottom:8px;">
+              <button type="button" class="pill-btn" data-ap="0.007" data-aplabel="Naked Eye 7 mm">Eye (7 mm)</button>
+              <button type="button" class="pill-btn" data-ap="0.08" data-aplabel="80 mm Refractor">80 mm</button>
+              <button type="button" class="pill-btn active active-exact" data-ap="2.4" data-aplabel="HST 2.4 m">HST (2.4 m)</button>
+              <button type="button" class="pill-btn" data-ap="6.5" data-aplabel="JWST 6.5 m">JWST (6.5 m)</button>
+              <button type="button" class="pill-btn" data-ap="39" data-aplabel="ELT 39 m">ELT (39 m)</button>
+              <button type="button" class="pill-btn" data-ap="10000000" data-aplabel="EHT Earth Baseline">EHT (10,000 km)</button>
+            </div>
+            <div class="field">
+              <label for="obs-obs-wave">Observation Band / Wavelength</label>
+              <select id="obs-obs-wave">
+                <option value="550">Optical V-band (550 nm)</option>
+                <option value="250">Ultraviolet (250 nm)</option>
+                <option value="2000">Near-IR JWST NIRCam (2,000 nm / 2.0 &mu;m)</option>
+                <option value="100000">Far-Infrared (100,000 nm / 100 &mu;m)</option>
+                <option value="1300000">Sub-mm / EHT VLBI (1,300,000 nm / 1.3 mm)</option>
+              </select>
+            </div>
+            <div class="metric-grid" id="obs-obs-metrics" style="margin-top:10px;"></div>
+          </div>
+        </div>
       </div>
     </div>
   `;
@@ -190,6 +263,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
   const starsPanel = container.querySelector('#obs-panel-stars');
   const evoPanel = container.querySelector('#obs-panel-evolution');
   const exoPanel = container.querySelector('#obs-panel-exoplanets');
+  const galPanel = container.querySelector('#obs-panel-galaxies');
   const starASel = container.querySelector('#obs-star-a');
   const starBSel = container.querySelector('#obs-star-b');
   const tracksChk = container.querySelector('#obs-hr-tracks');
@@ -203,9 +277,12 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
   const exoSysPills = container.querySelector('#obs-exo-sys-pills');
   const exoAlbedoSlider = container.querySelector('#obs-exo-albedo');
   const exoAlbedoLbl = container.querySelector('#obs-exo-albedo-lbl');
+  const galASel = container.querySelector('#obs-gal-a');
+  const galBSel = container.querySelector('#obs-gal-b');
+  const obsWaveSel = container.querySelector('#obs-obs-wave');
   const visualCallout = container.querySelector('#obs-visual-callout');
 
-  let activeSub = 'stars'; // 'stars' | 'evolution' | 'exoplanets'
+  let activeSub = 'stars'; // 'stars' | 'evolution' | 'exoplanets' | 'galaxies'
   let starFilter = 'all';
   let showTracks = true;
   let evoMassSolar = 1.0;
@@ -215,6 +292,11 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
   let exoQuery = '';
   let exoCompareId = 'kepler-186-f';
   let exoBondAlbedo = 0.3;
+  let galFilter = 'all';
+  let galCompareId = 'andromeda-m31';
+  let obsAperture_m = 2.4;
+  let obsApertureLabel = 'HST 2.4 m';
+  let obsWavelength_nm = 550;
 
   // Map 0..1000 logarithmically between 0.04 M_sun and 50 M_sun
   const MIN_M = 0.04;
@@ -506,10 +588,187 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
     }
   }
 
+  function formatAngleDisplay(arcsec) {
+    if (!Number.isFinite(arcsec) || arcsec <= 0) return '—';
+    if (arcsec >= 3600) return `${(arcsec / 3600).toFixed(2)}°`;
+    if (arcsec >= 60) return `${(arcsec / 60).toFixed(2)}′`;
+    if (arcsec >= 0.1) return `${arcsec.toFixed(3)}″`;
+    return `${(arcsec * 1000).toFixed(2)} mas`;
+  }
+
+  function galaxyMetricsForCosmo(g, cosmoModelId) {
+    if (g.redshift > 0.005) {
+      const cd = engine.cosmology.cosmologicalDistances(g.redshift, cosmoModelId).value;
+      return {
+        dA_Mpc: cd.angularDiameterDistance_Mpc,
+        dL_Mpc: cd.luminosityDistance_Mpc,
+        dC_Mpc: cd.comovingDistance_Mpc,
+        lookback_Gyr: cd.lookbackTime_Gyr,
+        isCosmological: true,
+      };
+    }
+    const dMpc = g.distance_Mpc ?? 0.008178;
+    return {
+      dA_Mpc: dMpc,
+      dL_Mpc: dMpc,
+      dC_Mpc: dMpc,
+      lookback_Gyr: (dMpc * 3.261563777) / 1000,
+      isCosmological: false,
+    };
+  }
+
+  function updateGalaxies() {
+    const snap = engine.bus.getSnapshot();
+    const cosmoModelId = snap.cosmoModelId || 'planck-2018';
+    const filtered = galaxies.filter((g) => (galFilter === 'all' ? true : g.kind === galFilter));
+    const list = filtered.length > 0 ? filtered : galaxies;
+
+    galASel.innerHTML = '';
+    list.forEach((g) => {
+      const opt = document.createElement('option');
+      opt.value = g.id;
+      opt.textContent = `${g.name} (${g.kind}, z=${g.redshift})`;
+      galASel.appendChild(opt);
+    });
+    const selId = list.some((g) => g.id === snap.obsGalaxyId) ? snap.obsGalaxyId : list[0].id;
+    galASel.value = selId;
+
+    galBSel.innerHTML = '';
+    galaxies.forEach((g) => {
+      const opt = document.createElement('option');
+      opt.value = g.id;
+      opt.textContent = `${g.name} (${g.kind})`;
+      galBSel.appendChild(opt);
+    });
+    galBSel.value = engine.astrophysics.getGalaxy(galCompareId) ? galCompareId : galaxies[0].id;
+
+    const gA = engine.astrophysics.getGalaxy(selId) ?? galaxies[0];
+    const gB = engine.astrophysics.getGalaxy(galBSel.value) ?? galaxies[0];
+    const dmA = galaxyMetricsForCosmo(gA, cosmoModelId);
+    const dmB = galaxyMetricsForCosmo(gB, cosmoModelId);
+
+    const kpcToM = 1000 * engine.constants.pc.value;
+    const estAbsMagA = gA.appMag_V !== null && dmA.dL_Mpc > 0
+      ? gA.appMag_V - 5 * Math.log10((dmA.dL_Mpc * 1e6) / 10)
+      : -21.0;
+
+    const obsRes = engine.astrophysics.observationAppearance({
+      physicalDiameter_m: gA.diameter_kpc * kpcToM,
+      absMag: estAbsMagA,
+      distance_pc: (gA.distance_Mpc ?? 1) * 1e6,
+      redshift: gA.redshift > 0.005 ? gA.redshift : null,
+      cosmoModel: cosmoModelId,
+      aperture_m: obsAperture_m,
+      obsWavelength_nm,
+    });
+
+    const dqMeta = engine.accuracy.DATA_QUALITY_META[gA.qualityTag] ?? engine.accuracy.DATA_QUALITY_META.CATALOG_REPORTED;
+    const qBadge = container.querySelector('#obs-gal-qbadge');
+    qBadge.textContent = `${dqMeta.label} (${list.length}/${galaxies.length})`;
+    qBadge.style.borderColor = dqMeta.colorHex;
+    qBadge.style.color = dqMeta.colorHex;
+
+    const zLabel = gA.redshift < 0
+      ? `z = ${gA.redshift} (Local Blueshift)`
+      : gA.redshift === 0
+        ? 'z = 0 (Local Frame)'
+        : `z = ${gA.redshift}`;
+    const zSub = gA.redshift < 0
+      ? `v_rad ≈ ${(gA.redshift * 299792.458).toFixed(0)} km/s approach (NOT Hubble flow)`
+      : dmA.isCosmological
+        ? `Cosmological expansion · Lookback ${dmA.lookback_Gyr.toFixed(2)} Gyr`
+        : 'Local Euclidean / TRGB / Cepheid scale';
+
+    const distText = dmA.dL_Mpc < 1
+      ? `${(dmA.dL_Mpc * 1000).toFixed(1)} kpc`
+      : `${dmA.dL_Mpc.toFixed(1)} Mpc`;
+    const distSub = dmA.isCosmological
+      ? `D_A=${dmA.dA_Mpc.toFixed(1)} Mpc · D_C=${dmA.dC_Mpc.toFixed(1)} Mpc`
+      : `Lookback ~${(dmA.lookback_Gyr * 1000).toFixed(2)} Myr`;
+
+    const angText = gA.angularSize_arcmin !== null
+      ? `${gA.angularSize_arcmin}′ catalog (${formatAngleDisplay(obsRes.value.angularArcsec)} D/D_A)`
+      : 'Internal sky (4π)';
+    const magText = gA.appMag_V !== null
+      ? `V = ${gA.appMag_V.toFixed(2)} mag`
+      : gA.redshift > 6
+        ? 'Unmeasured optical V (Lyman-α absorbed / NIR-only)'
+        : 'Integrated V unmeasured (inside host)';
+
+    const galMetrics = container.querySelector('#obs-gal-metrics');
+    galMetrics.innerHTML = '';
+    galMetrics.append(
+      makeMetricCard('Morphology & Coords', gA.morphology, `${gA.catalogId} · RA ${gA.ra_deg.toFixed(2)}°, Dec ${gA.dec_deg.toFixed(2)}°`, 'exact', obsRes),
+      makeMetricCard('Redshift Regime', zLabel, zSub, gA.redshift > 0.005 ? 'cosmos' : 'sr', obsRes),
+      makeMetricCard('Distance Scales (D_L / D_A)', distText, distSub, 'gr', obsRes),
+      makeMetricCard('Physical vs. Angular Size', `${gA.diameter_kpc.toFixed(1)} kpc`, `${angText} · ${magText}`, 'exact', obsRes),
+    );
+
+    const cosmosBtn = container.querySelector('#obs-gal-cosmos-btn');
+    if (gA.redshift > 0) {
+      cosmosBtn.textContent = `Inspect Redshift z=${gA.redshift} in Cosmos →`;
+      cosmosBtn.disabled = false;
+    } else {
+      cosmosBtn.textContent = 'Cosmos FLRW Bridge (Select z > 0 galaxy)';
+      cosmosBtn.disabled = false;
+    }
+
+    container.querySelector('#obs-gal-note').innerHTML = `<strong>${escapeHtml(gA.name)}:</strong> ${escapeHtml(gA.note)}<br /><span class="muted-note">Ref: ${escapeHtml(gA.sourceRef)}</span>`;
+
+    const galCmp = container.querySelector('#obs-gal-cmp-metrics');
+    galCmp.innerHTML = '';
+    const angA = obsRes.value.angularArcsec;
+    const angB = ((gB.diameter_kpc * kpcToM) / (dmB.dA_Mpc * 1e6 * engine.constants.pc.value)) * engine.constants.arcsec_per_rad.value;
+    galCmp.append(
+      makeMetricCard('Diameter Ratio (A / B)', `${(gA.diameter_kpc / gB.diameter_kpc).toFixed(2)}×`, `A=${gA.diameter_kpc} kpc vs B=${gB.diameter_kpc} kpc`, 'exact', obsRes),
+      makeMetricCard('Luminosity Distance (A / B)', `${(dmA.dL_Mpc / dmB.dL_Mpc).toExponential(2)}×`, `A=${dmA.dL_Mpc.toFixed(2)} vs B=${dmB.dL_Mpc.toFixed(2)} Mpc`, 'gr', obsRes),
+      makeMetricCard('Angular Span Ratio (A / B)', `${(angA / angB).toExponential(2)}×`, `A=${formatAngleDisplay(angA)} vs B=${formatAngleDisplay(angB)}`, 'sr', obsRes),
+    );
+
+    // Observation Simulator panel
+    const obsBadge = container.querySelector('#obs-obs-badge');
+    obsBadge.innerHTML = '';
+    obsBadge.appendChild(inspector.makeBadgeButton(obsRes, `${gA.name} Observation`));
+
+    const dualityRatio = obsRes.value.dL_pc / obsRes.value.dA_pc;
+    const fluxTxt = gA.appMag_V !== null
+      ? `V ≈ ${obsRes.value.appMag.toFixed(2)} mag`
+      : `Nominal M=-21 demo: m ≈ ${obsRes.value.appMag.toFixed(1)} (V unmeasured)`;
+
+    const obsMetrics = container.querySelector('#obs-obs-metrics');
+    obsMetrics.innerHTML = '';
+    obsMetrics.append(
+      makeMetricCard('Diffraction Limit (1.22λ/D)', formatAngleDisplay(obsRes.value.diffractionLimit_arcsec), `${obsApertureLabel} at ${obsWavelength_nm} nm (vacuum)`, 'exact', obsRes),
+      makeMetricCard('Target Angular Diameter θ', formatAngleDisplay(obsRes.value.angularArcsec), obsRes.value.isResolvedByAperture ? 'DIFFRACTION RESOLVED (θ ≥ 1.22λ/D)' : 'UNRESOLVED POINT SOURCE', obsRes.value.isResolvedByAperture ? 'exact' : 'sr', obsRes),
+      makeMetricCard('Distance Duality (D_L / D_A)', `${dualityRatio.toFixed(2)}×`, dmA.isCosmological ? `Etherington (1+z)² at z=${gA.redshift}` : 'Local Euclidean (D_L ≈ D_A)', 'gr', obsRes),
+      makeMetricCard('Apparent Flux Model', fluxTxt, `D_A=${obsRes.value.dA_pc >= 1e6 ? (obsRes.value.dA_pc / 1e6).toFixed(2) + ' Mpc' : Math.round(obsRes.value.dA_pc / 1000) + ' kpc'} · omits seeing & K-corr`, 'cosmos', obsRes),
+    );
+
+    if (activeSub === 'galaxies') {
+      visualCallout.className = 'callout sr';
+      visualCallout.innerHTML = `<strong>Galaxies &amp; Observation (${escapeHtml(gA.name)}):</strong> Using <span class="mono">${obsApertureLabel}</span> at <span class="mono">${obsWavelength_nm} nm</span>, target spans <span class="mono">${formatAngleDisplay(obsRes.value.angularArcsec)}</span> vs diffraction limit <span class="mono">${formatAngleDisplay(obsRes.value.diffractionLimit_arcsec)}</span>.`;
+      const galaxyPoints = galaxies.map((g) => ({
+        ...g,
+        plotDL_Mpc: galaxyMetricsForCosmo(g, cosmoModelId).dL_Mpc,
+      }));
+      renderer.setState({
+        mode: 'galaxies',
+        galaxyPoints,
+        galaxyAId: gA.id,
+        galaxyBId: gB.id,
+        obsAppearance: obsRes.value,
+        obsApertureLabel,
+        obsAperture_m,
+        obsWavelength_nm,
+      });
+    }
+  }
+
   function update() {
     updateStars();
     updateEvolution();
     updateExoplanets();
+    updateGalaxies();
   }
 
   function switchSub(sub) {
@@ -518,6 +777,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
     starsPanel.style.display = sub === 'stars' ? 'flex' : 'none';
     evoPanel.style.display = sub === 'evolution' ? 'flex' : 'none';
     exoPanel.style.display = sub === 'exoplanets' ? 'flex' : 'none';
+    galPanel.style.display = sub === 'galaxies' ? 'flex' : 'none';
     update();
   }
 
@@ -620,8 +880,51 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
     updateExoplanets();
   });
 
+  container.querySelectorAll('#obs-gal-filters [data-gfilt]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      galFilter = btn.dataset.gfilt;
+      container.querySelectorAll('#obs-gal-filters [data-gfilt]').forEach((b) => {
+        b.className = `pill-btn ${b.dataset.gfilt === galFilter ? 'active active-exact' : ''}`;
+      });
+      updateGalaxies();
+    });
+  });
+
+  galASel.addEventListener('change', () => {
+    engine.bus.publish({ obsGalaxyId: galASel.value });
+  });
+  galBSel.addEventListener('change', () => {
+    galCompareId = galBSel.value;
+    updateGalaxies();
+  });
+
+  container.querySelector('#obs-gal-cosmos-btn').addEventListener('click', () => {
+    const gA = engine.astrophysics.getGalaxy(engine.bus.getSnapshot().obsGalaxyId) ?? galaxies[0];
+    if (!(gA.redshift > 0)) {
+      toast?.(`${gA.name} (z=${gA.redshift}) is inside the Local Group (not Hubble expansion). Select M87, 3C 273, or GN-z11 to inspect FLRW expansion.`);
+      return;
+    }
+    engine.bus.publish({ activeWorkspace: 'cosmos', cosmoRedshift: gA.redshift });
+  });
+
+  container.querySelectorAll('#obs-obs-ap-pills [data-ap]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      obsAperture_m = Number(btn.dataset.ap);
+      obsApertureLabel = btn.dataset.aplabel || `${obsAperture_m} m`;
+      container.querySelectorAll('#obs-obs-ap-pills [data-ap]').forEach((b) => {
+        b.className = `pill-btn ${b === btn ? 'active active-exact' : ''}`;
+      });
+      updateGalaxies();
+    });
+  });
+
+  obsWaveSel.addEventListener('change', () => {
+    obsWavelength_nm = Number(obsWaveSel.value);
+    updateGalaxies();
+  });
+
   engine.bus.subscribe((_, patch) => {
-    if ('obsStarId' in patch || 'obsCompareStarId' in patch || 'obsPlanetId' in patch) {
+    if ('obsStarId' in patch || 'obsCompareStarId' in patch || 'obsPlanetId' in patch || 'obsGalaxyId' in patch || 'cosmoModelId' in patch) {
       update();
     }
   });

@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '3.3.0';
+export const MANUAL_VERSION = '3.4.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -547,11 +547,11 @@ export const MANUAL_CHAPTERS = Object.freeze([
   Object.freeze({
     id: 'observatory',
     label: 'Observatory',
-    title: 'Observatory — Stars, HR Diagram & Evolution',
+    title: 'Observatory — Stars, Exoplanets & Galaxies',
     workspace: 'observatory',
     guidePoints: [
-      'Explore 26 benchmark stars from Gaia DR3, Hipparcos, and IAU 2015 nominal scales on an interactive Hertzsprung–Russell diagram.',
-      'Observed/catalog measurements stay visibly separate from dashed theoretical ZAMS tracks, model-estimated ages, and L5 qualitative evolution simulations.',
+      'Explore 26 benchmark stars on an interactive Hertzsprung–Russell diagram (Gaia DR3 / Hipparcos), 19 exoplanets (NASA Archive), and 13 galaxies/quasars spanning Milky Way to z=14.32.',
+      'Observed/catalog measurements stay visibly separate from dashed theoretical ZAMS tracks, radiative T_eq approximations, FLRW D_A/D_L distances, and schematic diffraction bars.',
     ],
     sections: [
       {
@@ -586,6 +586,19 @@ export const MANUAL_CHAPTERS = Object.freeze([
           {
             term: 'Equilibrium Temp T_eq vs. Surface Habitability Caveat',
             detail: 'Vary assumed Bond Albedo A_B to recompute radiative equilibrium temperatures, noting explicitly that temperate flux NEVER guarantees habitability without atmosphere, geology, and stellar-activity constraints.',
+          },
+        ],
+      },
+      {
+        heading: '4. Galaxy Exploration Laboratory & Observation Simulator',
+        items: [
+          {
+            term: 'Morphology Filters, Local Blueshift vs. Cosmos FLRW Bridge',
+            detail: 'Filter 13 galaxies and quasars by morphology (Spiral, Elliptical, Lenticular, Irregular, Dwarf, Quasar). Local Group neighbors (Andromeda z=−0.0010, M33 z=−0.0006) are explicitly flagged as local gravitational approach rather than Hubble flow, while z > 0 galaxies link directly into the Cosmos FLRW workspace.',
+          },
+          {
+            term: 'Aperture Diffraction Simulator (1.22λ/D) & D_A vs. D_L Duality',
+            detail: 'Test Eye (7 mm), 80 mm, HST (2.4 m), JWST (6.5 m), ELT (39 m), and EHT (10,000 km) across Optical/UV/IR/Sub-mm bands, separating angular-diameter distance D_A (θ = D/D_A) from luminosity distance D_L (brightness) with clear seeing and non-imagery disclaimers.',
           },
         ],
       },

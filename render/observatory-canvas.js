@@ -12,7 +12,7 @@ export function createObservatoryRenderer(canvas) {
   let height = 0;
 
   let state = {
-    mode: 'hr', // 'hr' | 'evolution' | 'exoplanets'
+    mode: 'hr', // 'hr' | 'evolution' | 'exoplanets' | 'galaxies'
     stars: [],
     starAId: 'sun',
     starBId: 'sirius-a',
@@ -21,6 +21,13 @@ export function createObservatoryRenderer(canvas) {
     evoStageIdx: 0,
     exoSystemPlanets: [],
     activePlanetId: 'trappist-1-e',
+    galaxyPoints: [],
+    galaxyAId: 'm87-galaxy',
+    galaxyBId: 'andromeda-m31',
+    obsAppearance: null,
+    obsApertureLabel: 'HST 2.4 m',
+    obsAperture_m: 2.4,
+    obsWavelength_nm: 550,
   };
 
   function resize() {
@@ -412,11 +419,174 @@ export function createObservatoryRenderer(canvas) {
     ctx.fillText('Sqrt radial AU scale · Faint teal band = 0.25–1.5× Earth flux (NOT a habitability guarantee)', cx, height - 10);
   }
 
+  function galaxyColorForKind(kind) {
+    if (kind === 'spiral') return '#38BDF8';
+    if (kind === 'elliptical') return '#F59E0B';
+    if (kind === 'lenticular') return '#A855F7';
+    if (kind === 'irregular') return '#2DD4BF';
+    if (kind === 'quasar') return '#EC4899';
+    return '#94A3B8';
+  }
+
+  function formatAngScale(arcsec) {
+    if (!Number.isFinite(arcsec) || arcsec <= 0) return '—';
+    if (arcsec >= 60) return `${(arcsec / 60).toFixed(2)}'`;
+    if (arcsec >= 0.1) return `${arcsec.toFixed(2)}"`;
+    return `${(arcsec * 1000).toFixed(2)} mas`;
+  }
+
+  function drawGalaxiesChart() {
+    ctx.fillStyle = '#08101C';
+    ctx.fillRect(0, 0, width, height);
+
+    const pts = state.galaxyPoints || [];
+    const padL = 56;
+    const padR = 20;
+    const padT = 32;
+    const splitY = Math.round(height * 0.62);
+    const plotW = Math.max(120, width - padL - padR);
+    const plotH = Math.max(70, splitY - padT - 26);
+
+    // Upper plot: Distance (D_L Mpc log scale: 0.005 .. 200000 Mpc) vs Physical Diameter (kpc: 0.3 .. 200)
+    const minLogD = Math.log10(0.005);
+    const maxLogD = Math.log10(250000);
+    const minLogKpc = Math.log10(0.3);
+    const maxLogKpc = Math.log10(200);
+
+    const xForD = (dMpc) => {
+      const ld = Math.log10(Math.max(0.005, Math.min(250000, dMpc)));
+      return padL + ((ld - minLogD) / (maxLogD - minLogD)) * plotW;
+    };
+    const yForKpc = (kpc) => {
+      const lk = Math.log10(Math.max(0.3, Math.min(200, kpc)));
+      return padT + plotH - ((lk - minLogKpc) / (maxLogKpc - minLogKpc)) * plotH;
+    };
+
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.fillStyle = '#7A8CA3';
+    ctx.font = '600 9px ui-monospace, monospace';
+
+    [0.01, 1, 100, 10000, 100000].forEach((d) => {
+      const x = xForD(d);
+      ctx.beginPath();
+      ctx.moveTo(x, padT);
+      ctx.lineTo(x, padT + plotH);
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      const lbl = d >= 1000 ? `${d / 1000} Gpc` : `${d} Mpc`;
+      ctx.fillText(lbl, x, padT + plotH + 13);
+    });
+
+    [1, 10, 100].forEach((kpc) => {
+      const y = yForKpc(kpc);
+      ctx.beginPath();
+      ctx.moveTo(padL, y);
+      ctx.lineTo(padL + plotW, y);
+      ctx.stroke();
+      ctx.textAlign = 'right';
+      ctx.fillText(`${kpc} kpc`, padL - 6, y + 3);
+    });
+
+    ctx.fillStyle = '#9FB1C8';
+    ctx.textAlign = 'left';
+    ctx.font = '700 10px ui-monospace, monospace';
+    ctx.fillText('CATALOG GALAXIES: LUMINOSITY DISTANCE D_L vs PHYSICAL SIZE', padL, 18);
+
+    pts.forEach((g) => {
+      if (!(g.plotDL_Mpc > 0) || !(g.diameter_kpc > 0)) return;
+      const x = xForD(g.plotDL_Mpc);
+      const y = yForKpc(g.diameter_kpc);
+      const isA = g.id === state.galaxyAId;
+      const isB = g.id === state.galaxyBId;
+      const col = galaxyColorForKind(g.kind);
+      const r = isA ? 6.5 : isB ? 5.5 : 3.6;
+
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (isA || isB) {
+        ctx.strokeStyle = isA ? '#2DD4BF' : '#F59E0B';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x, y, r + 3.5, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = isA ? '#E6EDF5' : '#FCD34D';
+        ctx.font = '700 9.5px ui-monospace, monospace';
+        ctx.textAlign = x > width * 0.68 ? 'right' : 'left';
+        const dx = x > width * 0.68 ? -11 : 11;
+        ctx.fillText(`${isA ? '[A]' : '[B]'} ${g.name.split('(')[0].trim()}`, x + dx, y + (isA ? -4 : 9));
+      }
+    });
+
+    // Lower section: Schematic Aperture Diffraction vs Target Angular Size (NOT telescope photo)
+    const obs = state.obsAppearance;
+    const boxTop = splitY + 6;
+    const boxH = Math.max(54, height - boxTop - 22);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+    ctx.fillStyle = 'rgba(13, 25, 42, 0.85)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.rect(padL, boxTop, plotW, boxH);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#38BDF8';
+    ctx.textAlign = 'left';
+    ctx.font = '700 9.5px ui-monospace, monospace';
+    ctx.fillText(`OBSERVATION GAUGE (SCHEMATIC — NOT IMAGERY) · ${state.obsApertureLabel} @ ${state.obsWavelength_nm} nm`, padL + 8, boxTop + 15);
+
+    if (obs) {
+      // Log scale from 0.00001 arcsec (10 uas) to 100000 arcsec (~28 deg)
+      const minA = -5;
+      const maxA = 5;
+      const barX = padL + 12;
+      const barW = Math.max(80, plotW - 24);
+      const mapA = (arcsec) => {
+        const la = Math.log10(Math.max(1e-5, Math.min(1e5, arcsec)));
+        return ((la - minA) / (maxA - minA)) * barW;
+      };
+
+      const angW = mapA(obs.angularArcsec);
+      const diffW = mapA(obs.diffractionLimit_arcsec);
+
+      // Bar 1: Target angular diameter
+      const y1 = boxTop + 26;
+      ctx.fillStyle = 'rgba(45, 212, 191, 0.24)';
+      ctx.fillRect(barX, y1, angW, 10);
+      ctx.fillStyle = '#2DD4BF';
+      ctx.fillRect(barX, y1, Math.min(barW, Math.max(3, angW)), 10);
+
+      // Bar 2: Diffraction limit 1.22 lambda / D
+      const y2 = boxTop + 42;
+      ctx.fillStyle = obs.isResolvedByAperture ? '#F59E0B' : '#EF4444';
+      ctx.fillRect(barX, y2, Math.min(barW, Math.max(3, diffW)), 10);
+
+      ctx.fillStyle = '#E6EDF5';
+      ctx.font = '600 9px ui-monospace, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(
+        `Target θ=${formatAngScale(obs.angularArcsec)}   |   1.22λ/D=${formatAngScale(obs.diffractionLimit_arcsec)}   |   ${obs.isResolvedByAperture ? 'DIFFRACTION RESOLVED' : 'UNRESOLVED POINT'}`,
+        barX,
+        Math.min(boxTop + boxH - 6, y2 + 23),
+      );
+    }
+
+    ctx.fillStyle = '#7A8CA3';
+    ctx.textAlign = 'center';
+    ctx.font = '600 8.5px ui-monospace, monospace';
+    ctx.fillText('Colors: Blue=Spiral · Amber=Elliptical · Purple=Lenticular · Teal=Irregular · Pink=Quasar (NOT actual photos)', width * 0.5, height - 6);
+  }
+
   function draw() {
     if (width < 10 || height < 10) return;
     ctx.clearRect(0, 0, width, height);
     if (state.mode === 'evolution') drawEvolutionCurve();
     else if (state.mode === 'exoplanets') drawExoplanetSystem();
+    else if (state.mode === 'galaxies') drawGalaxiesChart();
     else drawHrDiagram();
   }
 
