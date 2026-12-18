@@ -87,7 +87,7 @@ test('Stage 20 (v2.8.0+) version, precache, manual, and README parity', () => {
   assert.ok(semverToVersionCode(pkg.version) >= 20800);
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.match(sw, /const CACHE_VERSION = 'relativmap-v2\.\d+\.\d+-[a-z0-9-]+';/);
+  assert.match(sw, /const CACHE_VERSION = 'relativmap-v\d+\.\d+\.\d+-[a-z0-9-]+';/);
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   assert.ok(html.includes(`>v${pkg.version}<`));
@@ -98,5 +98,5 @@ test('Stage 20 (v2.8.0+) version, precache, manual, and README parity', () => {
   }
 
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(readme.includes('Cosmic Horizons') || readme.includes('v2.8.0') || readme.includes('v2.9.0'));
+  assert.ok(/Cosmos|Horizons|v[23]\./.test(readme));
 });

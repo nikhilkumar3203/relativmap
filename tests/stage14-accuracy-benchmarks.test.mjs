@@ -153,7 +153,7 @@ test('Stage 14 (v2.2.0) version, precache, manual, and README parity', () => {
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   assert.ok(sw.includes("'./core/provenance.js'"), 'sw.js missing core/provenance.js');
-  assert.match(sw, /const CACHE_VERSION = 'relativmap-v2\.\d+\.\d+-[a-z0-9-]+';/);
+  assert.match(sw, /const CACHE_VERSION = 'relativmap-v\d+\.\d+\.\d+-[a-z0-9-]+';/);
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   assert.ok(html.includes(`>v${pkg.version}<`));
@@ -164,5 +164,5 @@ test('Stage 14 (v2.2.0) version, precache, manual, and README parity', () => {
   }
 
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(readme.includes('v2.') && /\b2[1-9]\b/.test(readme));
+  assert.ok(/v[23]\./.test(readme) && /\b2[1-9]\b|\b3[0-9]\b/.test(readme));
 });

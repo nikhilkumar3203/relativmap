@@ -649,15 +649,15 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
         cls: report.benchmarks.allPassed && report.constantsFrozen ? 'exact' : 'warn',
       },
       {
-        label: 'Float64 Guard',
+        label: 'Float64 & G7-K15 Guard',
         val: report.float64Safety.passed ? 'SAFE' : 'CHECK',
-        sub: `Avoids ${(report.float64Safety.naiveEarthRelativeError * 1e6).toFixed(1)} ppm naive loss`,
+        sub: `Avoids ${(report.float64Safety.naiveEarthRelativeError * 1e6).toFixed(1)} ppm loss · FLRW G7-K15 ${report.float64Safety.cosmologyQuadOk ? 'OK' : 'WARN'}`,
         cls: report.float64Safety.passed ? 'exact' : 'warn',
       },
       {
-        label: 'Offline Storage',
+        label: 'Offline Catalog & Storage',
         val: `${runsCount} Saved Runs`,
-        sub: `${report.runtime.storageBackend} · ${report.catalog.gazetteerCount} places`,
+        sub: `${report.runtime.storageBackend} · ${report.catalog.gazetteerCount} places · ${report.catalog.cosmoPresetsCount} cosmologies`,
         cls: 'sr',
       },
       {
@@ -688,7 +688,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
   async function handleWorkspaceBackupExport(preferPreview = false) {
     try {
       const runs = runsStore ? await runsStore.list() : [];
-      const verBadge = document.getElementById('manual-version')?.textContent?.replace(/^v/, '') || '2.0.0';
+      const verBadge = document.getElementById('manual-version')?.textContent?.replace(/^v/, '') || '3.0.0';
       const json = serializeWorkspaceBackup({
         appVersion: verBadge,
         homeCityId: engine.gazetteer.getHomeCity()?.id ?? null,
@@ -742,7 +742,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       }
       if (backup.busContext && Object.keys(backup.busContext).length > 0) {
         const safePatch = {};
-        for (const k of ['originId', 'destId', 'destLabel', 'distance_m', 'altA_m', 'altB_m', 'rapidity', 'mass_kg', 'bodyId', 'radius_m', 'referenceClock', 'representationMode']) {
+        for (const k of ['originId', 'destId', 'destLabel', 'distance_m', 'altA_m', 'altB_m', 'rapidity', 'mass_kg', 'bodyId', 'radius_m', 'referenceClock', 'representationMode', 'cosmoModelId', 'cosmoRedshift', 'cosmoCustomParams']) {
           if (k in backup.busContext) safePatch[k] = backup.busContext[k];
         }
         try {

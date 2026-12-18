@@ -155,7 +155,7 @@ test('Stage 18 (v2.6.0+) benchmarks, precache, constants, manual, and README par
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   assert.ok(sw.includes("'./data/cosmology-presets.json'"));
   assert.ok(sw.includes("'./core/physics/cosmology.js'"));
-  assert.match(sw, /const CACHE_VERSION = 'relativmap-v2\.\d+\.\d+-[a-z0-9-]+';/);
+  assert.match(sw, /const CACHE_VERSION = 'relativmap-v\d+\.\d+\.\d+-[a-z0-9-]+';/);
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   assert.ok(html.includes(`>v${pkg.version}<`));
@@ -166,5 +166,5 @@ test('Stage 18 (v2.6.0+) benchmarks, precache, constants, manual, and README par
   }
 
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(readme.includes('v2.') && readme.includes('34'));
+  assert.ok(/v[23]\./.test(readme) && readme.includes('34'));
 });

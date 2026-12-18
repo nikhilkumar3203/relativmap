@@ -92,7 +92,7 @@ test('Stage 19 (v2.7.0+) index tabbar, CSS grid, precache, manual, and README pa
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   assert.ok(sw.includes("'./render/cosmos-canvas.js'") && sw.includes("'./ui/cosmos-view.js'"));
-  assert.match(sw, /const CACHE_VERSION = 'relativmap-v2\.\d+\.\d+-[a-z0-9-]+';/);
+  assert.match(sw, /const CACHE_VERSION = 'relativmap-v\d+\.\d+\.\d+-[a-z0-9-]+';/);
 
   const manualText = JSON.stringify(MANUAL_CHAPTERS);
   assert.ok(MANUAL_CHAPTERS.some((c) => c.id === 'cosmos'));
@@ -101,5 +101,5 @@ test('Stage 19 (v2.7.0+) index tabbar, CSS grid, precache, manual, and README pa
   }
 
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(readme.includes('v2.') && readme.includes('Cosmos'));
+  assert.ok(/v[23]\./.test(readme) && readme.includes('Cosmos'));
 });

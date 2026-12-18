@@ -177,6 +177,42 @@ const FORMULA_ENTRIES = Object.freeze([
     caveat: 'Leading Peters–Mathews circular quadrupole approximation; strong-field inspiral near ISCO (a ≈ 3 r_s) deviates from post-Newtonian merger waves.',
     tier: ACCURACY_TIERS.WEAK_FIELD_APPROX,
   },
+  {
+    id: 'cosmo-friedmann-hubble',
+    category: 'Cosmology',
+    name: 'Friedmann Expansion Rate H(z) & Curvature Closure',
+    equation: 'H(z) = H₀·√[Ω_r(1+z)⁴ + Ω_m(1+z)³ + Ω_k(1+z)² + Ω_Λ(1+z)^(3(1+w₀))]',
+    variables: 'Ω_k = 1 − Ω_m − Ω_r − Ω_Λ, a = 1/(1+z), q(z) = −ä·a/ȧ²',
+    caveat: 'Smooth homogeneous FLRW spacetime; unphysical combinations causing H² ≤ 0 along the path halt cleanly as turnaround/bounce regimes.',
+    tier: ACCURACY_TIERS.EXACT_MODEL,
+  },
+  {
+    id: 'cosmo-etherington-distances',
+    category: 'Cosmology',
+    name: 'FLRW Comoving D_C, D_A, D_L & Etherington Reciprocity',
+    equation: 'D_C = (c/H₀)∫₀^z dz′/E(z′),   D_A = D_M/(1+z),   D_L = (1+z)² D_A',
+    variables: 'D_M = transverse comoving (sinh/id/sin for Ω_k), c·t_L = lookback light-travel dist',
+    caveat: 'Evaluated with adaptive 7/15-point Gauss–Kronrod quadrature (relTol 1e-11); D_A peaks near z ≈ 1.6 while D_L grows monotonically.',
+    tier: ACCURACY_TIERS.NUMERICAL_SIM,
+  },
+  {
+    id: 'cosmo-horizons',
+    category: 'Cosmology',
+    name: 'Particle Horizon, Event Horizon & Hubble Sphere',
+    equation: 'D_ph = a·D_H ∫₀^a da′/(a′²E),   D_eh = a·D_H ∫_a^∞ da′/(a′²E),   R_H = c/H(z)',
+    variables: 'D_ph = past causal horizon, D_eh = future limit, R_H = v_rec = c threshold',
+    caveat: 'R_H is NOT a causal horizon; D_eh is unbounded without dark-energy acceleration (w₀ < −1/3).',
+    tier: ACCURACY_TIERS.NUMERICAL_SIM,
+  },
+  {
+    id: 'cosmo-redshift-stretch',
+    category: 'Cosmology',
+    name: 'Cosmological Wavelength Stretch vs. SR Doppler',
+    equation: 'λ_obs / λ_emit = 1 + z = a₀ / a_emit   (≠ √[(1+β)/(1−β)])',
+    variables: '1+z = cosmic scale stretch, E_obs/E_emit = 1/(1+z)',
+    caveat: 'Cumulative scale-factor stretching in expanding space, NOT a local Minkowski velocity boost or static potential well.',
+    tier: ACCURACY_TIERS.EXACT_MODEL,
+  },
 ]);
 
 export function createFormulasModule() {

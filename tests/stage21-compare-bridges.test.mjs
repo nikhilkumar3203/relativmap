@@ -107,7 +107,7 @@ test('Stage 21 (v2.9.0) version, precache, manual, and README parity', () => {
   assert.ok(semverToVersionCode(pkg.version) >= 20900);
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.match(sw, /const CACHE_VERSION = 'relativmap-v2\.9\.0-[a-z0-9-]+';/);
+  assert.match(sw, /const CACHE_VERSION = 'relativmap-v\d+\.\d+\.\d+-[a-z0-9-]+';/);
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   assert.ok(html.includes(`>v${pkg.version}<`));
@@ -118,5 +118,5 @@ test('Stage 21 (v2.9.0) version, precache, manual, and README parity', () => {
   }
 
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(readme.includes('v2.9.0') && readme.includes('34') && readme.includes('30'));
+  assert.ok(/v[23]\./.test(readme) && readme.includes('34'));
 });

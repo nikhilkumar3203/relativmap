@@ -12,6 +12,15 @@ export function buildDiagnosticsReport(engine, runtimeEnv = {}) {
   const rationalized = engine.gr._math.rationalizedOneMinusSqrtOneMinusX(xEarth);
   const naiveRelativeError = Math.abs(naive - rationalized) / rationalized;
   const jilaShift = engine.gr.weakFieldHeightClockShift(0.001).value.fractionalShift;
+  let cosmologyQuadOk = false;
+  if (engine.cosmology) {
+    try {
+      const cosDist = engine.cosmology.cosmologicalDistances(1.0, 'planck-2018').value;
+      cosmologyQuadOk = Number.isFinite(cosDist.comovingDistance_Mpc) && cosDist.maxEstimatedError < 1e-10;
+    } catch {
+      cosmologyQuadOk = false;
+    }
+  }
 
   return Object.freeze({
     constantsFrozen: Object.isFrozen(engine.constants) && Object.isFrozen(engine.constants.c),
@@ -23,13 +32,17 @@ export function buildDiagnosticsReport(engine, runtimeEnv = {}) {
     float64Safety: Object.freeze({
       naiveEarthRelativeError: naiveRelativeError,
       jila1mmNonZero: Number.isFinite(jilaShift) && jilaShift > 0,
-      passed: Number.isFinite(rationalized) && rationalized > 0 && jilaShift > 0,
+      cosmologyQuadOk,
+      passed: Number.isFinite(rationalized) && rationalized > 0 && jilaShift > 0 && cosmologyQuadOk,
     }),
     catalog: Object.freeze({
       gazetteerCount: engine.gazetteer.list().length,
       destinationsCount: engine.cosmicBodies.destinations.length,
       formulasCount: engine.formulas.list().length,
       challengesCount: engine.challenges.list().length,
+      cosmoPresetsCount: engine.cosmology?.presets?.length ?? 0,
+      cosmoMilestonesCount: engine.cosmology?.milestones?.length ?? 0,
+      cosmoTargetsCount: engine.cosmology?.referenceObjects?.length ?? 0,
     }),
     runtime: Object.freeze({
       storageBackend: runtimeEnv.storageBackend ?? 'memory',
