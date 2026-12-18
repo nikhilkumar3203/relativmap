@@ -12,13 +12,15 @@ export function createObservatoryRenderer(canvas) {
   let height = 0;
 
   let state = {
-    mode: 'hr', // 'hr' | 'evolution'
+    mode: 'hr', // 'hr' | 'evolution' | 'exoplanets'
     stars: [],
     starAId: 'sun',
     starBId: 'sirius-a',
     showTracks: true,
     evoTrack: null,
     evoStageIdx: 0,
+    exoSystemPlanets: [],
+    activePlanetId: 'trappist-1-e',
   };
 
   function resize() {
@@ -329,10 +331,92 @@ export function createObservatoryRenderer(canvas) {
     ctx.fillText(`Educational Trajectory (L5 ILLUSTRATIVE) · Remnant: ${track.remnant}`, padL + pw / 2, height - 10);
   }
 
+  function drawExoplanetSystem() {
+    const sysPlanets = [...(state.exoSystemPlanets ?? [])].sort((a, b) => a.semiMajorAxis_au - b.semiMajorAxis_au);
+    const active = sysPlanets.find((p) => p.id === state.activePlanetId) ?? sysPlanets[0];
+    const cx = width * 0.5;
+    const cy = height * 0.52;
+    const maxR = Math.min(width * 0.43, height * 0.38);
+
+    ctx.font = '600 10px ui-monospace, monospace';
+    ctx.fillStyle = '#9FB0C4';
+    ctx.textAlign = 'left';
+    ctx.fillText(
+      `SYSTEM ORBITS: ${active ? active.hostName.toUpperCase() : 'EXOPLANET'} (${sysPlanets.length} known)`,
+      12,
+      16,
+    );
+
+    if (!active) return;
+
+    const maxAu = Math.max(0.02, ...sysPlanets.map((p) => p.semiMajorAxis_au));
+    // Square-root radial scaling reveals inner compact planets while preserving order
+    const scaleAu = (auVal) => 22 + Math.sqrt(Math.max(0, auVal) / maxAu) * (maxR - 22);
+
+    // Subtle temperate insolation zone band (0.25 .. 1.5 S_earth around host)
+    const hostLumEst = Math.pow(active.hostRadius_solar, 2) * Math.pow(active.hostTeff_K / 5772, 4);
+    const rInnerAu = Math.sqrt(hostLumEst / 1.5);
+    const rOuterAu = Math.sqrt(hostLumEst / 0.25);
+    if (rInnerAu < maxAu * 1.4) {
+      const rxIn = Math.min(maxR, scaleAu(rInnerAu));
+      const rxOut = Math.min(maxR, scaleAu(rOuterAu));
+      if (rxOut > rxIn + 2) {
+        ctx.strokeStyle = 'rgba(45, 212, 191, 0.14)';
+        ctx.lineWidth = Math.max(2, rxOut - rxIn);
+        ctx.beginPath();
+        ctx.arc(cx, cy, (rxIn + rxOut) * 0.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    // Host star dot
+    ctx.fillStyle = colorForTeff(active.hostTeff_K);
+    ctx.beginPath();
+    ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Orbits & planet markers
+    sysPlanets.forEach((p, idx) => {
+      const rPx = scaleAu(p.semiMajorAxis_au);
+      const isSel = p.id === active.id;
+      const e = Math.min(0.6, p.eccentricity || 0);
+      const ryPx = rPx * Math.sqrt(1 - e * e);
+      const cOffset = rPx * e;
+
+      ctx.strokeStyle = isSel ? '#2DD4BF' : 'rgba(148, 163, 184, 0.32)';
+      ctx.lineWidth = isSel ? 2.0 : 1.0;
+      ctx.beginPath();
+      ctx.ellipse(cx - cOffset, cy, rPx, ryPx, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const angle = (idx * 1.15) - 0.55;
+      const px = cx - cOffset + rPx * Math.cos(angle);
+      const py = cy + ryPx * Math.sin(angle);
+      const dotR = isSel ? 5.2 : 3.4;
+
+      ctx.fillStyle = isSel ? '#2DD4BF' : '#38BDF8';
+      ctx.beginPath();
+      ctx.arc(px, py, dotR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = isSel ? '#E6EDF5' : '#94A3B8';
+      ctx.font = `${isSel ? '700' : '600'} 9px ui-monospace, monospace`;
+      ctx.textAlign = px >= cx ? 'left' : 'right';
+      const shortName = p.name.replace(p.hostName, '').trim() || p.name;
+      ctx.fillText(`${shortName} (${p.semiMajorAxis_au.toFixed(3)} AU)`, px + (px >= cx ? 7 : -7), py + 3);
+    });
+
+    ctx.fillStyle = '#7A8CA3';
+    ctx.textAlign = 'center';
+    ctx.font = '600 8.5px ui-monospace, monospace';
+    ctx.fillText('Sqrt radial AU scale · Faint teal band = 0.25–1.5× Earth flux (NOT a habitability guarantee)', cx, height - 10);
+  }
+
   function draw() {
     if (width < 10 || height < 10) return;
     ctx.clearRect(0, 0, width, height);
     if (state.mode === 'evolution') drawEvolutionCurve();
+    else if (state.mode === 'exoplanets') drawExoplanetSystem();
     else drawHrDiagram();
   }
 

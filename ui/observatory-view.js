@@ -14,14 +14,16 @@ import { escapeHtml } from './badges.js';
 
 export function mountObservatoryView(container, { engine, inspector, toast, exportDialog }) {
   const stars = engine.astrophysics.stars;
+  const exoplanets = engine.astrophysics.exoplanets;
 
   container.innerHTML = `
     <ul class="guide-points">
-      <li><strong>Choose an Observatory lab:</strong> <em>Stars &amp; HR</em> (explore real catalog stars on the Hertzsprung&ndash;Russell diagram &amp; compare pairs) or <em>Evolution Sim</em> (mass-dependent stellar lifecycles from Brown Dwarfs to Black Holes).</li>
+      <li><strong>Choose an Observatory lab:</strong> <em>Stars &amp; HR</em> (real catalog stars &amp; HR diagram), <em>Evolution Sim</em> (mass-dependent lifecycles), or <em>Exoplanets</em> (NASA Exoplanet Archive systems, Keplerian orbits &amp; radiative equilibrium caveats).</li>
     </ul>
-    <div class="subtab-row" role="tablist" aria-label="Observatory modules">
+    <div class="subtab-row wrap-5" role="tablist" aria-label="Observatory modules">
       <button type="button" class="subtab-btn active" data-osub="stars">Stars &amp; HR</button>
       <button type="button" class="subtab-btn" data-osub="evolution">Evolution Sim</button>
+      <button type="button" class="subtab-btn" data-osub="exoplanets">Exoplanets</button>
     </div>
 
     <div class="split-layout">
@@ -116,6 +118,69 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
             <div class="callout warn" id="obs-evo-callout" style="margin-top:10px;"></div>
           </div>
         </div>
+
+        <div id="obs-panel-exoplanets" class="list-stack" style="display:none;">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Exoplanet Explorer &amp; System Orbits</h2>
+              <span id="obs-exo-qbadge" class="badge-btn" style="pointer-events:none;"></span>
+            </div>
+            <ul class="guide-points">
+              <li><strong>Search &amp; Filter:</strong> filter by planet radius, orbital period, discovery method, or search by planet/host star name (e.g., <span class="mono">TRAPPIST-1</span>, <span class="mono">Kepler-186</span>, <span class="mono">51 Peg</span>).</li>
+              <li><strong>Measured vs. Unmeasured:</strong> radial-velocity worlds only constrain <span class="mono">M sin i</span> (minimum mass, no radius); transit worlds without RV/TTV lack measured mass.</li>
+            </ul>
+            <div class="field-grid">
+              <div class="field">
+                <label for="obs-exo-search">Search Planet or Host Star</label>
+                <input id="obs-exo-search" type="text" placeholder="e.g. TRAPPIST, Kepler, Proxima..." autocomplete="off" />
+              </div>
+              <div class="field">
+                <label for="obs-exo-method">Discovery Method</label>
+                <select id="obs-exo-method">
+                  <option value="all">All Methods</option>
+                  <option value="Transit">Transit</option>
+                  <option value="Radial Velocity">Radial Velocity</option>
+                  <option value="Pulsar Timing">Pulsar Timing</option>
+                </select>
+              </div>
+            </div>
+            <div class="pill-row" id="obs-exo-size-pills" style="margin-top:8px;">
+              <button type="button" class="pill-btn active active-exact" data-esize="all">All Sizes</button>
+              <button type="button" class="pill-btn" data-esize="earth">Rocky (&le;1.5 R&#8853;)</button>
+              <button type="button" class="pill-btn" data-esize="super">Super-Earth/Mini-Nep</button>
+              <button type="button" class="pill-btn" data-esize="giant">Giant (&gt;4 R&#8853; / &gt;50 M&#8853;)</button>
+              <button type="button" class="pill-btn" data-esize="short">Hot (&lt;10 d Period)</button>
+            </div>
+            <div class="field-grid" style="margin-top:8px;">
+              <div class="field">
+                <label for="obs-exo-a">Selected Planet (A)</label>
+                <select id="obs-exo-a"></select>
+              </div>
+              <div class="field">
+                <label for="obs-exo-b">Compare Planet (B)</label>
+                <select id="obs-exo-b"></select>
+              </div>
+            </div>
+            <div class="pill-row" id="obs-exo-sys-pills" style="margin-top:8px;"></div>
+            <div class="field" style="margin-top:8px;">
+              <label for="obs-exo-albedo">Assumed Bond Albedo A<sub>B</sub>: <span id="obs-exo-albedo-lbl" class="mono">0.30</span></label>
+              <input id="obs-exo-albedo" type="range" min="0" max="85" step="5" value="30" />
+            </div>
+            <span id="obs-exo-badge" style="display:inline-block;margin-top:6px;"></span>
+            <div class="metric-grid" id="obs-exo-metrics" style="margin-top:10px;"></div>
+            <div class="callout warn" id="obs-exo-habitability-callout" style="margin-top:10px;"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Planet A vs. Planet B Comparison</h2>
+            </div>
+            <ul class="guide-points">
+              <li><strong>Compare two exoplanets side by side:</strong> contrast orbital periods, distances from their hosts, equilibrium temperatures, and stellar irradiation (<span class="mono">S / S<sub>&#8853;</sub></span>).</li>
+            </ul>
+            <div class="metric-grid" id="obs-exo-cmp-metrics"></div>
+          </div>
+        </div>
       </div>
     </div>
   `;
@@ -124,19 +189,32 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
   const renderer = createObservatoryRenderer(canvas);
   const starsPanel = container.querySelector('#obs-panel-stars');
   const evoPanel = container.querySelector('#obs-panel-evolution');
+  const exoPanel = container.querySelector('#obs-panel-exoplanets');
   const starASel = container.querySelector('#obs-star-a');
   const starBSel = container.querySelector('#obs-star-b');
   const tracksChk = container.querySelector('#obs-hr-tracks');
   const evoMassSlider = container.querySelector('#obs-evo-mass');
   const evoMassLbl = container.querySelector('#obs-evo-mass-lbl');
   const evoStagePills = container.querySelector('#obs-evo-stage-pills');
+  const exoSearchInput = container.querySelector('#obs-exo-search');
+  const exoMethodSel = container.querySelector('#obs-exo-method');
+  const exoASel = container.querySelector('#obs-exo-a');
+  const exoBSel = container.querySelector('#obs-exo-b');
+  const exoSysPills = container.querySelector('#obs-exo-sys-pills');
+  const exoAlbedoSlider = container.querySelector('#obs-exo-albedo');
+  const exoAlbedoLbl = container.querySelector('#obs-exo-albedo-lbl');
   const visualCallout = container.querySelector('#obs-visual-callout');
 
-  let activeSub = 'stars'; // 'stars' | 'evolution'
+  let activeSub = 'stars'; // 'stars' | 'evolution' | 'exoplanets'
   let starFilter = 'all';
   let showTracks = true;
   let evoMassSolar = 1.0;
   let evoStageIdx = 1;
+  let exoSizeFilter = 'all';
+  let exoMethodFilter = 'all';
+  let exoQuery = '';
+  let exoCompareId = 'kepler-186-f';
+  let exoBondAlbedo = 0.3;
 
   // Map 0..1000 logarithmically between 0.04 M_sun and 50 M_sun
   const MIN_M = 0.04;
@@ -315,9 +393,123 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
     }
   }
 
+  function filteredExoplanets() {
+    const q = exoQuery.trim().toLowerCase();
+    return exoplanets.filter((p) => {
+      if (exoMethodFilter !== 'all' && p.discoveryMethod !== exoMethodFilter) return false;
+      if (q && !p.name.toLowerCase().includes(q) && !p.hostName.toLowerCase().includes(q)) return false;
+      if (exoSizeFilter === 'earth' && (p.planetRadius_rearth === null || p.planetRadius_rearth > 1.5)) return false;
+      if (exoSizeFilter === 'super' && (p.planetRadius_rearth === null || p.planetRadius_rearth <= 1.5 || p.planetRadius_rearth > 4)) return false;
+      if (exoSizeFilter === 'giant' && !((p.planetRadius_rearth !== null && p.planetRadius_rearth > 4) || (p.planetMass_mearth !== null && p.planetMass_mearth > 50))) return false;
+      if (exoSizeFilter === 'short' && p.period_days >= 10) return false;
+      return true;
+    });
+  }
+
+  function updateExoplanets() {
+    const snap = engine.bus.getSnapshot();
+    const list = filteredExoplanets();
+    const activeList = list.length ? list : exoplanets;
+    const allHtml = exoplanets.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(p.discoveryMethod)})</option>`).join('');
+    exoASel.innerHTML = activeList.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${p.period_days.toFixed(1)} d)</option>`).join('');
+    exoBSel.innerHTML = allHtml;
+
+    let selId = snap.obsPlanetId || 'trappist-1-e';
+    if (!activeList.some((p) => p.id === selId)) {
+      selId = activeList[0].id;
+      engine.bus.publish({ obsPlanetId: selId });
+    }
+    exoASel.value = selId;
+    exoBSel.value = exoplanets.some((p) => p.id === exoCompareId) ? exoCompareId : exoplanets[0].id;
+
+    const pA = engine.astrophysics.getExoplanet(selId) ?? exoplanets[0];
+    const pB = engine.astrophysics.getExoplanet(exoBSel.value) ?? exoplanets[0];
+    exoAlbedoLbl.textContent = exoBondAlbedo.toFixed(2);
+    exoAlbedoSlider.value = String(Math.round(exoBondAlbedo * 100));
+
+    const kepA = engine.astrophysics.keplerianExoplanetMetrics({
+      starMass_solar: pA.hostMass_solar,
+      starRadius_solar: pA.hostRadius_solar,
+      starTeff_K: pA.hostTeff_K,
+      semiMajorAxis_au: pA.semiMajorAxis_au,
+      planetRadius_rearth: pA.planetRadius_rearth,
+      planetMass_mearth: pA.planetMass_mearth,
+      bondAlbedo: exoBondAlbedo,
+    });
+    const kepB = engine.astrophysics.keplerianExoplanetMetrics({
+      starMass_solar: pB.hostMass_solar,
+      starRadius_solar: pB.hostRadius_solar,
+      starTeff_K: pB.hostTeff_K,
+      semiMajorAxis_au: pB.semiMajorAxis_au,
+      planetRadius_rearth: pB.planetRadius_rearth,
+      planetMass_mearth: pB.planetMass_mearth,
+      bondAlbedo: exoBondAlbedo,
+    });
+
+    const dqMeta = engine.accuracy.DATA_QUALITY_META[pA.qualityTag] ?? engine.accuracy.DATA_QUALITY_META.CATALOG_REPORTED;
+    const qBadge = container.querySelector('#obs-exo-qbadge');
+    qBadge.textContent = `${dqMeta.label} (${list.length}/${exoplanets.length})`;
+    qBadge.style.borderColor = dqMeta.colorHex;
+    qBadge.style.color = dqMeta.colorHex;
+
+    const exoBadge = container.querySelector('#obs-exo-badge');
+    exoBadge.innerHTML = '';
+    exoBadge.appendChild(inspector.makeBadgeButton(kepA, `${pA.name} Keplerian & T_eq`));
+
+    // Sibling system pills
+    const sysPlanets = exoplanets.filter((p) => p.hostName === pA.hostName);
+    exoSysPills.innerHTML = '';
+    sysPlanets.forEach((sp) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `pill-btn ${sp.id === pA.id ? 'active active-exact' : ''}`;
+      btn.textContent = sp.name.replace(pA.hostName, '').trim() || sp.name;
+      btn.addEventListener('click', () => engine.bus.publish({ obsPlanetId: sp.id }));
+      exoSysPills.appendChild(btn);
+    });
+
+    const distLy = (pA.distance_pc * engine.constants.pc.value) / engine.constants.ly.value;
+    const radiusTxt = pA.planetRadius_rearth !== null ? `${pA.planetRadius_rearth.toFixed(3)} R⊕` : 'Unmeasured (RV)';
+    const massTxt = pA.planetMass_mearth !== null
+      ? `${pA.planetMass_mearth.toFixed(2)} M⊕${pA.massType === 'm_sin_i_min' ? ' (min M sin i)' : ''}`
+      : 'Unmeasured';
+
+    const exoMetrics = container.querySelector('#obs-exo-metrics');
+    exoMetrics.innerHTML = '';
+    exoMetrics.append(
+      makeMetricCard('Radius & Mass', radiusTxt, massTxt, pA.planetRadius_rearth !== null ? 'exact' : 'sr', kepA),
+      makeMetricCard('Orbital Period & Axis', `${pA.period_days.toFixed(3)} d`, `a = ${pA.semiMajorAxis_au.toFixed(4)} AU · e=${pA.eccentricity} · v=${kepA.value.orbitalSpeed_km_s.toFixed(1)} km/s`, 'sr', kepA),
+      makeMetricCard('Insolation & Equil. T_eq', pA.insolation_earth !== null ? `${kepA.value.insolation_earth.toFixed(2)} S⊕` : 'Pulsar wind (N/A)', `T_eq(A=${exoBondAlbedo.toFixed(2)}) = ${Math.round(kepA.value.teq_K)} K`, 'gr', kepA),
+      makeMetricCard('Discovery & Distance', `${pA.discoveryMethod} (${pA.discoveryYear})`, `${pA.distance_pc.toFixed(1)} pc (${distLy.toFixed(1)} ly) · ${pA.hostName}`, 'exact', kepA),
+      makeMetricCard('Transit Depth & Gravity', kepA.value.transitDepth_ppm !== null ? `${Math.round(kepA.value.transitDepth_ppm).toLocaleString('en-US')} ppm` : 'N/A (Non-transiting)', kepA.value.planetGravity_earth !== null ? `Surface g ≈ ${kepA.value.planetGravity_earth.toFixed(2)} g⊕` : 'Surface gravity unconstrained', '', kepA),
+    );
+
+    container.querySelector('#obs-exo-habitability-callout').innerHTML = `<strong>Important Scientific Caveat — NOT a Habitability Label:</strong> ${escapeHtml(kepA.value.habitabilityCaveat)}<br /><strong>${escapeHtml(pA.name)}:</strong> ${escapeHtml(pA.note)}<br /><span class="muted-note">Ref: ${escapeHtml(pA.sourceRef)}</span>`;
+
+    const cmpMetrics = container.querySelector('#obs-exo-cmp-metrics');
+    cmpMetrics.innerHTML = '';
+    cmpMetrics.append(
+      makeMetricCard('Period Ratio (A / B)', `${(pA.period_days / pB.period_days).toFixed(2)}×`, `A=${pA.period_days.toFixed(2)} d vs B=${pB.period_days.toFixed(2)} d`, 'exact', kepA),
+      makeMetricCard('Insolation Ratio (A / B)', `${(kepA.value.insolation_earth / kepB.value.insolation_earth).toFixed(2)}×`, `ΔT_eq = ${Math.round(kepA.value.teq_K - kepB.value.teq_K)} K`, 'gr', kepA),
+      makeMetricCard('Semi-Major Axis (A vs B)', `${pA.semiMajorAxis_au.toFixed(3)} vs ${pB.semiMajorAxis_au.toFixed(3)} AU`, `Speed: ${kepA.value.orbitalSpeed_km_s.toFixed(1)} vs ${kepB.value.orbitalSpeed_km_s.toFixed(1)} km/s`, 'sr', kepA),
+    );
+
+    if (activeSub === 'exoplanets') {
+      visualCallout.className = 'callout sr';
+      visualCallout.innerHTML = `<strong>System Architecture (${escapeHtml(pA.hostName)}):</strong> Showing ${sysPlanets.length} curated planet(s) around <span class="mono">${pA.hostTeff_K} K</span> host (<span class="mono">${pA.hostMass_solar} M☉</span>).`;
+      renderer.setState({
+        mode: 'exoplanets',
+        stars,
+        exoSystemPlanets: sysPlanets,
+        activePlanetId: pA.id,
+      });
+    }
+  }
+
   function update() {
     updateStars();
     updateEvolution();
+    updateExoplanets();
   }
 
   function switchSub(sub) {
@@ -325,6 +517,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
     container.querySelectorAll('[data-osub]').forEach((b) => b.classList.toggle('active', b.dataset.osub === sub));
     starsPanel.style.display = sub === 'stars' ? 'flex' : 'none';
     evoPanel.style.display = sub === 'evolution' ? 'flex' : 'none';
+    exoPanel.style.display = sub === 'exoplanets' ? 'flex' : 'none';
     update();
   }
 
@@ -397,8 +590,38 @@ export function mountObservatoryView(container, { engine, inspector, toast, expo
     }
   });
 
+  container.querySelectorAll('#obs-exo-size-pills [data-esize]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      exoSizeFilter = btn.dataset.esize;
+      container.querySelectorAll('#obs-exo-size-pills [data-esize]').forEach((b) => {
+        b.className = `pill-btn ${b.dataset.esize === exoSizeFilter ? 'active active-exact' : ''}`;
+      });
+      updateExoplanets();
+    });
+  });
+
+  exoSearchInput.addEventListener('input', () => {
+    exoQuery = exoSearchInput.value;
+    updateExoplanets();
+  });
+  exoMethodSel.addEventListener('change', () => {
+    exoMethodFilter = exoMethodSel.value;
+    updateExoplanets();
+  });
+  exoASel.addEventListener('change', () => {
+    engine.bus.publish({ obsPlanetId: exoASel.value });
+  });
+  exoBSel.addEventListener('change', () => {
+    exoCompareId = exoBSel.value;
+    updateExoplanets();
+  });
+  exoAlbedoSlider.addEventListener('input', () => {
+    exoBondAlbedo = Number(exoAlbedoSlider.value) / 100;
+    updateExoplanets();
+  });
+
   engine.bus.subscribe((_, patch) => {
-    if ('obsStarId' in patch || 'obsCompareStarId' in patch) {
+    if ('obsStarId' in patch || 'obsCompareStarId' in patch || 'obsPlanetId' in patch) {
       update();
     }
   });

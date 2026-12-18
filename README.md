@@ -1,7 +1,7 @@
 # RelativMap
 
 > **Precision Spacetime Cartography & Relativity Instrument**  
-> **Current milestone:** **v3.2.0** (RelativMap 5.0 Stage Obs-2: 7th **Observatory** Workspace Tab — Stellar Observatory, Interactive HR Diagram & Mass-Branching Stellar Evolution Simulator) — Zero-dependency, offline-first PWA & Capacitor 6 signed Android APK. See [RELEASE.md](./RELEASE.md) for phone-only deploy & APK signing instructions.
+> **Current milestone:** **v3.3.0** (RelativMap 5.0 Stage Obs-3: Exoplanet Exploration Laboratory — Multi-Planet System Orbits, Search/Filters & Radiative Equilibrium Caveats) — Zero-dependency, offline-first PWA & Capacitor 6 signed Android APK. See [RELEASE.md](./RELEASE.md) for phone-only deploy & APK signing instructions.
 
 RelativMap anchors Special Relativity, General Relativity, **FLRW cosmology**, **astrophysics**, and Earth geodesy onto real coordinates, altitudes, redshifts, and published catalogs. Every quantitative output carries a formal **5-tier epistemic accuracy envelope** (`ScienceResult`) separating exact closed-form models, weak-field approximations, numerical integrators, illustrative visualizations, and hypothetical thought experiments.
 
@@ -11,7 +11,7 @@ RelativMap anchors Special Relativity, General Relativity, **FLRW cosmology**, *
 3. **Gravity** — Seven interactive modules: Vertical Clock Ladder (`1 mm -> GEO`) + Sea-Level Geoid $W_0$ table, Flamm Slice / Black Hole Scale-Shadow / Kerr spin ($\chi \le 0.998$) & ZAMO frame dragging / radial tides / exact **Schwarzschild Proper Radial Distance ($\Delta\ell$)**, single-lap & Multi-Leg Hafele–Keating flight planner, atmospheric muons, draggable weak-field lensing, Eddington 1919 plate, and RK4 Schwarzschild orbits + Beloborodov neutron-star bending + **Gravitational-Wave Binary Quadrupole Lab** (`GW150914`, `GW170817`, `Hulse–Taylor`).
 4. **Transit** — Cosmic Mission Board (`10` targets + `4` Ackeret exhaust drives) with Flip-and-Burn brachistochrone, **3-Phase Accel → Coast (`v_max`) → Brake** leg-by-leg timelines (auto triangle fallback), and Constant Cruise modes; animated Twin Lab Minkowski diagram; Mars Shapiro conjunction + real-time `2.56 s` Moon echo + DSN Radio Lag (`165 AU`); and IndexedDB snapshot manager.
 5. **Cosmos** — FLRW Cosmic Evolution, Expansion & Horizons Lab comparing **Planck 2018** vs **SH0ES 2022** Hubble tension alongside analytical baselines (`EdS`, `Radiation`, `Milne`, `de Sitter`) and a **Custom FLRW Parameter Studio** (`H0`, `Ωm`, `ΩΛ`, `w0`, flatness & radiation toggles with turnaround guards), animated expanding Comoving Grid (`D_now > c·t_lookback`), Distance-vs-$z$ curves highlighting the $D_A$ turnaround peak near $z \approx 1.6$, Past Light-Cone Teardrop separating Particle Horizon ($D_{\text{ph}}$), Event Horizon ($D_{\text{eh}}$), and Hubble Sphere ($R_H$), interactive Cosmic Timeline Explorer, and direct **Cross-Workspace Bridges** to Velocity, Gravity (Hogg 1999 FLRW lensing), Transit, and Atlas.
-6. **Observatory** — Real-catalog Stellar Observatory (`26` Gaia DR3 / Hipparcos / IAU benchmark stars), interactive **Hertzsprung–Russell Diagram** separating catalog measurements from dashed theoretical ZAMS/post-MS tracks, side-by-side multi-star physical ratios (`L`, `R`, `M`, `log g`, `ρ`, distance modulus `m − M`, age provenance), and **Stellar Evolution Simulator** (`0.04–50 M☉` lifecycle pathways with explicit `L5` educational labels).
+6. **Observatory** — Real-catalog Stellar Observatory (`26` Gaia DR3 / Hipparcos / IAU benchmark stars), interactive **Hertzsprung–Russell Diagram** separating catalog measurements from dashed theoretical ZAMS/post-MS tracks, side-by-side multi-star physical ratios, **Stellar Evolution Simulator** (`0.04–50 M☉`), and **Exoplanet Explorer** (`19` NASA Exoplanet Archive worlds including `TRAPPIST-1` & `Kepler-186` with search, method/size/period filters, system orbit canvas, Bond albedo $T_{\text{eq}}$, and strict non-habitability caveats).
 7. **Verify** — Live runner for `40` experimental/analytical benchmarks (including `7` FLRW cosmology & `6` astrophysics checks) with origin tags & bias diagnostics, `8` Predict-First Field Challenges, editable `30+` place/observatory gazetteer, `23` searchable formulas, `42` frozen constants, Level 1–5 Scientific Accuracy & Data-Quality legends, Full Workspace JSON Backup/Restore, and Self-Diagnostics.
 8. **`? Manual` & `Clean` Mode** — Offline searchable 10-chapter manual synced to active UI controls + one-tap `Clean` toggle for distraction-free visuals.
 
@@ -38,7 +38,7 @@ node --test tests/*.test.mjs
 node tools/verify-cli.mjs
 ```
 
-- `node --test tests/*.test.mjs` runs all `33` unit, physics, accuracy, PWA, APK-tool, and UI/DOM integration test suites.
+- `node --test tests/*.test.mjs` runs all `34` unit, physics, accuracy, PWA, APK-tool, and UI/DOM integration test suites.
 - `node tools/verify-cli.mjs` audits all `40` benchmarks across SR, GR, Strong-Field Kerr/NS/GW, FLRW Cosmology, Astrophysics, Orbits, Astronomy, and Geodesy, plus `26` Jamshedpur corridors and Float64 precision safeguards.
 
 ## Offline Backup & GitHub CI Workflows

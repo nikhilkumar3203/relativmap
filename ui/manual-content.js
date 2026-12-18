@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '3.2.0';
+export const MANUAL_VERSION = '3.3.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -573,6 +573,19 @@ export const MANUAL_CHAPTERS = Object.freeze([
           {
             term: 'Initial Mass Branching (0.04–50 M☉)',
             detail: 'Scrub initial stellar mass across Brown Dwarfs (<0.08 M☉), Red Dwarfs (<0.5 M☉), Planetary Nebula + White Dwarfs (0.5–8 M☉), Core-Collapse Neutron Stars (8–20 M☉), and Black Holes (>20 M☉). Labeled L5 Educational simulation.',
+          },
+        ],
+      },
+      {
+        heading: '3. Exoplanet Exploration Laboratory',
+        items: [
+          {
+            term: 'Search, Filters & Multi-Planet System Orbits',
+            detail: 'Search and filter confirmed worlds (TRAPPIST-1, Kepler-186, Proxima b, 51 Peg b) by size, period, and discovery method; compare sibling planetary orbits side by side.',
+          },
+          {
+            term: 'Equilibrium Temp T_eq vs. Surface Habitability Caveat',
+            detail: 'Vary assumed Bond Albedo A_B to recompute radiative equilibrium temperatures, noting explicitly that temperate flux NEVER guarantees habitability without atmosphere, geology, and stellar-activity constraints.',
           },
         ],
       },
