@@ -477,6 +477,73 @@ export function createSrModule(constants) {
     return dopplerSpectrumFromRapidity(Math.atanh(beta), restWavelength_nm);
   }
 
+  /**
+   * Minkowski Spacetime Interval s^2 = (c*dt)^2 - dx^2, causal classification
+   * (TIMELIKE / LIGHTLIKE / SPACELIKE), Lorentz-transformed delta coordinates,
+   * and frame time-order reversal threshold when spacelike.
+   */
+  function invariantInterval1D({ dt_s, dx_m, beta = 0 }) {
+    assertFinite(dt_s, 'dt_s');
+    assertFinite(dx_m, 'dx_m');
+    assertSignedBeta(beta);
+
+    const cDt = c * dt_s;
+    const intervalSq_m2 = cDt * cDt - dx_m * dx_m;
+    const scale = Math.max(Math.abs(cDt), Math.abs(dx_m), 1e-12);
+    const tolSq = 1e-22 * scale * scale;
+
+    let classification;
+    let properTime_s = null;
+    let properDistance_m = null;
+    let requiredBetaToConnect = null;
+    let requiredBetaToReverseOrder = null;
+
+    if (intervalSq_m2 > tolSq) {
+      classification = 'TIMELIKE';
+      properTime_s = Math.sqrt(intervalSq_m2) / c;
+      requiredBetaToConnect = Math.abs(dx_m) / Math.abs(cDt);
+    } else if (intervalSq_m2 < -tolSq) {
+      classification = 'SPACELIKE';
+      properDistance_m = Math.sqrt(-intervalSq_m2);
+      requiredBetaToReverseOrder = Math.abs(cDt) / Math.abs(dx_m);
+    } else {
+      classification = 'LIGHTLIKE';
+      properTime_s = 0;
+      properDistance_m = 0;
+      requiredBetaToConnect = 1;
+    }
+
+    const boost = lorentzTransform1D({ x_m: dx_m, t_s: dt_s, beta }).value;
+    const cDtPrime = c * boost.tPrime_s;
+    const transformedIntervalSq_m2 = cDtPrime * cDtPrime - boost.xPrime_m * boost.xPrime_m;
+    const orderReversed = dt_s !== 0 && boost.tPrime_s !== 0 && Math.sign(boost.tPrime_s) !== Math.sign(dt_s);
+
+    return createScienceResult({
+      value: {
+        dt_s,
+        dx_m,
+        beta,
+        intervalSq_m2,
+        classification,
+        properTime_s,
+        properDistance_m,
+        requiredBetaToConnect,
+        requiredBetaToReverseOrder,
+        dtPrime_s: boost.tPrime_s,
+        dxPrime_m: boost.xPrime_m,
+        transformedIntervalSq_m2,
+        orderReversed,
+      },
+      unit: 'm^2',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      model: 'sr-invariant-minkowski-interval',
+      validRange: '-1 < beta < 1, flat 1+1D Minkowski spacetime',
+      approximationNote: 'Invariance (c*dt\')^2 - dx\'^2 === (c*dt)^2 - dx^2 holds exactly across inertial frames; spacelike events invert time ordering above beta = c*|dt|/|dx|.',
+      sourceRef: 'Minkowski (1908); SI Definition (1983/2019)',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
   return Object.freeze({
     rapidityFromBeta,
     betaFromRapidity,
@@ -494,6 +561,7 @@ export function createSrModule(constants) {
     totalEnergy,
     momentum,
     lorentzTransform1D,
+    invariantInterval1D,
     muonSurvival,
     _math: Object.freeze({
       rawRapidityFromBeta,

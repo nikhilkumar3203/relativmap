@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '1.7.0';
+export const MANUAL_VERSION = '1.8.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -75,8 +75,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Teal means online with offline cache active; amber means offline mode is active. All physics runs locally either way.',
           },
           {
-            term: 'Inline Guide Points',
-            detail: 'Blue-bordered bullets appear right above every control group, slider, and chart to explain what it does before you tap.',
+            term: 'Inline Guide Points & Clean UI Toggle',
+            detail: 'Blue-bordered bullets appear above every control group, slider, and chart. Need an uncluttered dark UI for screenshots or Shorts? Tap "Clean" in the top bar anytime to hide/restore guide boxes cleanly.',
           },
           {
             term: 'Accuracy Badges',
@@ -156,8 +156,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: 'Active Physics Layers',
         items: [
           {
-            term: 'Light vs Fiber',
-            detail: 'Races vacuum light (c, teal dot) against silica fiber (~0.67c, cyan dot) along the surface arc, plus shows straight-tunnel Earth chord travel time. Tap Replay Pulse to re-run.',
+            term: 'Light vs Fiber & Surface Isochrone Rings',
+            detail: 'Races vacuum light (c, teal dot) against silica fiber (~0.67c, cyan dot) across concentric 10 ms, 20 ms, and 30 ms surface light-cone rings centered on Origin (A), plus shows straight-tunnel Earth chord travel time.',
           },
           {
             term: 'GPS Drift',
@@ -255,6 +255,10 @@ export const MANUAL_CHAPTERS = Object.freeze([
           {
             term: 'Optical Doppler Spectrum & 90° Transverse Redshift',
             detail: 'Track how visible lasers (532 nm, 589 nm Sodium, 656 nm H-α, or 122 nm Lyman UV) shift wavelength and color band when approaching (e^−η), receding (e^+η), and even at 90° transverse angle (γ·λ0) from pure time dilation.',
+          },
+          {
+            term: 'Causal Light-Cone & Minkowski Interval (s²)',
+            detail: 'Slide Time Gap Δt (ms) and Separation Δx (km) between two events to classify whether s² = (cΔt)² − Δx² is TIMELIKE (causal signal can connect them) or SPACELIKE (no signal possible, time ordering flips above β = c·Δt/Δx).',
           },
         ],
       },
@@ -413,8 +417,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Slide Earth–Sun–Mars angle toward 175°–179.5° to see extra GR round-trip light delay (~215–240 µs) or solar-limb blackout when rays hit the Sun.',
           },
           {
-            term: 'Moon Real-Time Ping (2.56 s) & Card Export',
-            detail: 'Tap Send Ping to watch a live 1:1 real-time radio echo (1.282 s one-way / 2.564 s round trip) across Earth–Moon distance, or export a 1080×1920 card for either Mars Shapiro or Moon ping.',
+            term: 'Moon Real-Time Ping (2.56 s), Solar Radio Lag & Card Export',
+            detail: 'Tap Send Ping to watch a live 1:1 real-time Moon echo (2.564 s), OR switch to Solar Radio Lag (DSN) to explore command-to-reply waits out to Mars, Jupiter, Neptune, and Voyager-scale 165 AU (~45.7 hr RT), with 1080×1920 PNG card export for all three modes.',
           },
         ],
       },
@@ -488,7 +492,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
         items: [
           {
             term: 'Interactive Equation & Numerical Reference Sheet',
-            detail: 'Filter 14 fundamental RelativMap formulas (Lorentz rapidity, Doppler spectrum, Terrell rotation, Geoid W0, Kerr ZAMO ω(r), horizon tides, Ackeret rocket mass ratios) alongside their Float64 cancellation notes.',
+            detail: 'Filter 15 fundamental RelativMap formulas (Lorentz rapidity, Doppler spectrum, Minkowski interval s², Terrell rotation, Geoid W0, Kerr ZAMO ω(r), horizon tides, Ackeret rocket mass ratios) alongside their Float64 cancellation notes.',
           },
           {
             term: 'Five Accuracy Tiers',

@@ -12,10 +12,13 @@ export function createSolarRenderer(canvas) {
   let pingDurationMs = 1800;
 
   let state = {
-    mode: 'mars', // 'mars' | 'moon'
+    mode: 'mars', // 'mars' | 'moon' | 'ladder'
     phaseDeg: 175,
     blackout: false,
     pingFrac: -1, // -1 idle, 0..1 round trip
+    targetName: 'Voyager 1 (~165 AU)',
+    targetDistLabel: '165.0 AU',
+    roundTripLabel: '45.7 hr RT',
   };
 
   const prefersReducedMotion =
@@ -125,6 +128,55 @@ export function createSolarRenderer(canvas) {
         ctx.beginPath();
         ctx.arc(px, cy, 5, 0, Math.PI * 2);
         ctx.fill();
+      }
+      return;
+    }
+
+    if (state.mode === 'ladder') {
+      const marginX = Math.max(46, width * 0.14);
+      const ex = marginX;
+      const tx = width - marginX;
+      ctx.fillStyle = '#9FB0C4';
+      ctx.fillText(`RADIO LAG SIMULATOR  ·  ${String(state.targetName).toUpperCase()}  (${state.targetDistLabel})`, 12, 16);
+
+      // Signal track
+      ctx.strokeStyle = 'rgba(45, 212, 191, 0.35)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(ex, cy);
+      ctx.lineTo(tx, cy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Earth and target nodes
+      ctx.fillStyle = '#38BDF8';
+      ctx.beginPath();
+      ctx.arc(ex, cy, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#F59E0B';
+      ctx.beginPath();
+      ctx.arc(tx, cy, 9, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#E6EDF5';
+      ctx.fillText('Earth', ex, cy + 26);
+      ctx.fillText(String(state.targetName).split(' (')[0], tx, cy + 24);
+      ctx.fillStyle = '#2DD4BF';
+      ctx.fillText(state.roundTripLabel, cx, cy - 22);
+
+      if (state.pingFrac >= 0) {
+        const leg = state.pingFrac <= 0.5 ? state.pingFrac * 2 : 2 - state.pingFrac * 2;
+        const px = ex + (tx - ex) * leg;
+        ctx.fillStyle = state.pingFrac <= 0.5 ? '#2DD4BF' : '#F59E0B';
+        ctx.beginPath();
+        ctx.arc(px, cy, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillText(state.pingFrac <= 0.5 ? 'Command ->' : '<- Telemetry Reply', cx, cy + 40);
+      } else {
+        ctx.fillStyle = '#7A8CA3';
+        ctx.fillText('Tap Send Ping to watch command + echo travel at c', cx, cy + 40);
       }
       return;
     }

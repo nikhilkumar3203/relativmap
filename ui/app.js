@@ -174,6 +174,17 @@ async function boot() {
       }
     });
 
+    const cleanBtn = document.getElementById('clean-mode-btn');
+    if (cleanBtn) {
+      cleanBtn.addEventListener('click', () => {
+        const nextClean = !document.body.classList.contains('clean-ui');
+        document.body.classList.toggle('clean-ui', nextClean);
+        cleanBtn.classList.toggle('active', nextClean);
+        cleanBtn.setAttribute('aria-pressed', String(nextClean));
+        toast(nextClean ? 'Clean Recording UI enabled (guides hidden)' : 'Inline guide points restored');
+      });
+    }
+
     loadingScreen.remove();
     updateContextPill(engine.bus.getSnapshot());
     activateWorkspace('atlas');

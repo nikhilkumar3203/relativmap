@@ -99,7 +99,7 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: min(170px, 34vw);
+  max-width: min(145px, 29vw);
 }
 
 @media (min-width: 600px) {
@@ -128,6 +128,22 @@ body {
 
 .manual-trigger-btn:active {
   background: rgba(56, 189, 248, 0.25);
+}
+
+.clean-trigger-btn {
+  border-color: var(--border-subtle);
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.clean-trigger-btn.active {
+  border-color: var(--color-exact);
+  background: var(--tint-exact);
+  color: var(--color-exact);
+}
+
+body.clean-ui .guide-points {
+  display: none;
 }
 
 .status-dot {

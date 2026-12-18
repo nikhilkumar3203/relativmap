@@ -52,6 +52,15 @@ const FORMULA_ENTRIES = Object.freeze([
     tier: ACCURACY_TIERS.EXACT_MODEL,
   },
   {
+    id: 'sr-invariant-interval',
+    category: 'SR Kinematics',
+    name: 'Minkowski Invariant Spacetime Interval',
+    equation: 's² = (c·Δt)² − (Δx)² = (c·Δt′)² − (Δx′)²',
+    variables: 'Δt = time interval (s), Δx = separation (m); s² > 0 Timelike, s² < 0 Spacelike',
+    caveat: 'Spacelike events (s² < 0) cannot causally influence each other and reverse time order for fast observers.',
+    tier: ACCURACY_TIERS.EXACT_MODEL,
+  },
+  {
     id: 'opt-doppler-spectrum',
     category: 'Optical & Spectrum',
     name: 'Optical Longitudinal & Transverse Doppler Shift',

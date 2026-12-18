@@ -78,8 +78,9 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   }
   let twinBeta = 0.8;
   let twinProgress = 0.45;
-  let pingMode = 'mars'; // 'mars' | 'moon'
+  let pingMode = 'mars'; // 'mars' | 'moon' | 'ladder'
   let marsPhaseDeg = 175.0;
+  let ladderTargetId = 'voyager-scale';
 
   function makeMetricCard(label, value, sub, cls, res) {
     const box = document.createElement('div');
@@ -446,16 +447,21 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       </div>
       <ul class="guide-points">
         <li><strong>Mars Conjunction:</strong> drag angle toward <strong>175&deg;&ndash;179.5&deg;</strong> to pass the signal near the Sun for extra GR Shapiro delay (or blackout behind the Sun).</li>
-        <li><strong>Moon Real-Time Ping:</strong> tap <em>Send Ping</em> to feel the actual <strong>2.56-second</strong> round-trip radio lag live.</li>
+        <li><strong>Moon / Solar Radio Lag:</strong> send a genuine <strong>2.56 s</strong> Moon echo or inspect command-to-reply wait times from Mars out to Voyager-scale distances (<span class="mono">165 AU</span>).</li>
       </ul>
       <div class="pill-row">
         <button type="button" class="pill-btn active active-exact" id="tp-mode-mars">Mars Conjunction (Shapiro)</button>
         <button type="button" class="pill-btn" id="tp-mode-moon">Moon Real-Time Ping (2.56 s)</button>
+        <button type="button" class="pill-btn" id="tp-mode-ladder">Solar Radio Lag (DSN)</button>
         <button type="button" class="btn btn-sm btn-primary" id="tp-send-ping">Send Ping</button>
       </div>
       <div class="field" id="tp-phase-wrap" style="margin-top:10px;">
         <label for="tp-phase">Earth–Sun–Mars Angle: <span id="tp-phase-lbl" class="mono">175.0°</span></label>
         <input id="tp-phase" type="range" min="0" max="1795" step="5" value="1750" />
+      </div>
+      <div class="field" id="tp-ladder-wrap" style="display:none;margin-top:10px;">
+        <label for="tp-ladder-target">Spacecraft / Planet Target (&ldquo;Wait for the Ping&rdquo;)</label>
+        <select id="tp-ladder-target"></select>
       </div>
       <div class="metric-grid" id="tp-metrics" style="margin-top:10px;"></div>
       <div class="callout" id="tp-callout" style="margin-top:10px;"></div>
@@ -466,13 +472,30 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   `;
   const tpPhase = pingControls.querySelector('#tp-phase');
   const tpPhaseWrap = pingControls.querySelector('#tp-phase-wrap');
+  const tpLadderWrap = pingControls.querySelector('#tp-ladder-wrap');
+  const tpLadderSel = pingControls.querySelector('#tp-ladder-target');
+  const AU_M = engine.constants.AU.value;
+  const RADIO_TARGETS = [
+    ...engine.cosmicBodies.destinations.slice(0, 6),
+    { id: 'voyager-scale', name: 'Voyager 1 DSN Scale (~165 AU)', distance_m: 165 * AU_M, source: 'NASA DSN Deep-Space Nominal Scale' },
+  ];
+  tpLadderSel.innerHTML = RADIO_TARGETS.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`).join('');
+  tpLadderSel.value = ladderTargetId;
+  tpLadderSel.addEventListener('change', () => { ladderTargetId = tpLadderSel.value; renderPing(); });
+
   pingControls.querySelector('#tp-mode-mars').addEventListener('click', () => { pingMode = 'mars'; renderPing(); });
   pingControls.querySelector('#tp-mode-moon').addEventListener('click', () => { pingMode = 'moon'; renderPing(); });
+  pingControls.querySelector('#tp-mode-ladder').addEventListener('click', () => { pingMode = 'ladder'; renderPing(); });
   tpPhase.addEventListener('input', () => { marsPhaseDeg = Number(tpPhase.value) / 10; renderPing(); });
   pingControls.querySelector('#tp-send-ping').addEventListener('click', () => {
     if (pingMode === 'moon') {
       toast('Real-time light ping sent (2.56 s round trip)...');
       solarRenderer.triggerPing(2564, () => toast('Moon echo received! (2.564 s real time)'));
+    } else if (pingMode === 'ladder') {
+      const target = RADIO_TARGETS.find((t) => t.id === ladderTargetId) ?? RADIO_TARGETS[0];
+      const rt = engine.journeys.lightTravelTime(target.distance_m).value * 2;
+      toast(`Sending DSN ping (${engine.units.formatDuration(rt)} real round trip)...`);
+      solarRenderer.triggerPing(target.id === 'moon' ? 2564 : 2200, () => toast(`${target.name.split(' (')[0]} echo returned!`));
     } else {
       toast('Sending slowed Mars radar pulse...');
       solarRenderer.triggerPing(1800, () => toast('Mars echo returned!'));
@@ -497,6 +520,24 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
           footerNote: 'Every Apollo voice exchange carried this built-in 2.56-second pause.',
           sourceText: 'RelativMap · NASA Earth Fact Sheet / SI 2019',
           filename: 'relativmap-moon-ping.png',
+        };
+      } else if (pingMode === 'ladder') {
+        const target = RADIO_TARGETS.find((t) => t.id === ladderTargetId) ?? RADIO_TARGETS[0];
+        const lt = engine.journeys.lightTravelTime(target.distance_m).value;
+        spec = {
+          title: `Radio Lag: ${target.name}`,
+          subtitle: 'Finite speed of light communication delay across deep space',
+          tierLabel: 'EXACT',
+          tierColor: '#2DD4BF',
+          rows: [
+            { label: 'Signal Distance', value: engine.units.formatDistance(target.distance_m, { auM: AU_M, lyM: engine.constants.ly.value }), color: '#E6EDF5' },
+            { label: 'One-Way Command Lag', value: engine.units.formatDuration(lt), color: '#2DD4BF' },
+            { label: 'Round-Trip Reply Wait', value: engine.units.formatDuration(lt * 2), color: '#38BDF8' },
+            { label: 'Speed of Light c', value: '299,792,458 m/s', color: '#F59E0B' },
+          ],
+          footerNote: 'Even at c, live Mission Control joysticks become impossible beyond Earth orbit.',
+          sourceText: `RelativMap · ${target.source}`,
+          filename: `relativmap-lag-${target.id}.png`,
         };
       } else {
         const AU = engine.constants.AU.value;
@@ -541,12 +582,37 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   function renderPing() {
     pingControls.querySelector('#tp-mode-mars').className = `pill-btn ${pingMode === 'mars' ? 'active active-exact' : ''}`;
     pingControls.querySelector('#tp-mode-moon').className = `pill-btn ${pingMode === 'moon' ? 'active active-exact' : ''}`;
+    pingControls.querySelector('#tp-mode-ladder').className = `pill-btn ${pingMode === 'ladder' ? 'active active-sr' : ''}`;
     tpPhaseWrap.style.display = pingMode === 'mars' ? 'flex' : 'none';
+    tpLadderWrap.style.display = pingMode === 'ladder' ? 'flex' : 'none';
 
     const badgeSlot = pingControls.querySelector('#tp-badge');
     badgeSlot.innerHTML = '';
     const metrics = pingControls.querySelector('#tp-metrics');
     metrics.innerHTML = '';
+
+    if (pingMode === 'ladder') {
+      const target = RADIO_TARGETS.find((t) => t.id === ladderTargetId) ?? RADIO_TARGETS[0];
+      const lt = engine.journeys.lightTravelTime(target.distance_m);
+      const oneWayStr = engine.units.formatDuration(lt.value);
+      const rtStr = engine.units.formatDuration(lt.value * 2);
+      const distStr = engine.units.formatDistance(target.distance_m, { auM: AU_M, lyM: engine.constants.ly.value });
+      solarRenderer.setState({
+        mode: 'ladder',
+        targetName: target.name,
+        targetDistLabel: distStr,
+        roundTripLabel: `${rtStr} Round-Trip Echo`,
+        blackout: false,
+      });
+      badgeSlot.appendChild(inspector.makeBadgeButton(lt, `Radio Lag to ${target.name}`));
+      metrics.append(
+        makeMetricCard('Target Distance', distStr, target.source, '', lt),
+        makeMetricCard('1-Way Command Lag', oneWayStr, 'Signal arrives at c', 'exact', lt),
+        makeMetricCard('Round-Trip Wait', rtStr, target.id === 'moon' ? 'Live 1:1 timing' : 'Autonomous onboard AI/nav needed!', 'sr', lt),
+      );
+      pingControls.querySelector('#tp-callout').innerHTML = `<strong>Causality &amp; Mission Control:</strong> Sending a question to <span class="mono">${escapeHtml(target.name)}</span> and waiting for telemetry takes <strong>${escapeHtml(rtStr)}</strong> — zero workaround exists at any energy budget.`;
+      return;
+    }
 
     if (pingMode === 'moon') {
       const moonDist = 384400000;

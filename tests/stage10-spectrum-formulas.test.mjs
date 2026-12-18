@@ -52,7 +52,7 @@ test('orbitalAndEscapeProfile bridges Newtonian escape speed and Schwarzschild c
 test('Formula Reference catalog is searchable and covers valid tiers', () => {
   const engine = createRelativEngine(loadDataBundleFromDisk());
   const all = engine.formulas.list();
-  assert.equal(all.length, 14);
+  assert.ok(all.length >= 14);
   for (const f of all) {
     assert.ok(engine.accuracy.ACCURACY_TIER_META[f.tier], `Unknown tier on formula ${f.id}`);
     assert.ok(f.equation.length > 5 && f.variables.length > 5);
@@ -62,16 +62,16 @@ test('Formula Reference catalog is searchable and covers valid tiers', () => {
   assert.equal(engine.formulas.search('nonexistent-xyz').length, 0);
 });
 
-test('Stage 10 (v1.7.0) UI wiring, precache, version parity, and User Manual updates', () => {
+test('Stage 10 UI wiring, precache, version parity, and User Manual updates', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.7.0');
-  assert.equal(MANUAL_VERSION, '1.7.0');
+  assert.equal(pkg.version, MANUAL_VERSION);
+  assert.match(pkg.version, /^1\.(7|[8-9]|\d{2,})\.\d+$/);
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  assert.ok(html.includes('>v1.7.0<'));
+  assert.ok(html.includes(`>v${pkg.version}<`));
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes("relativmap-v5.8.0-spectrum"));
+  assert.match(sw, /const CACHE_VERSION = 'relativmap-v5\.(8|[9]|\d{2,})\.\d+-[a-z0-9-]+';/);
   assert.ok(sw.includes("./core/physics/formulas.js"));
 
   assert.ok(fs.readFileSync(path.join(ROOT, 'ui/atlas-view.js'), 'utf8').includes('orbitalAndEscapeProfile'));

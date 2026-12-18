@@ -169,6 +169,30 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
           </div>
           <div id="vel-spec-swatches" class="metric-grid" style="margin-top:10px;"></div>
         </div>
+
+        <div class="card" id="vel-causal-card">
+          <div class="card-header">
+            <h2 class="card-title">Causal Light-Cone &amp; Interval (s&sup2;)</h2>
+            <span id="vel-causal-badge"></span>
+          </div>
+          <ul class="guide-points">
+            <li><strong>Test whether two events can cause each other:</strong> drag Event Time Gap (<span class="mono">&Delta;t</span> ms) and Distance (<span class="mono">&Delta;x</span> km) to switch between <strong>TIMELIKE</strong> (causal link possible) and <strong>SPACELIKE</strong> (time order flips above threshold <span class="mono">&beta;</span>!).</li>
+          </ul>
+          <div class="field-grid">
+            <div class="field">
+              <label for="vel-causal-dt">Time Gap &Delta;t: <span id="vel-causal-dt-lbl" class="mono">45.0 ms</span></label>
+              <input id="vel-causal-dt" type="range" min="0" max="1000" step="5" value="450" />
+            </div>
+            <div class="field">
+              <label for="vel-causal-dx">Separation &Delta;x: <span id="vel-causal-dx-lbl" class="mono">10,000 km</span></label>
+              <input id="vel-causal-dx" type="range" min="500" max="40000" step="500" value="10000" />
+            </div>
+          </div>
+          <div class="pill-row" style="margin-top:8px;">
+            <button type="button" class="pill-btn" id="vel-causal-sync">Match Active Atlas Corridor</button>
+          </div>
+          <div class="metric-grid" id="vel-causal-metrics" style="margin-top:10px;"></div>
+        </div>
       </div>
     </div>
   `;
@@ -204,9 +228,77 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   const addBadgeEl = container.querySelector('#vel-add-badge');
   const specBadgeEl = container.querySelector('#vel-spec-badge');
   const specSwatchesEl = container.querySelector('#vel-spec-swatches');
+  const causalDtSlider = container.querySelector('#vel-causal-dt');
+  const causalDxSlider = container.querySelector('#vel-causal-dx');
+  const causalDtLbl = container.querySelector('#vel-causal-dt-lbl');
+  const causalDxLbl = container.querySelector('#vel-causal-dx-lbl');
+  const causalBadgeEl = container.querySelector('#vel-causal-badge');
+  const causalMetricsEl = container.querySelector('#vel-causal-metrics');
   let addU = 0.8;
   let addV = 0.8;
   let restWavelength_nm = 532;
+  let causalDt_ms = 45.0;
+  let causalDx_km = 10000;
+
+  function renderCausality(eta) {
+    const safeBeta = Math.min(0.999999999, Math.tanh(Math.max(0, eta)));
+    const res = engine.sr.invariantInterval1D({
+      dt_s: causalDt_ms * 1e-3,
+      dx_m: causalDx_km * 1000,
+      beta: safeBeta,
+    });
+    const v = res.value;
+    causalDtLbl.textContent = `${causalDt_ms.toFixed(1)} ms`;
+    causalDxLbl.textContent = `${Math.round(causalDx_km).toLocaleString('en-US')} km`;
+    causalDtSlider.value = String(Math.round(causalDt_ms * 10));
+    causalDxSlider.value = String(Math.round(causalDx_km));
+    causalBadgeEl.innerHTML = '';
+    causalBadgeEl.appendChild(inspector.makeBadgeButton(res, 'Minkowski Spacetime Interval'));
+    causalMetricsEl.innerHTML = '';
+
+    const mkCausal = (label, valueText, subText, cls) => {
+      const box = document.createElement('div');
+      box.className = 'metric-box';
+      const top = document.createElement('div');
+      top.className = 'metric-top';
+      const lbl = document.createElement('span');
+      lbl.className = 'metric-label';
+      lbl.textContent = label;
+      top.append(lbl, inspector.makeBadgeButton(res, label));
+      const val = document.createElement('div');
+      val.className = `metric-value ${cls || ''}`;
+      val.textContent = valueText;
+      const sub = document.createElement('div');
+      sub.className = 'metric-sub';
+      sub.textContent = subText;
+      box.append(top, val, sub);
+      return box;
+    };
+
+    const classColor = v.classification === 'TIMELIKE' ? 'exact' : v.classification === 'SPACELIKE' ? 'warn' : 'sr';
+    causalMetricsEl.append(
+      mkCausal(
+        'Causality Class',
+        v.classification,
+        v.classification === 'TIMELIKE'
+          ? `Reachable at β >= ${v.requiredBetaToConnect.toFixed(3)}c`
+          : v.classification === 'SPACELIKE'
+            ? v.requiredBetaToReverseOrder > 0
+              ? `Order reverses for β > ${v.requiredBetaToReverseOrder.toFixed(3)}c`
+              : 'Pure spatial gap (Δt = 0)'
+            : 'Connected cleanly at speed c',
+        classColor,
+      ),
+      mkCausal(
+        v.classification === 'SPACELIKE' ? 'Proper Distance D0' : 'Proper Time Δτ',
+        v.classification === 'SPACELIKE'
+          ? `${(v.properDistance_m / 1000).toFixed(1)} km`
+          : `${(v.properTime_s * 1000).toFixed(2)} ms`,
+        `Boosted Δt′ = ${(v.dtPrime_s * 1000).toFixed(2)} ms${v.orderReversed ? ' (REVERSED!)' : ''}`,
+        v.orderReversed ? 'warn' : 'sr',
+      ),
+    );
+  }
 
   function formatWavelengthNm(nm) {
     if (nm >= 1e9) return `${(nm / 1e9).toExponential(2)} m`;
@@ -543,6 +635,7 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
       contractedLabel,
     });
     renderSpectrum(eta);
+    renderCausality(eta);
   }
 
   modeMeasBtn.addEventListener('click', () => {
@@ -626,6 +719,19 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
       renderSpectrum(Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0)));
     });
   });
+  causalDtSlider.addEventListener('input', () => {
+    causalDt_ms = Number(causalDtSlider.value) / 10;
+    renderCausality(Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0)));
+  });
+  causalDxSlider.addEventListener('input', () => {
+    causalDx_km = Number(causalDxSlider.value);
+    renderCausality(Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0)));
+  });
+  container.querySelector('#vel-causal-sync').addEventListener('click', () => {
+    const snap = engine.bus.getSnapshot();
+    causalDx_km = Math.max(500, Math.min(40000, Math.round((snap.distance_m || 12538000) / 1000 / 500) * 500));
+    renderCausality(Math.max(0, Math.min(MAX_ETA, snap.rapidity || 0)));
+  });
   });
   container.querySelectorAll('[data-uv]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -639,6 +745,19 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
       renderSpectrum(Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0)));
     });
   });
+  causalDtSlider.addEventListener('input', () => {
+    causalDt_ms = Number(causalDtSlider.value) / 10;
+    renderCausality(Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0)));
+  });
+  causalDxSlider.addEventListener('input', () => {
+    causalDx_km = Number(causalDxSlider.value);
+    renderCausality(Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0)));
+  });
+  container.querySelector('#vel-causal-sync').addEventListener('click', () => {
+    const snap = engine.bus.getSnapshot();
+    causalDx_km = Math.max(500, Math.min(40000, Math.round((snap.distance_m || 12538000) / 1000 / 500) * 500));
+    renderCausality(Math.max(0, Math.min(MAX_ETA, snap.rapidity || 0)));
+  });
     });
   });
   renderVelocityAddition();
@@ -647,6 +766,19 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
       restWavelength_nm = Number(btn.dataset.nm);
       renderSpectrum(Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0)));
     });
+  });
+  causalDtSlider.addEventListener('input', () => {
+    causalDt_ms = Number(causalDtSlider.value) / 10;
+    renderCausality(Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0)));
+  });
+  causalDxSlider.addEventListener('input', () => {
+    causalDx_km = Number(causalDxSlider.value);
+    renderCausality(Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0)));
+  });
+  container.querySelector('#vel-causal-sync').addEventListener('click', () => {
+    const snap = engine.bus.getSnapshot();
+    causalDx_km = Math.max(500, Math.min(40000, Math.round((snap.distance_m || 12538000) / 1000 / 500) * 500));
+    renderCausality(Math.max(0, Math.min(MAX_ETA, snap.rapidity || 0)));
   });
   container.querySelector('#vel-send-transit').addEventListener('click', () => {
     engine.bus.publish({ activeWorkspace: 'transit' });

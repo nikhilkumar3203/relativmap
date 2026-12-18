@@ -256,8 +256,20 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
       ctx.stroke();
     }
 
-    // Layer: Light-cone wavefront + vacuum light vs fiber pulse
+    // Layer: Light-cone wavefront + vacuum light vs fiber pulse + 10/20/30 ms isochrones
     if (state.layer === 'light' && state.origin && state.dest && state.arcPoints.length > 1) {
+      for (const isoMs of [10, 20, 30]) {
+        const deg = ((isoMs * 1e-3 * 299792458) / 6371000) * (180 / Math.PI);
+        const isoCircle = buildGeoCircle(state.origin.lon, state.origin.lat, deg);
+        ctx.beginPath();
+        path(isoCircle);
+        ctx.strokeStyle = 'rgba(45, 212, 191, 0.20)';
+        ctx.lineWidth = 0.85;
+        ctx.setLineDash([2, 5]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
       const tFiber = Math.max(1e-9, state.fiberDuration_s);
       const tLight = Math.max(1e-9, state.lightDuration_s);
       const lightFrac = Math.min(1, (state.pulseProgress * tFiber) / tLight);
