@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '1.5.0';
+export const MANUAL_VERSION = '1.6.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -248,6 +248,10 @@ export const MANUAL_CHAPTERS = Object.freeze([
             term: 'Kinetic Energy & K/c²',
             detail: 'Relativistic kinetic energy (2·sinh²(η/2)·m·c²) and equivalent mass-energy to illustrate why accelerating real objects near c is astronomically costly.',
           },
+          {
+            term: 'Velocity Addition (1D Combiner)',
+            detail: 'Combine ship boost u with launch speed v via Einstein’s (u + v) / (1 + uv/c²) law so combined speed never crosses c even when classical u + v exceeds c.',
+          },
         ],
       },
     ],
@@ -292,17 +296,17 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Compare Earth, Sun, White Dwarf (0.6 M☉), Neutron Star (1.4 M☉, 10 km), Sagittarius A*, M87*, OR switch to Custom BH to slide any black-hole mass from 0.5 M☉ up to 10¹⁰ M☉.',
           },
           {
-            term: 'Kerr Spin χ, Observer Radius & Horizon Tides',
-            detail: 'Slide Kerr spin χ from 0 (static) up to 0.998 (Gargantua-class) to watch outer horizon r_+ and prograde ISCO shrink inward, and inspect whether a 2 m astronaut spaghettifies outside r_s (stellar BH) or crosses safely (M87*).',
+            term: 'Kerr Spin χ, ZAMO Frame Drag & Horizon Tides',
+            detail: 'Slide Kerr spin χ from 0 (static) up to 0.998 (Gargantua-class) to watch outer horizon r_+, prograde photon ring, and ISCO shrink inward, inspect clockwise ZAMO frame-dragging ω(r) swirl inside the ergosphere, and test whether a 2 m astronaut spaghettifies outside r_s (stellar BH) or crosses safely (M87*).',
           },
         ],
       },
       {
-        heading: '3. Hafele–Keating (East, West & Polar)',
+        heading: '3. Hafele–Keating (Equator, Mid-Lat 1971 & Polar)',
         items: [
           {
-            term: 'Eastward vs Westward vs Polar Meridian',
-            detail: 'Adjust altitude and airspeed to see why flying East with Earth’s spin yields a net negative clock offset, Westward yields a strong gain, and Polar Meridian (90°) eliminates the Earth-spin cross-term cleanly at the exact midpoint.',
+            term: 'Eastward, Westward, Polar Meridian & Route Latitude φ',
+            detail: 'Adjust altitude, airspeed, and latitude φ (0° Equator up to 75°) — or tap "1971 Mid-Lat (38°N)" — to see how cos(φ) shrinks Earth’s spin cross-term onto real commercial airline bands (−59 ± 10 ns East, +273 ± 7 ns West), while Polar Meridian (90°) removes the spin bias cleanly.',
           },
           {
             term: 'USNO Reference Bands',
@@ -367,8 +371,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: '1. Voyages (Brachistochrone Mission Board)',
         items: [
           {
-            term: 'Flip-and-Burn Model',
-            detail: 'Select any of 10 cosmic targets (Moon → Andromeda Galaxy) and proper acceleration (0.1g–5.0g). Accelerates halfway and brakes halfway to stop at the destination.',
+            term: 'Flip-and-Burn Model & Ackeret Propulsion Ratios',
+            detail: 'Select any of 10 cosmic targets (Moon → Andromeda Galaxy), proper acceleration (0.1g–5.0g), and rocket exhaust drive (Ideal Photon 1.00c, Fusion 0.10c, Ion 50 km/s, Chemical 4.5 km/s) to inspect exact Earth vs Ship times and exponential fuel-to-payload mass ratios M0/Mf = exp(Δη / β_exhaust).',
           },
           {
             term: 'Save Snapshot, Export & Share Card',
@@ -376,7 +380,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Sanity Warning',
-            detail: 'All Voyages carry a HYPOTHETICAL badge: flat-SR kinematics omit propellant mass ratios, dust drag, radiation shielding, and cosmic expansion at Mly scale.',
+            detail: 'Brachistochrone journeys carry a HYPOTHETICAL badge: while kinematics and Ackeret ratios are exact in flat SR, interstellar missions omit tank mass, shielding, dust impact, and cosmic expansion.',
           },
         ],
       },
@@ -463,6 +467,15 @@ export const MANUAL_CHAPTERS = Object.freeze([
         ],
       },
       {
+        heading: 'Predict-First Field Challenges',
+        items: [
+          {
+            term: '8 Engine-Verified Intuition Tests',
+            detail: 'Predict the answer first (GPS drift, Sea-Level Geoid paradox, Andromeda stroll, Terrell sphere, Eddington deflection, Proxima rocket mass ratio, Kerr ISCO, Sgr A* horizon tides) and verify against live engine formulas. Progress saves locally.',
+          },
+        ],
+      },
+      {
         heading: 'Legend & Scientific Constants',
         items: [
           {
@@ -470,8 +483,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Quick reference legend for every badge used across the app, with an Open Manual button that jumps straight to the Tiers chapter.',
           },
           {
-            term: 'Frozen Constants Registry',
-            detail: 'Read-only SI, CODATA 2022, WGS84, IAG 2015 (W0), and IAU 2015 constants locked against accidental runtime modification.',
+            term: 'Frozen & Searchable Constants Registry',
+            detail: 'Filter read-only SI, CODATA 2022, WGS84, IAG 2015 (W0), and IAU 2015 constants live by symbol, source, or unit.',
           },
         ],
       },

@@ -51,10 +51,10 @@ test('Terrell City Corridor Grid mesh projects finite retarded coordinates and D
   assert.ok(opt.value.terrellRotation_deg > 50);
 });
 
-test('v1.5.0 Observatory gazetteer, Verify filter, UI hooks, and User Manual parity', () => {
+test('Observatory gazetteer, Verify filter, UI hooks, and User Manual parity', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.5.0');
-  assert.equal(MANUAL_VERSION, '1.5.0');
+  assert.equal(pkg.version, MANUAL_VERSION);
+  assert.match(pkg.version, /^1\.(5|[6-9]|\d{2,})\.\d+$/);
 
   const engine = createRelativEngine(loadDataBundleFromDisk());
   assert.equal(engine.gazetteer.list().length, 30);

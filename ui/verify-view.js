@@ -21,6 +21,18 @@ export function mountVerifyView(container, { engine, inspector, toast, onGazette
 
     <div class="card">
       <div class="card-header">
+        <h2 class="card-title">Predict-First Field Challenges</h2>
+        <span class="mono muted-note" id="ver-challenge-score">0/8 Mastered</span>
+      </div>
+      <ul class="guide-points">
+        <li><strong>Predict before calculating:</strong> pick your physics intuition first, then verify it live against RelativMap&rsquo;s exact engine formulas. Progress stays saved offline.</li>
+      </ul>
+      <div class="pill-row" id="ver-challenge-tabs" style="margin-bottom:8px;"></div>
+      <div id="ver-challenge-stage" class="list-stack"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
         <h2 class="card-title">Editable Home City &amp; Gazetteer</h2>
         <span class="mono muted-note" id="ver-city-count"></span>
       </div>
@@ -91,15 +103,22 @@ export function mountVerifyView(container, { engine, inspector, toast, onGazette
       <ul class="guide-points">
         <li>All physical constants below are read-only (deeply frozen at runtime) and sourced from SI, CODATA 2022, WGS84, IAG 2015, and IAU 2015.</li>
       </ul>
+      <div class="field" style="margin-bottom:8px;">
+        <input id="ver-const-filter" type="text" placeholder="Filter constants (e.g. W0, CODATA, WGS84, GM_sun)..." aria-label="Filter scientific constants" autocomplete="off" />
+      </div>
       <div id="ver-constants-list"></div>
     </div>
   `;
 
   const summaryEl = container.querySelector('#ver-summary');
   const benchList = container.querySelector('#ver-bench-list');
+  const challengeScoreEl = container.querySelector('#ver-challenge-score');
+  const challengeTabsEl = container.querySelector('#ver-challenge-tabs');
+  const challengeStageEl = container.querySelector('#ver-challenge-stage');
   const cityList = container.querySelector('#ver-city-list');
   const cityCount = container.querySelector('#ver-city-count');
   const cityFilter = container.querySelector('#ver-city-filter');
+  const constFilter = container.querySelector('#ver-const-filter');
   const form = container.querySelector('#ver-add-form');
   const formTitle = container.querySelector('#ver-form-title');
   const editIdInput = container.querySelector('#ver-edit-id');
@@ -345,31 +364,170 @@ export function mountVerifyView(container, { engine, inspector, toast, onGazette
     legendEl.appendChild(row);
   }
 
-  // Constants inspector
+  // Constants inspector (with live offline search)
   const constEl = container.querySelector('#ver-constants-list');
-  for (const [key, item] of Object.entries(engine.constants)) {
-    const row = document.createElement('div');
-    row.className = 'const-row';
-    row.innerHTML = `
-      <div>
-        <div class="mono" style="font-weight:700;">${escapeHtml(key)}</div>
-        <div class="muted-note" style="font-size:10.5px;">${escapeHtml(item.source)} (${escapeHtml(item.status)})</div>
-      </div>
-      <div class="mono" style="text-align:right;color:var(--text-secondary);">
-        ${escapeHtml(item.value)} ${escapeHtml(item.unit)}
-      </div>
-    `;
-    constEl.appendChild(row);
+  function renderConstants() {
+    const q = (constFilter?.value || '').trim().toLowerCase();
+    const entries = Object.entries(engine.constants).filter(([key, item]) => {
+      if (!q) return true;
+      return (
+        key.toLowerCase().includes(q) ||
+        String(item.source || '').toLowerCase().includes(q) ||
+        String(item.unit || '').toLowerCase().includes(q)
+      );
+    });
+    constEl.innerHTML = '';
+    for (const [key, item] of entries) {
+      const row = document.createElement('div');
+      row.className = 'const-row';
+      row.innerHTML = `
+        <div>
+          <div class="mono" style="font-weight:700;">${escapeHtml(key)}</div>
+          <div class="muted-note" style="font-size:10.5px;">${escapeHtml(item.source)} (${escapeHtml(item.status)})</div>
+        </div>
+        <div class="mono" style="text-align:right;color:var(--text-secondary);">
+          ${escapeHtml(item.value)} ${escapeHtml(item.unit)}
+        </div>
+      `;
+      constEl.appendChild(row);
+    }
+  }
+  constFilter?.addEventListener('input', renderConstants);
+
+  // Predict-First Field Challenges
+  const CHALLENGE_STORE_KEY = 'relativmap.challenge_progress.v1';
+  const allChallenges = engine.challenges.list();
+  let activeChallengeId = allChallenges[0]?.id ?? '';
+  let solvedMap = {};
+  let lastAttempt = null;
+  try {
+    const rawSaved = window.localStorage?.getItem(CHALLENGE_STORE_KEY);
+    if (rawSaved) {
+      const parsed = JSON.parse(rawSaved);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        solvedMap = parsed;
+      }
+    }
+  } catch {
+    solvedMap = {};
   }
 
-  void inspector;
+  function saveChallengeProgress() {
+    try {
+      window.localStorage?.setItem(CHALLENGE_STORE_KEY, JSON.stringify(solvedMap));
+    } catch {
+      // Non-fatal in private/read-only contexts
+    }
+  }
+
+  function renderChallenges() {
+    const masteredCount = allChallenges.filter((c) => solvedMap[c.id]).length;
+    challengeScoreEl.textContent = `${masteredCount}/${allChallenges.length} Mastered`;
+
+    challengeTabsEl.innerHTML = '';
+    for (let i = 0; i < allChallenges.length; i += 1) {
+      const c = allChallenges[i];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const solved = Boolean(solvedMap[c.id]);
+      btn.className = `pill-btn ${c.id === activeChallengeId ? 'active active-sr' : solved ? 'active-exact' : ''}`;
+      btn.textContent = `${i + 1}. ${c.category}${solved ? ' ✓' : ''}`;
+      btn.addEventListener('click', () => {
+        activeChallengeId = c.id;
+        lastAttempt = null;
+        renderChallenges();
+      });
+      challengeTabsEl.appendChild(btn);
+    }
+
+    const active = allChallenges.find((c) => c.id === activeChallengeId) ?? allChallenges[0];
+    if (!active) return;
+
+    challengeStageEl.innerHTML = '';
+    const head = document.createElement('div');
+    head.className = 'bench-row';
+    head.innerHTML = `
+      <div class="bench-top">
+        <span class="bench-title">${escapeHtml(active.title)}</span>
+        <span class="mono muted-note">${escapeHtml(active.category)}</span>
+      </div>
+      <div style="font-size:12.5px;color:var(--text-primary);margin-top:4px;line-height:1.45;">${escapeHtml(active.prompt)}</div>
+    `;
+    challengeStageEl.appendChild(head);
+
+    const choicesWrap = document.createElement('div');
+    choicesWrap.className = 'list-stack';
+    for (const ch of active.choices) {
+      const cBtn = document.createElement('button');
+      cBtn.type = 'button';
+      const isSelected = lastAttempt && lastAttempt.value.challengeId === active.id && lastAttempt.value.selectedChoiceId === ch.id;
+      const isCorrectChoice = lastAttempt && lastAttempt.value.challengeId === active.id && lastAttempt.value.correctId === ch.id;
+      cBtn.className = 'btn';
+      cBtn.style.justifyContent = 'flex-start';
+      cBtn.style.textAlign = 'left';
+      if (isSelected) {
+        cBtn.style.borderColor = lastAttempt.value.correct ? 'var(--color-exact)' : 'var(--color-warn)';
+      } else if (isCorrectChoice) {
+        cBtn.style.borderColor = 'var(--color-exact)';
+      }
+      cBtn.textContent = ch.label;
+      cBtn.addEventListener('click', () => {
+        lastAttempt = engine.challenges.evaluateAttempt(active.id, ch.id);
+        if (lastAttempt.value.correct) {
+          solvedMap[active.id] = true;
+          saveChallengeProgress();
+        }
+        renderChallenges();
+      });
+      choicesWrap.appendChild(cBtn);
+    }
+    challengeStageEl.appendChild(choicesWrap);
+
+    if (lastAttempt && lastAttempt.value.challengeId === active.id) {
+      const v = lastAttempt.value;
+      const feedback = document.createElement('div');
+      feedback.className = `callout ${v.correct ? 'exact' : 'warn'}`;
+      const badgeWrap = document.createElement('div');
+      badgeWrap.style.marginTop = '8px';
+      badgeWrap.style.display = 'flex';
+      badgeWrap.style.gap = '8px';
+      badgeWrap.style.flexWrap = 'wrap';
+      badgeWrap.style.alignItems = 'center';
+      badgeWrap.appendChild(inspector.makeBadgeButton(lastAttempt, active.title));
+
+      const nextIdx = (allChallenges.findIndex((c) => c.id === active.id) + 1) % allChallenges.length;
+      const nextBtn = document.createElement('button');
+      nextBtn.type = 'button';
+      nextBtn.className = 'btn btn-sm btn-primary';
+      nextBtn.textContent = 'Next Challenge →';
+      nextBtn.addEventListener('click', () => {
+        activeChallengeId = allChallenges[nextIdx].id;
+        lastAttempt = null;
+        renderChallenges();
+      });
+      badgeWrap.appendChild(nextBtn);
+
+      feedback.innerHTML = `
+        <strong>${v.correct ? 'VERIFIED CORRECT' : 'NOT QUITE — CHECK ENGINE PROOF'}:</strong>
+        <div class="mono" style="margin-top:4px;font-size:11.5px;">${escapeHtml(v.computedSummary)}</div>
+        <div style="margin-top:6px;line-height:1.45;">${escapeHtml(v.explanation)}</div>
+      `;
+      feedback.appendChild(badgeWrap);
+      challengeStageEl.appendChild(feedback);
+    }
+  }
+
   renderBenchmarks();
+  renderChallenges();
   renderCities();
+  renderConstants();
 
   return {
     onShow() {
       renderBenchmarks();
+      renderChallenges();
       renderCities();
+      renderConstants();
     },
   };
 }

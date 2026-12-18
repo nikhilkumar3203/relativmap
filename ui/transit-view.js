@@ -53,7 +53,29 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   let activeSub = 'voyages';
   let selectedDestId = 'proxima-centauri';
   let accelG = 1.0;
+  let selectedDriveId = 'photon';
   let twinDistLy = 4.0;
+
+  const DRIVES = [
+    { id: 'photon', name: 'Ideal Photon / Antimatter (1.00c)', factorC: 1.0 },
+    { id: 'fusion', name: 'Ideal Fusion (0.10c)', factorC: 0.1 },
+    { id: 'ion', name: 'Ion Thruster (50 km/s)', speed_ms: 50000 },
+    { id: 'chem', name: 'Chemical Rocket (4.5 km/s)', speed_ms: 4500 },
+  ];
+
+  function getDriveSpeedMs(drive) {
+    return drive.factorC ? drive.factorC * engine.constants.c.value : drive.speed_ms;
+  }
+
+  function formatMassRatioValue(val) {
+    if (val.massRatio !== null && val.massRatio < 1e4) {
+      return `${val.massRatio.toFixed(2)} : 1`;
+    }
+    if (val.massRatio !== null) {
+      return `${val.massRatio.toExponential(2)} : 1`;
+    }
+    return `10^${val.log10MassRatio >= 1000 ? Math.round(val.log10MassRatio).toLocaleString('en-US') : val.log10MassRatio.toFixed(1)} : 1`;
+  }
   let twinBeta = 0.8;
   let twinProgress = 0.45;
   let pingMode = 'mars'; // 'mars' | 'moon'
@@ -99,6 +121,10 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
           <input id="tv-accel" type="range" min="1" max="50" step="1" value="10" />
         </div>
       </div>
+      <div class="field" style="margin-top:8px;">
+        <label for="tv-drive">Propulsion Exhaust (Ackeret Rocket Ratio M<sub>0</sub>/M<sub>f</sub>)</label>
+        <select id="tv-drive"></select>
+      </div>
       <div class="metric-grid" id="tv-metrics" style="margin-top:10px;"></div>
       <div class="callout warn" id="tv-callout" style="margin-top:10px;"></div>
       <div class="btn-row" style="margin-top:10px;">
@@ -106,6 +132,15 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
         <button type="button" class="btn btn-sr" id="tv-export-card">Export 1080×1920 Card</button>
         <button type="button" class="btn" id="tv-share-card">Share / Preview</button>
       </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Propulsion Exhaust Comparison (M<sub>0</sub>/M<sub>f</sub>)</h2>
+      </div>
+      <ul class="guide-points">
+        <li><strong>Same 2-stage flip-and-burn trip across 4 engines:</strong> notice how slow exhaust speeds (<span class="mono">4.5 km/s</span> chemical) explode exponentially via <span class="mono">exp(&Delta;&eta;/&beta;<sub>e</sub>)</span>!</li>
+      </ul>
+      <div class="list-stack" id="tv-propulsion-list"></div>
     </div>
     <div class="card">
       <div class="card-header">
@@ -117,12 +152,16 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
 
   const tvDestSel = voyagesEl.querySelector('#tv-dest');
   const tvAccelInput = voyagesEl.querySelector('#tv-accel');
+  const tvDriveSel = voyagesEl.querySelector('#tv-drive');
   tvDestSel.innerHTML = engine.cosmicBodies.destinations
     .map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.name)}</option>`)
     .join('');
   tvDestSel.value = selectedDestId;
+  tvDriveSel.innerHTML = DRIVES.map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.name)}</option>`).join('');
+  tvDriveSel.value = selectedDriveId;
   tvDestSel.addEventListener('change', () => { selectedDestId = tvDestSel.value; renderVoyages(); });
   tvAccelInput.addEventListener('input', () => { accelG = Number(tvAccelInput.value) / 10; renderVoyages(); });
+  tvDriveSel.addEventListener('change', () => { selectedDriveId = tvDriveSel.value; renderVoyages(); });
 
   function getSelectedVoyageData() {
     const dest = engine.cosmicBodies.destinations.find((d) => d.id === selectedDestId) ?? engine.cosmicBodies.destinations[0];
@@ -130,7 +169,9 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     const brach = engine.journeys.brachistochroneJourney(dest.distance_m, accel_ms2);
     const light = engine.journeys.lightTravelTime(dest.distance_m);
     const eq = engine.journeys.energyEquivalency(brach.value.peakKineticEnergyPerKg_J);
-    return { dest, brach, light, eq };
+    const drive = DRIVES.find((d) => d.id === selectedDriveId) ?? DRIVES[0];
+    const rocket = engine.journeys.relativisticRocketRatio(2 * brach.value.peakRapidity, getDriveSpeedMs(drive));
+    return { dest, brach, light, eq, drive, rocket };
   }
 
   voyagesEl.querySelector('#tv-save-btn').addEventListener('click', async () => {
@@ -184,7 +225,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   voyagesEl.querySelector('#tv-share-card').addEventListener('click', () => buildAndExportCard({ preferPreview: true }));
 
   function renderVoyages() {
-    const { dest, brach, light, eq } = getSelectedVoyageData();
+    const { dest, brach, light, eq, drive, rocket } = getSelectedVoyageData();
     const accel_ms2 = accelG * engine.constants.g0.value;
 
     voyagesEl.querySelector('#tv-accel-lbl').textContent = `${accelG.toFixed(2)} g`;
@@ -198,9 +239,32 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       makeMetricCard('Earth Time', engine.units.formatDuration(brach.value.coordTime_s), `Light only: ${engine.units.formatDuration(light.value)}`, '', brach),
       makeMetricCard('Ship Time (τ)', engine.units.formatDuration(brach.value.properTime_s), 'Constant flip-and-burn', 'exact', brach),
       makeMetricCard('Peak Speed', engine.units.formatBetaFromRapidity(brach.value.peakRapidity), `γ_peak = ${brach.value.peakGamma >= 1e4 ? brach.value.peakGamma.toExponential(2) : brach.value.peakGamma.toFixed(3)}`, 'sr', brach),
+      makeMetricCard('Mass Ratio M0/Mf', formatMassRatioValue(rocket.value), drive.name, rocket.value.log10MassRatio > 3 ? 'warn' : 'sr', rocket),
       makeMetricCard('Energy / kg', `${brach.value.peakKineticEnergyPerKg_J.toExponential(2)} J`, `${eq.value.tonnesTNT >= 1e6 ? `${(eq.value.tonnesTNT / 1e6).toExponential(2)} Mt` : `${eq.value.tonnesTNT.toExponential(2)} t`} TNT/kg`, 'warn', eq),
     );
-    voyagesEl.querySelector('#tv-callout').innerHTML = `<strong>Sanity Check:</strong> Kinematics are exact in flat SR, yet reaching <span class="mono">peak γ = ${brach.value.peakGamma >= 1e4 ? brach.value.peakGamma.toExponential(2) : brach.value.peakGamma.toFixed(2)}</span> ignores rocket propellant ratios, interstellar dust impacts, and cosmic expansion at Mly scale.`;
+    voyagesEl.querySelector('#tv-callout').innerHTML = `<strong>Propulsion &amp; Energy Reality:</strong> Ideal flip-and-burn takes <span class="mono">Δη = ${(2 * brach.value.peakRapidity).toFixed(2)}</span>; with <span class="mono">${escapeHtml(drive.name)}</span>, fuel-to-payload ratio hits <span class="mono">${escapeHtml(formatMassRatioValue(rocket.value))}</span> (omits tank mass &amp; interstellar dust impacts).`;
+
+    const propListEl = voyagesEl.querySelector('#tv-propulsion-list');
+    propListEl.innerHTML = '';
+    for (const d of DRIVES) {
+      const rRes = engine.journeys.relativisticRocketRatio(2 * brach.value.peakRapidity, getDriveSpeedMs(d));
+      const row = document.createElement('div');
+      row.className = 'bench-row';
+      row.style.cursor = 'pointer';
+      row.addEventListener('click', () => {
+        selectedDriveId = d.id;
+        tvDriveSel.value = d.id;
+        renderVoyages();
+      });
+      row.innerHTML = `
+        <div class="bench-top">
+          <span class="bench-title">${escapeHtml(d.name)}</span>
+          <span class="mono" style="font-size:11px;color:${d.id === selectedDriveId ? 'var(--color-sr)' : rRes.value.log10MassRatio > 4 ? 'var(--color-warn)' : 'var(--color-exact)'};">${escapeHtml(formatMassRatioValue(rRes.value))}</span>
+        </div>
+        <div class="muted-note mono">Exhaust: ${(rRes.value.betaExhaust * 100).toExponential(2)}% c · Propellant fraction: ${(rRes.value.propellantFraction * 100).toFixed(rRes.value.propellantFraction > 0.999 ? 4 : 1)}%</div>
+      `;
+      propListEl.appendChild(row);
+    }
 
     const listEl = voyagesEl.querySelector('#tv-all-list');
     listEl.innerHTML = '';

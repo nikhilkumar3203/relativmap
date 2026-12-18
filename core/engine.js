@@ -13,6 +13,7 @@ import { createJourneysModule } from './physics/journeys.js';
 import { createTerrellModule } from './physics/terrell.js';
 import { createLensingModule } from './physics/lensing.js';
 import { createOrbitsModule } from './physics/orbits.js';
+import { createChallengesModule } from './physics/challenges.js';
 import { createGeodesicsModule } from './geo/geodesics.js';
 import { createGazetteerStore } from './gazetteer.js';
 import { createExperimentBus } from './bus.js';
@@ -44,6 +45,8 @@ export function createRelativEngine(dataBundle, options = {}) {
     ...(options.initialContext ?? {}),
   });
 
+  const challenges = createChallengesModule(() => engine);
+
   const engine = {
     constants,
     cosmicBodies,
@@ -53,6 +56,7 @@ export function createRelativEngine(dataBundle, options = {}) {
     terrell,
     lensing,
     orbits,
+    challenges,
     geo,
     gazetteer,
     bus,

@@ -176,6 +176,52 @@ export function createJourneysModule(constants, srModule) {
     });
   }
 
+  /**
+   * Exact Special-Relativistic Ackeret rocket mass ratio M0 / Mf = exp(Delta_eta / beta_exhaust).
+   * Keeps finite log10MassRatio even when chemical/ion drives exceed Float64 exp() limits.
+   */
+  function relativisticRocketRatio(totalDeltaEta, exhaustSpeed_ms = c) {
+    assertNonNegative(totalDeltaEta, 'totalDeltaEta');
+    assertPositive(exhaustSpeed_ms, 'exhaustSpeed_ms');
+    if (exhaustSpeed_ms > c) {
+      throw new PhysicsValidationError(
+        'SUPERLUMINAL_EXHAUST',
+        `exhaustSpeed_ms must satisfy 0 < v_exhaust <= c (received ${exhaustSpeed_ms})`,
+        { field: 'exhaustSpeed_ms', value: exhaustSpeed_ms, max: c },
+      );
+    }
+
+    const betaExhaust = exhaustSpeed_ms / c;
+    const lnMassRatio = totalDeltaEta / betaExhaust;
+    const log10MassRatio = lnMassRatio / Math.LN10;
+    const massRatio = log10MassRatio <= 15 ? Math.exp(lnMassRatio) : null;
+    const propellantFraction =
+      lnMassRatio < 1e-7
+        ? -Math.expm1(-lnMassRatio)
+        : lnMassRatio <= 36
+          ? 1 - Math.exp(-lnMassRatio)
+          : 1;
+
+    return createScienceResult({
+      value: {
+        totalDeltaEta,
+        exhaustSpeed_ms,
+        betaExhaust,
+        lnMassRatio,
+        log10MassRatio,
+        massRatio,
+        propellantFraction,
+      },
+      unit: 'dimensionless',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      model: 'sr-ackeret-rocket-mass-ratio',
+      validRange: '0 < v_exhaust <= c, ideal single-stage zero-loss reaction drive in flat SR',
+      approximationNote: 'Assumes 100% exhaust conversion efficiency, zero dry-tank penalty, and zero interstellar drag.',
+      sourceRef: 'Ackeret (1946), Helv. Phys. Acta 19, 103',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
   return Object.freeze({
     constantSpeedJourney,
     brachistochroneJourney,
@@ -183,5 +229,6 @@ export function createJourneysModule(constants, srModule) {
     lightTravelTime,
     fiberTravelTime,
     energyEquivalency,
+    relativisticRocketRatio,
   });
 }

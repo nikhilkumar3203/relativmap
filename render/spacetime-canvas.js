@@ -30,6 +30,7 @@ export function createSpacetimeRenderer(canvas) {
     spinChi: 0,
     rPlusOverRs: 1.0,
     progradeIscoOverRs: 3.0,
+    progradePhotonOverRs: 1.5,
   };
   let hkState = {
     direction: 'east',
@@ -39,6 +40,7 @@ export function createSpacetimeRenderer(canvas) {
     netNs: -88.8,
     observedNs: -59,
     observedErrNs: 10,
+    latitudeDeg: 0,
   };
 
   function resize() {
@@ -207,10 +209,11 @@ export function createSpacetimeRenderer(canvas) {
     ctx.font = '600 10px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
     ctx.textAlign = 'left';
+    const latTag = hkState.latitudeDeg && hkState.latitudeDeg > 0 ? ` @ ${hkState.latitudeDeg.toFixed(0)}°N` : ' IDEALIZED EQUATORIAL';
     ctx.fillText(
       hkState.direction === 'polar'
         ? `POLAR MERIDIAN LAP  ·  NO SPIN CROSS-TERM (${hkState.lapHours.toFixed(1)} h)`
-        : `HAFELE-KEATING ${hkState.direction.toUpperCase()}  ·  IDEALIZED EQUATORIAL LAP (${hkState.lapHours.toFixed(1)} h)`,
+        : `HAFELE-KEATING ${hkState.direction.toUpperCase()}  · ${latTag} (${hkState.lapHours.toFixed(1)} h)`,
       12,
       17,
     );
@@ -315,14 +318,15 @@ export function createSpacetimeRenderer(canvas) {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Photon sphere (1.5 r_s static ref)
-    ctx.strokeStyle = '#38BDF8';
-    ctx.lineWidth = 1.2;
+    // Prograde photon orbit ring (shrinks from 1.5 r_s down toward 0.5 r_s as spinChi -> 1)
+    const photonOverRs = shadowState.progradePhotonOverRs ?? 1.5;
+    ctx.strokeStyle = shadowState.spinChi > 0.01 ? '#2DD4BF' : '#38BDF8';
+    ctx.lineWidth = 1.25;
     ctx.beginPath();
-    ctx.arc(cx, cy, 1.5 * pxPerRs, 0, Math.PI * 2);
+    ctx.arc(cx, cy, Math.max(3, photonOverRs * pxPerRs), 0, Math.PI * 2);
     ctx.stroke();
 
-    // Equatorial ergosphere (r_s = 2*rg) & Kerr horizon r_+ (shrinks inside ergosphere when spinChi > 0)
+    // Equatorial ergosphere (r_s = 2*rg), Kerr horizon r_+, and prograde ZAMO swirl vectors
     const rPlusOverRs = shadowState.rPlusOverRs ?? 1.0;
     if (shadowState.spinChi > 0.01) {
       ctx.strokeStyle = '#F59E0B';
@@ -332,6 +336,30 @@ export function createSpacetimeRenderer(canvas) {
       ctx.arc(cx, cy, Math.max(4, 1.0 * pxPerRs), 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
+
+      // Draw 4 prograde ZAMO frame-dragging curved arcs just outside r_+
+      const swirlR = Math.max(5, ((rPlusOverRs + 1.0) * 0.5) * pxPerRs);
+      const sweep = 0.25 + shadowState.spinChi * 0.65;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+      ctx.lineWidth = 1.5;
+      for (let k = 0; k < 4; k += 1) {
+        const a0 = (k * Math.PI) / 2 + 0.15;
+        const a1 = a0 + sweep;
+        ctx.beginPath();
+        ctx.arc(cx, cy, swirlR, a0, a1);
+        ctx.stroke();
+        const tipX = cx + swirlR * Math.cos(a1);
+        const tipY = cy + swirlR * Math.sin(a1);
+        const tx = -Math.sin(a1);
+        const ty = Math.cos(a1);
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.9)';
+        ctx.beginPath();
+        ctx.moveTo(tipX, tipY);
+        ctx.lineTo(tipX - tx * 5 + ty * 2.5, tipY - ty * 5 - tx * 2.5);
+        ctx.lineTo(tipX - tx * 5 - ty * 2.5, tipY - ty * 5 + tx * 2.5);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
     ctx.fillStyle = '#04060A';
     ctx.strokeStyle = '#F59E0B';

@@ -126,6 +126,32 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
             <button type="button" class="btn btn-primary" id="vel-export-card">Export 1080×1920 Card</button>
           </div>
         </div>
+
+        <div class="card" id="vel-add-card">
+          <div class="card-header">
+            <h2 class="card-title">Relativistic Velocity Addition (1D)</h2>
+            <span id="vel-add-badge"></span>
+          </div>
+          <ul class="guide-points">
+            <li><strong>Why velocities never pass c:</strong> launch probe <span class="mono">v</span> inside ship <span class="mono">u</span> — Einstein&rsquo;s formula <span class="mono">(u+v)/(1+uv/c&sup2;)</span> always keeps <span class="mono">|w| &lt; c</span> even when Galilean <span class="mono">u+v</span> exceeds <span class="mono">c</span>!</li>
+          </ul>
+          <div class="field-grid">
+            <div class="field">
+              <label for="vel-add-u">Ship Boost u: <span id="vel-add-u-lbl" class="mono">+0.800c</span></label>
+              <input id="vel-add-u" type="range" min="-990" max="990" step="10" value="800" />
+            </div>
+            <div class="field">
+              <label for="vel-add-v">Probe Launch v: <span id="vel-add-v-lbl" class="mono">+0.800c</span></label>
+              <input id="vel-add-v" type="range" min="-990" max="990" step="10" value="800" />
+            </div>
+          </div>
+          <div class="pill-row" style="margin-top:8px;">
+            <button type="button" class="pill-btn" id="vel-add-sync">Set u = Active β</button>
+            <button type="button" class="pill-btn" data-uv="0.8,0.8">0.8c + 0.8c</button>
+            <button type="button" class="pill-btn" data-uv="0.9,-0.9">0.9c &minus; 0.9c</button>
+          </div>
+          <div class="metric-grid" id="vel-add-metrics" style="margin-top:10px;"></div>
+        </div>
       </div>
     </div>
   `;
@@ -153,6 +179,49 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   const baselineSel = container.querySelector('#vel-baseline');
   const massSel = container.querySelector('#vel-mass');
   const metricsEl = container.querySelector('#vel-metrics');
+  const addUSlider = container.querySelector('#vel-add-u');
+  const addVSlider = container.querySelector('#vel-add-v');
+  const addULbl = container.querySelector('#vel-add-u-lbl');
+  const addVLbl = container.querySelector('#vel-add-v-lbl');
+  const addMetricsEl = container.querySelector('#vel-add-metrics');
+  const addBadgeEl = container.querySelector('#vel-add-badge');
+  let addU = 0.8;
+  let addV = 0.8;
+
+  function renderVelocityAddition() {
+    const res = engine.sr.velocityAddition1D(addU, addV);
+    const { beta: combinedBeta, galileanBeta: classicalSum } = res.value;
+    addULbl.textContent = `${addU >= 0 ? '+' : ''}${addU.toFixed(3)}c`;
+    addVLbl.textContent = `${addV >= 0 ? '+' : ''}${addV.toFixed(3)}c`;
+    addUSlider.value = String(Math.round(addU * 1000));
+    addVSlider.value = String(Math.round(addV * 1000));
+    addBadgeEl.innerHTML = '';
+    addBadgeEl.appendChild(inspector.makeBadgeButton(res, 'Relativistic Velocity Addition (1D)'));
+    addMetricsEl.innerHTML = '';
+    const galExceeds = Math.abs(classicalSum) >= 1;
+    const mk = (label, valueText, subText, cls) => {
+      const box = document.createElement('div');
+      box.className = 'metric-box';
+      const top = document.createElement('div');
+      top.className = 'metric-top';
+      const lbl = document.createElement('span');
+      lbl.className = 'metric-label';
+      lbl.textContent = label;
+      top.append(lbl, inspector.makeBadgeButton(res, label));
+      const val = document.createElement('div');
+      val.className = `metric-value ${cls || ''}`;
+      val.textContent = valueText;
+      const sub = document.createElement('div');
+      sub.className = 'metric-sub';
+      sub.textContent = subText;
+      box.append(top, val, sub);
+      return box;
+    };
+    addMetricsEl.append(
+      mk('Relativistic Sum w', `${combinedBeta >= 0 ? '+' : ''}${combinedBeta.toFixed(5)}c`, `|w| always < c (η_w = ${Math.atanh(combinedBeta).toFixed(3)})`, 'exact'),
+      mk('Classical Galilean (u+v)', `${classicalSum >= 0 ? '+' : ''}${classicalSum.toFixed(3)}c`, galExceeds ? 'Naive sum breaks causality!' : 'Agrees cleanly at low β', galExceeds ? 'warn' : ''),
+    );
+  }
 
   const renderer = createVelocityRenderer(canvas);
   const terrellRenderer = createTerrellRenderer(terrellCanvas, engine.terrell);
@@ -487,6 +556,22 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
 
   baselineSel.addEventListener('change', update);
   massSel.addEventListener('change', update);
+  addUSlider.addEventListener('input', () => { addU = Number(addUSlider.value) / 1000; renderVelocityAddition(); });
+  addVSlider.addEventListener('input', () => { addV = Number(addVSlider.value) / 1000; renderVelocityAddition(); });
+  container.querySelector('#vel-add-sync').addEventListener('click', () => {
+    const curBeta = engine.sr.betaFromRapidity(engine.bus.getSnapshot().rapidity || 0).value.beta;
+    addU = Math.min(0.99, Math.round(curBeta * 1000) / 1000);
+    renderVelocityAddition();
+  });
+  container.querySelectorAll('[data-uv]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const [u, v] = btn.dataset.uv.split(',').map(Number);
+      addU = u;
+      addV = v;
+      renderVelocityAddition();
+    });
+  });
+  renderVelocityAddition();
   container.querySelector('#vel-send-transit').addEventListener('click', () => {
     engine.bus.publish({ activeWorkspace: 'transit' });
   });

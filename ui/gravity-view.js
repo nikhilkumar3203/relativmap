@@ -153,6 +153,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   let hkDirection = 'east';
   let hkAltitude_m = 10000;
   let hkAirspeed_ms = 250;
+  let hkLatitude_deg = 0;
   let muonHeight_m = 1917;
   let muonBeta = 0.994;
 
@@ -468,6 +469,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     const shadowRes = engine.gr.shadowCriticalImpactParameter(rs_m);
     const flammRes = engine.gr.flammEmbeddingZ(r_m, rs_m);
     const kerrRes = engine.gr.kerrBlackHoleProfile(body.gm_m3s2, spinChi);
+    const zamoRes = engine.gr.kerrFrameDraggingAtRadius(body.gm_m3s2, spinChi, Math.max(r_m, kerrRes.value.rPlus_m));
     const tideRes = engine.gr.tidalAccelerationAtRadius(body.gm_m3s2, r_m, 2.0);
     const dOpts = { auM: engine.constants.AU.value, lyM: engine.constants.ly.value };
     const scaleRef = getShadowScaleReference(body.id, rs_m, engine.constants);
@@ -494,6 +496,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         spinChi,
         rPlusOverRs: kerrRes.value.rPlusFactor / 2,
         progradeIscoOverRs: kerrRes.value.progradeIscoFactor / 2,
+        progradePhotonOverRs: kerrRes.value.progradePhotonFactor / 2,
       });
     } else {
       flammRenderer.setFlamm({ bodyName: body.name, rRatio, dtauOverDt: clockRes.value.dtauOverDt, surfaceRatio });
@@ -523,7 +526,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     calloutEl.className = `callout ${spacetimeVisualMode === 'shadow' ? 'warn' : 'gr'}`;
     calloutEl.innerHTML =
       spacetimeVisualMode === 'shadow'
-        ? `<strong>Scale Comparison Only (Hypothetical):</strong> ${escapeHtml(SCALE_COMPARISONS[body.id] ?? '')}<br /><em>Shows geometric sizes side-by-side (<span class="mono">${escapeHtml(scaleRef.refLabel)}</span>) — does <strong>not</strong> imply Earth or the Sun can collapse.</em>`
+        ? `<strong>Scale Comparison Only (Hypothetical):</strong> ${escapeHtml(SCALE_COMPARISONS[body.id] ?? '')}<br /><em>Shows geometric sizes side-by-side (<span class="mono">${escapeHtml(scaleRef.refLabel)}</span>)${spinChi > 0 ? ' with clockwise ZAMO frame-drag swirl arcs' : ''} — does <strong>not</strong> imply Earth or the Sun can collapse.</em>`
         : `<strong>Scale &amp; Tides:</strong> ${escapeHtml(SCALE_COMPARISONS[body.id] ?? '')}<br /><em>2 m astronaut radial tide at horizon: <strong>${tideRes.value.spaghettifiesOutsideHorizon ? 'SPAGHETTIFIES OUTSIDE r_s' : 'GENTLE AT HORIZON (crosses safely!)'}</strong> (${tideRes.value.horizonTidal_g.toExponential(2)} g).</em>`;
 
     const metrics = spacetimeControls.querySelector('#st-metrics');
@@ -540,9 +543,18 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       makeMetricCard(
         'Prograde ISCO',
         engine.units.formatDistance(kerrRes.value.progradeIsco_m, dOpts),
-        `Static 3.0 r_s -> ${(kerrRes.value.progradeIscoFactor / 2).toFixed(3)} r_s`,
+        `Photon r_ph+: ${(kerrRes.value.progradePhotonFactor / 2).toFixed(3)} r_s`,
         'sr',
         kerrRes,
+      ),
+      makeMetricCard(
+        'ZAMO Frame Drag ω',
+        spinChi === 0 ? '0 rad/s' : `${zamoRes.value.omegaZamo_rads.toExponential(2)} rad/s`,
+        spinChi === 0
+          ? 'No spin -> zero drag'
+          : `v_drag = ${(zamoRes.value.zamoTangentialOverC * 100).toFixed(2)}% c @ r`,
+        spinChi > 0 ? 'sr' : '',
+        zamoRes,
       ),
       makeMetricCard(
         '2 m Tidal Pull @ r',
@@ -564,12 +576,13 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       </div>
       <ul class="guide-points">
         <li><strong>East vs West vs Polar:</strong> Eastward flies with Earth spin (net negative!); Westward flies against spin (+ gain); <strong>Polar</strong> cancels spin cross-term cleanly at the exact midpoint.</li>
-        <li><strong>Reading the chart:</strong> East/West show the shaded teal 1971 USNO observation band for comparison.</li>
+        <li><strong>Flight Latitude (&phi;):</strong> moving off the Equator shrinks spin speed by <span class="mono">cos(&phi;)</span> and track circumference — tap <strong>1971 Mid-Lat (38&deg;N)</strong> to match real commercial airliners!</li>
       </ul>
       <div class="pill-row">
         <button type="button" class="pill-btn" id="hk-east">Eastward (+ spin)</button>
         <button type="button" class="pill-btn" id="hk-polar">Polar Meridian (90&deg;)</button>
         <button type="button" class="pill-btn" id="hk-west">Westward (&minus; spin)</button>
+        <button type="button" class="pill-btn" id="hk-1971-preset">1971 Mid-Lat (38&deg;N)</button>
       </div>
       <div class="field-grid" style="margin-top:10px;">
         <div class="field">
@@ -581,40 +594,92 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
           <input id="hk-spd" type="range" min="150" max="600" step="10" value="${hkAirspeed_ms}" />
         </div>
       </div>
+      <div class="field" style="margin-top:8px;">
+        <label for="hk-lat">Route Latitude &phi;: <span id="hk-lat-lbl" class="mono">0&deg; (Equator)</span></label>
+        <input id="hk-lat" type="range" min="0" max="75" step="1" value="${hkLatitude_deg}" />
+      </div>
       <div class="metric-grid" id="hk-metrics" style="margin-top:10px;"></div>
       <div class="callout" style="margin-top:10px;">
-        <strong>1971 Actual Flight Reference:</strong> Eastward observed <span class="mono">-59 &plusmn; 10 ns</span> (pred. <span class="mono">-40 &plusmn; 23</span>); Westward observed <span class="mono">+273 &plusmn; 7 ns</span> (pred. <span class="mono">+275 &plusmn; 21</span>). Real commercial routes varied latitude and altitude, so our single equatorial lap checks sign and order of magnitude only.
+        <strong>1971 Actual Flight Reference:</strong> Eastward observed <span class="mono">-59 &plusmn; 10 ns</span> (pred. <span class="mono">-40 &plusmn; 23</span>); Westward observed <span class="mono">+273 &plusmn; 7 ns</span> (pred. <span class="mono">+275 &plusmn; 21</span>). Real commercial routes flew mid-latitude paths around <span class="mono">35&deg;&ndash;45&deg; N</span>.
       </div>
     </div>
   `;
   const hkAlt = hkControls.querySelector('#hk-alt');
   const hkSpd = hkControls.querySelector('#hk-spd');
+  const hkLat = hkControls.querySelector('#hk-lat');
   hkControls.querySelector('#hk-east').addEventListener('click', () => { hkDirection = 'east'; renderHk(); });
   hkControls.querySelector('#hk-polar').addEventListener('click', () => { hkDirection = 'polar'; renderHk(); });
   hkControls.querySelector('#hk-west').addEventListener('click', () => { hkDirection = 'west'; renderHk(); });
+  hkControls.querySelector('#hk-1971-preset').addEventListener('click', () => {
+    hkLatitude_deg = 38;
+    hkAltitude_m = 9500;
+    hkAirspeed_ms = 230;
+    hkLat.value = '38';
+    hkAlt.value = '9500';
+    hkSpd.value = '230';
+    renderHk();
+  });
   hkAlt.addEventListener('input', () => { hkAltitude_m = Number(hkAlt.value); renderHk(); });
   hkSpd.addEventListener('input', () => { hkAirspeed_ms = Number(hkSpd.value); renderHk(); });
+  hkLat.addEventListener('input', () => { hkLatitude_deg = Number(hkLat.value); renderHk(); });
+
+  function computeHkResult() {
+    if (hkLatitude_deg > 0) {
+      const rFlight = engine.constants.R_earth_eq.value + hkAltitude_m;
+      const circScale = hkDirection === 'polar' ? 1 : Math.cos((hkLatitude_deg * Math.PI) / 180);
+      const lapDist = Math.max(1000, 2 * Math.PI * rFlight * circScale);
+      const duration_s = lapDist / hkAirspeed_ms;
+      const heading_deg = hkDirection === 'east' ? 90 : hkDirection === 'west' ? 270 : 0;
+      const multi = engine.gr.hafeleKeatingMultiLeg([
+        {
+          label: `${hkLatitude_deg}°N ${hkDirection}`,
+          altitude_m: hkAltitude_m,
+          airspeed_ms: hkAirspeed_ms,
+          latitude_deg: hkLatitude_deg,
+          heading_deg,
+          duration_s,
+        },
+      ]);
+      return {
+        res: multi,
+        lapTime_s: multi.value.totalDuration_s,
+        grNs: multi.value.grNs,
+        srNs: multi.value.srNs,
+        netNs: multi.value.netNs,
+      };
+    }
+    const res = engine.gr.hafeleKeatingIdealized({ altitude_m: hkAltitude_m, airspeed_ms: hkAirspeed_ms, direction: hkDirection });
+    return {
+      res,
+      lapTime_s: res.value.lapTime_s,
+      grNs: res.value.grNs,
+      srNs: res.value.srNs,
+      netNs: res.value.netNs,
+    };
+  }
 
   function renderHk() {
-    const res = engine.gr.hafeleKeatingIdealized({ altitude_m: hkAltitude_m, airspeed_ms: hkAirspeed_ms, direction: hkDirection });
+    const { res, lapTime_s, grNs, srNs, netNs } = computeHkResult();
     const observedNs = hkDirection === 'east' ? -59 : hkDirection === 'west' ? 273 : null;
     const observedErrNs = hkDirection === 'east' ? 10 : hkDirection === 'west' ? 7 : null;
 
-    hkRenderer.setHafeleKeating({ direction: hkDirection, lapHours: res.value.lapTime_s / 3600, grNs: res.value.grNs, srNs: res.value.srNs, netNs: res.value.netNs, observedNs, observedErrNs });
+    hkRenderer.setHafeleKeating({ direction: hkDirection, lapHours: lapTime_s / 3600, grNs, srNs, netNs, observedNs, observedErrNs, latitudeDeg: hkLatitude_deg });
     hkControls.querySelector('#hk-east').className = `pill-btn ${hkDirection === 'east' ? 'active active-warn' : ''}`;
     hkControls.querySelector('#hk-polar').className = `pill-btn ${hkDirection === 'polar' ? 'active active-sr' : ''}`;
     hkControls.querySelector('#hk-west').className = `pill-btn ${hkDirection === 'west' ? 'active active-exact' : ''}`;
+    hkControls.querySelector('#hk-1971-preset').className = `pill-btn ${hkLatitude_deg === 38 && hkAltitude_m === 9500 ? 'active active-gr' : ''}`;
     hkControls.querySelector('#hk-alt-lbl').textContent = `${(hkAltitude_m / 1000).toFixed(1)} km`;
     hkControls.querySelector('#hk-spd-lbl').textContent = `${hkAirspeed_ms} m/s`;
+    hkControls.querySelector('#hk-lat-lbl').textContent = hkLatitude_deg === 0 ? '0° (Equator)' : `${hkLatitude_deg}°N (spin x${Math.cos((hkLatitude_deg * Math.PI) / 180).toFixed(2)})`;
     const badgeSlot = hkControls.querySelector('#hk-badge');
     badgeSlot.innerHTML = '';
-    badgeSlot.appendChild(inspector.makeBadgeButton(res, 'Hafele-Keating Idealized Model'));
+    badgeSlot.appendChild(inspector.makeBadgeButton(res, hkLatitude_deg > 0 ? 'Hafele-Keating Multi-Leg Model' : 'Hafele-Keating Idealized Model'));
     const metrics = hkControls.querySelector('#hk-metrics');
     metrics.innerHTML = '';
     metrics.append(
-      makeMetricCard('GR Altitude Gain', `+${res.value.grNs.toFixed(1)} ns`, 'Height speedup (all routes)', 'gr', res),
-      makeMetricCard('SR Velocity Term', `${res.value.srNs >= 0 ? '+' : ''}${res.value.srNs.toFixed(1)} ns`, hkDirection === 'east' ? 'Faster than ground' : hkDirection === 'polar' ? 'Pure airspeed (no cross-term)' : 'Slower than ground', 'sr', res),
-      makeMetricCard('Net Idealized Lap', `${res.value.netNs >= 0 ? '+' : ''}${res.value.netNs.toFixed(1)} ns`, `${(res.value.lapTime_s / 3600).toFixed(1)} hr duration`, res.value.netNs < 0 ? 'warn' : 'exact', res),
+      makeMetricCard('GR Altitude Gain', `+${grNs.toFixed(1)} ns`, 'Height speedup (all routes)', 'gr', res),
+      makeMetricCard('SR Velocity Term', `${srNs >= 0 ? '+' : ''}${srNs.toFixed(1)} ns`, hkDirection === 'east' ? 'Faster than ground' : hkDirection === 'polar' ? 'Pure airspeed (no cross-term)' : 'Slower than ground', 'sr', res),
+      makeMetricCard(hkLatitude_deg > 0 ? `Net @ ${hkLatitude_deg}°N` : 'Net Idealized Lap', `${netNs >= 0 ? '+' : ''}${netNs.toFixed(1)} ns`, `${(lapTime_s / 3600).toFixed(1)} hr duration`, netNs < 0 ? 'warn' : 'exact', res),
       makeMetricCard(
         observedNs !== null ? '1971 Observed' : 'Midpoint Check',
         observedNs !== null ? `${observedNs >= 0 ? '+' : ''}${observedNs} ± ${observedErrNs} ns` : 'Zero Sagnac Offset',
@@ -898,16 +963,16 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
           filename: `relativmap-${b.id}.png`,
         };
       } else if (activeSub === 'hk') {
-        const res = engine.gr.hafeleKeatingIdealized({ altitude_m: hkAltitude_m, airspeed_ms: hkAirspeed_ms, direction: hkDirection }).value;
+        const { lapTime_s, grNs, srNs, netNs } = computeHkResult();
         spec = {
           title: `Hafele–Keating (${hkDirection.toUpperCase()})`,
-          subtitle: `Circular lap at ${(hkAltitude_m / 1000).toFixed(1)} km & ${hkAirspeed_ms} m/s (${(res.lapTime_s / 3600).toFixed(1)} hr)`,
+          subtitle: `${hkLatitude_deg > 0 ? `${hkLatitude_deg}°N track` : 'Equatorial lap'} at ${(hkAltitude_m / 1000).toFixed(1)} km & ${hkAirspeed_ms} m/s (${(lapTime_s / 3600).toFixed(1)} hr)`,
           tierLabel: 'WEAK-FIELD',
           tierColor: '#F59E0B',
           rows: [
-            { label: 'GR Altitude Gain', value: `+${res.grNs.toFixed(1)} ns`, color: '#F59E0B' },
-            { label: 'SR Velocity Shift', value: `${res.srNs >= 0 ? '+' : ''}${res.srNs.toFixed(1)} ns`, color: '#38BDF8' },
-            { label: 'Net Idealized Offset', value: `${res.netNs >= 0 ? '+' : ''}${res.netNs.toFixed(1)} ns`, color: res.netNs < 0 ? '#F43F5E' : '#2DD4BF' },
+            { label: 'GR Altitude Gain', value: `+${grNs.toFixed(1)} ns`, color: '#F59E0B' },
+            { label: 'SR Velocity Shift', value: `${srNs >= 0 ? '+' : ''}${srNs.toFixed(1)} ns`, color: '#38BDF8' },
+            { label: hkLatitude_deg > 0 ? `Net @ ${hkLatitude_deg}°N` : 'Net Idealized Offset', value: `${netNs >= 0 ? '+' : ''}${netNs.toFixed(1)} ns`, color: netNs < 0 ? '#F43F5E' : '#2DD4BF' },
             { label: '1971 Observed Band', value: hkDirection === 'east' ? '-59 ± 10 ns' : hkDirection === 'west' ? '+273 ± 7 ns' : 'No Sagnac bias', color: '#E6EDF5' },
           ],
           footerNote: 'Eastward loses to Earth spin; Westward & Polar gain against ground clocks.',

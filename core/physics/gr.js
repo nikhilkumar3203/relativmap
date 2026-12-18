@@ -7,6 +7,7 @@
 import { ACCURACY_TIERS, REPRESENTATIONS, createScienceResult } from '../accuracy.js';
 import {
   assertFinite,
+  assertNonNegative,
   assertPositive,
   assertRange,
   PhysicsValidationError,
@@ -432,6 +433,10 @@ export function createGrModule(constants) {
     const rPlus_m = rPlusFactor * rg_m;
     const progradeIsco_m = progradeIscoFactor * rg_m;
     const retrogradeIsco_m = retrogradeIscoFactor * rg_m;
+    const progradePhotonFactor = 2 * (1 + Math.cos((2 / 3) * Math.acos(-spinChi)));
+    const retrogradePhotonFactor = 2 * (1 + Math.cos((2 / 3) * Math.acos(spinChi)));
+    const progradePhoton_m = progradePhotonFactor * rg_m;
+    const retrogradePhoton_m = retrogradePhotonFactor * rg_m;
     const horizonOmega_rads = (spinChi * c) / (2 * rPlus_m);
 
     return createScienceResult({
@@ -442,6 +447,10 @@ export function createGrModule(constants) {
         rPlusFactor,
         rPlus_m,
         ergosphereEq_m: rs_m,
+        progradePhotonFactor,
+        progradePhoton_m,
+        retrogradePhotonFactor,
+        retrogradePhoton_m,
         progradeIscoFactor,
         progradeIsco_m,
         retrogradeIscoFactor,
@@ -452,9 +461,130 @@ export function createGrModule(constants) {
       tier: ACCURACY_TIERS.EXACT_MODEL,
       model: 'gr-kerr-analytical-equatorial',
       validRange: '0 <= spinChi <= 0.998 (stationary Kerr metric, zero charge)',
-      approximationNote: 'Exact Boyer-Lindquist outer horizon r_+, equatorial ergosphere (2*GM/c^2), and Bardeen-Press-Teukolsky ISCO.',
+      approximationNote: 'Exact Boyer-Lindquist outer horizon r_+, equatorial ergosphere (2*GM/c^2), photon orbits, and Bardeen-Press-Teukolsky ISCO.',
       sourceRef: 'Kerr (1963); Bardeen, Press & Teukolsky (1972) ApJ 178, 347',
       representation: REPRESENTATIONS.GEOMETRIC,
+    });
+  }
+
+  /**
+   * Equatorial Boyer-Lindquist frame-dragging angular velocity omega(r) = -g_{t,phi} / g_{phi,phi}
+   * experienced by a Zero Angular Momentum Observer (ZAMO).
+   * Factored form omega(r) = 2*a_*c / [rg*(r~^3 + a_*^2*r~ + 2*a_*^2)] matches horizonOmega at r_+.
+   */
+  function kerrFrameDraggingAtRadius(mu_m3s2, spinChi = 0, radius_m) {
+    assertPositive(mu_m3s2, 'mu_m3s2');
+    assertRange(spinChi, 0, 0.998, 'spinChi', 'OUT_OF_RANGE');
+    assertPositive(radius_m, 'radius_m');
+
+    const rg_m = mu_m3s2 / c2;
+    const rs_m = 2 * rg_m;
+    const rPlus_m = (1 + Math.sqrt(1 - spinChi * spinChi)) * rg_m;
+    if (radius_m < rPlus_m) {
+      throw new PhysicsValidationError(
+        'INSIDE_EVENT_HORIZON',
+        `radius_m must be >= Kerr horizon r_+ (${rPlus_m.toExponential(4)} m)`,
+        { field: 'radius_m', value: radius_m, min: rPlus_m },
+      );
+    }
+
+    const rTilde = radius_m / rg_m;
+    const a2 = spinChi * spinChi;
+    const denomFactor = rTilde * rTilde * rTilde + a2 * rTilde + 2 * a2;
+    const omegaZamo_rads = (2 * spinChi * c) / (rg_m * denomFactor);
+    const sqrtGPhiPhi_m = rg_m * Math.sqrt(rTilde * rTilde + a2 + (2 * a2) / rTilde);
+    const zamoTangentialOverC = (omegaZamo_rads * sqrtGPhiPhi_m) / c;
+    const insideErgosphere = spinChi > 0 && radius_m < rs_m;
+
+    return createScienceResult({
+      value: {
+        radius_m,
+        rg_m,
+        rs_m,
+        rPlus_m,
+        spinChi,
+        omegaZamo_rads,
+        zamoTangentialOverC,
+        insideErgosphere,
+      },
+      unit: 'rad/s',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      model: 'gr-kerr-equatorial-zamo-frame-drag',
+      validRange: 'Equatorial plane (theta = pi/2), radius_m >= r_+, 0 <= spinChi <= 0.998',
+      approximationNote: 'Exact coordinate ZAMO angular speed omega(r) = -g_{t,phi}/g_{phi,phi}; equals c*chi/(2*r_+) at horizon r_+.',
+      sourceRef: 'Bardeen, Press & Teukolsky (1972) ApJ 178, 347',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
+  /**
+   * Latitude- and heading-weighted multi-leg Hafele-Keating path integral relative to rotating W0 geoid.
+   * Each leg: { label?, altitude_m, airspeed_ms, latitude_deg, heading_deg, duration_s }.
+   */
+  function hafeleKeatingMultiLeg(legs) {
+    if (!Array.isArray(legs) || legs.length === 0) {
+      throw new PhysicsValidationError('EMPTY_LEGS', 'hafeleKeatingMultiLeg requires at least one flight leg', { field: 'legs' });
+    }
+    let totalDuration_s = 0;
+    let totalGrNs = 0;
+    let totalSrNs = 0;
+    const breakdown = [];
+
+    for (let i = 0; i < legs.length; i += 1) {
+      const leg = legs[i] ?? {};
+      const altitude_m = leg.altitude_m ?? 0;
+      const airspeed_ms = leg.airspeed_ms ?? 0;
+      const latitude_deg = leg.latitude_deg ?? 0;
+      const heading_deg = leg.heading_deg ?? 90;
+      const duration_s = leg.duration_s;
+      assertNonNegative(altitude_m, `legs[${i}].altitude_m`);
+      assertNonNegative(airspeed_ms, `legs[${i}].airspeed_ms`);
+      assertRange(latitude_deg, -90, 90, `legs[${i}].latitude_deg`);
+      assertFinite(heading_deg, `legs[${i}].heading_deg`);
+      assertPositive(duration_s, `legs[${i}].duration_s`);
+
+      const latRad = (latitude_deg * Math.PI) / 180;
+      const headRad = (heading_deg * Math.PI) / 180;
+      const rFlight = rEarthEq + altitude_m;
+      const vSurfaceRot = omegaEarth * rEarthEq * Math.cos(latRad);
+      const vEastGround = airspeed_ms * Math.sin(headRad);
+      const grFrac = (muEarth / rEarthEq - muEarth / rFlight) / c2;
+      const srFrac = -(2 * vSurfaceRot * vEastGround + airspeed_ms * airspeed_ms) / (2 * c2);
+      const grNs = grFrac * duration_s * 1e9;
+      const srNs = srFrac * duration_s * 1e9;
+      const netNs = grNs + srNs;
+
+      totalDuration_s += duration_s;
+      totalGrNs += grNs;
+      totalSrNs += srNs;
+      breakdown.push({
+        label: typeof leg.label === 'string' && leg.label ? leg.label : `Leg ${i + 1}`,
+        altitude_m,
+        airspeed_ms,
+        latitude_deg,
+        heading_deg,
+        duration_s,
+        grNs,
+        srNs,
+        netNs,
+      });
+    }
+
+    return createScienceResult({
+      value: {
+        totalDuration_s,
+        grNs: totalGrNs,
+        srNs: totalSrNs,
+        netNs: totalGrNs + totalSrNs,
+        legs: breakdown,
+      },
+      unit: 'ns',
+      tier: ACCURACY_TIERS.WEAK_FIELD_APPROX,
+      model: 'gr-sr-hafele-keating-multileg',
+      validRange: 'Low-altitude subsonic/supersonic legs referenced to rotating WGS84/IAG W0 geoid',
+      approximationNote: 'Integrates inverse-square GR height gain and latitude-weighted Earth-spin Sagnac cross-term cos(lat)*sin(heading) per leg.',
+      sourceRef: 'Hafele & Keating (1972), Science 177, 166–170',
+      representation: REPRESENTATIONS.MEASUREMENT,
     });
   }
 
@@ -512,6 +642,8 @@ export function createGrModule(constants) {
     shapiroDelay,
     flammEmbeddingZ,
     kerrBlackHoleProfile,
+    kerrFrameDraggingAtRadius,
+    hafeleKeatingMultiLeg,
     tidalAccelerationAtRadius,
     _math: Object.freeze({
       rationalizedOneMinusSqrtOneMinusX,
