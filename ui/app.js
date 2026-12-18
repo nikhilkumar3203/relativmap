@@ -11,6 +11,7 @@ import { mountVelocityView } from './velocity-view.js';
 import { mountGravityView } from './gravity-view.js';
 import { mountTransitView } from './transit-view.js';
 import { createRunsStore } from './storage-idb.js';
+import { mountCosmosView } from './cosmos-view.js';
 import { mountVerifyView } from './verify-view.js';
 import { mountManualView } from './manual-view.js';
 import { createExportDialogController } from './export-helper.js';
@@ -123,6 +124,7 @@ async function boot() {
     views.velocity = mountVelocityView(document.getElementById('panel-velocity'), { engine, inspector, toast, exportDialog });
     views.gravity = mountGravityView(document.getElementById('panel-gravity'), { engine, inspector, toast, exportDialog });
     views.transit = mountTransitView(document.getElementById('panel-transit'), { engine, inspector, toast, runsStore, exportDialog });
+    views.cosmos = mountCosmosView(document.getElementById('panel-cosmos'), { engine, inspector, toast, exportDialog });
     views.verify = mountVerifyView(document.getElementById('panel-verify'), {
       engine,
       inspector,
@@ -140,6 +142,7 @@ async function boot() {
       velocity: document.getElementById('panel-velocity'),
       gravity: document.getElementById('panel-gravity'),
       transit: document.getElementById('panel-transit'),
+      cosmos: document.getElementById('panel-cosmos'),
       verify: document.getElementById('panel-verify'),
     };
 
@@ -149,6 +152,9 @@ async function boot() {
       const destName = b?.name ?? snap.destLabel;
       if (snap.activeWorkspace === 'velocity') {
         contextPill.textContent = engine.units.formatBetaFromRapidity(snap.rapidity || 0);
+      } else if (snap.activeWorkspace === 'cosmos') {
+        const z = Number(snap.cosmoRedshift ?? 1);
+        contextPill.textContent = `z=${z >= 100 ? z.toFixed(0) : z.toFixed(2)} · a=${(1 / (1 + z)).toFixed(3)}`;
       } else if (a && destName) {
         contextPill.textContent = `${a.name} ↔ ${destName}`;
       } else {

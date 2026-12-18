@@ -6,7 +6,7 @@
 import { deepFreeze } from './accuracy.js';
 import { PhysicsValidationError } from './errors.js';
 
-export const WORKSPACES = Object.freeze(['atlas', 'velocity', 'gravity', 'transit', 'verify']);
+export const WORKSPACES = Object.freeze(['atlas', 'velocity', 'gravity', 'transit', 'cosmos', 'verify']);
 export const REFERENCE_CLOCKS = Object.freeze(['geoid', 'infinity']);
 export const REP_MODES = Object.freeze(['MEASUREMENT', 'OPTICAL']);
 
@@ -24,6 +24,8 @@ const ALLOWED_KEYS = new Set([
   'radius_m',
   'referenceClock',
   'representationMode',
+  'cosmoModelId',
+  'cosmoRedshift',
 ]);
 
 export function createExperimentBus(initialOverrides = {}) {
@@ -41,6 +43,8 @@ export function createExperimentBus(initialOverrides = {}) {
     radius_m: 6371000,
     referenceClock: 'geoid',
     representationMode: 'MEASUREMENT',
+    cosmoModelId: 'planck-2018',
+    cosmoRedshift: 1.0,
     ...initialOverrides,
   };
 
@@ -80,6 +84,20 @@ export function createExperimentBus(initialOverrides = {}) {
           field: key,
           value,
         });
+      }
+      if (key === 'cosmoModelId' && (typeof value !== 'string' || !value.trim())) {
+        throw new PhysicsValidationError('INVALID_VALUE', 'cosmoModelId must be a non-empty string', {
+          field: key,
+          value,
+        });
+      }
+      if (key === 'cosmoRedshift') {
+        if (typeof value !== 'number' || !Number.isFinite(value) || value <= -1) {
+          throw new PhysicsValidationError('OUT_OF_RANGE', 'cosmoRedshift must be a finite number > -1', {
+            field: key,
+            value,
+          });
+        }
       }
       if (['distance_m', 'altA_m', 'altB_m', 'rapidity', 'mass_kg', 'radius_m'].includes(key)) {
         if (typeof value !== 'number' || !Number.isFinite(value)) {

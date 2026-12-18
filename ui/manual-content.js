@@ -1,10 +1,10 @@
 /**
  * RelativMap User Manual content data (pure ES module, zero DOM, zero external URLs).
- * Organized into 8 browsable & searchable chapters covering all 5 workspaces,
+ * Organized into 9 browsable & searchable chapters covering all 6 workspaces,
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '2.6.0';
+export const MANUAL_VERSION = '2.7.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -117,7 +117,11 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Drag the Clock Ladder from 1 mm to GPS, then scrub Twin Lab past 50% and trigger the 2.56 s Moon ping.',
           },
           {
-            term: '4. Verify',
+            term: '4. Cosmos',
+            detail: 'Select Planck 2018 vs SH0ES 2022, press ▶ Animate to watch space expand under a traveling photon, then inspect Distances & Redshift.',
+          },
+          {
+            term: '5. Verify',
             detail: 'Tap Re-run Live to watch all 31 published benchmarks pass right on your device.',
           },
         ],
@@ -460,6 +464,49 @@ export const MANUAL_CHAPTERS = Object.freeze([
           {
             term: 'Export / Preview / Import Runs JSON',
             detail: 'Back up saved experiments as a portable JSON file. Inside Android APKs or restricted WebViews, use "Preview / Copy JSON" or the Share sheet so exports are never silently dropped.',
+          },
+        ],
+      },
+    ],
+  }),
+
+  Object.freeze({
+    id: 'cosmos',
+    label: 'Cosmos',
+    title: 'Cosmos — Cosmic Evolution & Expansion',
+    workspace: 'cosmos',
+    guidePoints: [
+      'Explore how FLRW spacetime expands between galaxies: choose a cosmology parameter set (Planck 2018, SH0ES 2022, Einstein–de Sitter, Milne, de Sitter) and slide redshift z.',
+      'Cosmological recession velocities above c reflect metric expansion between comoving coordinates — galaxies never break c locally!',
+    ],
+    sections: [
+      {
+        heading: '1. Expansion & Comoving Grid',
+        items: [
+          {
+            term: 'Animate Comoving Grid & Photon Flight',
+            detail: 'Watch the comoving lattice stretch from emission scale factor a_emit = 1/(1+z) to today a = 1 while a photon crosses from galaxy to observer, showing why today’s proper distance D_now exceeds c · t_lookback.',
+          },
+          {
+            term: 'Planck 2018 vs SH0ES 2022 (Hubble Tension)',
+            detail: 'Switch between Planck CMB flat ΛCDM (H0 = 67.36 ± 0.54 km/s/Mpc) and SH0ES 2022 local ladder (H0 = 73.04 ± 1.04 km/s/Mpc) to inspect how the ~8.4% tension shifts cosmic age (~13.8 vs 12.7 Gyr) and distances.',
+          },
+          {
+            term: 'Hubble Rate H(z), q(z), T_CMB(z) & Card Export',
+            detail: 'Inspect exact Friedmann H(z), deceleration parameter q(z), blackbody temperature T(z) = 2.72548·(1+z) K, and export a 1080×1920 vertical PNG card.',
+          },
+        ],
+      },
+      {
+        heading: '2. Cosmological Distance Calculator & Redshift Comparator',
+        items: [
+          {
+            term: 'Comoving D_C, Transverse D_M, Angular-Diameter D_A & Luminosity D_L',
+            detail: 'Adaptive G7-K15 FLRW integrals explain why D_A peaks near z ≈ 1.6 (distant early galaxies emitted light when closer to us) while D_L = (1+z)² D_A always obeys Etherington’s reciprocity theorem.',
+          },
+          {
+            term: 'Cosmological vs Doppler vs Gravitational Redshift',
+            detail: 'Pick Ly-α, H-β, 532 nm, or H-α to see FLRW scale stretching λ_obs = (1+z)λ_0 alongside what an equivalent flat-SR Doppler speed β_naive or static Schwarzschild radius r/r_s would look like — without equating the mechanisms.',
           },
         ],
       },

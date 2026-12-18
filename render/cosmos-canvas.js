@@ -1,0 +1,318 @@
+/**
+ * HiDPI Canvas 2D renderer for RelativMap's Cosmos workspace.
+ * Stage 19 modes:
+ *  - 'grid': Animated FLRW Comoving Expansion Grid + propagating photon showing why D_now > c * t_lookback.
+ *  - 'distances': Multi-curve Cosmological Distance-vs-Redshift plotter (D_L, D_C, c*t_L, D_A).
+ */
+
+export function createCosmosRenderer(canvas, cosmology) {
+  const ctx = canvas.getContext('2d');
+  let width = 0;
+  let height = 0;
+  let rafId = null;
+
+  let state = {
+    mode: 'grid', // 'grid' | 'distances'
+    presetId: 'planck-2018',
+    params: null,
+    zTarget: 1.0,
+    progress: 1.0, // 0 = emission (a_emit), 1 = today (a = 1)
+    curves: [],
+    zMaxCurve: 6,
+  };
+
+  function resize() {
+    const rect = canvas.parentElement?.getBoundingClientRect();
+    if (!rect || rect.width < 10 || rect.height < 10) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = rect.width;
+    height = rect.height;
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    draw();
+  }
+
+  function setState(patch) {
+    state = { ...state, ...patch };
+    draw();
+  }
+
+  function stopAnim() {
+    if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(rafId);
+    }
+    rafId = null;
+  }
+
+  function startAnim(onTick, onDone, durationMs = 6000) {
+    if (typeof requestAnimationFrame !== 'function') return false;
+    stopAnim();
+    const start = performance.now();
+    const step = (now) => {
+      const p = Math.min(1, (now - start) / durationMs);
+      onTick?.(p);
+      if (p < 1) {
+        rafId = requestAnimationFrame(step);
+      } else {
+        rafId = null;
+        onDone?.();
+      }
+    };
+    rafId = requestAnimationFrame(step);
+    return true;
+  }
+
+  function drawExpandingGrid() {
+    const p = Math.max(0, Math.min(1, state.progress));
+    const z = Math.max(0, state.zTarget);
+    const aEmit = 1 / (1 + z);
+    // Display scale factor smoothly expands from aDisplayEmit -> 1.0 (clamped visually so z>10 still renders cleanly)
+    const visualMinScale = Math.max(0.18, aEmit);
+    const aCur = visualMinScale + (1 - visualMinScale) * p;
+    const actualA = aEmit + (1 - aEmit) * p;
+
+    const cx = width * 0.5;
+    const cy = height * 0.52;
+    const baseSpan = Math.min(width, height) * 0.36;
+
+    // Header
+    ctx.font = '600 10px ui-monospace, monospace';
+    ctx.fillStyle = '#9FB0C4';
+    ctx.textAlign = 'left';
+    ctx.fillText(
+      `COMOVING EXPANSION GRID  ·  z=${z.toFixed(2)}  ·  a(t)=${actualA.toFixed(3)}`,
+      12,
+      16,
+    );
+
+    // Subtle fixed screen ruler bars near top-right for scale contrast
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(width - 92, 14);
+    ctx.lineTo(width - 22, 14);
+    ctx.stroke();
+    ctx.fillStyle = '#64748B';
+    ctx.textAlign = 'right';
+    ctx.font = '600 8.5px ui-monospace, monospace';
+    ctx.fillText('fixed screen scale', width - 22, 26);
+
+    // Expanding comoving lattice lines
+    const cells = 3;
+    const halfCells = cells * aCur * (baseSpan / cells);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+    ctx.lineWidth = 1;
+    for (let k = -cells; k <= cells; k += 1) {
+      const offset = k * aCur * (baseSpan / cells);
+      ctx.beginPath();
+      ctx.moveTo(cx + offset, cy - halfCells);
+      ctx.lineTo(cx + offset, cy + halfCells);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(cx - halfCells, cy + offset);
+      ctx.lineTo(cx + halfCells, cy + offset);
+      ctx.stroke();
+    }
+
+    // Comoving galaxy nodes (zero local motion — riding the Hubble grid)
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.55)';
+    for (let ix = -2; ix <= 2; ix += 1) {
+      for (let iy = -2; iy <= 2; iy += 1) {
+        if ((ix === 0 || ix === 2) && iy === 0) continue;
+        const gx = cx + ix * aCur * (baseSpan / cells);
+        const gy = cy + iy * aCur * (baseSpan / cells);
+        ctx.beginPath();
+        ctx.arc(gx, gy, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Observer (Us at chi=0) vs Target Galaxy (comoving chi = 2 lattice units)
+    const obsX = cx;
+    const targetX = cx + 2 * aCur * (baseSpan / cells);
+
+    // Connecting baseline showing stretching proper separation
+    ctx.strokeStyle = 'rgba(45, 212, 191, 0.45)';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(obsX, cy);
+    ctx.lineTo(targetX, cy);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Target Galaxy (emits photon at p=0 toward Observer as space behind photon also expands)
+    ctx.fillStyle = '#F59E0B';
+    ctx.beginPath();
+    ctx.arc(targetX, cy, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Observer dot
+    ctx.fillStyle = '#2DD4BF';
+    ctx.beginPath();
+    ctx.arc(obsX, cy, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Photon wavepacket traveling from Target (chi=2) -> Observer (chi=0) across expanding grid
+    const photonX = targetX + (obsX - targetX) * p;
+    const waveLenPx = 4 + 9 * p; // Illustrative wavelength stretching along flight
+    ctx.fillStyle = '#38BDF8';
+    ctx.beginPath();
+    ctx.arc(photonX, cy - 12, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(photonX - waveLenPx, cy - 12);
+    ctx.lineTo(photonX + waveLenPx, cy - 12);
+    ctx.stroke();
+
+    ctx.font = '600 9.5px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#2DD4BF';
+    ctx.fillText('Observer', obsX, cy + 19);
+    ctx.fillStyle = '#F59E0B';
+    ctx.fillText(`Galaxy z=${z.toFixed(1)}`, targetX, cy + 19);
+    ctx.fillStyle = '#38BDF8';
+    ctx.fillText(p >= 0.99 ? 'Photon arrived (stretched 1+z)' : 'Photon in transit', Math.max(60, Math.min(width - 60, photonX)), cy - 22);
+
+    ctx.fillStyle = '#7A8CA3';
+    ctx.textAlign = 'center';
+    ctx.font = '600 9px ui-monospace, monospace';
+    ctx.fillText('Grid stretches behind & ahead of light -> D_now > c * t_lookback', cx, height - 10);
+  }
+
+  function drawDistanceCurves() {
+    const curves = state.curves ?? [];
+    const padL = 46;
+    const padR = 16;
+    const padT = 28;
+    const padB = 34;
+    const pw = Math.max(80, width - padL - padR);
+    const ph = Math.max(80, height - padT - padB);
+    const zMax = Math.max(1, state.zMaxCurve || 6);
+
+    const maxY = Math.max(
+      1,
+      ...curves.map((pt) => Math.max(pt.dl_Gly || 0, pt.dc_Gly || 0, pt.lt_Gly || 0)),
+    );
+
+    const mapX = (z) => padL + (z / zMax) * pw;
+    const mapY = (gly) => padT + (1 - gly / (maxY * 1.08)) * ph;
+
+    ctx.font = '600 10px ui-monospace, monospace';
+    ctx.fillStyle = '#9FB0C4';
+    ctx.textAlign = 'left';
+    ctx.fillText(`COSMOLOGICAL DISTANCES vs REDSHIFT (Gly, 0..${zMax})`, 12, 16);
+
+    // Subtle axes & grid
+    ctx.strokeStyle = 'rgba(122, 140, 163, 0.16)';
+    ctx.lineWidth = 0.7;
+    for (let i = 1; i <= 4; i += 1) {
+      const yVal = (maxY * i) / 4;
+      const py = mapY(yVal);
+      ctx.beginPath();
+      ctx.moveTo(padL, py);
+      ctx.lineTo(padL + pw, py);
+      ctx.stroke();
+      ctx.fillStyle = '#64748B';
+      ctx.textAlign = 'right';
+      ctx.font = '600 8.5px ui-monospace, monospace';
+      ctx.fillText(`${yVal.toFixed(0)}`, padL - 5, py + 3);
+    }
+
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(padL, padT);
+    ctx.lineTo(padL, padT + ph);
+    ctx.lineTo(padL + pw, padT + ph);
+    ctx.stroke();
+
+    const drawSeries = (key, color, dashed = false) => {
+      if (!curves.length) return;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      if (dashed) ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      curves.forEach((pt, idx) => {
+        const px = mapX(pt.z);
+        const py = mapY(pt[key]);
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+      ctx.setLineDash([]);
+    };
+
+    drawSeries('dl_Gly', '#F59E0B', false);
+    drawSeries('dc_Gly', '#2DD4BF', false);
+    drawSeries('lt_Gly', '#94A3B8', true);
+    drawSeries('da_Gly', '#38BDF8', false);
+
+    // Highlight current zTarget
+    const zCur = Math.max(0, Math.min(zMax, state.zTarget));
+    const curX = mapX(zCur);
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(curX, padT);
+    ctx.lineTo(curX, padT + ph);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (cosmology && state.params) {
+      const curD = cosmology.cosmologicalDistances(zCur, state.params).value;
+      const Gly = 1 / 0.3066013938; // Mpc -> Gly factor via curD fields directly:
+      void Gly;
+      const markers = [
+        { val: curD.luminosityDistance_Gly, color: '#F59E0B' },
+        { val: curD.comovingDistance_Gly, color: '#2DD4BF' },
+        { val: curD.lightTravelDistance_Gly, color: '#94A3B8' },
+        { val: curD.angularDiameterDistance_Gly, color: '#38BDF8' },
+      ];
+      for (const m of markers) {
+        ctx.fillStyle = m.color;
+        ctx.beginPath();
+        ctx.arc(curX, mapY(m.val), 3.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Legend
+    const legend = [
+      { label: 'D_L (Lum)', color: '#F59E0B' },
+      { label: 'D_C (Now)', color: '#2DD4BF' },
+      { label: 'c·t_L', color: '#94A3B8' },
+      { label: 'D_A (Ang)', color: '#38BDF8' },
+    ];
+    ctx.font = '600 9px ui-monospace, monospace';
+    ctx.textAlign = 'left';
+    let lx = padL + 8;
+    for (const item of legend) {
+      ctx.fillStyle = item.color;
+      ctx.fillRect(lx, padT + 6, 8, 3);
+      ctx.fillText(item.label, lx + 11, padT + 10);
+      lx += 66;
+    }
+
+    ctx.fillStyle = '#7A8CA3';
+    ctx.textAlign = 'center';
+    ctx.fillText(`Redshift z (0 → ${zMax})  ·  D_A peaks near z≈1.6!`, padL + pw / 2, height - 10);
+  }
+
+  function draw() {
+    if (width < 10 || height < 10) return;
+    ctx.clearRect(0, 0, width, height);
+    if (state.mode === 'distances') drawDistanceCurves();
+    else drawExpandingGrid();
+  }
+
+  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => resize()) : null;
+  if (ro && canvas.parentElement) ro.observe(canvas.parentElement);
+
+  return { resize, setState, startAnim, stopAnim, draw };
+}

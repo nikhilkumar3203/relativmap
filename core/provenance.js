@@ -786,6 +786,15 @@ export const MODEL_PROVENANCE = Object.freeze({
     numericalMethod: 'Adaptive G7-K15 quadrature across sampled epochs',
     uncertainty: 'Quadrature residual < 1e-11 per epoch sample.',
   },
+  'cosmo-comoving-grid-visual': {
+    scientificLevel: 5,
+    formula: 'D_p(t) = a(t) * chi,   lambda_obs = (a0 / a_emit) * lambda_emit',
+    variables: 'a(t) = scale factor, chi = fixed comoving coordinate, D_p = stretching proper separation',
+    constantsUsed: 'c, Mpc, Gyr_s',
+    assumptions: 'Visual lattice compresses Gly onto screen pixels to contrast expanding space against photon transit.',
+    numericalMethod: 'Canvas 2D scale-factor projection paired with G7-K15 FLRW distances',
+    uncertainty: 'Illustrative visual framing (exact numeric distance readouts stay unscaled).',
+  },
 });
 
 export function resolveModelProvenance({

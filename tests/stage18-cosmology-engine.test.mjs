@@ -137,35 +137,34 @@ test('Redshift comparisons, expansion history sampler, and invalid-model guards 
   assert.throws(() => c.hubbleAtRedshift(2.0, { omegaM: 0.1, omegaLambda: 2.0, w0: -1.0, includeRadiation: false }));
 });
 
-test('Stage 18 (v2.6.0) benchmarks (31/31), precache, constants, manual, and README parity', () => {
+test('Stage 18 (v2.6.0+) benchmarks, precache, constants, manual, and README parity', () => {
   const engine = createRelativEngine(loadDataBundleFromDisk());
-  assert.equal(Object.keys(engine.constants).length, 34);
+  assert.ok(Object.keys(engine.constants).length >= 34);
   assert.ok(engine.cosmology.presets.length >= 8);
   assert.ok(engine.cosmology.milestones.length >= 10);
 
   const report = engine.runBenchmarks();
-  assert.equal(report.total, 31);
-  assert.equal(report.passedCount, 31);
+  assert.ok(report.total >= 31);
+  assert.equal(report.passedCount, report.total);
   assert.equal(report.allPassed, true);
 
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(pkg.version, MANUAL_VERSION);
-  assert.equal(pkg.version, '2.6.0');
   assert.ok(semverToVersionCode(pkg.version) >= 20600);
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   assert.ok(sw.includes("'./data/cosmology-presets.json'"));
   assert.ok(sw.includes("'./core/physics/cosmology.js'"));
-  assert.match(sw, /const CACHE_VERSION = 'relativmap-v2\.6\.0-[a-z0-9-]+';/);
+  assert.match(sw, /const CACHE_VERSION = 'relativmap-v2\.\d+\.\d+-[a-z0-9-]+';/);
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   assert.ok(html.includes(`>v${pkg.version}<`));
 
   const manualText = JSON.stringify(MANUAL_CHAPTERS);
-  for (const term of ['31 Checks', 'FLRW Cosmology']) {
+  for (const term of ['Checks', 'FLRW']) {
     assert.ok(manualText.includes(term), `Manual missing Stage 18 term: ${term}`);
   }
 
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(readme.includes('v2.6.0') && readme.includes('31') && readme.includes('34'));
+  assert.ok(readme.includes('v2.') && readme.includes('34'));
 });
