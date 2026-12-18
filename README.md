@@ -1,7 +1,7 @@
 # RelativMap
 
 > **Precision Spacetime Cartography & Relativity Instrument**  
-> **Current milestone:** **v4.6.0** (RelativMap TIMEFLOW Stage TF-6: **Causal Retarded Light-Time Dual Markers, Orbital Proper Time, IndexedDB v3 Bookmarks/Ephemeris Packs & Cross-Workspace Bridges** atop 56 Live Benchmarks) — Zero-dependency, offline-first PWA & Capacitor 6 signed Android APK. See [RELEASE.md](./RELEASE.md) for phone-only deploy & APK signing instructions.
+> **Current milestone:** **v5.0.0** (RELATIVMAP: TIMEFLOW Final Release — **8 Workspaces**, **36-Body Ephemeris + Vallado SGP4**, **Symplectic N-Body + 1PN GR + Web Worker**, **Hypothetical Sandbox**, **10 Events / Alignments / Resonances / >5 Myr Chaos Rings**, **Causal Retarded Light-Time & Orbital Proper Time**, **IndexedDB v3 Bookmarks & Ephemeris Packs**, and **56 Live Benchmarks**) — Zero-dependency, offline-first PWA & Capacitor 6 signed Android APK. See [RELEASE.md](./RELEASE.md) for phone-only deploy & APK signing instructions.
 
 RelativMap anchors Special Relativity, General Relativity, **FLRW cosmology**, **astrophysics**, and Earth geodesy onto real coordinates, altitudes, redshifts, and published catalogs. Every quantitative output carries a formal **5-tier epistemic accuracy envelope** (`ScienceResult`) separating exact closed-form models, weak-field approximations, numerical integrators, illustrative visualizations, and hypothetical thought experiments.
 
@@ -39,7 +39,7 @@ node --test tests/*.test.mjs
 node tools/verify-cli.mjs
 ```
 
-- `node --test tests/*.test.mjs` runs all `44` unit, physics, accuracy, PWA, APK-tool, and UI/DOM integration test suites.
+- `node --test tests/*.test.mjs` runs all `45` unit, physics, accuracy, PWA, APK-tool, and UI/DOM integration test suites.
 - `node tools/verify-cli.mjs` audits all `56` benchmarks across SR, GR, Strong-Field Kerr/NS/GW, FLRW Cosmology, Astrophysics, TIMEFLOW Ephemeris/SGP4/N-Body/Chaos/Relativity, and WGS84 Geodesy, plus `26` Jamshedpur corridors and Float64 precision safeguards.
 
 ## Offline Backup & GitHub CI Workflows

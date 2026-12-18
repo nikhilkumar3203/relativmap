@@ -703,7 +703,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       const datasets = runsStore?.listDatasets ? await runsStore.listDatasets() : [];
       const timeflowPacks = runsStore?.listTimeflowPacks ? await runsStore.listTimeflowPacks() : [];
       const timeflowBookmarks = runsStore?.listTimeflowBookmarks ? await runsStore.listTimeflowBookmarks() : [];
-      const verBadge = document.getElementById('manual-version')?.textContent?.replace(/^v/, '') || '4.6.0';
+      const verBadge = document.getElementById('manual-version')?.textContent?.replace(/^v/, '') || '5.0.0';
       const json = serializeWorkspaceBackup({
         appVersion: verBadge,
         homeCityId: engine.gazetteer.getHomeCity()?.id ?? null,

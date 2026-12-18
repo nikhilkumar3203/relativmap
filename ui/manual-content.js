@@ -1,10 +1,10 @@
 /**
  * RelativMap User Manual content data (pure ES module, zero DOM, zero external URLs).
- * Organized into 9 browsable & searchable chapters covering all 6 workspaces,
+ * Organized into 11 browsable & searchable chapters covering all 8 workspaces,
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '4.6.0';
+export const MANUAL_VERSION = '5.0.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
