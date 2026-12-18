@@ -88,6 +88,12 @@ test('every public physics and geo calculation returns a frozen valid ScienceRes
     engine.journeys.threePhaseJourney({ distance_m: engine.constants.ly.value, accel_ms2: engine.constants.g0.value, maxBeta: 0.5 }),
     engine.gr.schwarzschildProperRadialDistance({ rInner_m: 1000, rOuter_m: 2000, rs_m: 1000 }),
     engine.gr.gravitationalWaveBinaryQuadrupole({ m1Solar: 36, m2Solar: 29, separationOverRsTot: 3, distanceMpc: 410 }),
+    engine.cosmology.hubbleAtRedshift(1.0, engine.cosmology.getPreset('planck-2018')),
+    engine.cosmology.cosmologicalDistances(1.0, engine.cosmology.getPreset('planck-2018')),
+    engine.cosmology.angularDiameterDistanceBetween(0.5, 2.0, engine.cosmology.getPreset('planck-2018')),
+    engine.cosmology.cosmicAgeAndHorizons(0, engine.cosmology.getPreset('planck-2018')),
+    engine.cosmology.redshiftComparisons(2.0, { rawParams: engine.cosmology.getPreset('planck-2018') }),
+    engine.cosmology.sampleExpansionHistory({ aMin: 0.2, aMax: 1.5, steps: 6, rawParams: engine.cosmology.getPreset('planck-2018') }),
   ];
 
   for (const res of samples) {

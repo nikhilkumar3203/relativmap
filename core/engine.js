@@ -21,6 +21,7 @@ import { createJourneysModule } from './physics/journeys.js';
 import { createTerrellModule } from './physics/terrell.js';
 import { createLensingModule } from './physics/lensing.js';
 import { createOrbitsModule } from './physics/orbits.js';
+import { createCosmologyModule } from './physics/cosmology.js';
 import { createChallengesModule } from './physics/challenges.js';
 import { createFormulasModule } from './physics/formulas.js';
 import { createGeodesicsModule } from './geo/geodesics.js';
@@ -35,6 +36,9 @@ export function createRelativEngine(dataBundle, options = {}) {
 
   const constants = deepFreeze(structuredClone(dataBundle.constantsData.constants));
   const cosmicBodies = deepFreeze(structuredClone(dataBundle.cosmicBodiesData ?? { bodies: [], destinations: [] }));
+  const cosmologyPresets = deepFreeze(
+    structuredClone(dataBundle.cosmologyPresetsData ?? { presets: [], milestones: [], referenceObjects: [] }),
+  );
   const benchmarksData = deepFreeze(structuredClone(dataBundle.benchmarksData ?? { benchmarks: [] }));
   const rawGazetteer = dataBundle.gazetteerData ?? { schemaVersion: '1.0.0', defaultHomeCityId: null, entries: [] };
 
@@ -44,6 +48,7 @@ export function createRelativEngine(dataBundle, options = {}) {
   const terrell = createTerrellModule();
   const lensing = createLensingModule(constants);
   const orbits = createOrbitsModule();
+  const cosmology = createCosmologyModule(constants, cosmologyPresets);
   const geo = createGeodesicsModule(constants);
   const gazetteer = createGazetteerStore(rawGazetteer, options.storageAdapter ?? null);
 
@@ -60,12 +65,14 @@ export function createRelativEngine(dataBundle, options = {}) {
   const engine = {
     constants,
     cosmicBodies,
+    cosmologyPresets,
     sr,
     gr,
     journeys,
     terrell,
     lensing,
     orbits,
+    cosmology,
     challenges,
     formulas,
     geo,

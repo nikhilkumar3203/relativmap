@@ -19,5 +19,6 @@ export function loadDataBundleFromDisk(dataDir = DEFAULT_DATA_DIR) {
     gazetteerData: readJson(join(dataDir, 'gazetteer.json')),
     benchmarksData: readJson(join(dataDir, 'benchmarks.json')),
     cosmicBodiesData: readJson(join(dataDir, 'cosmic-bodies.json')),
+    cosmologyPresetsData: readJson(join(dataDir, 'cosmology-presets.json')),
   };
 }

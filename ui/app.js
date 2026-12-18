@@ -69,16 +69,17 @@ async function boot() {
   const toast = createToastController(document.getElementById('toast'));
 
   try {
-    const [constantsData, gazetteerData, benchmarksData, cosmicBodiesData, countriesTopo] = await Promise.all([
+    const [constantsData, gazetteerData, benchmarksData, cosmicBodiesData, cosmologyPresetsData, countriesTopo] = await Promise.all([
       fetchJson('./data/constants.json'),
       fetchJson('./data/gazetteer.json'),
       fetchJson('./data/benchmarks.json'),
       fetchJson('./data/cosmic-bodies.json'),
+      fetchJson('./data/cosmology-presets.json'),
       fetchJson('./data/countries-110m.json'),
     ]);
 
     const engine = createRelativEngine(
-      { constantsData, gazetteerData, benchmarksData, cosmicBodiesData },
+      { constantsData, gazetteerData, benchmarksData, cosmicBodiesData, cosmologyPresetsData },
       { storageAdapter: createSafeLocalStorageAdapter() },
     );
 

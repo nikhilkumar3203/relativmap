@@ -1,6 +1,6 @@
 {
   "name": "relativmap",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "description": "Offline-first Precision Spacetime Cartography & Relativity Instrument (5 workspaces, User Manual, PWA & Capacitor APK)",
   "type": "module",
   "private": true,

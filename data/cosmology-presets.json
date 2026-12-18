@@ -1,0 +1,226 @@
+{
+  "schemaVersion": "1.0.0",
+  "presets": [
+    {
+      "id": "planck-2018",
+      "name": "Planck 2018 Flat ΛCDM (Fiducial)",
+      "H0_km_s_Mpc": 67.36,
+      "omegaM": 0.3153,
+      "omegaLambda": 0.6847,
+      "w0": -1.0,
+      "Tcmb0_K": 2.72548,
+      "Neff": 3.046,
+      "includeRadiation": true,
+      "omegaR": null,
+      "enforceFlatness": true,
+      "classification": "model-dependent-estimate",
+      "sourceRef": "Planck Collaboration VI (2020), A&A 641, A6 (TT,TE,EE+lowE+lensing)",
+      "note": "Primary early-universe CMB+lensing flat ΛCDM baseline (Omega_k = 0 exact via Omega_Lambda = 1 - Omega_m - Omega_r)."
+    },
+    {
+      "id": "shoes-2022",
+      "name": "SH0ES 2022 Local H0 Tension Comparison",
+      "H0_km_s_Mpc": 73.04,
+      "omegaM": 0.3153,
+      "omegaLambda": 0.6847,
+      "w0": -1.0,
+      "Tcmb0_K": 2.72548,
+      "Neff": 3.046,
+      "includeRadiation": true,
+      "omegaR": null,
+      "enforceFlatness": true,
+      "classification": "observational-tension-comparison",
+      "sourceRef": "Riess et al. (2022), ApJL 934, L7 + fiducial flat ΛCDM Omega_m",
+      "note": "Applies the local Cepheid/SN Ia Hubble constant (73.04 ± 1.04 km/s/Mpc) to highlight the ~8.4% Hubble tension impact on cosmic age (~12.7 vs 13.8 Gyr) and distances."
+    },
+    {
+      "id": "einstein-de-sitter",
+      "name": "Einstein–de Sitter (Matter-Only Flat)",
+      "H0_km_s_Mpc": 67.36,
+      "omegaM": 1.0,
+      "omegaLambda": 0.0,
+      "w0": -1.0,
+      "Tcmb0_K": 0,
+      "Neff": 0,
+      "includeRadiation": false,
+      "omegaR": 0,
+      "classification": "analytical-reference",
+      "sourceRef": "Einstein & de Sitter (1932), PNAS 18, 213",
+      "note": "Pure flat matter cosmology (t0 = 2/(3*H0)). Always decelerating; possesses no cosmological event horizon."
+    },
+    {
+      "id": "radiation-only",
+      "name": "Radiation-Dominated Flat (Early-Era Ideal)",
+      "H0_km_s_Mpc": 67.36,
+      "omegaM": 0.0,
+      "omegaLambda": 0.0,
+      "w0": -1.0,
+      "Tcmb0_K": 2.72548,
+      "Neff": 3.046,
+      "includeRadiation": true,
+      "omegaR": 1.0,
+      "classification": "analytical-reference",
+      "sourceRef": "Tolman / Friedmann (1922) radiation solution",
+      "note": "Pure relativistic gas limit (a ∝ t^(1/2), t0 = 1/(2*H0), particle horizon D_ph = 2*R_H = c/H0)."
+    },
+    {
+      "id": "milne-open",
+      "name": "Empty Milne Open Universe (Ωk = 1)",
+      "H0_km_s_Mpc": 67.36,
+      "omegaM": 0.0,
+      "omegaLambda": 0.0,
+      "w0": -1.0,
+      "Tcmb0_K": 0,
+      "Neff": 0,
+      "includeRadiation": false,
+      "omegaR": 0,
+      "classification": "analytical-reference",
+      "sourceRef": "Milne (1935) kinematic limit",
+      "note": "Zero-density open coasting universe (a(t) = H0*t, t0 = 1/H0). Exact hyperbolic testbed for open curvature (Ωk = +1)."
+    },
+    {
+      "id": "de-sitter",
+      "name": "Flat de Sitter (Pure Λ Exponential)",
+      "H0_km_s_Mpc": 67.36,
+      "omegaM": 0.0,
+      "omegaLambda": 1.0,
+      "w0": -1.0,
+      "Tcmb0_K": 0,
+      "Neff": 0,
+      "includeRadiation": false,
+      "omegaR": 0,
+      "classification": "analytical-reference",
+      "sourceRef": "de Sitter (1917); exponential vacuum inflation/asymptote",
+      "note": "No Big Bang singularity (infinite past age), constant H(z) = H0, D_C(z) = (c/H0)*z, fixed event horizon D_eh = c/H0."
+    },
+    {
+      "id": "open-matter",
+      "name": "Open Matter-Only (Ωm = 0.30, Ωk = 0.70)",
+      "H0_km_s_Mpc": 67.36,
+      "omegaM": 0.3,
+      "omegaLambda": 0.0,
+      "w0": -1.0,
+      "Tcmb0_K": 0,
+      "Neff": 0,
+      "includeRadiation": false,
+      "omegaR": 0,
+      "classification": "theoretical-comparison",
+      "sourceRef": "Pre-1998 low-matter open cosmology comparison",
+      "note": "Curved open geometry (D_M > D_C) without dark energy."
+    },
+    {
+      "id": "closed-matter",
+      "name": "Closed Matter-Dominated (Ωm = 1.50, Ωk = −0.50)",
+      "H0_km_s_Mpc": 67.36,
+      "omegaM": 1.5,
+      "omegaLambda": 0.0,
+      "w0": -1.0,
+      "Tcmb0_K": 0,
+      "Neff": 0,
+      "includeRadiation": false,
+      "omegaR": 0,
+      "classification": "theoretical-comparison",
+      "sourceRef": "Closed FLRW recollapse testbed",
+      "note": "Positive spatial curvature (D_M < D_C via sin); expansion slows and eventually reverses into a hypothetical future Big Crunch."
+    }
+  ],
+  "milestones": [
+    {
+      "id": "bbn",
+      "name": "Big Bang Nucleosynthesis (BBN)",
+      "redshift": 3e8,
+      "classification": "observational-and-model",
+      "summary": "Light nuclei (²H, ⁴He, ⁷Li) synthesize over the first ~3 minutes; primordial abundance ratios agree closely with Planck baryon density.",
+      "sourceRef": "Planck 2018; PDG BBN Review"
+    },
+    {
+      "id": "eq-mat-rad",
+      "name": "Matter–Radiation Equality",
+      "redshift": 3402,
+      "classification": "model-dependent-estimate",
+      "summary": "Non-relativistic matter density overtakes photon + neutrino radiation density (~50 kyr after t=0 in Planck ΛCDM), enabling gravitational structure growth.",
+      "sourceRef": "Planck Collaboration VI (2020)"
+    },
+    {
+      "id": "recombination",
+      "name": "Recombination & CMB Last Scattering",
+      "redshift": 1089.92,
+      "classification": "observational",
+      "summary": "Plasma cools to ~2973 K; neutral hydrogen forms, photons decouple, and travel freely as the Cosmic Microwave Background (~371–379 kyr).",
+      "sourceRef": "Planck Collaboration VI (2020), Table 2"
+    },
+    {
+      "id": "first-stars",
+      "name": "Cosmic Dawn (First Stars & Halos)",
+      "redshift": 18,
+      "classification": "theoretical-and-observational",
+      "summary": "Pristine Population III stars ignite inside dark-matter minihalos (~200 Myr); end of the Cosmic Dark Ages.",
+      "sourceRef": "Loeb & Furlanetto; JWST/21cm constraints"
+    },
+    {
+      "id": "jades-z14",
+      "name": "Earliest Spectroscopic Galaxy (JADES-GS-z14-0 scale)",
+      "redshift": 14.32,
+      "classification": "observational",
+      "summary": "Bright ultraviolet galaxy light observed at z = 14.32 (< 300 Myr cosmic age in Planck ΛCDM; proper distance ~33.8 Gly today).",
+      "sourceRef": "Carniani et al. (2024), Nature 633, 318"
+    },
+    {
+      "id": "reionization",
+      "name": "End of Cosmic Reionization",
+      "redshift": 6.0,
+      "classification": "observational",
+      "summary": "Starlight and early quasars ionize intergalactic neutral hydrogen (~930 Myr after Big Bang).",
+      "sourceRef": "Planck 2018 tau constraints; quasar Gunn-Peterson spectra"
+    },
+    {
+      "id": "cosmic-noon",
+      "name": "Cosmic Noon (Peak Star Formation & AGN)",
+      "redshift": 2.0,
+      "classification": "observational",
+      "summary": "Cosmic star-formation rate and supermassive black-hole accretion reach their historical peak (~3.28 Gyr).",
+      "sourceRef": "Madau & Dickinson (2014), ARAA 52, 415"
+    },
+    {
+      "id": "solar-system",
+      "name": "Solar System & Earth Formation (~4.57 Gyr ago)",
+      "redshift": 0.424,
+      "classification": "observational",
+      "summary": "Protostellar nebula collapses ~9.23 Gyr after the Big Bang (z ≈ 0.42 in Planck 2018); cosmic expansion is just entering dark-energy acceleration.",
+      "sourceRef": "Bouvier & Wadhwa (2010) Pb-Pb meteorite chronology"
+    },
+    {
+      "id": "mat-lambda-eq",
+      "name": "Matter–Dark Energy Equality",
+      "redshift": 0.295,
+      "classification": "model-dependent-estimate",
+      "summary": "Λ overtakes matter density (Ω_m(1+z)^3 = Ω_Λ); cosmic expansion had already begun accelerating around z ≈ 0.63 (q < 0).",
+      "sourceRef": "Planck 2018 flat ΛCDM parameters"
+    },
+    {
+      "id": "present",
+      "name": "Present Cosmic Epoch",
+      "redshift": 0,
+      "classification": "observational-and-model",
+      "summary": "Today (a = 1, t0 ≈ 13.797 Gyr in Planck ΛCDM, T_CMB = 2.72548 K). Cosmological event horizon sits near ~16.5 Gly.",
+      "sourceRef": "Planck 2018; COBE/FIRAS"
+    },
+    {
+      "id": "future-freeze",
+      "name": "Far Future Asymptote (Big Freeze Scenario, a = 10)",
+      "redshift": -0.9,
+      "classification": "theoretical-extrapolation",
+      "summary": "Extrapolated future epoch (a = 10, t ≈ 53 Gyr if w = −1 constant Λ holds): unbound galaxies cross the event horizon and dim exponentially.",
+      "sourceRef": "Theoretical ΛCDM future asymptote (assuming constant w = −1)"
+    }
+  ],
+  "referenceObjects": [
+    { "id": "m87-virgo", "name": "M87* / Virgo Cluster (z ≈ 0.00428)", "redshift": 0.00428, "note": "Local Hubble-flow scale (Virgo cluster proper motion also significant)" },
+    { "id": "gw150914", "name": "GW150914 Binary BH Host (z ≈ 0.093)", "redshift": 0.093, "note": "LIGO first gravitational-wave detection (~410–440 Mpc luminosity distance)" },
+    { "id": "quasar-3c273", "name": "Quasar 3C 273 (z = 0.1583)", "redshift": 0.1583, "note": "First quasar with redshift solved by Maarten Schmidt (1963)" },
+    { "id": "hudf-z1", "name": "Mid-Redshift Galaxy Scale (z = 1.0)", "redshift": 1.0, "note": "Wavelengths doubled; angular-diameter turnaround region nearby (z ~ 1.6)" },
+    { "id": "gn-z11", "name": "GN-z11 Galaxy (z = 10.60)", "redshift": 10.6, "note": "JWST/NIRSpec luminous high-redshift galaxy (~430 Myr cosmic age)" },
+    { "id": "jades-gs-z14-0", "name": "JADES-GS-z14-0 (z = 14.32)", "redshift": 14.32, "note": "Extremely distant early galaxy observed when universe was ~290 Myr old" },
+    { "id": "cmb-surface", "name": "CMB Last Scattering Surface (z = 1089.92)", "redshift": 1089.92, "note": "Oldest electromagnetic observable boundary (lookback ~13.797 Gyr)" }
+  ]
+}

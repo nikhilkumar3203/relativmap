@@ -6,7 +6,7 @@
 import { deepFreeze } from './accuracy.js';
 
 export function runAllBenchmarks(engine, benchmarksData) {
-  const { constants, sr, gr, journeys, lensing, orbits, geo } = engine;
+  const { constants, sr, gr, journeys, lensing, orbits, cosmology, geo } = engine;
   const rEq = constants.R_earth_eq.value;
   const rMean = constants.R_earth_mean.value;
   const muEarth = constants.GM_earth.value;
@@ -139,6 +139,22 @@ export function runAllBenchmarks(engine, benchmarksData) {
         distanceMpc: 410,
       });
       return { computed: res.value.gwFreq_hz, result: res };
+    },
+    'cosmo-eds-age': () => {
+      const res = cosmology.cosmicAgeAndHorizons(0, cosmology.getPreset('einstein-de-sitter'));
+      return { computed: res.value.presentAge_Gyr, result: res };
+    },
+    'cosmo-planck18-age': () => {
+      const res = cosmology.cosmicAgeAndHorizons(0, cosmology.getPreset('planck-2018'));
+      return { computed: res.value.presentAge_Gyr, result: res };
+    },
+    'cosmo-planck18-comoving-z1': () => {
+      const res = cosmology.cosmologicalDistances(1.0, cosmology.getPreset('planck-2018'));
+      return { computed: res.value.comovingDistance_Mpc, result: res };
+    },
+    'cosmo-etherington-duality-open': () => {
+      const res = cosmology.cosmologicalDistances(2.5, cosmology.getPreset('open-matter'));
+      return { computed: res.value.etheringtonRatio, result: res };
     },
   };
 

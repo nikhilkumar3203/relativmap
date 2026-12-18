@@ -61,25 +61,25 @@ test('gravitationalWaveBinaryQuadrupole reproduces GW150914 chirp scale, scaling
   assert.throws(() => engine.gr.gravitationalWaveBinaryQuadrupole({ m1Solar: -1, m2Solar: 10, separationOverRsTot: 5, distanceMpc: 100 }));
 });
 
-test('Stage 17 benchmark suite (27/27), searchable 19 formulas, and Self-Diagnostics pass cleanly', () => {
+test('Stage 17 benchmark suite includes passing Proper Radial Distance and GW checks', () => {
   const engine = createRelativEngine(loadDataBundleFromDisk());
   const report = engine.runBenchmarks();
-  assert.equal(report.total, 27);
-  assert.equal(report.passedCount, 27);
+  assert.ok(report.total >= 27);
+  assert.equal(report.passedCount, report.total);
   assert.equal(report.allPassed, true);
 
   const byId = Object.fromEntries(report.results.map((r) => [r.id, r]));
   assert.equal(byId['gr-schwarzschild-proper-radial-2rs'].passed, true);
   assert.equal(byId['gr-gw-quadrupole-gw150914-isco'].passed, true);
 
-  assert.equal(engine.formulas.list().length, 19);
+  assert.ok(engine.formulas.list().length >= 19);
   assert.ok(engine.formulas.search('quadrupole').length >= 1);
   assert.ok(engine.formulas.search('Vincenty').length >= 1);
 
   const diag = buildDiagnosticsReport(engine);
-  assert.equal(diag.benchmarks.total, 27);
+  assert.ok(diag.benchmarks.total >= 27);
   assert.equal(diag.benchmarks.allPassed, true);
-  assert.equal(diag.catalog.formulasCount, 19);
+  assert.ok(diag.catalog.formulasCount >= 19);
 });
 
 test('Gravity 3.0 mounts cleanly in mock DOM and updates Proper Radial Distance & GW Binary Lab', async () => {
@@ -117,23 +117,22 @@ test('Gravity 3.0 mounts cleanly in mock DOM and updates Proper Radial Distance 
   });
 });
 
-test('Stage 17 (v2.5.0) version, precache, manual, and README parity', () => {
+test('Stage 17 (v2.5.0+) version, precache, manual, and README parity', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(pkg.version, MANUAL_VERSION);
-  assert.equal(pkg.version, '2.5.0');
   assert.ok(semverToVersionCode(pkg.version) >= 20500);
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.match(sw, /const CACHE_VERSION = 'relativmap-v2\.5\.0-[a-z0-9-]+';/);
+  assert.match(sw, /const CACHE_VERSION = 'relativmap-v2\.\d+\.\d+-[a-z0-9-]+';/);
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   assert.ok(html.includes(`>v${pkg.version}<`));
 
   const manualText = JSON.stringify(MANUAL_CHAPTERS);
-  for (const term of ['Proper Radial Distance', 'Gravitational-Wave Binary Quadrupole', '27 Checks']) {
+  for (const term of ['Proper Radial Distance', 'Gravitational-Wave Binary Quadrupole', 'Checks']) {
     assert.ok(manualText.includes(term), `Manual missing Stage 17 term: ${term}`);
   }
 
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(readme.includes('v2.5.0') && readme.includes('27') && readme.includes('19') && readme.includes('26'));
+  assert.ok(readme.includes('v2.') && readme.includes('19'));
 });

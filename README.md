@@ -1,7 +1,7 @@
 # RelativMap
 
 > **Precision Spacetime Cartography & Relativity Instrument**  
-> **Current milestone:** **v2.5.0** (RelativMap 3.0 Stage 17: Gravity 3.0 — Schwarzschild Proper Radial Distance, Compact-Binary GW Quadrupole Strain & Formula/Diagnostics Sync) — Zero-dependency, offline-first PWA & Capacitor 6 signed Android APK. See [RELEASE.md](./RELEASE.md) for phone-only deploy & APK signing instructions.
+> **Current milestone:** **v2.6.0** (RelativMap 4.0 Stage 18: Pure FLRW Cosmology Engine, Versioned Planck/SH0ES Presets & Adaptive Gauss–Kronrod Benchmarks) — Zero-dependency, offline-first PWA & Capacitor 6 signed Android APK. See [RELEASE.md](./RELEASE.md) for phone-only deploy & APK signing instructions.
 
 RelativMap anchors Special Relativity, General Relativity, astronomy, and Earth geodesy onto real coordinates, altitudes, and published experiments. Every quantitative output carries a formal **5-tier epistemic accuracy envelope** (`ScienceResult`) separating exact closed-form models, weak-field approximations, numerical integrators, illustrative visualizations, and hypothetical thought experiments.
 
@@ -10,7 +10,7 @@ RelativMap anchors Special Relativity, General Relativity, astronomy, and Earth 
 2. **Velocity** — Rapidity-driven Special Relativity lab contrasting Ruler-Frame (`MEASUREMENT`), Terrell–Penrose pinhole camera (`OPTICAL`), Andromeda Paradox slicer, interactive **Minkowski Boost (`x, ct`)** diagram with invariant hyperbolas & synced light-cone event, **Relativistic Aberration & Headlight Beaming** (`δ³`/`δ⁴`), 1D velocity addition, optical Doppler spectrum, relativistic momentum (`sinh(eta)*m*c`) & energy, and invariant interval ($s^2$) lab.
 3. **Gravity** — Seven interactive modules: Vertical Clock Ladder (`1 mm -> GEO`) + Sea-Level Geoid $W_0$ table, Flamm Slice / Black Hole Scale-Shadow / Kerr spin ($\chi \le 0.998$) & ZAMO frame dragging / radial tides / exact **Schwarzschild Proper Radial Distance ($\Delta\ell$)**, single-lap & Multi-Leg Hafele–Keating flight planner, atmospheric muons, draggable weak-field lensing, Eddington 1919 plate, and RK4 Schwarzschild orbits + Beloborodov neutron-star bending + **Gravitational-Wave Binary Quadrupole Lab** (`GW150914`, `GW170817`, `Hulse–Taylor`).
 4. **Transit** — Cosmic Mission Board (`10` targets + `4` Ackeret exhaust drives) with Flip-and-Burn brachistochrone, **3-Phase Accel → Coast (`v_max`) → Brake** leg-by-leg timelines (auto triangle fallback), and Constant Cruise modes; animated Twin Lab Minkowski diagram; Mars Shapiro conjunction + real-time `2.56 s` Moon echo + DSN Radio Lag (`165 AU`); and IndexedDB snapshot manager.
-5. **Verify** — Live runner for `27` experimental/analytical benchmarks with origin tags & bias diagnostics, `8` Predict-First Field Challenges, editable `30+` place/observatory gazetteer, `19` searchable formulas, `25` frozen constants, Level 1–5 Scientific Accuracy legend, Full Workspace JSON Backup/Restore, and Self-Diagnostics.
+5. **Verify** — Live runner for `31` experimental/analytical benchmarks (including `4` FLRW cosmology checks) with origin tags & bias diagnostics, `8` Predict-First Field Challenges, editable `30+` place/observatory gazetteer, `19` searchable formulas, `34` frozen constants, Level 1–5 Scientific Accuracy legend, Full Workspace JSON Backup/Restore, and Self-Diagnostics.
 6. **`? Manual` & `Clean` Mode** — Offline searchable 8-chapter manual synced to active UI controls + one-tap `Clean` toggle for distraction-free visuals.
 
 ## Architecture Guarantees
@@ -36,8 +36,8 @@ node --test tests/*.test.mjs
 node tools/verify-cli.mjs
 ```
 
-- `node --test tests/*.test.mjs` runs all `26` unit, physics, accuracy, PWA, APK-tool, and UI/DOM integration test suites.
-- `node tools/verify-cli.mjs` audits all `27` benchmarks across SR, GR, Strong-Field Kerr/NS/GW, Orbits, Astronomy, and Geodesy, plus `26` Jamshedpur corridors and Float64 precision safeguards.
+- `node --test tests/*.test.mjs` runs all `27` unit, physics, accuracy, PWA, APK-tool, and UI/DOM integration test suites.
+- `node tools/verify-cli.mjs` audits all `31` benchmarks across SR, GR, Strong-Field Kerr/NS/GW, FLRW Cosmology, Orbits, Astronomy, and Geodesy, plus `26` Jamshedpur corridors and Float64 precision safeguards.
 
 ## Offline Backup & GitHub CI Workflows
 ```bash
