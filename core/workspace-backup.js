@@ -14,6 +14,8 @@ export function serializeWorkspaceBackup({
   gazetteerPayload = null,
   runs = [],
   datasets = [],
+  timeflowPacks = [],
+  timeflowBookmarks = [],
   challengeProgress = {},
   busContext = {},
   exportedAt = new Date().toISOString(),
@@ -41,6 +43,8 @@ export function serializeWorkspaceBackup({
       gazetteer: gaz,
       runs: Array.isArray(runs) ? runs : [],
       datasets: Array.isArray(datasets) ? datasets : [],
+      timeflowPacks: Array.isArray(timeflowPacks) ? timeflowPacks : [],
+      timeflowBookmarks: Array.isArray(timeflowBookmarks) ? timeflowBookmarks : [],
       challengeProgress: cleanProgress,
       busContext: busContext && typeof busContext === 'object' && !Array.isArray(busContext) ? busContext : {},
     },
@@ -69,6 +73,12 @@ export function parseWorkspaceBackup(jsonString) {
   if (parsed.datasets !== undefined && !Array.isArray(parsed.datasets)) {
     throw new PhysicsValidationError('INVALID_BACKUP_SCHEMA', 'Workspace backup datasets field must be an array');
   }
+  if (parsed.timeflowPacks !== undefined && !Array.isArray(parsed.timeflowPacks)) {
+    throw new PhysicsValidationError('INVALID_BACKUP_SCHEMA', 'Workspace backup timeflowPacks field must be an array');
+  }
+  if (parsed.timeflowBookmarks !== undefined && !Array.isArray(parsed.timeflowBookmarks)) {
+    throw new PhysicsValidationError('INVALID_BACKUP_SCHEMA', 'Workspace backup timeflowBookmarks field must be an array');
+  }
 
   const cleanProgress = {};
   if (parsed.challengeProgress && typeof parsed.challengeProgress === 'object' && !Array.isArray(parsed.challengeProgress)) {
@@ -84,6 +94,8 @@ export function parseWorkspaceBackup(jsonString) {
     gazetteer: parsed.gazetteer,
     runs: (parsed.runs ?? []).filter((r) => r && typeof r === 'object' && !Array.isArray(r)),
     datasets: (parsed.datasets ?? []).filter((d) => d && typeof d === 'object' && !Array.isArray(d)),
+    timeflowPacks: (parsed.timeflowPacks ?? []).filter((p) => p && typeof p === 'object' && !Array.isArray(p)),
+    timeflowBookmarks: (parsed.timeflowBookmarks ?? []).filter((b) => b && typeof b === 'object' && !Array.isArray(b)),
     challengeProgress: cleanProgress,
     busContext:
       parsed.busContext && typeof parsed.busContext === 'object' && !Array.isArray(parsed.busContext)

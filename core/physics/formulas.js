@@ -294,6 +294,24 @@ const FORMULA_ENTRIES = Object.freeze([
     caveat: 'Deterministically computing daily planetary longitudes past ~5 Myr is physically meaningless; Timeflow dissolves points into chaos phase rings.',
     tier: ACCURACY_TIERS.EDUCATIONAL_VISUAL,
   },
+  {
+    id: 'tf-retarded-light-time',
+    category: 'Timeflow',
+    name: 'Causal Retarded Light-Time Solver (Coordinate vs. Optical)',
+    equation: 't_emit = t_obs − |r_target(t_emit) − r_obs(t_obs)| / c',
+    variables: 'Δt_L = 1-way photon transit delay separating equal-time MEASUREMENT from OPTICAL photon-emission state',
+    caveat: 'Solves finite-c past light cone via Picard iteration; gravitational radio bending (Shapiro) is evaluated separately near solar conjunction.',
+    tier: ACCURACY_TIERS.WEAK_FIELD_APPROX,
+  },
+  {
+    id: 'tf-orbital-proper-time',
+    category: 'Timeflow',
+    name: 'Heliocentric Weak-Field Orbital Proper Time (dτ / dt_TCB)',
+    equation: 'dτ / dt_TCB ≈ 1 − GM☉ / (c² r) − v² / (2c²) − GM_body / (c² R_body)',
+    variables: 'r = heliocentric distance, v = orbital speed, L_B ≈ 1.55×10⁻⁸ Earth-geoid reference slowdown vs TCB',
+    caveat: 'Modulates across eccentric orbits (Mercury swings ~±14 μs/day between perihelion and aphelion).',
+    tier: ACCURACY_TIERS.WEAK_FIELD_APPROX,
+  },
 ]);
 
 export function createFormulasModule() {

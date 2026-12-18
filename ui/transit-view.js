@@ -938,6 +938,12 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       tvDestSel.value = 'obs-bridge';
       renderVoyages();
     }
+    if ('tfMarsPhaseDeg' in patch && Number.isFinite(snap.tfMarsPhaseDeg)) {
+      pingMode = 'mars';
+      marsPhaseDeg = snap.tfMarsPhaseDeg;
+      tpPhase.value = String(Math.round(marsPhaseDeg * 10));
+      switchSub('ping');
+    }
   });
 
   renderVoyages();

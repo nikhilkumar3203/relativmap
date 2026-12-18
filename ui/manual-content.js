@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '4.5.0';
+export const MANUAL_VERSION = '4.6.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -734,6 +734,23 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
         ],
       },
+      {
+        heading: '6. Retarded Light-Time, Orbital Clocks, IndexedDB v3 Packs & Bridges',
+        items: [
+          {
+            term: 'Coordinate State (MEASUREMENT) vs. Retarded Emit Ring (OPTICAL)',
+            detail: 'Solves t_emit = t_obs − |r_target(t_emit) − r_obs|/c to sub-microsecond convergence, rendering a dashed cyan photon-emission reticle alongside Jupiter (~38 min lag, ~9.3″ shift) or Voyager 1 (~22.9 hr lag).',
+          },
+          {
+            term: 'Orbital Proper Time (dτ/dt_TCB) & Elliptical Mars Shapiro Bridge',
+            detail: 'Computes local GR + SR proper clock rates vs. Earth geoid (Mercury ~−1.19 ms/d at J2000; ~−3.1 ms/d at perihelion) and sends true 3D elliptical Earth–Mars phase angles directly into Transit’s Shapiro radio delay lab.',
+          },
+          {
+            term: 'IndexedDB v3 Timeline Bookmarks, Custom JSON Packs & Backup',
+            detail: 'Stores Timeline Bookmarks and imported custom conic/TLE ephemeris packs offline inside IndexedDB DB_VERSION = 3, included seamlessly in Full Workspace JSON Backups in Verify.',
+          },
+        ],
+      },
     ],
   }),
 
@@ -743,7 +760,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
     title: 'Verify, Home City & Constants',
     workspace: 'verify',
       guidePoints: [
-        'Verify lets you independently check RelativMap’s live pure core/ physics engine against 54 published and analytical benchmarks across SR, GR, Strong-Field Kerr/NS/GW, Cosmology (FLRW & Horizons), Astrophysics, Timeflow Ephemeris/SGP4, N-Body/1PN GR & Resonances/Deep-Time Solar Evolution, and WGS84 Geodesy.',
+        'Verify lets you independently check RelativMap’s live pure core/ physics engine against 56 published and analytical benchmarks across SR, GR, Strong-Field Kerr/NS/GW, Cosmology (FLRW & Horizons), Astrophysics, Timeflow Ephemeris/SGP4, N-Body/1PN GR, Resonances/Deep-Time Evolution & Retarded Light-Time/Proper-Time Clocks, and WGS84 Geodesy.',
         'Customize your Home city and personal gazetteer right here without granting location permission.',
       ],
     sections: [
@@ -751,8 +768,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: 'Published Experiment Benchmarks',
         items: [
           {
-            term: 'Re-run Live (54 Checks + Bias Diagnostics)',
-            detail: 'Recalculates GPS, ISS, JILA 1 mm, NIST 33 cm, Everest, Gravity Probe A, Eddington 1919, Mercury precession, muons, equatorial AND 38°N multi-leg Hafele–Keating flights, SR velocity addition, transverse Doppler, relativistic aberration/headlight cone, 3-phase spacecraft proper time, Kerr ISCO, Schwarzschild proper radial distance stretch, GW150914 quadrupole chirp frequency, Beloborodov NS bending, RK4 orbit convergence, Moon echo, WGS84 spin, Vincenty ellipsoidal geodesy, Somigliana polar normal gravity, FLRW Cosmology & Lensing, 6 Astrophysics checks, 10 Timeflow TF-1/TF-2 Ephemeris/SGP4 checks, 2 Timeflow TF-4 Symplectic N-Body/1PN checks, AND 2 Timeflow TF-5 Resonance & Faint Young Sun checks right in your browser.',
+            term: 'Re-run Live (56 Checks + Bias Diagnostics)',
+            detail: 'Recalculates GPS, ISS, JILA 1 mm, NIST 33 cm, Everest, Gravity Probe A, Eddington 1919, Mercury precession, muons, equatorial AND 38°N multi-leg Hafele–Keating flights, SR velocity addition, transverse Doppler, relativistic aberration/headlight cone, 3-phase spacecraft proper time, Kerr ISCO, Schwarzschild proper radial distance stretch, GW150914 quadrupole chirp frequency, Beloborodov NS bending, RK4 orbit convergence, Moon echo, WGS84 spin, Vincenty ellipsoidal geodesy, Somigliana polar normal gravity, FLRW Cosmology & Lensing, 6 Astrophysics checks, 10 Timeflow TF-1/TF-2 Ephemeris/SGP4 checks, 2 Timeflow TF-4 Symplectic N-Body/1PN checks, 2 Timeflow TF-5 Resonance & Faint Young Sun checks, AND 2 Timeflow TF-6 Retarded Light-Time & Mercury TCB Proper-Time checks right in your browser.',
           },
           {
             term: 'PASS / FAIL Tags',
@@ -791,7 +808,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
         items: [
           {
             term: 'Interactive Equation & Numerical Reference Sheet',
-            detail: 'Filter 32 fundamental RelativMap formulas (Lorentz rapidity, Doppler spectrum, Minkowski interval s², Terrell rotation, Geoid W0, Kerr ZAMO ω(r), horizon tides, Ackeret rocket mass ratios, FLRW Cosmology, AND Timeflow UTC/TAI/TT/TDB scales, Kepler Universal Stumpff orbits, J2000 Frame transforms, Standish/ELP2000 Barycentric Ephemeris, Vallado SGP4, Yoshida-4 Symplectic + 1PN GR N-Body, Laplace Resonances & Lyapunov Chaos/Gough Sun) alongside their Float64 cancellation notes.',
+            detail: 'Filter 34 fundamental RelativMap formulas (Lorentz rapidity, Doppler spectrum, Minkowski interval s², Terrell rotation, Geoid W0, Kerr ZAMO ω(r), horizon tides, Ackeret rocket mass ratios, FLRW Cosmology, AND Timeflow UTC/TAI/TT/TDB scales, Kepler Universal Stumpff orbits, J2000 Frame transforms, Standish/ELP2000 Barycentric Ephemeris, Vallado SGP4, Yoshida-4 Symplectic + 1PN GR N-Body, Laplace Resonances, Lyapunov Chaos/Gough Sun, Retarded Light-Time & Orbital Proper Time) alongside their Float64 cancellation notes.',
           },
           {
             term: 'Five Accuracy Tiers',

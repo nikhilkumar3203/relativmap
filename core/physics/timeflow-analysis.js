@@ -31,14 +31,19 @@ function angularSeparationDeg(aVec, bVec) {
 }
 
 export function createTimeflowAnalysisModule(constants, timeflowCatalog = {}, deps = {}) {
-  const { time, ephemeris, astrophysics } = deps;
+  const { time, ephemeris, astrophysics, gr = null } = deps;
   if (!time || !ephemeris || !astrophysics) {
     throw new PhysicsValidationError('MISSING_DEPENDENCY', 'timeflowAnalysis requires time, ephemeris, and astrophysics modules');
   }
 
   const auM = constants.AU?.value ?? 149597870700;
+  const cMs = constants.c?.value ?? 299792458;
+  const c2 = cMs * cMs;
+  const dayS = constants.day_s?.value ?? 86400;
   const rSunM = constants.R_sun?.value ?? 695700000;
   const gmSun = constants.GM_sun?.value ?? 1.3271244e20;
+  const gmEarth = constants.GM_earth?.value ?? 3.986004418e14;
+  const rEarthMean = constants.R_earth_mean?.value ?? 6371000;
   const events = deepFreeze(Array.isArray(timeflowCatalog.events) ? timeflowCatalog.events : []);
 
   /**
@@ -389,10 +394,197 @@ export function createTimeflowAnalysisModule(constants, timeflowCatalog = {}, de
     });
   }
 
+  /**
+   * Solve causal retarded light-time fixed point t_emit = t_obs - |r_target(t_emit) - r_obs(t_obs)| / c
+   * distinguishing Equal-Time Coordinate State (MEASUREMENT) from Observed Photon Emission State (OPTICAL).
+   */
+  function evaluateRetardedState(targetId, observerId = 'earth', tdbInput, { maxIter = 4, customSnap = null } = {}) {
+    const obsSplit = time.createSplitEpoch(tdbInput);
+    const obsJD = time.splitEpochToJD(obsSplit);
+    const snapNow = customSnap ?? ephemeris.getAllStatesAtEpoch(obsSplit, { frameOrigin: 'helio' }).value;
+    const tNow = snapNow.bodies[targetId];
+    const oNow = snapNow.bodies[observerId];
+    if (!tNow || !oNow) {
+      throw new PhysicsValidationError('MISSING_BODY', `Target "${targetId}" or observer "${observerId}" missing in snapshot`);
+    }
+
+    const rObs = oNow.rVec;
+    const rCoordNow = [...tNow.rVec];
+    let rEmit = [...tNow.rVec];
+    let tau_s = Math.hypot(rCoordNow[0] - rObs[0], rCoordNow[1] - rObs[1], rCoordNow[2] - rObs[2]) / cMs;
+    let residual_s = tau_s;
+
+    for (let k = 0; k < maxIter; k += 1) {
+      if (customSnap) {
+        rEmit = [
+          rCoordNow[0] - (tNow.vVec?.[0] ?? 0) * tau_s,
+          rCoordNow[1] - (tNow.vVec?.[1] ?? 0) * tau_s,
+          rCoordNow[2] - (tNow.vVec?.[2] ?? 0) * tau_s,
+        ];
+      } else {
+        const emitSplit = time.createSplitEpoch({ jdInt: obsSplit.jdInt, dayFrac: obsSplit.dayFrac - tau_s / dayS });
+        const emitSnap = ephemeris.getAllStatesAtEpoch(emitSplit, { frameOrigin: 'helio' }).value;
+        const tEmit = emitSnap.bodies[targetId];
+        if (tEmit?.rVec) rEmit = [...tEmit.rVec];
+      }
+      const nextTau = Math.hypot(rEmit[0] - rObs[0], rEmit[1] - rObs[1], rEmit[2] - rObs[2]) / cMs;
+      residual_s = Math.abs(nextTau - tau_s);
+      tau_s = nextTau;
+      if (residual_s < 1e-7) break;
+    }
+
+    const leadVec = [rCoordNow[0] - rEmit[0], rCoordNow[1] - rEmit[1], rCoordNow[2] - rEmit[2]];
+    const leadDist_km = Math.hypot(...leadVec) / 1000;
+    const dirNow = [rCoordNow[0] - rObs[0], rCoordNow[1] - rObs[1], rCoordNow[2] - rObs[2]];
+    const dirEmit = [rEmit[0] - rObs[0], rEmit[1] - rObs[1], rEmit[2] - rObs[2]];
+    const apparentAngularShift_arcsec = angularSeparationDeg(dirNow, dirEmit) * 3600;
+
+    return createScienceResult({
+      value: {
+        targetId,
+        observerId,
+        jdObs: obsJD,
+        jdEmit: obsJD - tau_s / dayS,
+        oneWayLightTime_s: tau_s,
+        roundTripLightTime_s: 2 * tau_s,
+        observerHelio_m: [...rObs],
+        rCoordNow_m: rCoordNow,
+        rRetardedEmit_m: rEmit,
+        aberrationLead_km: leadDist_km,
+        apparentAngularShift_arcsec,
+        convergenceResidual_s: residual_s,
+      },
+      unit: 's',
+      tier: customSnap ? ACCURACY_TIERS.NUMERICAL_SIM : ACCURACY_TIERS.WEAK_FIELD_APPROX,
+      scientificLevel: customSnap ? 4 : 2,
+      model: 'timeflow-retarded-light-time',
+      validRange: 'Finite-c Euclidean HEJ2000 past light-cone contraction (<= 1e-7 s residual)',
+      approximationNote: 'Separates Equal-Time Coordinate state (MEASUREMENT at t_obs) from Photon-Emission position (OPTICAL at t_emit = t_obs - |r(t_emit) - r_obs|/c); Shapiro solar bending computed separately via gr.shapiroDelay.',
+      sourceRef: 'IAU 2000 Relativistic Astrometry / Standish Light-Time Equation',
+      representation: REPRESENTATIONS.OPTICAL,
+    });
+  }
+
+  /**
+   * Instantaneous weak-field Schwarzschild + SR orbital proper time rate (d tau / d t_TCB)
+   * and daily drift differential (us/day) relative to Earth's sea-level reference clock.
+   */
+  function evaluateOrbitalProperTime(bodyId, tdbInput, { customSnap = null } = {}) {
+    const snap = customSnap ?? ephemeris.getAllStatesAtEpoch(tdbInput, { frameOrigin: 'helio' }).value;
+    const st = snap.bodies[bodyId];
+    if (!st) {
+      throw new PhysicsValidationError('MISSING_BODY', `Body "${bodyId}" missing for proper time rate`);
+    }
+    const meta = ephemeris.getBody(bodyId) ?? {};
+    const radiusSafe = bodyId === 'sun' ? rSunM : Math.max(rSunM, st.heliocentricDist_m || auM);
+    const phiSolar = gmSun / (c2 * radiusSafe);
+    const kinSR = (st.speed_ms * st.speed_ms) / (2 * c2);
+    const orbitalFracVsTcb = -(phiSolar + kinSR);
+    const bodyGm = st.gm_m3s2 ?? meta.gm_m3s2 ?? 0;
+    const bodyRad = st.radius_m ?? meta.radius_m ?? 0;
+    const selfSurfaceGrav = bodyGm > 0 && bodyRad > 0 ? bodyGm / (c2 * bodyRad) : 0;
+    const surfacePlusOrbitalVsTcb = orbitalFracVsTcb - selfSurfaceGrav;
+
+    // Canonical Earth sea-level TCB slow-down benchmark (solar Phi_sun + v_E^2/2c^2 + Earth self-potential L_G)
+    const earthSt = snap.bodies.earth;
+    const earthSolar = earthSt
+      ? gmSun / (c2 * earthSt.heliocentricDist_m) + (earthSt.speed_ms * earthSt.speed_ms) / (2 * c2)
+      : gmSun / (c2 * auM) + (29784.7 ** 2) / (2 * c2);
+    const earthSelf = gmEarth / (c2 * rEarthMean);
+    const earthTotalVsTcb = -(earthSolar + earthSelf);
+
+    const diffOrbitalVsEarth_usDay = (orbitalFracVsTcb - earthTotalVsTcb) * dayS * 1e6;
+    const diffSurfaceVsEarth_usDay = (surfacePlusOrbitalVsTcb - earthTotalVsTcb) * dayS * 1e6;
+
+    return createScienceResult({
+      value: {
+        bodyId,
+        jdTdb: snap.jdTdb,
+        orbitalFracVsTcb,
+        surfacePlusOrbitalVsTcb,
+        solarPotentialFrac: -phiSolar,
+        kinematicSrFrac: -kinSR,
+        selfSurfaceGravFrac: -selfSurfaceGrav,
+        orbitalRateVsTcb_usDay: orbitalFracVsTcb * dayS * 1e6,
+        diffOrbitalVsEarth_usDay,
+        diffSurfaceVsEarth_usDay,
+      },
+      unit: 'dimensionless',
+      tier: ACCURACY_TIERS.WEAK_FIELD_APPROX,
+      scientificLevel: 2,
+      model: 'timeflow-orbital-proper-time',
+      validRange: 'Weak-field solar barycentric metric Phi/c^2 + v^2/(2c^2) << 1',
+      approximationNote: 'Computes local orbital proper-time slow-down vs coordinate TCB and compares daily microsecond drift against Earth sea-level geoid.',
+      sourceRef: 'IAU 2000 Resolution B1.5 (TCB/TCG/TT) / Ashby & Spilker',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
+  /**
+   * True 3D non-circular Earth-Mars geometry at epoch tdbInput bridged directly into gr.shapiroDelay.
+   */
+  function evaluateEllipticalMarsShapiro(tdbInput) {
+    const snap = ephemeris.getAllStatesAtEpoch(tdbInput, { frameOrigin: 'helio' }).value;
+    const ePos = snap.bodies.earth?.rVec;
+    const mPos = snap.bodies.mars?.rVec;
+    if (!ePos || !mPos) {
+      throw new PhysicsValidationError('MISSING_BODY', 'Earth or Mars missing in snapshot');
+    }
+    const rE = Math.hypot(ePos[0], ePos[1], ePos[2]);
+    const rM = Math.hypot(mPos[0], mPos[1], mPos[2]);
+    const phaseDeg = angularSeparationDeg(ePos, mPos);
+    const dx = mPos[0] - ePos[0];
+    const dy = mPos[1] - ePos[1];
+    const dz = mPos[2] - ePos[2];
+    const dist_m = Math.hypot(dx, dy, dz);
+
+    // Closest approach parameter b to solar center along Earth->Mars chord
+    const tProj = -(ePos[0] * dx + ePos[1] * dy + ePos[2] * dz) / (dist_m * dist_m);
+    const px = ePos[0] + tProj * dx;
+    const py = ePos[1] + tProj * dy;
+    const pz = ePos[2] + tProj * dz;
+    const b_m = Math.hypot(px, py, pz);
+    const passesSolarSide = tProj > 0 && tProj < 1;
+    const blackout = passesSolarSide && b_m <= 1.05 * rSunM;
+
+    let shapiroRoundTrip_s = null;
+    if (passesSolarSide && b_m > rSunM && gr?.shapiroDelay) {
+      shapiroRoundTrip_s = gr.shapiroDelay(rE, rM, b_m, gmSun).value.roundTrip_s;
+    }
+
+    return createScienceResult({
+      value: {
+        jdTdb: snap.jdTdb,
+        phaseDeg,
+        rEarth_AU: rE / auM,
+        rMars_AU: rM / auM,
+        dist_m,
+        dist_AU: dist_m / auM,
+        b_m,
+        bOverRsun: b_m / rSunM,
+        passesSolarSide,
+        blackout,
+        oneWayLightTime_s: dist_m / cMs,
+        shapiroRoundTrip_s,
+      },
+      unit: 's',
+      tier: passesSolarSide && b_m > rSunM ? ACCURACY_TIERS.WEAK_FIELD_APPROX : ACCURACY_TIERS.EXACT_MODEL,
+      scientificLevel: 2,
+      model: 'timeflow-elliptical-shapiro',
+      validRange: 'Real 3D HEJ2000 Earth & Mars heliocentric chord + Shapiro weak-field delay',
+      approximationNote: 'Replaces coplanar circular approximation (1.0 vs 1.524 AU) with live 3D Standish elliptical Earth/Mars positions routed through gr.shapiroDelay.',
+      sourceRef: 'Shapiro (1964) PRL 13; Standish (1992); Viking/Cassini Ranging',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
   return Object.freeze({
     listEvents,
     scanAlignments,
     analyzeResonances,
     evaluateSecularChaos,
+    evaluateRetardedState,
+    evaluateOrbitalProperTime,
+    evaluateEllipticalMarsShapiro,
   });
 }

@@ -705,6 +705,32 @@
       "comparisonMode": "exact-match",
       "note": "Gough (1981) main-sequence Solar brightening model yields ~0.719 L_sun 4.5 Gyr ago, coupled to astrophysics.stellarEvolutionTrack(1.0).",
       "sourceRef": "Gough (1981) Solar Physics 74; Kippenhahn & Weigert"
+    },
+    {
+      "id": "tf-retarded-jupiter-lag-arcsec",
+      "title": "J2000.0 Earth–Jupiter Causal Light-Time Angular Shift (OPTICAL vs. Coord)",
+      "category": "Timeflow",
+      "benchmarkOrigin": "theoretical-reference",
+      "publishedValue": 9.2598,
+      "uncertainty": null,
+      "toleranceAbs": 0.05,
+      "unit": "arcsec",
+      "comparisonMode": "exact-match",
+      "note": "Solving t_emit = t_obs - |r(t_emit) - r_E|/c at J2000.0 captures Jupiter's ~31,514 km motion across its ~38.4 min photon transit.",
+      "sourceRef": "IAU 2000 Relativistic Astrometry / Standish Light-Time Equation"
+    },
+    {
+      "id": "tf-mercury-tcb-clock-rate",
+      "title": "J2000.0 Mercury Weak-Field Orbital Proper Time Drift vs. TCB",
+      "category": "Timeflow",
+      "benchmarkOrigin": "theoretical-reference",
+      "publishedValue": -2554.902,
+      "uncertainty": null,
+      "toleranceAbs": 0.25,
+      "unit": "us/day",
+      "comparisonMode": "exact-match",
+      "note": "Evaluates -[(GM_sun/r) + v^2/2]/c^2 across Mercury's instantaneous J2000 orbital speed and solar potential well.",
+      "sourceRef": "IAU 2000 Resolution B1.5 (TCB/TT) / Ashby"
     }
   ]
 }

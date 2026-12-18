@@ -39,6 +39,7 @@ const ALLOWED_KEYS = new Set([
   'tfFrameOrigin',
   'tfEpochJD',
   'tfSpeed',
+  'tfMarsPhaseDeg',
 ]);
 
 export function createExperimentBus(initialOverrides = {}) {
@@ -71,6 +72,7 @@ export function createExperimentBus(initialOverrides = {}) {
     tfFrameOrigin: 'helio',
     tfEpochJD: 2460676.5,
     tfSpeed: 86400,
+    tfMarsPhaseDeg: null,
     ...initialOverrides,
   };
 
@@ -144,6 +146,14 @@ export function createExperimentBus(initialOverrides = {}) {
       if (key === 'cosmoCustomParams' && value !== null) {
         if (typeof value !== 'object' || Array.isArray(value)) {
           throw new PhysicsValidationError('INVALID_VALUE', 'cosmoCustomParams must be an object or null', {
+            field: key,
+            value,
+          });
+        }
+      }
+      if (key === 'tfMarsPhaseDeg' && value !== null) {
+        if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 180) {
+          throw new PhysicsValidationError('OUT_OF_RANGE', 'tfMarsPhaseDeg must be a finite number in [0, 180] or null', {
             field: key,
             value,
           });

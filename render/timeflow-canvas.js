@@ -25,6 +25,7 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
   let trailBuffer = null;
   let showTrails = true;
   let chaosProfile = null;
+  let retardedOverlay = null;
   let lastProjected = [];
 
   // Precompute deterministic deep background starfield directions
@@ -386,6 +387,37 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
       ctx.restore();
     }
 
+    // Causal Retarded Light-Time Dual Optical Marker (t_emit = t_obs - |r(t_emit) - r_obs|/c)
+    if (retardedOverlay?.rRetardedEmit_m && retardedOverlay?.observerHelio_m) {
+      const obsAU = [retardedOverlay.observerHelio_m[0] / auM, retardedOverlay.observerHelio_m[1] / auM, retardedOverlay.observerHelio_m[2] / auM];
+      const emitAU = [retardedOverlay.rRetardedEmit_m[0] / auM, retardedOverlay.rRetardedEmit_m[1] / auM, retardedOverlay.rRetardedEmit_m[2] / auM];
+      const obsProj = camera.projectPoint(camera.mapBodyScenePos(obsAU, focusPosAU, null, focusMeta), width, height, basis);
+      const emitProj = camera.projectPoint(camera.mapBodyScenePos(emitAU, focusPosAU, null, focusMeta), width, height, basis);
+      if (emitProj.visible) {
+        ctx.save();
+        if (obsProj.visible) {
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+          ctx.lineWidth = 1.4;
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(obsProj.x, obsProj.y);
+          ctx.lineTo(emitProj.x, emitProj.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        ctx.strokeStyle = '#38BDF8';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(emitProj.x, emitProj.y, 9, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.font = '10px system-ui, -apple-system, sans-serif';
+        ctx.fillStyle = '#38BDF8';
+        ctx.textAlign = 'left';
+        ctx.fillText(`OPTICAL Emit (−${(retardedOverlay.oneWayLightTime_s / 60).toFixed(1)}m · ${retardedOverlay.apparentAngularShift_arcsec.toFixed(1)}″)`, emitProj.x + 12, emitProj.y + 3);
+        ctx.restore();
+      }
+    }
+
     const sunItem = renderItems.find((x) => x.body.id === 'sun');
 
     for (const item of renderItems) {
@@ -599,7 +631,11 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
       chaosProfile = nextProfile;
       draw();
     },
-    setOptions({ orbits, trails, labels, refBeam, filter, select, ref, chaosProfile: nextChaos } = {}) {
+    setRetardedOverlay(nextOverlay) {
+      retardedOverlay = nextOverlay;
+      draw();
+    },
+    setOptions({ orbits, trails, labels, refBeam, filter, select, ref, chaosProfile: nextChaos, retardedOverlay: nextRetarded } = {}) {
       if (orbits !== undefined) showOrbits = Boolean(orbits);
       if (trails !== undefined) showTrails = Boolean(trails);
       if (labels !== undefined) showLabels = Boolean(labels);
@@ -608,6 +644,7 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
       if (select !== undefined) selectedId = select;
       if (ref !== undefined) referenceId = ref;
       if (nextChaos !== undefined) chaosProfile = nextChaos;
+      if (nextRetarded !== undefined) retardedOverlay = nextRetarded;
       draw();
     },
     getProjectedBodies: () => lastProjected,

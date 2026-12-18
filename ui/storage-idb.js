@@ -5,9 +5,11 @@
  */
 
 const DB_NAME = 'relativmap-runs-db';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const STORE_NAME = 'runs';
 const DATASETS_STORE = 'datasets';
+const TIMEFLOW_PACKS_STORE = 'timeflow_packs';
+const TIMEFLOW_BOOKMARKS_STORE = 'timeflow_bookmarks';
 
 function openDb() {
   return new Promise((resolve, reject) => {
@@ -24,6 +26,12 @@ function openDb() {
       if (!db.objectStoreNames.contains(DATASETS_STORE)) {
         db.createObjectStore(DATASETS_STORE, { keyPath: 'datasetId' });
       }
+      if (!db.objectStoreNames.contains(TIMEFLOW_PACKS_STORE)) {
+        db.createObjectStore(TIMEFLOW_PACKS_STORE, { keyPath: 'packId' });
+      }
+      if (!db.objectStoreNames.contains(TIMEFLOW_BOOKMARKS_STORE)) {
+        db.createObjectStore(TIMEFLOW_BOOKMARKS_STORE, { keyPath: 'id' });
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error ?? new Error('IndexedDB open failed'));
@@ -34,6 +42,8 @@ export async function createRunsStore() {
   let db = null;
   let memory = [];
   let memoryDatasets = [];
+  let memoryTimeflowPacks = [];
+  let memoryTimeflowBookmarks = [];
   let backend = 'memory';
 
   try {
@@ -147,7 +157,81 @@ export async function createRunsStore() {
     }
   }
 
+  async function listTimeflowPacks() {
+    if (backend === 'indexeddb') {
+      const rows = await runTx('readonly', (s) => s.getAll(), TIMEFLOW_PACKS_STORE);
+      return rows.sort((a, b) => (b.savedAt ?? '').localeCompare(a.savedAt ?? ''));
+    }
+    return [...memoryTimeflowPacks].sort((a, b) => (b.savedAt ?? '').localeCompare(a.savedAt ?? ''));
+  }
+
+  async function saveTimeflowPack(pack) {
+    if (!pack || typeof pack !== 'object') throw new Error('Ephemeris pack must be an object');
+    const bodies = Array.isArray(pack.bodies) ? pack.bodies : [];
+    const clean = {
+      packId: String(pack.packId ?? `tfpack-${Date.now().toString(36)}`).trim(),
+      name: String(pack.name ?? 'Custom Ephemeris/TLE Pack').trim().slice(0, 100),
+      sourceOrg: String(pack.sourceOrg ?? 'User Offline Import').trim().slice(0, 120),
+      bodyCount: bodies.length,
+      bodies,
+      savedAt: pack.savedAt ?? new Date().toISOString(),
+    };
+    if (backend === 'indexeddb') {
+      await runTx('readwrite', (s) => s.put(clean), TIMEFLOW_PACKS_STORE);
+    } else {
+      memoryTimeflowPacks = [clean, ...memoryTimeflowPacks.filter((p) => p.packId !== clean.packId)];
+    }
+    return clean;
+  }
+
+  async function removeTimeflowPack(packId) {
+    if (backend === 'indexeddb') {
+      await runTx('readwrite', (s) => s.delete(packId), TIMEFLOW_PACKS_STORE);
+    } else {
+      memoryTimeflowPacks = memoryTimeflowPacks.filter((p) => p.packId !== packId);
+    }
+  }
+
+  async function listTimeflowBookmarks() {
+    if (backend === 'indexeddb') {
+      const rows = await runTx('readonly', (s) => s.getAll(), TIMEFLOW_BOOKMARKS_STORE);
+      return rows.sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
+    }
+    return [...memoryTimeflowBookmarks].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
+  }
+
+  async function saveTimeflowBookmark(bm) {
+    if (!bm || typeof bm !== 'object') throw new Error('Bookmark must be an object');
+    const clean = {
+      id: String(bm.id ?? `tfbm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`).trim(),
+      title: String(bm.title ?? 'TIMEFLOW Bookmark').trim().slice(0, 80) || 'TIMEFLOW Bookmark',
+      jdTdb: Number(bm.jdTdb ?? 2460676.5),
+      dateLabel: String(bm.dateLabel ?? ''),
+      bodyId: String(bm.bodyId ?? 'earth'),
+      refId: String(bm.refId ?? 'sun'),
+      scaleMode: String(bm.scaleMode ?? 'enhanced'),
+      frameOrigin: String(bm.frameOrigin ?? 'helio'),
+      simMode: String(bm.simMode ?? 'ephemeris'),
+      createdAt: bm.createdAt ?? new Date().toISOString(),
+    };
+    if (backend === 'indexeddb') {
+      await runTx('readwrite', (s) => s.put(clean), TIMEFLOW_BOOKMARKS_STORE);
+    } else {
+      memoryTimeflowBookmarks = [clean, ...memoryTimeflowBookmarks.filter((x) => x.id !== clean.id)];
+    }
+    return clean;
+  }
+
+  async function removeTimeflowBookmark(id) {
+    if (backend === 'indexeddb') {
+      await runTx('readwrite', (s) => s.delete(id), TIMEFLOW_BOOKMARKS_STORE);
+    } else {
+      memoryTimeflowBookmarks = memoryTimeflowBookmarks.filter((x) => x.id !== id);
+    }
+  }
+
   return Object.freeze({
+    dbVersion: DB_VERSION,
     backend,
     list,
     save,
@@ -157,5 +241,11 @@ export async function createRunsStore() {
     listDatasets,
     saveDataset,
     removeDataset,
+    listTimeflowPacks,
+    saveTimeflowPack,
+    removeTimeflowPack,
+    listTimeflowBookmarks,
+    saveTimeflowBookmark,
+    removeTimeflowBookmark,
   });
 }

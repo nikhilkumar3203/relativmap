@@ -1,8 +1,8 @@
 /**
  * Workspace 7: RELATIVMAP: TIMEFLOW (Physics-Driven 3D Space & Time Machine).
- * Stages TF-3..TF-5:
+ * Stages TF-3..TF-6:
  *  - Interactive 3D Space, Symplectic N-Body + 1PN GR, Web Worker, Ring Trails.
- *  - Astronomical Events, Alignments Scanner, Orbital Resonances & >5 Myr Deep-Time Chaos.
+ *  - Events, Alignments, Resonances, Deep-Time Chaos, Causal Retarded Light-Time, Proper Time & IndexedDB v3 Packs/Bookmarks.
  */
 
 import { createTimeflowRenderer } from '../render/timeflow-canvas.js';
@@ -34,9 +34,8 @@ const QUICK_EPOCHS = [
   { id: 'oum-2017', label: "2017 'Oumuamua", jd: 2458006.007, body: 'oumuamua', ref: 'sun', preset: 'solar-overview' },
 ];
 
-export function mountTimeflowView(container, { engine, inspector, toast, exportDialog }) {
+export function mountTimeflowView(container, { engine, inspector, toast, runsStore = null, exportDialog = null }) {
   const { time, ephemeris, nbody, trails, timeflowAnalysis, constants, accuracy } = engine;
-  const bodies = ephemeris.listBodies();
   const auM = constants.AU.value;
 
   let simMode = 'ephemeris'; // 'ephemeris' | 'nbody' | 'sandbox'
@@ -46,10 +45,14 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
   let activeSim = null; // sync state when worker inactive or snapshot initialized
   let latestNBodyRes = null;
   let rogueCounter = 0;
-  let activeAnalysisTab = 'events'; // 'events' | 'alignments' | 'resonances' | 'chaos'
+  let activeAnalysisTab = 'events'; // 'events' | 'alignments' | 'resonances' | 'chaos' | 'relativity'
   let eventCategoryFilter = 'all';
   let chaosYearOffset = 0;
   let latestChaosProfile = null;
+  let showRetarded = false;
+  let latestRetardedOverlay = null;
+  let savedBookmarks = [];
+  let savedPacks = [];
   let lastStaticAnalysisKey = '';
 
   let selectedId = engine.bus.getSnapshot().tfBodyId || 'earth';
@@ -263,24 +266,27 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
         <div class="btn-row" style="margin-top:10px;">
           <button id="tf-transit-btn" class="btn btn-sm" type="button">&rarr; Light Lag in Transit</button>
           <button id="tf-gravity-btn" class="btn btn-sm" type="button">&rarr; Speed / Orbit in Gravity</button>
+          <button id="tf-obs-btn" class="btn btn-sm" type="button">&rarr; Sun / Star in Observatory</button>
         </div>
       </div>
     </div>
 
     <div class="card" id="tf-analysis-card" style="margin-top:12px;">
       <div class="card-header">
-        <h2 class="card-title">Astronomical Events, Alignments, Resonances &amp; Deep-Time Chaos</h2>
+        <h2 class="card-title">Events, Alignments, Resonances, Chaos &amp; Relativistic Clocks</h2>
         <span id="tf-analysis-badge"></span>
       </div>
       <ul class="guide-points">
-        <li><strong>Scientific Time Explorers:</strong> jump to documented events, scan current planetary oppositions &amp; conjunctions, inspect <strong>4:2:1 / 3:2 / 5:2</strong> orbital resonances, or step past the <strong>5 Myr</strong> Lyapunov chaos horizon where deterministic planets dissolve into phase rings beside Solar Red Giant evolution.</li>
+        <li><strong>Scientific Time Explorers:</strong> jump to documented events, scan planetary oppositions &amp; conjunctions, inspect <strong>4:2:1 / 3:2 / 5:2</strong> resonances, cross the <strong>5 Myr</strong> Lyapunov chaos horizon, toggle retarded <strong>OPTICAL</strong> emission rings (<span class="mono">t_emit = t_sim &minus; r/c</span>), or save offline bookmarks &amp; ephemeris packs.</li>
       </ul>
       <div class="subtab-row wrap-5" id="tf-analysis-tabs" role="tablist" aria-label="TIMEFLOW Analysis Explorers" style="margin-bottom:10px;">
         <button type="button" class="subtab-btn active" data-tfanalysistab="events">Events (10)</button>
         <button type="button" class="subtab-btn" data-tfanalysistab="alignments">Alignments</button>
         <button type="button" class="subtab-btn" data-tfanalysistab="resonances">Resonances</button>
         <button type="button" class="subtab-btn" data-tfanalysistab="chaos">Secular Chaos (&gt;5 Myr)</button>
+        <button type="button" class="subtab-btn" data-tfanalysistab="relativity">Light-Time &amp; Packs</button>
       </div>
+      <input id="tf-pack-file" type="file" accept=".json,application/json" style="display:none;" aria-label="Import Ephemeris JSON Pack" />
       <div id="tf-analysis-body"></div>
     </div>
   `;
@@ -322,8 +328,8 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
   const analysisTabsEl = container.querySelector('#tf-analysis-tabs');
   const analysisBadgeEl = container.querySelector('#tf-analysis-badge');
   const analysisBodyEl = container.querySelector('#tf-analysis-body');
+  const packFileInputEl = container.querySelector('#tf-pack-file');
 
-  const catalogById = new Map(bodies.map((b) => [b.id, b]));
   const renderer = createTimeflowRenderer(canvasEl, engine, {
     onSelectBody(id) {
       selectedId = id;
@@ -336,7 +342,7 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
   renderer.setTrailBuffer(trailBuffer);
 
   function getBodyMetaSafe(id, snapVal = null) {
-    const cat = catalogById.get(id);
+    const cat = ephemeris.getBody(id);
     if (cat) return cat;
     const dyn = snapVal?.bodies?.[id];
     if (dyn) {
@@ -508,8 +514,8 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
     if (simMode === 'ephemeris') {
       stopWorker();
       trailBuffer.clear();
-      if (!catalogById.has(selectedId)) selectedId = 'earth';
-      if (!catalogById.has(referenceId)) referenceId = 'sun';
+      if (!ephemeris.getBody(selectedId)) selectedId = 'earth';
+      if (!ephemeris.getBody(referenceId)) referenceId = 'sun';
       populateSelectors();
       renderSnapshot(true);
       return;
@@ -589,7 +595,7 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
 
   function populateSelectors() {
     const activeList = simMode === 'ephemeris' || !latestNBodyRes?.value?.bodies
-      ? bodies
+      ? ephemeris.listBodies()
       : Object.values(latestNBodyRes.value.bodies).map((st) => getBodyMetaSafe(st.id, latestNBodyRes.value));
 
     const filtered = activeFilter === 'all'
@@ -830,48 +836,207 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
       return;
     }
 
-    // activeAnalysisTab === 'chaos'
-    const chaosKey = `chaos:${effectiveChaosY}`;
-    if (lastStaticAnalysisKey === chaosKey) return;
-    lastStaticAnalysisKey = chaosKey;
-    const chaosRes = timeflowAnalysis.evaluateSecularChaos(effectiveChaosY);
-    const ch = chaosRes.value;
-    latestChaosProfile = ch.showChaosRings ? ch : null;
-    renderer.setChaosProfile(latestChaosProfile);
+    if (activeAnalysisTab === 'chaos') {
+      const chaosKey = `chaos:${effectiveChaosY}`;
+      if (lastStaticAnalysisKey === chaosKey) return;
+      lastStaticAnalysisKey = chaosKey;
+      const chaosRes = timeflowAnalysis.evaluateSecularChaos(effectiveChaosY);
+      const ch = chaosRes.value;
+      latestChaosProfile = ch.showChaosRings ? ch : null;
+      renderer.setChaosProfile(latestChaosProfile);
+      analysisBadgeEl.innerHTML = '';
+      analysisBadgeEl.appendChild(inspector.makeBadgeButton(chaosRes, 'Secular Chaos & Solar Evolution'));
+      const chaosPresets = [
+        { y: 0, label: 'Present 2025' },
+        { y: 1e5, label: '+100 kyr' },
+        { y: 5e6, label: '+5 Myr (Lyapunov)' },
+        { y: 1.5e7, label: '+15 Myr (360° Ring)' },
+        { y: 1.1e9, label: '+1.1 Gyr Warm Sun' },
+        { y: 5.4e9, label: '+5.4 Gyr Red Giant' },
+        { y: 7.2e9, label: '+7.2 Gyr Tip-RGB' },
+        { y: 8.0e9, label: '+8.0 Gyr C-O Dwarf' },
+      ];
+      analysisBodyEl.innerHTML = `
+        <div class="pill-row" style="margin-bottom:8px;">
+          ${chaosPresets.map((p) => `<button type="button" class="pill-btn ${Math.abs(effectiveChaosY - p.y) < 1 ? 'active active-sr' : ''}" data-tfchaos="${p.y}">${escapeHtml(p.label)}</button>`).join('')}
+        </div>
+        <div class="metric-grid" style="margin-bottom:8px;">
+          <div class="metric-box">
+            <div class="metric-top"><span class="metric-label">Dynamical Phase Regime</span></div>
+            <div class="metric-value ${ch.deterministicPhasesValid ? 'exact' : 'warn'} mono" style="font-size:12px;">${escapeHtml(ch.regimeId)}</div>
+            <div class="metric-sub mono">Δθ spread ${ch.phaseSpread_deg.toFixed(1)}° &middot; e-folds ${ch.efolds.toFixed(2)}</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-top"><span class="metric-label">Sun (${escapeHtml(ch.solarPhase)})</span></div>
+            <div class="metric-value gr mono" style="font-size:12px;">L = ${ch.solarLuminosity_L.toExponential(2)} L☉</div>
+            <div class="metric-sub mono">Age ${ch.solarAge_Gyr.toFixed(2)} Gyr &middot; R = ${ch.solarRadius_R.toFixed(1)} R☉ (${ch.solarRadius_AU.toFixed(3)} AU) &middot; M = ${ch.solarMass_M.toFixed(2)} M☉</div>
+          </div>
+        </div>
+        <div id="tf-chaos-callout" class="callout ${ch.showChaosRings ? 'warn' : 'exact'}">
+          <strong>Secular Chaos &amp; Habitability Guard:</strong> ${ch.deterministicPhasesValid ? 'Inside deterministic planetary ephemeris horizon.' : 'Past Lyapunov horizon (~5 Myr): planetary dots dissolve into phase-uncertainty rings.'} ${escapeHtml(ch.innerOrbitNote)}
+        </div>
+      `;
+      for (const btn of analysisBodyEl.querySelectorAll('[data-tfchaos]')) {
+        btn.addEventListener('click', () => applyChaosOffset(Number(btn.dataset.tfchaos)));
+      }
+      return;
+    }
+
+    // activeAnalysisTab === 'relativity' (Causal Retarded Light-Time, Orbital Proper Time, IndexedDB v3 Bookmarks & Ephemeris Packs)
+    lastStaticAnalysisKey = '';
+    const obsId = referenceId !== selectedId ? referenceId : (selectedId === 'earth' ? 'sun' : 'earth');
+    const customSnapArg = simMode === 'ephemeris' ? null : (latestNBodyRes?.value ?? null);
+    const retRes = timeflowAnalysis.evaluateRetardedState(selectedId, obsId, tdbSplit, { customSnap: customSnapArg });
+    const retVal = retRes.value;
+    const propRes = timeflowAnalysis.evaluateOrbitalProperTime(selectedId, tdbSplit, { customSnap: customSnapArg });
+    const propVal = propRes.value;
+    const marsShap = timeflowAnalysis.evaluateEllipticalMarsShapiro(tdbSplit).value;
+
     analysisBadgeEl.innerHTML = '';
-    analysisBadgeEl.appendChild(inspector.makeBadgeButton(chaosRes, 'Secular Chaos & Solar Evolution'));
-    const chaosPresets = [
-      { y: 0, label: 'Present 2025' },
-      { y: 1e5, label: '+100 kyr' },
-      { y: 5e6, label: '+5 Myr (Lyapunov)' },
-      { y: 1.5e7, label: '+15 Myr (360° Ring)' },
-      { y: 1.1e9, label: '+1.1 Gyr Warm Sun' },
-      { y: 5.4e9, label: '+5.4 Gyr Red Giant' },
-      { y: 7.2e9, label: '+7.2 Gyr Tip-RGB' },
-      { y: 8.0e9, label: '+8.0 Gyr C-O Dwarf' },
-    ];
+    analysisBadgeEl.appendChild(inspector.makeBadgeButton(retRes, 'Causal Retarded Light-Time & Proper Time'));
     analysisBodyEl.innerHTML = `
-      <div class="pill-row" style="margin-bottom:8px;">
-        ${chaosPresets.map((p) => `<button type="button" class="pill-btn ${Math.abs(effectiveChaosY - p.y) < 1 ? 'active active-sr' : ''}" data-tfchaos="${p.y}">${escapeHtml(p.label)}</button>`).join('')}
+      <div class="btn-row" style="margin-bottom:8px;">
+        <button id="tf-tog-retarded" type="button" class="pill-btn ${showRetarded ? 'active active-sr' : ''}">Show Optical Retarded Ring (t_emit)</button>
+        <button id="tf-mars-shapiro-btn" type="button" class="btn btn-sm btn-exact">&rarr; Elliptical Mars Shapiro in Transit</button>
       </div>
       <div class="metric-grid" style="margin-bottom:8px;">
         <div class="metric-box">
-          <div class="metric-top"><span class="metric-label">Dynamical Phase Regime</span></div>
-          <div class="metric-value ${ch.deterministicPhasesValid ? 'exact' : 'warn'} mono" style="font-size:12px;">${escapeHtml(ch.regimeId)}</div>
-          <div class="metric-sub mono">Δθ spread ${ch.phaseSpread_deg.toFixed(1)}° &middot; e-folds ${ch.efolds.toFixed(2)}</div>
+          <div class="metric-top"><span class="metric-label">Causal Photon Emit (${escapeHtml(selectedId)} &larr; ${escapeHtml(obsId)})</span></div>
+          <div class="metric-value sr mono" style="font-size:12px;">&minus;${engine.units.formatDuration(retVal.oneWayLightTime_s)}</div>
+          <div class="metric-sub mono">Lead ${retVal.aberrationLead_km.toFixed(0)} km (${retVal.apparentAngularShift_arcsec.toFixed(2)}&Prime; optical shift) &middot; res ${retVal.convergenceResidual_s.toExponential(1)} s</div>
         </div>
         <div class="metric-box">
-          <div class="metric-top"><span class="metric-label">Sun (${escapeHtml(ch.solarPhase)})</span></div>
-          <div class="metric-value gr mono" style="font-size:12px;">L = ${ch.solarLuminosity_L.toExponential(2)} L☉</div>
-          <div class="metric-sub mono">Age ${ch.solarAge_Gyr.toFixed(2)} Gyr &middot; R = ${ch.solarRadius_R.toFixed(1)} R☉ (${ch.solarRadius_AU.toFixed(3)} AU) &middot; M = ${ch.solarMass_M.toFixed(2)} M☉</div>
+          <div class="metric-top"><span class="metric-label">Orbital Clock d&tau;/dt_TCB</span></div>
+          <div class="metric-value gr mono" style="font-size:12px;">${propVal.orbitalRateVsTcb_usDay.toFixed(1)} &mu;s/d</div>
+          <div class="metric-sub mono">vs Earth Geoid: ${propVal.diffOrbitalVsEarth_usDay >= 0 ? '+' : ''}${propVal.diffOrbitalVsEarth_usDay.toFixed(1)} &mu;s/d (Mars&ndash;Earth ${marsShap.phaseDeg.toFixed(1)}&deg;)</div>
         </div>
       </div>
-      <div id="tf-chaos-callout" class="callout ${ch.showChaosRings ? 'warn' : 'exact'}">
-        <strong>Secular Chaos &amp; Habitability Guard:</strong> ${ch.deterministicPhasesValid ? 'Inside deterministic planetary ephemeris horizon.' : 'Past Lyapunov horizon (~5 Myr): planetary dots dissolve into phase-uncertainty rings.'} ${escapeHtml(ch.innerOrbitNote)}
+
+      <div style="padding-top:8px;border-top:1px solid var(--border-subtle);margin-top:8px;">
+        <ul class="guide-points">
+          <li><strong>Timeline Bookmarks (IndexedDB v3):</strong> save any epoch, observer target, frame &amp; mode offline (excluded from JSON only when cleared) and jump back cleanly anytime.</li>
+        </ul>
+        <div class="btn-row" style="margin-bottom:8px;flex-wrap:nowrap;">
+          <input id="tf-bm-title" type="text" value="${escapeHtml(getBodyMetaSafe(selectedId).name)} @ JD ${retVal.jdObs.toFixed(1)}" aria-label="Bookmark title" />
+          <button id="tf-save-bm-btn" type="button" class="btn btn-sm btn-primary">Save Bookmark</button>
+        </div>
+        <div id="tf-bm-list" class="bench-list" style="margin-bottom:10px;">
+          ${savedBookmarks.length ? savedBookmarks.map((bm) => `
+            <div class="bench-row">
+              <div class="bench-top">
+                <span class="bench-title">${escapeHtml(bm.title)}</span>
+                <div class="btn-row">
+                  <button type="button" class="btn btn-sm btn-sr" data-tfbmjump="${escapeHtml(bm.id)}">Load</button>
+                  <button type="button" class="btn btn-sm" data-tfbmdel="${escapeHtml(bm.id)}">Del</button>
+                </div>
+              </div>
+              <div class="metric-sub mono">JD ${Number(bm.jdTdb).toFixed(3)} &middot; ${escapeHtml(bm.bodyId)} &harr; ${escapeHtml(bm.refId)} &middot; ${escapeHtml(bm.simMode)}</div>
+            </div>
+          `).join('') : '<div class="muted-note">No saved timeline bookmarks yet.</div>'}
+        </div>
+
+        <ul class="guide-points">
+          <li><strong>Custom Offline Ephemeris / TLE Packs:</strong> import JSON conic or TLE body packs locally into IndexedDB <span class="mono">v3</span> (zero internet requests), or load the built-in <span class="mono">2024 YR4-Ref</span> test NEA pack.</li>
+        </ul>
+        <div class="btn-row" style="margin-bottom:8px;">
+          <button id="tf-load-sample-pack" type="button" class="btn btn-sm btn-sr">+ Load Sample NEA Pack</button>
+          <button id="tf-import-pack-btn" type="button" class="btn btn-sm">Import JSON Pack</button>
+        </div>
+        <div id="tf-pack-list" class="bench-list">
+          ${savedPacks.length ? savedPacks.map((pk) => `
+            <div class="bench-row">
+              <div class="bench-top">
+                <span class="bench-title">${escapeHtml(pk.name)}</span>
+                <button type="button" class="btn btn-sm" data-tfpackdel="${escapeHtml(pk.packId)}">Remove</button>
+              </div>
+              <div class="metric-sub mono">${pk.bodyCount} bodies &middot; ${escapeHtml(pk.sourceOrg)}</div>
+            </div>
+          `).join('') : '<div class="muted-note">No custom ephemeris packs loaded (36 built-in bodies active).</div>'}
+        </div>
       </div>
     `;
-    for (const btn of analysisBodyEl.querySelectorAll('[data-tfchaos]')) {
-      btn.addEventListener('click', () => applyChaosOffset(Number(btn.dataset.tfchaos)));
+
+    analysisBodyEl.querySelector('#tf-tog-retarded').addEventListener('click', () => {
+      showRetarded = !showRetarded;
+      renderSnapshot(false);
+    });
+    analysisBodyEl.querySelector('#tf-mars-shapiro-btn').addEventListener('click', () => {
+      const m = timeflowAnalysis.evaluateEllipticalMarsShapiro(accumulator.getEpoch()).value;
+      engine.bus.publish({
+        tfMarsPhaseDeg: Math.max(0, Math.min(180, m.phaseDeg)),
+        distance_m: m.dist_m,
+        destLabel: `Mars Shapiro (${m.phaseDeg.toFixed(1)}° ellip.)`,
+        activeWorkspace: 'transit',
+      });
+      toast(`Sent 3D Earth–Mars phase (${m.phaseDeg.toFixed(1)}°, ${m.dist_AU.toFixed(3)} AU) to Transit Shapiro lab`);
+    });
+    analysisBodyEl.querySelector('#tf-save-bm-btn').addEventListener('click', async () => {
+      const titleInput = analysisBodyEl.querySelector('#tf-bm-title');
+      await saveCurrentBookmark(titleInput?.value);
+    });
+    for (const btn of analysisBodyEl.querySelectorAll('[data-tfbmjump]')) {
+      btn.addEventListener('click', () => {
+        const bm = savedBookmarks.find((x) => x.id === btn.dataset.tfbmjump);
+        if (!bm) return;
+        accumulator.setEpoch(bm.jdTdb);
+        selectedId = bm.bodyId || selectedId;
+        referenceId = bm.refId || referenceId;
+        scaleMode = bm.scaleMode || scaleMode;
+        frameOrigin = bm.frameOrigin || frameOrigin;
+        if (bm.simMode && bm.simMode !== simMode) switchSimMode(bm.simMode);
+        populateSelectors();
+        renderSnapshot(true);
+        toast(`Loaded bookmark: ${bm.title}`);
+      });
+    }
+    for (const btn of analysisBodyEl.querySelectorAll('[data-tfbmdel]')) {
+      btn.addEventListener('click', async () => {
+        const delId = btn.dataset.tfbmdel;
+        await runsStore?.removeTimeflowBookmark?.(delId);
+        savedBookmarks = savedBookmarks.filter((x) => x.id !== delId);
+        renderSnapshot(false);
+      });
+    }
+    analysisBodyEl.querySelector('#tf-load-sample-pack').addEventListener('click', async () => {
+      await importEphemerisPackObject({
+        packId: 'sample-2024-yr4-pack',
+        name: 'NEA Sample Pack (2024 YR4-Ref)',
+        sourceOrg: 'Offline JPL Small-Body Reference Format',
+        bodies: [
+          {
+            id: 'nea-2024yr4-ref',
+            name: '2024 YR4 (Ref Conic)',
+            kind: 'asteroid',
+            parentId: 'sun',
+            gm_m3s2: 1.0e5,
+            mass_kg: 1.5e8,
+            radius_m: 30,
+            colorHex: '#FB7185',
+            propagator: 'kepler-osculating',
+            perturbationWarning: 'Sample imported offline Kepler NEA pack stored in IndexedDB v3; sensitive to planetary flyby perturbations.',
+            elements: {
+              epochJD: 2460676.5,
+              a_AU: 2.515,
+              e: 0.662,
+              i_deg: 3.41,
+              Omega_deg: 271.4,
+              omega_deg: 134.3,
+              M0_deg: 12.5,
+            },
+            qualityTag: 'MODEL_DEPENDENT',
+            sourceRef: 'Offline Ephemeris Pack Sample',
+          },
+        ],
+      });
+    });
+    analysisBodyEl.querySelector('#tf-import-pack-btn').addEventListener('click', () => packFileInputEl.click());
+    for (const btn of analysisBodyEl.querySelectorAll('[data-tfpackdel]')) {
+      btn.addEventListener('click', async () => {
+        const pkId = btn.dataset.tfpackdel;
+        await runsStore?.removeTimeflowPack?.(pkId);
+        savedPacks = savedPacks.filter((x) => x.packId !== pkId);
+        renderSnapshot(false);
+      });
     }
   }
 
@@ -916,6 +1081,19 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
       populateSelectors();
     }
 
+    if (showRetarded) {
+      const obsId = referenceId !== selectedId ? referenceId : (selectedId === 'earth' ? 'sun' : 'earth');
+      try {
+        latestRetardedOverlay = timeflowAnalysis.evaluateRetardedState(selectedId, obsId, tdbSplit, {
+          customSnap: simMode === 'ephemeris' ? null : mainRes.value,
+        }).value;
+      } catch {
+        latestRetardedOverlay = null;
+      }
+    } else {
+      latestRetardedOverlay = null;
+    }
+
     renderer.camera.setState({ scaleMode });
     renderer.setOptions({
       orbits: showOrbits,
@@ -925,6 +1103,7 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
       filter: activeFilter,
       select: selectedId,
       ref: referenceId,
+      retardedOverlay: latestRetardedOverlay,
     });
     renderer.setSnapshot(mainRes.value);
 
@@ -1479,6 +1658,86 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
     toast(`Linked ${sel?.name ?? selectedId} orbital environment in Gravity`);
   });
 
+  container.querySelector('#tf-obs-btn').addEventListener('click', () => {
+    engine.bus.publish({ obsStarId: 'sun', activeWorkspace: 'observatory' });
+    toast('Opened Solar evolution & properties in Observatory');
+  });
+
+  async function saveCurrentBookmark(titleStr) {
+    await initialLoadPromise;
+    const ep = accumulator.getEpoch();
+    const jdTdb = time.splitEpochToJD(ep);
+    const conv = time.convertFromTdb(ep);
+    const rec = {
+      title: String(titleStr || `${getBodyMetaSafe(selectedId).name} @ ${conv.utcOrUt1.iso.slice(0, 10)}`),
+      jdTdb,
+      dateLabel: conv.utcOrUt1.iso.slice(0, 16),
+      bodyId: selectedId,
+      refId: referenceId,
+      scaleMode,
+      frameOrigin,
+      simMode,
+    };
+    const saved = runsStore?.saveTimeflowBookmark
+      ? await runsStore.saveTimeflowBookmark(rec)
+      : { id: `tfbm-${Date.now().toString(36)}`, ...rec, createdAt: new Date().toISOString() };
+    savedBookmarks = [saved, ...savedBookmarks.filter((x) => x.id !== saved.id)];
+    renderSnapshot(false);
+    toast(`Saved TIMEFLOW bookmark "${saved.title}"`);
+    return saved;
+  }
+
+  async function importEphemerisPackObject(packObj) {
+    await initialLoadPromise;
+    if (!packObj || !Array.isArray(packObj.bodies) || packObj.bodies.length === 0) {
+      throw new Error('Ephemeris pack must contain a non-empty bodies array');
+    }
+    for (const bodyDef of packObj.bodies) {
+      ephemeris.registerCustomBody(bodyDef);
+    }
+    const saved = runsStore?.saveTimeflowPack
+      ? await runsStore.saveTimeflowPack(packObj)
+      : { packId: packObj.packId || `tfpack-${Date.now().toString(36)}`, name: packObj.name || 'Imported Pack', sourceOrg: packObj.sourceOrg || 'User JSON', bodyCount: packObj.bodies.length, bodies: packObj.bodies };
+    savedPacks = [saved, ...savedPacks.filter((x) => x.packId !== saved.packId)];
+    selectedId = packObj.bodies[0].id;
+    populateSelectors();
+    renderSnapshot(true);
+    toast(`Loaded ${packObj.bodies.length} body(s) from "${saved.name}"`);
+    return saved;
+  }
+
+  packFileInputEl.addEventListener('change', async () => {
+    const file = packFileInputEl.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      await importEphemerisPackObject(parsed);
+    } catch (err) {
+      toast(`Pack import failed: ${err.message}`);
+    } finally {
+      packFileInputEl.value = '';
+    }
+  });
+
+  const initialLoadPromise = runsStore?.listTimeflowBookmarks
+    ? Promise.all([
+        runsStore.listTimeflowBookmarks().catch(() => []),
+        runsStore.listTimeflowPacks ? runsStore.listTimeflowPacks().catch(() => []) : Promise.resolve([]),
+      ]).then(([bms, packs]) => {
+        const bmMap = new Map([...bms, ...savedBookmarks].map((x) => [x.id, x]));
+        savedBookmarks = Array.from(bmMap.values());
+        const pkMap = new Map([...packs, ...savedPacks].map((x) => [x.packId, x]));
+        savedPacks = Array.from(pkMap.values());
+        for (const p of savedPacks) {
+          for (const bodyDef of p.bodies ?? []) {
+            if (bodyDef?.id) ephemeris.registerCustomBody(bodyDef);
+          }
+        }
+        populateSelectors();
+        if (activeAnalysisTab === 'relativity') renderSnapshot(false);
+      })
+    : Promise.resolve();
+
   container.querySelector('#tf-card-btn').addEventListener('click', async () => {
     const ep = accumulator.getEpoch();
     const conv = time.convertFromTdb(ep);
@@ -1546,6 +1805,12 @@ export function mountTimeflowView(container, { engine, inspector, toast, exportD
     getActiveAnalysisTab: () => activeAnalysisTab,
     setChaosYearOffset: applyChaosOffset,
     getChaosProfile: () => latestChaosProfile,
+    getRetardedOverlay: () => latestRetardedOverlay,
+    setRetardedVisible: (val) => { showRetarded = Boolean(val); renderSnapshot(false); },
+    getBookmarks: () => savedBookmarks,
+    getEphemerisPacks: () => savedPacks,
+    saveCurrentBookmark,
+    importEphemerisPackObject,
     getAccumulator: () => accumulator,
     getRenderer: () => renderer,
     destroy() {

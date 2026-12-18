@@ -311,6 +311,14 @@ export function runAllBenchmarks(engine, benchmarksData) {
       const res = timeflowAnalysis.evaluateSecularChaos(-4.5e9);
       return { computed: res.value.solarLuminosity_L, result: res };
     },
+    'tf-retarded-jupiter-lag-arcsec': () => {
+      const res = timeflowAnalysis.evaluateRetardedState('jupiter', 'earth', 2451545.0);
+      return { computed: res.value.apparentAngularShift_arcsec, result: res };
+    },
+    'tf-mercury-tcb-clock-rate': () => {
+      const res = timeflowAnalysis.evaluateOrbitalProperTime('mercury', 2451545.0);
+      return { computed: res.value.orbitalRateVsTcb_usDay, result: res };
+    },
   };
 
   const results = (benchmarksData.benchmarks ?? []).map((spec) => {

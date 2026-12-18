@@ -701,13 +701,17 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
     try {
       const runs = runsStore ? await runsStore.list() : [];
       const datasets = runsStore?.listDatasets ? await runsStore.listDatasets() : [];
-      const verBadge = document.getElementById('manual-version')?.textContent?.replace(/^v/, '') || '3.6.0';
+      const timeflowPacks = runsStore?.listTimeflowPacks ? await runsStore.listTimeflowPacks() : [];
+      const timeflowBookmarks = runsStore?.listTimeflowBookmarks ? await runsStore.listTimeflowBookmarks() : [];
+      const verBadge = document.getElementById('manual-version')?.textContent?.replace(/^v/, '') || '4.6.0';
       const json = serializeWorkspaceBackup({
         appVersion: verBadge,
         homeCityId: engine.gazetteer.getHomeCity()?.id ?? null,
         gazetteerPayload: JSON.parse(engine.gazetteer.exportJson()),
         runs,
         datasets,
+        timeflowPacks,
+        timeflowBookmarks,
         challengeProgress: solvedMap,
         busContext: engine.bus.getSnapshot(),
       });
@@ -755,13 +759,26 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
           await runsStore.saveDataset(d);
         }
       }
+      if (runsStore?.saveTimeflowPack && backup.timeflowPacks?.length > 0) {
+        for (const p of backup.timeflowPacks) {
+          await runsStore.saveTimeflowPack(p);
+          for (const bodyDef of p.bodies ?? []) {
+            if (bodyDef?.id) engine.ephemeris?.registerCustomBody(bodyDef);
+          }
+        }
+      }
+      if (runsStore?.saveTimeflowBookmark && backup.timeflowBookmarks?.length > 0) {
+        for (const bm of backup.timeflowBookmarks) {
+          await runsStore.saveTimeflowBookmark(bm);
+        }
+      }
       if (Object.keys(backup.challengeProgress).length > 0) {
         solvedMap = { ...solvedMap, ...backup.challengeProgress };
         saveChallengeProgress();
       }
       if (backup.busContext && Object.keys(backup.busContext).length > 0) {
         const safePatch = {};
-        for (const k of ['originId', 'destId', 'destLabel', 'distance_m', 'altA_m', 'altB_m', 'rapidity', 'mass_kg', 'bodyId', 'radius_m', 'referenceClock', 'representationMode', 'cosmoModelId', 'cosmoRedshift', 'cosmoCustomParams', 'obsStarId', 'obsCompareStarId', 'obsPlanetId', 'obsGalaxyId', 'obsExtremeId', 'obsEventId', 'tfBodyId', 'tfReferenceId', 'tfScaleMode', 'tfFrameOrigin', 'tfEpochJD', 'tfSpeed']) {
+        for (const k of ['originId', 'destId', 'destLabel', 'distance_m', 'altA_m', 'altB_m', 'rapidity', 'mass_kg', 'bodyId', 'radius_m', 'referenceClock', 'representationMode', 'cosmoModelId', 'cosmoRedshift', 'cosmoCustomParams', 'obsStarId', 'obsCompareStarId', 'obsPlanetId', 'obsGalaxyId', 'obsExtremeId', 'obsEventId', 'tfBodyId', 'tfReferenceId', 'tfScaleMode', 'tfFrameOrigin', 'tfEpochJD', 'tfSpeed', 'tfMarsPhaseDeg']) {
           if (k in backup.busContext) safePatch[k] = backup.busContext[k];
         }
         try {

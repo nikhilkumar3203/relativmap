@@ -88,7 +88,7 @@ export function createRelativEngine(dataBundle, options = {}) {
   const sgp4 = createSgp4Module(constants, frames);
   const ephemeris = createEphemerisModule(constants, timeflowCatalog, { time, kepler, sgp4, frames });
   const nbody = createNBodyModule(constants, ephemeris);
-  const timeflowAnalysis = createTimeflowAnalysisModule(constants, timeflowCatalog, { time, ephemeris, astrophysics });
+  const timeflowAnalysis = createTimeflowAnalysisModule(constants, timeflowCatalog, { time, ephemeris, astrophysics, gr });
   const geo = createGeodesicsModule(constants);
   const gazetteer = createGazetteerStore(rawGazetteer, options.storageAdapter ?? null);
 

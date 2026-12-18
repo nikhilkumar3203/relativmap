@@ -130,7 +130,7 @@ async function boot() {
     views.transit = mountTransitView(document.getElementById('panel-transit'), { engine, inspector, toast, runsStore, exportDialog });
     views.cosmos = mountCosmosView(document.getElementById('panel-cosmos'), { engine, inspector, toast, exportDialog });
     views.observatory = mountObservatoryView(document.getElementById('panel-obs'), { engine, inspector, toast, runsStore, exportDialog });
-    views.timeflow = mountTimeflowView(document.getElementById('panel-timeflow'), { engine, inspector, toast, exportDialog });
+    views.timeflow = mountTimeflowView(document.getElementById('panel-timeflow'), { engine, inspector, toast, runsStore, exportDialog });
     views.verify = mountVerifyView(document.getElementById('panel-verify'), {
       engine,
       inspector,
@@ -169,7 +169,7 @@ async function boot() {
       } else if (snap.activeWorkspace === 'timeflow') {
         const body = engine.ephemeris?.getBody(snap.tfBodyId);
         const cal = engine.time?.convertFromTdb(engine.time.createSplitEpoch(snap.tfEpochJD ?? 2460676.5)).utcOrUt1.iso.slice(0, 10);
-        contextPill.textContent = `${body?.name ?? 'Earth'} · ${cal ?? '2025-01-01'}`;
+        contextPill.textContent = `${body?.name ?? snap.tfBodyId ?? 'Earth'} · ${cal ?? '2025-01-01'}`;
       } else if (a && destName) {
         contextPill.textContent = `${a.name} ↔ ${destName}`;
       } else {

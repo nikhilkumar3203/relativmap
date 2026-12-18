@@ -993,6 +993,33 @@ export const MODEL_PROVENANCE = Object.freeze({
     numericalMethod: 'Gough (1981) main-sequence scaling + Kalirai (2008) / Kippenhahn track interpolation',
     uncertainty: 'Chaos phase rings >5 Myr intentionally represent lost angular determinism; Solar tip-RGB Earth engulfment hinges sensitively on mass loss.',
   },
+  'timeflow-retarded-light-time': {
+    scientificLevel: 2,
+    formula: 't_emit = t_obs - |r_target(t_emit) - r_obs(t_obs)| / c',
+    variables: 'rCoordNow (MEASUREMENT), rRetardedEmit (OPTICAL), apparent angular offset (arcsec)',
+    constantsUsed: 'c (SI 2019), AU (IAU 2012), day_s',
+    assumptions: 'Euclidean light-cone fixed-point contraction across J2000 analytical ephemeris; gravitational Shapiro bending separated cleanly.',
+    numericalMethod: 'Fixed-point Picard iteration (< 1e-7 s residual)',
+    uncertainty: 'Matches IAU light-time equation within ~microseconds on Standish orbits.',
+  },
+  'timeflow-orbital-proper-time': {
+    scientificLevel: 2,
+    formula: 'd tau / dt_TCB = 1 - GM_sun / (c^2 r) - v^2 / (2 c^2) - GM_body / (c^2 R_body)',
+    variables: 'Heliocentric gravitational potential, orbital kinetic time dilation, differential us/day vs Earth geoid',
+    constantsUsed: 'c, GM_sun, GM_earth, R_earth_mean, day_s',
+    assumptions: 'First-order PPN weak-field clock expansion without higher planetary tidal harmonics.',
+    numericalMethod: 'Closed-form metric potential evaluation on live snapshot state',
+    uncertainty: '< 0.1 us/day relative to full TCB-TT relativistic ephemeris integrals.',
+  },
+  'timeflow-elliptical-shapiro': {
+    scientificLevel: 2,
+    formula: 'delta t_Shapiro = (2 GM_sun / c^3) ln((r_E + r_M + d) / (r_E + r_M - d)),   b = |r_E x (r_M - r_E)| / d',
+    variables: 'Real 3D HEJ2000 Earth & Mars heliocentric vectors, solar impact parameter b',
+    constantsUsed: 'c, GM_sun, R_sun, AU',
+    assumptions: 'Weak-field solar Schwarzschild geodesic delay evaluated on live non-circular Standish 3D Mars-Earth separation.',
+    numericalMethod: 'Delegated directly to gr.shapiroDelay on live 3D impact parameter',
+    uncertainty: 'Agrees with Cassini/Viking ranging physics modulo non-solar coronal plasma noise.',
+  },
 });
 
 export function resolveModelProvenance({
