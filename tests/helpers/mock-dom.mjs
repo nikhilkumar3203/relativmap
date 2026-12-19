@@ -55,6 +55,7 @@ function makeCanvas2dContext() {
     fillText() {},
     strokeText() {},
     setLineDash() {},
+    drawImage() {},
     measureText: (txt) => ({ width: String(txt ?? '').length * 7 }),
     createLinearGradient: () => ({ addColorStop() {} }),
     createRadialGradient: () => ({ addColorStop() {} }),

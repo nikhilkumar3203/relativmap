@@ -27,6 +27,7 @@ import { createOrbitsModule } from './physics/orbits.js';
 import { createCosmologyModule } from './physics/cosmology.js';
 import { createAstrophysicsModule } from './physics/astrophysics.js';
 import { createTimeModule } from './time/timescale.js';
+import { createLiveClockController, CLOCK_MODES, CLOCK_SYNC_STATUS } from './time/live-clock.js';
 import { createFramesModule } from './physics/frames.js';
 import { createKeplerModule } from './physics/kepler.js';
 import { createSgp4Module } from './physics/sgp4.js';
@@ -93,9 +94,16 @@ export function createRelativEngine(dataBundle, options = {}) {
   const gazetteer = createGazetteerStore(rawGazetteer, options.storageAdapter ?? null);
 
   const home = gazetteer.getHomeCity();
+  const initialWallMs = Number.isFinite(options.initialWallMs) ? options.initialWallMs : Date.now();
+  const initialTdbConv = time.convertFromUnixMs(initialWallMs).value.tdb;
   const bus = createExperimentBus({
     originId: home?.id ?? null,
     altA_m: home?.elevation_m ?? 0,
+    tfEpochJD: initialTdbConv.jd,
+    tfSplitEpoch: { jdInt: initialTdbConv.jdInt, dayFrac: initialTdbConv.dayFrac },
+    tfSpeed: 1,
+    tfClockMode: CLOCK_MODES.LIVE,
+    tfSyncStatus: CLOCK_SYNC_STATUS.LIVE,
     ...(options.initialContext ?? {}),
   });
 
@@ -117,6 +125,9 @@ export function createRelativEngine(dataBundle, options = {}) {
     cosmology,
     astrophysics,
     time,
+    CLOCK_MODES,
+    CLOCK_SYNC_STATUS,
+    createLiveClock: (clockOpts = {}) => createLiveClockController({ time, ...clockOpts }),
     frames,
     kepler,
     sgp4,

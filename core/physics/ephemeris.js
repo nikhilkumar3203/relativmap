@@ -15,6 +15,14 @@ import { assertFinite, PhysicsValidationError } from '../errors.js';
 const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
 
+export const EPHEMERIS_VALIDITY = Object.freeze({
+  VALIDATED: 'validated',
+  APPROXIMATE: 'approximate',
+  EXTRAPOLATED: 'extrapolated',
+  EDUCATIONAL: 'educational',
+  UNAVAILABLE: 'unavailable',
+});
+
 // Top 30 Longitude (Sigma_l in 1e-6 deg) + 20 Distance (Sigma_r in meters) + 16 Latitude (Sigma_b in 1e-6 deg)
 // terms from Meeus "Astronomical Algorithms" Ch. 47 (derived from Chapront-Touze & Chapront ELP2000-82).
 // Columns: [D, M, Mp, F, lonCoeff_uDeg, distCoeff_m]
@@ -228,26 +236,52 @@ export function createEphemerisModule(constants = {}, rawCatalog = {}, { time, k
       meanAnomaly_deg: M_deg,
       mu_m3s2: gmSun,
     });
-    const outOfFitSpan = Math.abs(T) > 50; // > +/-5000 yr beyond -3000..+3000 CE
+
+    // Standish Table 2a covers 1800-2050 CE (T in [-2, +0.51]); Table 2b covers 3000 BCE-3000 CE (T in [-50, +10])
+    const isFourier = body.propagator === 'standish-fourier';
+    let validityStatus = EPHEMERIS_VALIDITY.VALIDATED;
+    let outOfFitSpan = false;
+    let validityNote = 'Inside Standish (1992) Table 2a primary 1800–2050 CE fit interval.';
+
+    if (Math.abs(T) > 50000) {
+      validityStatus = EPHEMERIS_VALIDITY.UNAVAILABLE;
+      outOfFitSpan = true;
+      validityNote = 'Beyond ±5 Myr Solar System Lyapunov horizon: deterministic orbital phase is unavailable.';
+    } else if (T < -50 || T > 10) {
+      validityStatus = EPHEMERIS_VALIDITY.EXTRAPOLATED;
+      outOfFitSpan = true;
+      validityNote = `Extrapolated ${Math.round(Math.abs(T) * 100)} yr from J2000: outside Standish 3000 BCE–3000 CE fit span.`;
+    } else if (!isFourier && (T < -5 || T > 5)) {
+      validityStatus = EPHEMERIS_VALIDITY.EXTRAPOLATED;
+      outOfFitSpan = true;
+      validityNote = 'Outside linear inner-planet Table 2a span (1800–2050 CE): multi-millennium secular elements extrapolated.';
+    } else if (T < -2 || T > 0.51) {
+      validityStatus = EPHEMERIS_VALIDITY.APPROXIMATE;
+      outOfFitSpan = false;
+      validityNote = isFourier
+        ? 'Inside Standish Table 2b outer-planet Fourier span (3000 BCE–3000 CE).'
+        : 'Outside primary 1800–2050 CE Table 2a span: approximate secular drift only.';
+    }
+
     return {
       rVec: res.value.rVec,
       vVec: res.value.vVec,
       elements: { a_AU, e, i_deg, Omega_deg, omega_deg, M_deg, trueAnomaly_deg: res.value.trueAnomaly_deg },
-      validityNote: outOfFitSpan
-        ? `Extrapolated ${Math.round(Math.abs(T) * 100)} yr from J2000: outside Standish -3000..+3000 CE fit interval.`
-        : 'Inside Standish analytical validity interval.',
+      validityStatus,
+      validityNote,
       outOfFitSpan,
     };
   }
 
   function evalOsculatingHelioState(body, tdbSplit) {
     const el = body.elements;
-    const jd = time.splitEpochToJD(tdbSplit);
+    const T = time.splitEpochToJulianCenturies(tdbSplit);
     const parentBody = body.parentId && body.parentId !== 'sun' ? getBody(body.parentId) : null;
     const muParent = parentBody?.gm_m3s2 ?? gmSun;
 
     if (body.propagator === 'kepler-hyperbolic' || (el.e ?? 0) > 1) {
-      const dt_s = (jd - el.perihelionJD) * dayS;
+      const periSplit = time.createSplitEpoch(el.perihelionJD);
+      const dt_s = time.compareSplitEpochs(tdbSplit, periSplit) * dayS;
       const res = kepler.elementsToState({
         semiMajorAxis_m: el.a_AU * auM,
         eccentricity: el.e,
@@ -257,18 +291,27 @@ export function createEphemerisModule(constants = {}, rawCatalog = {}, { time, k
         dtFromPeriapsis_s: dt_s,
         mu_m3s2: muParent,
       });
+      const absDays = Math.abs(dt_s / dayS);
+      const validityStatus =
+        Math.abs(T) > 50000
+          ? EPHEMERIS_VALIDITY.UNAVAILABLE
+          : absDays > 36525
+            ? EPHEMERIS_VALIDITY.EXTRAPOLATED
+            : EPHEMERIS_VALIDITY.APPROXIMATE;
       return {
         rVec: res.value.rVec,
         vVec: res.value.vVec,
         elements: { a_AU: el.a_AU, e: el.e, i_deg: el.i_deg, Omega_deg: el.Omega_deg, omega_deg: el.omega_deg, trueAnomaly_deg: res.value.trueAnomaly_deg },
-        validityNote: body.perturbationWarning ?? 'Two-body hyperbolic orbit around Sun.',
-        outOfFitSpan: false,
+        validityStatus,
+        validityNote: body.perturbationWarning ?? 'Two-body hyperbolic orbit around Sun (planetary perturbations excluded).',
+        outOfFitSpan: absDays > 36525,
       };
     }
 
     const a_m = el.a_AU ? el.a_AU * auM : (el.a_km ?? 1e5) * 1000;
     const nRadPerDay = el.period_days ? (2 * Math.PI) / el.period_days : Math.sqrt(muParent / (a_m * a_m * a_m)) * dayS;
-    const dtDays = jd - el.epochJD;
+    const epochSplit = time.createSplitEpoch(el.epochJD);
+    const dtDays = time.compareSplitEpochs(tdbSplit, epochSplit);
     const M_deg = (el.M0_deg ?? 0) + (nRadPerDay * dtDays) * RAD2DEG;
     const res = kepler.elementsToState({
       semiMajorAxis_m: a_m,
@@ -279,11 +322,19 @@ export function createEphemerisModule(constants = {}, rawCatalog = {}, { time, k
       meanAnomaly_deg: M_deg,
       mu_m3s2: muParent,
     });
-    const spanWarn = Boolean(body.perturbationWarning) && Math.abs(dtDays) > 3652.5;
+    const absDtDays = Math.abs(dtDays);
+    const flybyExceeded = Boolean(body.id === 'apophis' && dtDays > 15);
+    const spanWarn = flybyExceeded || (Boolean(body.perturbationWarning) && absDtDays > 3652.5);
+    let validityStatus = EPHEMERIS_VALIDITY.VALIDATED;
+    if (Math.abs(T) > 50000) validityStatus = EPHEMERIS_VALIDITY.UNAVAILABLE;
+    else if (flybyExceeded || absDtDays > 3652.5) validityStatus = EPHEMERIS_VALIDITY.EXTRAPOLATED;
+    else if (absDtDays > 365.25) validityStatus = EPHEMERIS_VALIDITY.APPROXIMATE;
+
     return {
       rVec: res.value.rVec,
       vVec: res.value.vVec,
       elements: { a_AU: a_m / auM, e: el.e, i_deg: el.i_deg, Omega_deg: el.Omega_deg, omega_deg: el.omega_deg, M_deg, trueAnomaly_deg: res.value.trueAnomaly_deg },
+      validityStatus,
       validityNote: body.perturbationWarning ?? `Two-body Keplerian osculating at JD ${el.epochJD}.`,
       outOfFitSpan: spanWarn,
     };
@@ -300,13 +351,21 @@ export function createEphemerisModule(constants = {}, rawCatalog = {}, { time, k
         satrec = sgp4.parseTle(body.tle.line1, body.tle.line2, { strictChecksum: true });
         sgp4Cache.set(body.id, satrec);
       }
-      const tsinceMin = (jd - satrec.epochJD) * 1440.0;
-      const epochAge_days = tsinceMin / 1440.0;
+      const satEpochSplit = time.createSplitEpoch(satrec.epochJD);
+      const epochAge_days = time.compareSplitEpochs(tdbSplit, satEpochSplit);
+      const tsinceMin = epochAge_days * 1440.0;
       if (Math.abs(epochAge_days) <= 90) {
         try {
           const res = sgp4.propagate(satrec, tsinceMin, { maxValidDays: body.maxValidDays ?? 14 });
           const rRel = res.value.rVecEclJ2000_m;
           const vRel = res.value.vVecEclJ2000_ms;
+          const stTag = res.value.staleness;
+          const validityStatus =
+            stTag === 'FRESH'
+              ? EPHEMERIS_VALIDITY.VALIDATED
+              : stTag === 'AGING'
+                ? EPHEMERIS_VALIDITY.APPROXIMATE
+                : EPHEMERIS_VALIDITY.EXTRAPOLATED;
           return {
             rVec: [earthState.rVec[0] + rRel[0], earthState.rVec[1] + rRel[1], earthState.rVec[2] + rRel[2]],
             vVec: [earthState.vVec[0] + vRel[0], earthState.vVec[1] + vRel[1], earthState.vVec[2] + vRel[2]],
@@ -314,10 +373,11 @@ export function createEphemerisModule(constants = {}, rawCatalog = {}, { time, k
             vRel_ms: vRel,
             relSpeed_kms: res.value.speed_ms / 1000,
             altitude_km: res.value.altitude_km,
-            staleness: res.value.staleness,
+            staleness: stTag,
             epochAge_days: res.value.epochAge_days,
+            validityStatus,
             validityNote: res.approximationNote,
-            outOfFitSpan: res.value.staleness === 'STALE',
+            outOfFitSpan: stTag === 'STALE',
             tierOverride: ACCURACY_TIERS.WEAK_FIELD_APPROX,
           };
         } catch {
@@ -335,7 +395,7 @@ export function createEphemerisModule(constants = {}, rawCatalog = {}, { time, k
         meanAnomaly_deg: ((satrec.mo + satrec.noUnkozai * tsinceMin) * 180) / Math.PI,
         mu_m3s2: gmEarth,
       });
-      const j2k = frames.temeToJ2000({ rVec: elSat.value.rVec, vVec: elSat.value.vVec, jdTT: jd });
+      const j2k = frames.temeToJ2000({ rVec: elSat.value.rVec, vVec: elSat.value.vVec, jdTT: tdbSplit });
       const rRel = j2k.rEcl;
       const vRel = j2k.vEcl;
       return {
@@ -347,7 +407,8 @@ export function createEphemerisModule(constants = {}, rawCatalog = {}, { time, k
         altitude_km: elSat.value.r_m / 1000 - 6371,
         staleness: 'UNVALIDATED_FAR_EPOCH',
         epochAge_days,
-        validityNote: `Epoch ${Math.abs(epochAge_days).toFixed(0)} d away from TLE: SGP4 drag model invalid across centuries/years; showing schematic orbital shell only.`,
+        validityStatus: EPHEMERIS_VALIDITY.EDUCATIONAL,
+        validityNote: `Bundled TLE is ${Math.abs(epochAge_days).toFixed(0)} d away from epoch (limit ±14 d): SGP4 drag decay invalid; rendering schematic orbital shell only. Import fresh offline TLE JSON for real live overhead tracking.`,
         outOfFitSpan: true,
         tierOverride: ACCURACY_TIERS.EDUCATIONAL_VISUAL,
       };
@@ -363,7 +424,9 @@ export function createEphemerisModule(constants = {}, rawCatalog = {}, { time, k
       // Tangent unit vector in ecliptic plane
       const tx = -uy;
       const ty = ux;
-      const phase = ((jd - el.epochJD) / el.period_days) * 2 * Math.PI;
+      const elSplit = time.createSplitEpoch(el.epochJD);
+      const dtL2Days = time.compareSplitEpochs(tdbSplit, elSplit);
+      const phase = (dtL2Days / el.period_days) * 2 * Math.PI;
       const l2Off = el.l2Offset_AU * auM;
       const dxIn = (el.haloAmpInPlane_km * 1000) * Math.cos(phase);
       const dxCross = (el.haloAmpCross_km * 1000) * Math.sin(phase);
@@ -377,6 +440,7 @@ export function createEphemerisModule(constants = {}, rawCatalog = {}, { time, k
         rVec: [earthState.rVec[0] + rRel[0], earthState.rVec[1] + rRel[1], earthState.rVec[2] + rRel[2]],
         vVec: [...earthState.vVec],
         rRel_m: rRel,
+        validityStatus: EPHEMERIS_VALIDITY.EDUCATIONAL,
         validityNote: body.perturbationWarning,
         outOfFitSpan: false,
         tierOverride: ACCURACY_TIERS.EDUCATIONAL_VISUAL,
@@ -422,8 +486,29 @@ export function createEphemerisModule(constants = {}, rawCatalog = {}, { time, k
       outOfFitSpan: embState.outOfFitSpan,
     };
 
-    helioStates.set('sun', { id: 'sun', name: 'Sun', kind: 'star', isArtificial: false, ...sunHelio, rRel_m: [0, 0, 0], outOfFitSpan: false, validityNote: 'Origin in heliocentric frame; wobbles ~1-2 R_sun around SSB.' });
-    helioStates.set('earth', { id: 'earth', name: 'Earth', kind: 'planet', isArtificial: false, ...earthHelio, rRel_m: earthHelio.rVec });
+    const tLunar = time.splitEpochToJulianCenturies(tdbSplit);
+    const lunarOutOfSpan = tLunar < -50 || tLunar > 20;
+    const lunarStatus =
+      Math.abs(tLunar) > 50000
+        ? EPHEMERIS_VALIDITY.UNAVAILABLE
+        : lunarOutOfSpan
+          ? EPHEMERIS_VALIDITY.EXTRAPOLATED
+          : Math.abs(tLunar) <= 5
+            ? EPHEMERIS_VALIDITY.VALIDATED
+            : EPHEMERIS_VALIDITY.APPROXIMATE;
+
+    helioStates.set('sun', {
+      id: 'sun',
+      name: 'Sun',
+      kind: 'star',
+      isArtificial: false,
+      ...sunHelio,
+      rRel_m: [0, 0, 0],
+      outOfFitSpan: false,
+      validityStatus: EPHEMERIS_VALIDITY.VALIDATED,
+      validityNote: 'Origin in heliocentric frame; wobbles ~1-2 R_sun around SSB.',
+    });
+    helioStates.set('earth', { id: 'earth', name: 'Earth', kind: 'planet', isArtificial: false, ...earthHelio, rRel_m: earthHelio.rVec, validityStatus: embState.validityStatus });
     helioStates.set('moon', {
       id: 'moon',
       name: 'Moon',
@@ -445,8 +530,9 @@ export function createEphemerisModule(constants = {}, rawCatalog = {}, { time, k
       geocentricDist_km: moonGeo.dist_m / 1000,
       geocentricLon_deg: moonGeo.lonDeg,
       geocentricLat_deg: moonGeo.latDeg,
-      outOfFitSpan: Math.abs(time.splitEpochToJulianCenturies(tdbSplit)) > 40,
-      validityNote: 'Meeus Ch. 47 / ELP2000-82 principal lunar series (~10 arcsec precision over centuries).',
+      validityStatus: lunarStatus,
+      outOfFitSpan: lunarOutOfSpan,
+      validityNote: 'Meeus Ch. 47 / ELP2000-82 principal lunar series (~10 arcsec precision 1500–2500 CE).',
     });
 
     for (const body of catalog) {
@@ -486,6 +572,7 @@ export function createEphemerisModule(constants = {}, rawCatalog = {}, { time, k
           rRel_m: rot.rVec,
           vRel_ms: rot.vVec,
           relSpeed_kms: Math.hypot(...rot.vVec) / 1000,
+          validityStatus: parentState.validityStatus ?? EPHEMERIS_VALIDITY.APPROXIMATE,
           outOfFitSpan: parentState.outOfFitSpan,
           validityNote: `Planetocentric Keplerian moon (${body.resonanceLabel ?? 'mean elements'}) rotated by ${parent?.axialTilt_deg ?? 0} deg host obliquity.`,
         });
@@ -541,6 +628,7 @@ export function createEphemerisModule(constants = {}, rawCatalog = {}, { time, k
 
     return createScienceResult({
       value: {
+        splitEpoch: { jdInt: tdbSplit.jdInt, dayFrac: tdbSplit.dayFrac },
         jdTdb: time.splitEpochToJD(tdbSplit),
         julianCenturiesJ2000: time.splitEpochToJulianCenturies(tdbSplit),
         frame: 'HEJ2000',

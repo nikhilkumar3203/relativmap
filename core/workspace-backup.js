@@ -16,6 +16,7 @@ export function serializeWorkspaceBackup({
   datasets = [],
   timeflowPacks = [],
   timeflowBookmarks = [],
+  timeflowSession = null,
   challengeProgress = {},
   busContext = {},
   exportedAt = new Date().toISOString(),
@@ -45,6 +46,7 @@ export function serializeWorkspaceBackup({
       datasets: Array.isArray(datasets) ? datasets : [],
       timeflowPacks: Array.isArray(timeflowPacks) ? timeflowPacks : [],
       timeflowBookmarks: Array.isArray(timeflowBookmarks) ? timeflowBookmarks : [],
+      timeflowSession: timeflowSession && typeof timeflowSession === 'object' && !Array.isArray(timeflowSession) ? timeflowSession : null,
       challengeProgress: cleanProgress,
       busContext: busContext && typeof busContext === 'object' && !Array.isArray(busContext) ? busContext : {},
     },
@@ -96,6 +98,7 @@ export function parseWorkspaceBackup(jsonString) {
     datasets: (parsed.datasets ?? []).filter((d) => d && typeof d === 'object' && !Array.isArray(d)),
     timeflowPacks: (parsed.timeflowPacks ?? []).filter((p) => p && typeof p === 'object' && !Array.isArray(p)),
     timeflowBookmarks: (parsed.timeflowBookmarks ?? []).filter((b) => b && typeof b === 'object' && !Array.isArray(b)),
+    timeflowSession: parsed.timeflowSession && typeof parsed.timeflowSession === 'object' && !Array.isArray(parsed.timeflowSession) ? parsed.timeflowSession : null,
     challengeProgress: cleanProgress,
     busContext:
       parsed.busContext && typeof parsed.busContext === 'object' && !Array.isArray(parsed.busContext)

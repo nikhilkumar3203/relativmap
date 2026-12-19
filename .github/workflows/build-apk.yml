@@ -28,7 +28,9 @@ jobs:
           java-version: '17'
 
       - name: Run automated physics & PWA tests
-        run: node --test
+        run: |
+          node --test
+          node tools/verify-cli.mjs
 
       - name: Stage clean offline web assets into www/
         run: node tools/prepare-web.mjs www
@@ -48,12 +50,16 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
 
-      - name: Verify Capacitor Share & Filesystem plugins are linked in APK
+      - name: Verify Capacitor plugins and TIMEFLOW 5.1 offline assets in Debug APK
         run: |
           PLUGINS_JSON=$(unzip -p android/app/build/outputs/apk/debug/app-debug.apk assets/capacitor.plugins.json)
           echo "APK capacitor.plugins.json: $PLUGINS_JSON"
           echo "$PLUGINS_JSON" | grep -q '@capacitor/filesystem'
           echo "$PLUGINS_JSON" | grep -q '@capacitor/share'
+          APK_FILES=$(unzip -Z1 android/app/build/outputs/apk/debug/app-debug.apk)
+          echo "$APK_FILES" | grep -q 'assets/public/data/textures/manifest.json'
+          echo "$APK_FILES" | grep -q 'assets/public/TEXTURE_ATTRIBUTION.md'
+          echo "$APK_FILES" | grep -q 'assets/public/workers/timeflow-worker.js'
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v7
@@ -113,6 +119,10 @@ jobs:
             keytool -printcert -jarfile "$APK_PATH"
           fi
           sha256sum "$APK_PATH"
+          REL_FILES=$(unzip -Z1 "$APK_PATH")
+          echo "$REL_FILES" | grep -q 'assets/public/data/textures/manifest.json'
+          echo "$REL_FILES" | grep -q 'assets/public/TEXTURE_ATTRIBUTION.md'
+          echo "$REL_FILES" | grep -q 'assets/public/workers/timeflow-worker.js'
 
       - name: Upload Signed Release APK artifact
         if: steps.signing_check.outputs.enabled == 'true'

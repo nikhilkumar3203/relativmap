@@ -10,6 +10,9 @@ export const WORKSPACES = Object.freeze(['atlas', 'velocity', 'gravity', 'transi
 export const REFERENCE_CLOCKS = Object.freeze(['geoid', 'infinity']);
 export const REP_MODES = Object.freeze(['MEASUREMENT', 'OPTICAL']);
 
+export const TF_CLOCK_MODES = Object.freeze(['live', 'playback']);
+export const TF_SYNC_STATUSES = Object.freeze(['LIVE', 'PLAYBACK', 'PAUSED', 'REVERSE', 'RESYNCING', 'OUT_OF_SYNC']);
+
 const ALLOWED_KEYS = new Set([
   'activeWorkspace',
   'originId',
@@ -38,11 +41,15 @@ const ALLOWED_KEYS = new Set([
   'tfScaleMode',
   'tfFrameOrigin',
   'tfEpochJD',
+  'tfSplitEpoch',
   'tfSpeed',
+  'tfClockMode',
+  'tfSyncStatus',
   'tfMarsPhaseDeg',
 ]);
 
 export function createExperimentBus(initialOverrides = {}) {
+  const bootApproxJD = 2440587.5 + Date.now() / 86400000;
   let context = {
     activeWorkspace: 'atlas',
     originId: 'in-jamshedpur',
@@ -70,8 +77,11 @@ export function createExperimentBus(initialOverrides = {}) {
     tfReferenceId: 'sun',
     tfScaleMode: 'enhanced',
     tfFrameOrigin: 'helio',
-    tfEpochJD: 2460676.5,
-    tfSpeed: 86400,
+    tfEpochJD: bootApproxJD,
+    tfSplitEpoch: { jdInt: Math.floor(bootApproxJD), dayFrac: bootApproxJD - Math.floor(bootApproxJD) },
+    tfSpeed: 1,
+    tfClockMode: 'live',
+    tfSyncStatus: 'LIVE',
     tfMarsPhaseDeg: null,
     ...initialOverrides,
   };
@@ -122,6 +132,31 @@ export function createExperimentBus(initialOverrides = {}) {
       if (['obsStarId', 'obsCompareStarId', 'obsPlanetId', 'obsGalaxyId', 'obsExtremeId', 'obsEventId', 'tfBodyId', 'tfReferenceId', 'tfScaleMode', 'tfFrameOrigin'].includes(key)) {
         if (typeof value !== 'string' || !value.trim()) {
           throw new PhysicsValidationError('INVALID_VALUE', `${key} must be a non-empty string`, {
+            field: key,
+            value,
+          });
+        }
+      }
+      if (key === 'tfClockMode' && !TF_CLOCK_MODES.includes(value)) {
+        throw new PhysicsValidationError('INVALID_VALUE', `tfClockMode must be one of ${TF_CLOCK_MODES.join(', ')}`, {
+          field: key,
+          value,
+        });
+      }
+      if (key === 'tfSyncStatus' && !TF_SYNC_STATUSES.includes(value)) {
+        throw new PhysicsValidationError('INVALID_VALUE', `tfSyncStatus must be one of ${TF_SYNC_STATUSES.join(', ')}`, {
+          field: key,
+          value,
+        });
+      }
+      if (key === 'tfSplitEpoch' && value !== null) {
+        if (
+          typeof value !== 'object' ||
+          Array.isArray(value) ||
+          !Number.isFinite(value.jdInt) ||
+          !Number.isFinite(value.dayFrac)
+        ) {
+          throw new PhysicsValidationError('INVALID_VALUE', 'tfSplitEpoch must be { jdInt, dayFrac } or null', {
             field: key,
             value,
           });
@@ -192,7 +227,11 @@ export function createExperimentBus(initialOverrides = {}) {
     let changed = false;
     const next = { ...context };
     for (const [key, value] of Object.entries(patch)) {
-      if (next[key] !== value) {
+      if (key === 'tfSplitEpoch' && next[key] && value) {
+        if (next[key].jdInt === value.jdInt && next[key].dayFrac === value.dayFrac) continue;
+        next[key] = { jdInt: value.jdInt, dayFrac: value.dayFrac };
+        changed = true;
+      } else if (next[key] !== value) {
         next[key] = value;
         changed = true;
       }

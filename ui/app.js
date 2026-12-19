@@ -83,9 +83,10 @@ async function boot() {
       fetchJson('./data/countries-110m.json'),
     ]);
 
+    const storageAdapter = createSafeLocalStorageAdapter();
     const engine = createRelativEngine(
       { constantsData, gazetteerData, benchmarksData, cosmicBodiesData, cosmologyPresetsData, observatoryCatalogData, timeflowCatalogData },
-      { storageAdapter: createSafeLocalStorageAdapter() },
+      { storageAdapter },
     );
 
     const inspector = createInspectorController(
@@ -130,7 +131,14 @@ async function boot() {
     views.transit = mountTransitView(document.getElementById('panel-transit'), { engine, inspector, toast, runsStore, exportDialog });
     views.cosmos = mountCosmosView(document.getElementById('panel-cosmos'), { engine, inspector, toast, exportDialog });
     views.observatory = mountObservatoryView(document.getElementById('panel-obs'), { engine, inspector, toast, runsStore, exportDialog });
-    views.timeflow = mountTimeflowView(document.getElementById('panel-timeflow'), { engine, inspector, toast, runsStore, exportDialog });
+    views.timeflow = mountTimeflowView(document.getElementById('panel-timeflow'), {
+      engine,
+      inspector,
+      toast,
+      runsStore,
+      exportDialog,
+      storageAdapter,
+    });
     views.verify = mountVerifyView(document.getElementById('panel-verify'), {
       engine,
       inspector,
@@ -168,8 +176,16 @@ async function boot() {
         contextPill.textContent = st ? `${st.name} (${st.spectralClass})` : 'Observatory';
       } else if (snap.activeWorkspace === 'timeflow') {
         const body = engine.ephemeris?.getBody(snap.tfBodyId);
-        const cal = engine.time?.convertFromTdb(engine.time.createSplitEpoch(snap.tfEpochJD ?? 2460676.5)).utcOrUt1.iso.slice(0, 10);
-        contextPill.textContent = `${body?.name ?? snap.tfBodyId ?? 'Earth'} · ${cal ?? '2025-01-01'}`;
+        const ep = snap.tfSplitEpoch ?? engine.time?.createSplitEpoch(snap.tfEpochJD);
+        const conv = ep ? engine.time?.convertFromTdb(ep) : null;
+        const cal = conv?.utcOrUt1?.calendar;
+        const dateTag = cal
+          ? cal.year < 1
+            ? cal.astronomicalYearLabel
+            : conv.utcOrUt1.iso.slice(0, 10)
+          : 'Synced';
+        const syncTag = snap.tfSyncStatus === 'LIVE' ? 'LIVE · ' : snap.tfSyncStatus ? `${snap.tfSyncStatus} · ` : '';
+        contextPill.textContent = `${syncTag}${body?.name ?? snap.tfBodyId ?? 'Earth'} · ${dateTag}`;
       } else if (a && destName) {
         contextPill.textContent = `${a.name} ↔ ${destName}`;
       } else {

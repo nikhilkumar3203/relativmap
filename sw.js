@@ -3,7 +3,7 @@
  * Bump CACHE_VERSION whenever static files change so clients update cleanly.
  */
 
-const CACHE_VERSION = 'relativmap-v5.0.0-release';
+const CACHE_VERSION = 'relativmap-v5.1.0-release';
 
 const PRECACHE_ASSETS = [
   './',
@@ -25,6 +25,28 @@ const PRECACHE_ASSETS = [
   './data/observatory-catalog.json',
   './data/timeflow-catalog.json',
   './data/countries-110m.json',
+  './data/textures/manifest.json',
+  './data/textures/sun.webp',
+  './data/textures/mercury.webp',
+  './data/textures/venus.webp',
+  './data/textures/venus-radar.webp',
+  './data/textures/earth.webp',
+  './data/textures/earth-clouds.webp',
+  './data/textures/earth-night.webp',
+  './data/textures/moon.webp',
+  './data/textures/mars.webp',
+  './data/textures/jupiter.webp',
+  './data/textures/saturn.webp',
+  './data/textures/saturn-ring.webp',
+  './data/textures/uranus.webp',
+  './data/textures/neptune.webp',
+  './data/textures/io.webp',
+  './data/textures/europa.webp',
+  './data/textures/ganymede.webp',
+  './data/textures/callisto.webp',
+  './data/textures/titan.webp',
+  './data/textures/pluto.webp',
+  './data/textures/ceres.webp',
   './core/errors.js',
   './core/provenance.js',
   './core/accuracy.js',
@@ -42,6 +64,7 @@ const PRECACHE_ASSETS = [
   './core/physics/cosmology.js',
   './core/physics/astrophysics.js',
   './core/time/timescale.js',
+  './core/time/live-clock.js',
   './core/physics/frames.js',
   './core/physics/kepler.js',
   './core/physics/sgp4.js',
@@ -67,6 +90,9 @@ const PRECACHE_ASSETS = [
   './render/cosmos-canvas.js',
   './render/observatory-canvas.js',
   './render/camera3d.js',
+  './render/starfield.js',
+  './render/texture-manager.js',
+  './render/timeflow-webgl.js',
   './render/timeflow-canvas.js',
   './render/card-exporter.js',
   './ui/badges.js',

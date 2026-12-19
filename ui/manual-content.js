@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '5.0.0';
+export const MANUAL_VERSION = '5.1.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -638,23 +638,31 @@ export const MANUAL_CHAPTERS = Object.freeze([
     workspace: 'timeflow',
     guidePoints: [
       'TIMEFLOW plots 36 real Solar System bodies & spacecraft in interactive Float64-shifted 3D using Standish planetary ephemerides, Meeus/ELP2000 Moon terms, Universal Kepler conics, and Vallado SGP4.',
-      'Use Play, Pause, Reverse, custom speed multipliers (e.g., 2.5 yr/s or 1 Myr/s), Date/JD jumps, and 5 explicit Scale Modes without confusing scaled visuals for 1:1 physical space.',
+      'Opens synchronized to your device UTC clock (LIVE 1×) via UTC→TAI→TT→TDB. Use Sync to Now, Return to Live, Reset Sim (epoch choice), or Reset Cam (camera only) alongside Playback speeds & 5 Scale Modes.',
     ],
     sections: [
       {
-        heading: '1. Time Control System & Astronomical Clocks',
+        heading: '1. Live Real-Time Sync, Astronomical Clocks & Reset System',
         items: [
           {
+            term: 'LIVE REAL-TIME vs. SIMULATION PLAYBACK',
+            detail: 'On first opening, TIMEFLOW reads your device UTC timestamp and locks to real time at 1× via UTC → TAI → TT → TDB without accumulating animation drift. Changing speed, reversing, scrubbing, or jumping dates transitions cleanly into independent Simulation Playback. Cold restarts preserve prior historical/sandbox sessions behind an optional Restore Saved banner.',
+          },
+          {
             term: 'UTC / TAI / TT / TDB & Split Julian Date',
-            detail: 'Tracks both civil UTC/UT1 (switching cleanly between IERS atomic leap seconds 1972+ and historical Delta-T polynomials prior to 1972) and continuous dynamical TDB using a twin-component Float64 { jdInt, dayFrac } accumulator immune to deep-time precision loss.',
+            detail: 'Tracks both civil UTC/UT1 (switching cleanly between IERS atomic leap seconds 1972+ and historical Delta-T polynomials prior to 1972, with CE/BCE astronomical year labels) and continuous dynamical TDB using a twin-component Float64 { jdInt, dayFrac } accumulator preserved directly through Ephemeris, N-Body, and Worker snapshots.',
+          },
+          {
+            term: 'Sync to Now, Return to Live, Reset Sim & Reset Cam',
+            detail: 'Sync to Now / Return to Live snap atomically back to current device UTC at 1× forward. Reset Sim restores defaults using your selected Reset Target (Current UTC Live vs. Starting Epoch). Reset Cam restores the 3D Solar Overview camera without disturbing the simulation clock.',
           },
           {
             term: 'Play, Pause, Reverse, Presets & Custom Speeds',
             detail: 'Control time independently of display frame rate from 0.01x slow motion to 1 Myr/s via speed pills, custom expressions (1 d/s, 5 yr/s, 100 yr/s), ±50 yr scrubbing, or direct Date/JD and historical event jumps.',
           },
           {
-            term: 'Speed Capability vs. Physical Reliability',
-            detail: 'Fast speeds advance the clock cleanly, but Standish analytical fits apply mainly across 3000 BCE–3000 CE and deterministic planetary phases break down beyond the ~5 Myr Solar System Lyapunov chaos horizon.',
+            term: 'Speed Capability, Out-of-Sync Guards & Physical Reliability',
+            detail: 'Flags OUT OF SYNC / RESYNCING states honestly if the device clock steps backward or resumes from background sleep. Fast speeds advance the clock cleanly, while Standish fits apply mainly across 3000 BCE–3000 CE and deterministic phases break down past ~5 Myr.',
           },
         ],
       },
@@ -662,16 +670,36 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: '2. 3D Space Controls & Five Viewing Scale Modes',
         items: [
           {
-            term: 'Touch Gestures & Camera Presets',
-            detail: 'One-finger drag orbits in 3D, two-finger pinch/drag zooms & pans, and single tap selects objects directly. Instant camera presets jump to Solar Overview, Top-Down Ecliptic, Edge-On Inclination, Outer System, Earth–Moon, Jovian Moons, or Saturn Rings.',
+            term: 'Touch Gestures, Quick Focus Bar, Smooth Glides & Close-Up Framing',
+            detail: 'One-finger drag orbits in 3D, two-finger pinch/drag zooms & pans cleanly (pinch cancels accidental taps), single tap selects any body, and double-tap (<340 ms) smoothly flies the camera into a radius-proportional Close-Up. Use the top Quick Focus Bar (Sun, planets, Moon, Halley, ISS), Follow Lock, Close-Up button, or instant camera presets (Solar Overview, Top-Down Ecliptic, Edge-On Inclination, Outer System, Earth–Moon, Jovian Moons, Saturn Rings) — all animated with smooth log-distance exponential glides that auto-cancel on manual drag.',
           },
           {
-            term: 'True 1:1, Enhanced, Log Radial, Local Focus & Schematic',
-            detail: 'True 1:1 uses calibrated sub-pixel reticles to show true emptiness without oversized disks; Enhanced keeps 1:1 AU distances; Log Radial preserves 3D angles while compressing AU ratios; Local Focus centers km/Earth-Moon scales in Float64; Schematic shows phase order.',
+            term: 'True 1:1, Enhanced, Log Radial, Local Focus & Schematic + Dynamic Honesty Bar',
+            detail: 'True 1:1 uses calibrated sub-pixel reticles to show true emptiness without oversized disks; Enhanced keeps 1:1 AU distances; Log Radial preserves 3D angles while compressing AU ratios; Local Focus centers km/Earth-Moon scales in Float64; Schematic shows phase order. A dynamic Scale Honesty strip directly under the quick bar updates live to warn when Enhanced/Schematic scaling exaggerates planetary radii relative to 1:1 AU space.',
+          },
+          {
+            term: 'Priority-Sorted Label Collision Culling, Isolate Orbit & Collapsible Mobile Drawers',
+            detail: 'Visible text labels pass through a priority-sorted 2D bounding-box collision filter reserving the top-left HUD badge strip so dense clusters never stack unreadable text. Toggle Isolate Orbit to show only the selected body (plus its host planet/moons), and use Fold Panels or section headers (Controls, Telemetry, Catalog & Lab) to collapse drawers cleanly on mobile screens without interrupting live rendering.',
+          },
+          {
+            term: 'Hybrid WebGL 2/1 + 2D HUD, Quality Tiers & Automatic Canvas 2D Fallback',
+            detail: 'Renders depth-lit 3D UV spheres and translucent rings in WebGL 2 (with WebGL 1 GPU compatibility) beneath a sharp transparent Canvas 2D reticle/label overlay, with composite 1080×1920 PNG export. Switch Graphics Tier anytime between Performance (Canvas 2D), Balanced (WebGL2/1), and High Quality; if WebGL is unsupported or fires webglcontextlost, TIMEFLOW recovers seamlessly onto Canvas 2D and throttles steady LIVE 1× frames to ~30 fps to protect mobile battery.',
+          },
+          {
+            term: 'Hybrid Planetary Texture System (21 Offline WebP Maps + Procedural Fallback)',
+            detail: 'Loads 21 documented, strictly power-of-two WebP planetary, cloud, and ring textures (745.5 KB total; credited in TEXTURE_ATTRIBUTION.md) lazily via render/texture-manager.js with LRU GPU disposal, WebP codec checks, and automatic procedural shader fallback whenever any asset is missing, corrupted, or disabled in Performance (2D) tier — reporting fallback telemetry honestly in diagnostics.',
+          },
+          {
+            term: 'Epoch-Locked Axial Spin, Obliquity, Clouds, Rings & Venus Radar Distinction',
+            detail: 'Planetary spin angles (W), axial tilts, Earth Greenwich solar-noon alignment, Earth drifting clouds/night lights (High Quality tier), and tidally locked moon orientations compute strictly from the simulation TDB clock — pausing, reversing, and jumping cleanly with time. Scientifically distinguishes NASA LRO Moon phases, Saturn/Uranus translucent ring shadows, representative gas giant cloud decks, Ceres PIA19977 false-color, Pluto dark southern polar night, and Venus visible cloud deck vs. user-toggled Magellan SAR radar surface.',
+          },
+          {
+            term: 'Spectral O–M Skyfield (2,636 Stars), Milky Way & Constellations',
+            detail: 'Projects 36 bright navigation stars (Sirius, Canopus, Vega, Polaris, etc.) plus 2,600 O/B/A/F/G/K/M stars, Galactic Plane Milky Way glow, and optional Constellations transformed from J2000 ICRS into Ecliptic J2000 coordinates.',
           },
           {
             term: 'Heliocentric vs. Solar System Barycenter (SSB)',
-            detail: 'Switch frame origin to SSB to observe the Sun orbiting the barycenter (~1.6 solar radii offset from giant-planet torques in 2025).',
+            detail: 'Switch frame origin to SSB to observe the Sun orbiting the barycenter (~1.6 solar radii offset from giant-planet torques in 2025). Switching frame origin, mode, or preset automatically flushes incompatible orbital trail histories cleanly.',
           },
         ],
       },
@@ -683,8 +711,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Inspect 8 planets, 8 moons (including Galilean Laplace 1:2:4 resonance & retrograde Triton), 5 dwarfs, 6 asteroids/NEAs, 4 comets/interstellar objects (Halley, 67P, NEOWISE, 1I/′Oumuamua), plus tagged diamond spacecraft icons (ISS/HST via Vallado SGP4, JWST L2 approx, Voyager 1).',
           },
           {
-            term: 'SGP4 Staleness & Apophis/Halley Perturbation Warnings',
-            detail: 'ISS and HST TLEs flag epoch age (FRESH/AGING/STALE and far-epoch schematic rings) because atmospheric drag degrades LEO predictions after ~1–2 weeks; Apophis warns that its 2029 Earth encounter scatters its post-flyby orbit.',
+            term: 'Ephemeris Validity Tiers, Standish Span & SGP4 Staleness Warnings',
+            detail: 'Every body reports an honest 5-level validityStatus (validated, approximate, extrapolated, educational, unavailable). Standish planetary fits enforce 3000 BCE–3000 CE (1800–2050 CE inner band) and tag dates outside range as extrapolated. ISS and HST TLEs flag epoch age (FRESH/AGING/STALE and educational far-epoch schematic rings past >90 days) because atmospheric drag degrades LEO predictions after ~1–2 weeks; Apophis warns that its 2029 Earth encounter scatters its post-flyby orbit.',
           },
           {
             term: '1080×1920 PNG Cards & Transit / Gravity Links',
@@ -697,19 +725,19 @@ export const MANUAL_CHAPTERS = Object.freeze([
         items: [
           {
             term: 'Ephemeris vs. Symplectic N-Body vs. Experimental Sandbox',
-            detail: 'Switch cleanly between 36-body analytical Ephemeris, live gravitational Symplectic N-Body simulation (offloaded to workers/timeflow-worker.js with synchronous mobile fallback), and Hypothetical Sandbox perturbations.',
+            detail: 'Switch cleanly between 36-body analytical Ephemeris, live gravitational Symplectic N-Body simulation (run authoritatively inside workers/timeflow-worker.js with full constant parity and live simMirror state synchronization so main-thread fallback resumes seamlessly on error), and Hypothetical Sandbox perturbations (where static catalog Kepler ellipses are suppressed).',
           },
           {
             term: 'Yoshida-4, Velocity Verlet, Adaptive RK45 & Classical RK4 Contrast',
-            detail: 'Symplectic Yoshida 4th-order (default) and Velocity Verlet preserve Hamiltonian structure cleanly over hundreds of orbits (ΔE/E0 ≲ 10⁻⁹, exact t ↔ -t reversibility); switch to Classical RK4 specifically to observe secular energy drift in contrast, or Adaptive RK45 for high-eccentricity close encounters.',
+            detail: 'Symplectic Yoshida 4th-order (default) and Velocity Verlet preserve Hamiltonian structure cleanly over hundreds of orbits (ΔE/E0 ≲ 10⁻⁹, exact t ↔ -t reversibility); switch to Classical RK4 specifically to observe secular energy drift in contrast, or Adaptive RK45 for high-eccentricity close encounters. N-body explicitly discloses requested-vs-achieved speed throttling whenever per-frame substep caps limit high multipliers.',
           },
           {
-            term: '+1PN Solar General Relativity & Mercury Precession',
-            detail: 'Enable +1PN Solar GR to add post-Newtonian relativistic terms around the Sun — dynamically producing Mercury’s ~42.98 arcsec/century anomalous perihelion advance right inside the N-body solver.',
+            term: '+1PN Solar GR, Mercury Precession & Reversible Proper Time ∫(dτ−dt)',
+            detail: 'Enable +1PN Solar GR to add post-Newtonian relativistic terms around the Sun — dynamically producing Mercury’s ~42.98 arcsec/century anomalous perihelion advance and integrating symmetric, time-reversible cumulative proper-time differential ∫(dτ − dt) per body right inside the N-body solver.',
           },
           {
-            term: 'Circular Ring-Buffer Trails & Rogue Planet Spawner',
-            detail: 'Fixed-capacity Float64Array circular buffers (400 pts/body) render smooth orbital wakes with zero heap churn. In Experimental Sandbox, scale selected mass (0.2× / 5×), boost/brake speed (0.8× / 1.2×), or inject a 15 M_Jup rogue brown dwarf — explicitly tagged HYPOTHETICAL.',
+            term: 'Circular Ring-Buffer Trails, Predicted N-Body Arcs, Auto Reset & Rogue Spawner',
+            detail: 'Fixed-capacity Float64Array circular buffers (400 pts/body) track frame/mode/preset context and auto-clear on Helio ↔ SSB swaps or mutations so mixed frames never tangle. Toggle Predicted Arc to project zero-side-effect forward or reverse N-body dashed amber trajectories directly from the live gravitational state — recomputing immediately after mass/speed kicks or 15 M_Jup brown-dwarf spawns in Experimental Sandbox (tagged HYPOTHETICAL).',
           },
         ],
       },
@@ -857,7 +885,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
         items: [
           {
             term: 'Zero Network Dependency',
-            detail: 'Physics, geodesy, 110m map borders, and D3/TopoJSON libraries are all self-hosted and precached by the Service Worker. Only the optional 50m map loads on demand (then caches locally).',
+            detail: 'Physics, geodesy, 110m map borders, 74 curated astrophysics records, 21 offline WebP planetary textures (745.5 KB; see TEXTURE_ATTRIBUTION.md), and D3/TopoJSON libraries are all self-hosted and precached by the Service Worker. Only the optional 50m map loads on demand (then caches locally).',
           },
           {
             term: 'Zero Permissions & Tracking',
@@ -873,8 +901,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: 'Android & Mobile Tips (Realme 12x / PWA)',
         items: [
           {
-            term: 'App Feels Smooth Without WebGL',
-            detail: 'All visualizations use crisp 2D Canvas and CSS transitions — light on RAM and battery.',
+            term: 'Hybrid WebGL 2/1 + Adaptive Performance Tier',
+            detail: 'Atlas through Observatory run lightweight 2D Canvas and CSS transitions. TIMEFLOW uses a hardware-accelerated Hybrid WebGL 2/1 renderer + Canvas 2D HUD (with automatic Canvas 2D fallback, Performance / Balanced / High Quality switcher, LRU texture disposal, and adaptive ~30 fps LIVE 1× mobile frame throttling) to keep Android WebViews cool and responsive.',
           },
           {
             term: 'Exporting PNG Cards & JSON',
@@ -882,7 +910,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Updates & Signed Release APKs',
-            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs, use signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
+            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v5.1.0, versionCode 50100), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
           },
         ],
       },

@@ -12,6 +12,18 @@ export const TIMEFLOW_SCALE_MODES = Object.freeze([
   { id: 'schematic', label: 'Schematic', summary: 'Uniformly spaced radial shells preserving true ecliptic phase angles & inclinations.' },
 ]);
 
+export const CAMERA_PRESETS = Object.freeze([
+  { id: 'solar-overview', label: 'Overview', targetFocus: 'sun' },
+  { id: 'top-down', label: 'Top-Down', targetFocus: null },
+  { id: 'edge-on', label: 'Inclination', targetFocus: null },
+  { id: 'outer-system', label: 'Outer Giants', targetFocus: 'sun' },
+  { id: 'earth-moon', label: 'Earth–Moon', targetFocus: 'earth' },
+  { id: 'jovian-system', label: 'Jupiter Moons', targetFocus: 'jupiter' },
+  { id: 'saturn-rings', label: 'Saturn Rings', targetFocus: 'saturn' },
+]);
+
+const AU_M_DEFAULT = 1.495978707e11;
+
 export const SCHEMATIC_ORDER = [
   'sun',
   'mercury',
@@ -46,86 +58,178 @@ export function createCamera3D(initial = {}) {
     return Math.max(-1.55, Math.min(1.55, p));
   }
 
+  let activeTransition = null;
+
   function setState(patch) {
+    activeTransition = null;
     Object.assign(state, patch);
     state.pitch_rad = clampPitch(state.pitch_rad);
     state.distance = Math.max(0.00001, Math.min(1200, state.distance));
   }
 
   function orbit(dYaw_rad, dPitch_rad) {
+    activeTransition = null;
     state.yaw_rad += dYaw_rad;
     state.pitch_rad = clampPitch(state.pitch_rad + dPitch_rad);
   }
 
   function zoomByFactor(factor) {
     if (!Number.isFinite(factor) || factor <= 0) return;
+    activeTransition = null;
     state.distance = Math.max(0.00001, Math.min(1200, state.distance * factor));
   }
 
   function pan(dxScreenUnits, dyScreenUnits) {
+    activeTransition = null;
     state.panRight += dxScreenUnits;
     state.panUp += dyScreenUnits;
   }
 
-  function applyPreset(presetId, { focusId = null } = {}) {
-    state.panRight = 0;
-    state.panUp = 0;
-    state.viewPreset = presetId;
+  function computePresetTarget(presetId, { focusId = null, radius_m = null } = {}) {
+    const next = {
+      yaw_rad: state.yaw_rad,
+      pitch_rad: state.pitch_rad,
+      distance: state.distance,
+      panRight: 0,
+      panUp: 0,
+      scaleMode: state.scaleMode,
+      focusId: state.focusId,
+      viewPreset: presetId,
+    };
     if (presetId === 'solar-overview') {
-      state.focusId = 'sun';
-      state.scaleMode = state.scaleMode === 'local' ? 'enhanced' : state.scaleMode;
-      state.yaw_rad = -0.75;
-      state.pitch_rad = 0.56;
-      state.distance = state.scaleMode === 'log' ? 14 : state.scaleMode === 'schematic' ? 18 : 6.8;
+      next.focusId = 'sun';
+      next.scaleMode = next.scaleMode === 'local' ? 'enhanced' : next.scaleMode;
+      next.yaw_rad = -0.75;
+      next.pitch_rad = 0.56;
+      next.distance = next.scaleMode === 'log' ? 14 : next.scaleMode === 'schematic' ? 18 : 6.8;
     } else if (presetId === 'top-down') {
-      state.yaw_rad = 0;
-      state.pitch_rad = 1.54;
-      state.distance = state.scaleMode === 'log' ? 15 : 8.5;
+      next.yaw_rad = 0;
+      next.pitch_rad = 1.54;
+      next.distance = next.scaleMode === 'log' ? 15 : 8.5;
     } else if (presetId === 'edge-on') {
-      state.yaw_rad = 0.2;
-      state.pitch_rad = 0.04;
-      state.distance = 6.2;
+      next.yaw_rad = 0.2;
+      next.pitch_rad = 0.04;
+      next.distance = 6.2;
     } else if (presetId === 'outer-system') {
-      state.focusId = 'sun';
-      if (state.scaleMode === 'local') state.scaleMode = 'enhanced';
-      state.yaw_rad = -0.85;
-      state.pitch_rad = 0.52;
-      state.distance = state.scaleMode === 'log' ? 20 : state.scaleMode === 'schematic' ? 24 : 72;
+      next.focusId = 'sun';
+      if (next.scaleMode === 'local') next.scaleMode = 'enhanced';
+      next.yaw_rad = -0.85;
+      next.pitch_rad = 0.52;
+      next.distance = next.scaleMode === 'log' ? 20 : next.scaleMode === 'schematic' ? 24 : 72;
     } else if (presetId === 'earth-moon') {
-      state.focusId = 'earth';
-      state.scaleMode = 'local';
-      state.yaw_rad = -0.6;
-      state.pitch_rad = 0.48;
-      state.distance = 0.008; // ~1.2M km scene box frames Moon (~384,400 km = 0.00257 AU)
+      next.focusId = 'earth';
+      next.scaleMode = 'local';
+      next.yaw_rad = -0.6;
+      next.pitch_rad = 0.48;
+      next.distance = 0.008;
     } else if (presetId === 'jovian-system') {
-      state.focusId = 'jupiter';
-      state.scaleMode = 'local';
-      state.yaw_rad = -0.5;
-      state.pitch_rad = 0.42;
-      state.distance = 0.032; // Callisto ~0.0126 AU
+      next.focusId = 'jupiter';
+      next.scaleMode = 'local';
+      next.yaw_rad = -0.5;
+      next.pitch_rad = 0.42;
+      next.distance = 0.032;
     } else if (presetId === 'saturn-rings') {
-      state.focusId = 'saturn';
-      state.scaleMode = 'local';
-      state.yaw_rad = -0.65;
-      state.pitch_rad = 0.38;
-      state.distance = 0.022;
+      next.focusId = 'saturn';
+      next.scaleMode = 'local';
+      next.yaw_rad = -0.65;
+      next.pitch_rad = 0.38;
+      next.distance = 0.022;
     } else if (presetId === 'focus-selected' && focusId) {
-      state.focusId = focusId;
-      state.scaleMode = 'local';
-      state.yaw_rad = -0.6;
-      state.pitch_rad = 0.45;
+      next.focusId = focusId;
+      next.scaleMode = 'local';
+      next.yaw_rad = -0.6;
+      next.pitch_rad = 0.45;
       if (focusId === 'iss' || focusId === 'hubble') {
-        state.focusId = 'earth';
-        state.distance = 0.00026; // ~38,000 km box for LEO shells around 6,371 km Earth
+        next.focusId = 'earth';
+        next.distance = 0.00026;
       } else if (focusId === 'jwst') {
-        state.focusId = 'earth';
-        state.distance = 0.032; // Earth-Moon-L2 framing
+        next.focusId = 'earth';
+        next.distance = 0.032;
       } else if (focusId === 'sun') {
-        state.distance = 4.5;
+        next.distance = 4.5;
       } else {
-        state.distance = 0.015;
+        next.distance = 0.015;
+      }
+    } else if (presetId === 'closeup-selected' && focusId) {
+      next.focusId = focusId;
+      next.scaleMode = 'local';
+      next.yaw_rad = -0.58;
+      next.pitch_rad = 0.32;
+      if (focusId === 'iss' || focusId === 'hubble') {
+        next.focusId = 'earth';
+        next.distance = 0.00018;
+      } else if (focusId === 'jwst') {
+        next.focusId = 'earth';
+        next.distance = 0.030;
+      } else if (focusId === 'sun') {
+        next.distance = 0.045;
+      } else if (focusId === 'saturn') {
+        next.distance = 0.0038;
+      } else if (Number.isFinite(radius_m) && radius_m > 0) {
+        const rAU = radius_m / AU_M_DEFAULT;
+        next.distance = Math.max(0.000025, Math.min(0.05, rAU * 4.5));
+      } else {
+        next.distance = 0.0012;
       }
     }
+    return next;
+  }
+
+  function applyPreset(presetId, opts = {}) {
+    activeTransition = null;
+    Object.assign(state, computePresetTarget(presetId, opts));
+  }
+
+  function flyToPreset(presetId, { durationMs = 340, nowMs = null, ...opts } = {}) {
+    const target = computePresetTarget(presetId, opts);
+    if (!durationMs || durationMs <= 0) {
+      applyPreset(presetId, opts);
+      return false;
+    }
+    const startMs = nowMs ?? (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    // Lock focus & scaleMode cleanly up front so Float64 subtraction never jumps mid-flight
+    state.focusId = target.focusId;
+    state.scaleMode = target.scaleMode;
+    state.viewPreset = target.viewPreset;
+    let dYaw = (target.yaw_rad - state.yaw_rad) % (Math.PI * 2);
+    if (dYaw > Math.PI) dYaw -= Math.PI * 2;
+    if (dYaw < -Math.PI) dYaw += Math.PI * 2;
+
+    activeTransition = {
+      startMs,
+      durationMs,
+      fromYaw: state.yaw_rad,
+      dYaw,
+      fromPitch: state.pitch_rad,
+      toPitch: target.pitch_rad,
+      fromLogDist: Math.log(Math.max(1e-6, state.distance)),
+      toLogDist: Math.log(Math.max(1e-6, target.distance)),
+      fromPanRight: state.panRight,
+      toPanRight: target.panRight,
+      fromPanUp: state.panUp,
+      toPanUp: target.panUp,
+      target,
+    };
+    return true;
+  }
+
+  function stepTransition(nowMs = null) {
+    if (!activeTransition) return false;
+    const tNow = nowMs ?? (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    const raw = (tNow - activeTransition.startMs) / activeTransition.durationMs;
+    if (raw >= 1) {
+      Object.assign(state, activeTransition.target);
+      activeTransition = null;
+      return true;
+    }
+    const u = Math.max(0, raw);
+    const ease = u * u * (3 - 2 * u);
+    state.yaw_rad = activeTransition.fromYaw + activeTransition.dYaw * ease;
+    state.pitch_rad = clampPitch(activeTransition.fromPitch + (activeTransition.toPitch - activeTransition.fromPitch) * ease);
+    state.distance = Math.exp(activeTransition.fromLogDist + (activeTransition.toLogDist - activeTransition.fromLogDist) * ease);
+    state.panRight = activeTransition.fromPanRight + (activeTransition.toPanRight - activeTransition.fromPanRight) * ease;
+    state.panUp = activeTransition.fromPanUp + (activeTransition.toPanUp - activeTransition.fromPanUp) * ease;
+    return true;
   }
 
   /**
@@ -235,6 +339,10 @@ export function createCamera3D(initial = {}) {
     zoomByFactor,
     pan,
     applyPreset,
+    flyToPreset,
+    stepTransition,
+    isAnimating: () => Boolean(activeTransition),
+    cancelTransition: () => { activeTransition = null; },
     getBasis,
     mapBodyScenePos,
     projectPoint,

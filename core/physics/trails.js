@@ -10,6 +10,27 @@ export function createTrailBuffer(capacity = 400) {
   assertPositive(capacity, 'capacity');
   const maxPts = Math.trunc(capacity);
   const channels = new Map();
+  let contextMeta = { frameOrigin: 'helio', simMode: 'ephemeris', presetId: null };
+
+  function ensureContext(nextMeta = {}) {
+    const nextOrigin = nextMeta.frameOrigin ?? contextMeta.frameOrigin;
+    const nextMode = nextMeta.simMode ?? contextMeta.simMode;
+    const nextPreset = nextMeta.presetId !== undefined ? nextMeta.presetId : contextMeta.presetId;
+    if (
+      nextOrigin !== contextMeta.frameOrigin ||
+      nextMode !== contextMeta.simMode ||
+      nextPreset !== contextMeta.presetId
+    ) {
+      channels.clear();
+      contextMeta = { frameOrigin: nextOrigin, simMode: nextMode, presetId: nextPreset };
+      return true;
+    }
+    return false;
+  }
+
+  function getContext() {
+    return { ...contextMeta };
+  }
 
   function getOrCreate(id) {
     let ch = channels.get(id);
@@ -95,6 +116,8 @@ export function createTrailBuffer(capacity = 400) {
     pushPoint,
     getOrderedPointsAU,
     clear,
+    ensureContext,
+    getContext,
     stats,
   });
 }

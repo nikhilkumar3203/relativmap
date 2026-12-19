@@ -13,21 +13,20 @@ import { semverToVersionCode } from '../tools/configure-android-release.mjs';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const engine = createRelativEngine(loadDataBundleFromDisk());
 
-test('Stage TF-7 (v5.0.0) final release parity across workspaces, manual, PWA cache, Android versionCode & benchmarks', () => {
+test('Stage TF-7 (v5.0.0+) release parity across workspaces, manual, PWA cache, Android versionCode & benchmarks', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '5.0.0');
-  assert.equal(semverToVersionCode(pkg.version), 50000);
-  assert.equal(MANUAL_VERSION, '5.0.0');
+  assert.ok(semverToVersionCode(pkg.version) >= 50000);
+  assert.equal(MANUAL_VERSION, pkg.version);
 
   assert.equal(WORKSPACES.length, 8);
   assert.ok(WORKSPACES.includes('timeflow') && WORKSPACES.includes('observatory') && WORKSPACES.includes('cosmos'));
   assert.equal(MANUAL_CHAPTERS.length, 11);
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  assert.ok(html.includes('>v5.0.0<'));
+  assert.ok(html.includes(`>v${pkg.version}<`));
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes("const CACHE_VERSION = 'relativmap-v5.0.0-release';"));
+  assert.ok(sw.includes(`const CACHE_VERSION = 'relativmap-v${pkg.version}-release';`));
   for (const required of [
     './core/time/timescale.js',
     './core/physics/frames.js',
@@ -47,7 +46,7 @@ test('Stage TF-7 (v5.0.0) final release parity across workspaces, manual, PWA ca
   }
 
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(readme.includes('**v5.0.0**') && readme.includes('56') && readme.includes('34'));
+  assert.ok(readme.includes(`**v${pkg.version}**`) && readme.includes('56') && readme.includes('34'));
 
   const diag = buildDiagnosticsReport(engine);
   assert.equal(diag.constantsFrozen, true);

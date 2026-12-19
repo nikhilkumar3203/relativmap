@@ -703,7 +703,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       const datasets = runsStore?.listDatasets ? await runsStore.listDatasets() : [];
       const timeflowPacks = runsStore?.listTimeflowPacks ? await runsStore.listTimeflowPacks() : [];
       const timeflowBookmarks = runsStore?.listTimeflowBookmarks ? await runsStore.listTimeflowBookmarks() : [];
-      const verBadge = document.getElementById('manual-version')?.textContent?.replace(/^v/, '') || '5.0.0';
+      const verBadge = document.getElementById('manual-version')?.textContent?.replace(/^v/, '') || '5.0.1';
       const json = serializeWorkspaceBackup({
         appVersion: verBadge,
         homeCityId: engine.gazetteer.getHomeCity()?.id ?? null,
@@ -778,7 +778,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       }
       if (backup.busContext && Object.keys(backup.busContext).length > 0) {
         const safePatch = {};
-        for (const k of ['originId', 'destId', 'destLabel', 'distance_m', 'altA_m', 'altB_m', 'rapidity', 'mass_kg', 'bodyId', 'radius_m', 'referenceClock', 'representationMode', 'cosmoModelId', 'cosmoRedshift', 'cosmoCustomParams', 'obsStarId', 'obsCompareStarId', 'obsPlanetId', 'obsGalaxyId', 'obsExtremeId', 'obsEventId', 'tfBodyId', 'tfReferenceId', 'tfScaleMode', 'tfFrameOrigin', 'tfEpochJD', 'tfSpeed', 'tfMarsPhaseDeg']) {
+        for (const k of ['originId', 'destId', 'destLabel', 'distance_m', 'altA_m', 'altB_m', 'rapidity', 'mass_kg', 'bodyId', 'radius_m', 'referenceClock', 'representationMode', 'cosmoModelId', 'cosmoRedshift', 'cosmoCustomParams', 'obsStarId', 'obsCompareStarId', 'obsPlanetId', 'obsGalaxyId', 'obsExtremeId', 'obsEventId', 'tfBodyId', 'tfReferenceId', 'tfScaleMode', 'tfFrameOrigin', 'tfEpochJD', 'tfSplitEpoch', 'tfSpeed', 'tfClockMode', 'tfSyncStatus', 'tfMarsPhaseDeg']) {
           if (k in backup.busContext) safePatch[k] = backup.busContext[k];
         }
         try {

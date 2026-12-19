@@ -1,49 +1,48 @@
 /**
- * HiDPI Canvas 2D 3D Space Environment Renderer for RELATIVMAP: TIMEFLOW.
- * Zero external libraries, zero WebGL, FPS = 0 when simulation is paused and static.
+ * HiDPI Canvas 2D Space & HUD Overlay Renderer for RELATIVMAP: TIMEFLOW.
+ * Serves both as the crisp 2D reticle/label/orbit overlay over WebGL AND the complete
+ * zero-dependency Canvas 2D fallback renderer when WebGL is disabled or lost.
  * Uses Float64 camera-relative subtraction via render/camera3d.js.
  */
 
 import { createCamera3D } from './camera3d.js';
+import { createStarfieldCatalog } from './starfield.js';
 
 const DEG2RAD = Math.PI / 180;
 
-export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, onCameraChange = null } = {}) {
+export function createTimeflowRenderer(
+  canvas,
+  engine,
+  { onSelectBody = null, onDoubleTapBody = null, onCameraChange = null, onRenderFrame = null, hudOnly = false, starfield = null } = {},
+) {
   const ctx = canvas.getContext('2d');
   const auM = engine.constants.AU.value;
   const camera = createCamera3D();
+  const sky = starfield ?? createStarfieldCatalog();
 
   let width = 0;
   let height = 0;
+  let hudOverlayMode = Boolean(hudOnly);
   let showOrbits = true;
+  let showTrails = true;
   let showLabels = true;
   let showRefBeam = true;
+  let showConstellations = false;
+  let isolateOrbit = false;
+  let showPredicted = true;
   let activeFilter = 'all'; // 'all' | 'planet' | 'moon' | 'dwarf-planet' | 'asteroid' | 'comet' | 'spacecraft'
+  let simMode = 'ephemeris'; // 'ephemeris' | 'nbody' | 'sandbox'
+  let isHypotheticalSim = false;
   let selectedId = 'earth';
   let referenceId = 'sun';
   let snapshot = null; // output of ephemeris or nbody snapshot
   let trailBuffer = null;
-  let showTrails = true;
+  let predictedPaths = null; // optional forward/reverse N-body trajectory map { [id]: [[x_m,y_m,z_m], ...] }
   let chaosProfile = null;
   let retardedOverlay = null;
   let lastProjected = [];
-
-  // Precompute deterministic deep background starfield directions
-  const bgStars = [];
-  let seed = 42197;
-  const rand = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  for (let i = 0; i < 140; i += 1) {
-    const lon = rand() * Math.PI * 2;
-    const lat = Math.asin(2 * rand() - 1);
-    bgStars.push({
-      dir: [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)],
-      alpha: 0.16 + rand() * 0.42,
-      size: rand() > 0.85 ? 1.5 : 1.0,
-    });
-  }
+  let lastPlacedLabels = [];
+  let lastSceneProjection = null;
 
   // Static orbital wireframe curves cache in heliocentric AU
   const helioCurveCache = new Map();
@@ -184,32 +183,67 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
     if (width < 10 || height < 10) return;
     ctx.clearRect(0, 0, width, height);
 
-    // Space backdrop gradient
-    const bg = ctx.createRadialGradient(width * 0.5, height * 0.45, 20, width * 0.5, height * 0.5, Math.max(width, height) * 0.8);
-    bg.addColorStop(0, '#0E1728');
-    bg.addColorStop(1, '#06090F');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, width, height);
-
     const basis = camera.getBasis();
-
-    // Infinite sky sphere background stars (rotated by camera basis, no translation parallax)
     const focalPx = (0.5 * Math.min(width, height)) / Math.tan((camera.state.fov_deg * 0.5 * Math.PI) / 180);
-    for (let i = 0; i < bgStars.length; i += 1) {
-      const st = bgStars[i];
-      const d = st.dir;
-      const zc = d[0] * basis.forward[0] + d[1] * basis.forward[1] + d[2] * basis.forward[2];
-      if (zc <= 0.15) continue;
-      const xc = d[0] * basis.right[0] + d[1] * basis.right[1] + d[2] * basis.right[2];
-      const yc = d[0] * basis.up[0] + d[1] * basis.up[1] + d[2] * basis.up[2];
-      const sx = width * 0.5 + (xc / zc) * focalPx;
-      const sy = height * 0.5 - (yc / zc) * focalPx;
-      if (sx < 0 || sx > width || sy < 0 || sy > height) continue;
-      ctx.fillStyle = `rgba(226, 237, 245, ${st.alpha})`;
-      ctx.fillRect(sx, sy, st.size, st.size);
+
+    if (!hudOverlayMode) {
+      // Space backdrop gradient in standalone Canvas 2D fallback mode
+      const bg = ctx.createRadialGradient(width * 0.5, height * 0.45, 20, width * 0.5, height * 0.5, Math.max(width, height) * 0.8);
+      bg.addColorStop(0, '#0E1728');
+      bg.addColorStop(1, '#06090F');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, width, height);
+
+      // Infinite sky sphere spectral stars (every star if few, strided nicely for fast 2D fallback + all bright stars)
+      const stride = sky.starCount > 900 ? 4 : 1;
+      for (let i = 0; i < sky.starCount; i += 1) {
+        if (i >= sky.brightStars.length && (i % stride) !== 0) continue;
+        const dx = sky.dirs[i * 3];
+        const dy = sky.dirs[i * 3 + 1];
+        const dz = sky.dirs[i * 3 + 2];
+        const zc = dx * basis.forward[0] + dy * basis.forward[1] + dz * basis.forward[2];
+        if (zc <= 0.15) continue;
+        const xc = dx * basis.right[0] + dy * basis.right[1] + dz * basis.right[2];
+        const yc = dx * basis.up[0] + dy * basis.up[1] + dz * basis.up[2];
+        const sx = width * 0.5 + (xc / zc) * focalPx;
+        const sy = height * 0.5 - (yc / zc) * focalPx;
+        if (sx < 0 || sx > width || sy < 0 || sy > height) continue;
+        const r = Math.round(sky.colors[i * 3] * 255);
+        const g = Math.round(sky.colors[i * 3 + 1] * 255);
+        const b = Math.round(sky.colors[i * 3 + 2] * 255);
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${sky.alphas[i].toFixed(2)})`;
+        const sz = sky.sizes[i];
+        ctx.fillRect(sx, sy, sz, sz);
+      }
+
+      if (showConstellations) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.18)';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        for (const c of sky.constellations) {
+          for (const [a, b] of c.segments) {
+            const za = a[0] * basis.forward[0] + a[1] * basis.forward[1] + a[2] * basis.forward[2];
+            const zb = b[0] * basis.forward[0] + b[1] * basis.forward[1] + b[2] * basis.forward[2];
+            if (za <= 0.2 || zb <= 0.2) continue;
+            const xa = a[0] * basis.right[0] + a[1] * basis.right[1] + a[2] * basis.right[2];
+            const ya = a[0] * basis.up[0] + a[1] * basis.up[1] + a[2] * basis.up[2];
+            const xb = b[0] * basis.right[0] + b[1] * basis.right[1] + b[2] * basis.right[2];
+            const yb = b[0] * basis.up[0] + b[1] * basis.up[1] + b[2] * basis.up[2];
+            ctx.moveTo(width * 0.5 + (xa / za) * focalPx, height * 0.5 - (ya / za) * focalPx);
+            ctx.lineTo(width * 0.5 + (xb / zb) * focalPx, height * 0.5 - (yb / zb) * focalPx);
+          }
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
-    if (!snapshot || !snapshot.bodies) return;
+    if (!snapshot || !snapshot.bodies) {
+      lastSceneProjection = { width, height, basis, focalPx, focusPosAU: [0, 0, 0], renderItems: [], sunItem: null };
+      onRenderFrame?.(lastSceneProjection);
+      return;
+    }
 
     const catalog = [...engine.ephemeris.listBodies()];
     const metaById = new Map(catalog.map((b) => [b.id, b]));
@@ -253,17 +287,30 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
       drawRingPolyline3D(eqAxis, null, focusPosAU, focusMeta, basis, 'rgba(56, 189, 248, 0.28)', 1, false);
     }
 
-    // Orbital wireframe paths
-    if (showOrbits) {
+    const isOrbitVisible = (body) => {
+      if (!isolateOrbit) return true;
+      const selMetaObj = metaById.get(selectedId);
+      return (
+        body.id === selectedId ||
+        body.id === referenceId ||
+        body.id === camera.state.focusId ||
+        body.parentId === selectedId ||
+        (selMetaObj?.parentId && body.id === selMetaObj.parentId)
+      );
+    };
+
+    // Orbital wireframe paths (suppress in modified Sandbox / hypothetical runs; fade in N-body so integrated trails lead)
+    if (showOrbits && simMode !== 'sandbox' && !isHypotheticalSim) {
+      const nbodyFade = simMode === 'nbody';
       for (const body of catalog) {
         if (!snapshot.bodies[body.id]) continue; // Only draw paths for active bodies in current simulation mode
-        if (!isBodyVisibleByFilter(body)) continue;
+        if (!isBodyVisibleByFilter(body) || !isOrbitVisible(body)) continue;
         if (body.parentId === 'sun') {
           const ptsAU = getHelioOrbitCurveAU(body);
           if (!ptsAU) continue;
           const isSel = body.id === selectedId;
-          const stroke = isSel ? body.colorHex : `${body.colorHex}55`;
-          drawRingPolyline3D(ptsAU, body, focusPosAU, focusMeta, basis, stroke, isSel ? 1.8 : 1.0, body.kind === 'comet');
+          const stroke = nbodyFade ? `${body.colorHex}26` : isSel ? body.colorHex : `${body.colorHex}55`;
+          drawRingPolyline3D(ptsAU, body, focusPosAU, focusMeta, basis, stroke, isSel && !nbodyFade ? 1.8 : 1.0, body.kind === 'comet' || nbodyFade);
         } else if (camera.state.scaleMode === 'local' && body.parentId === camera.state.focusId && body.elements?.a_km) {
           // Draw circularized / local moon orbit ring around focused host planet
           const pts = [];
@@ -273,7 +320,7 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
             pts.push([focusPosAU[0] + rAU * Math.cos(ang), focusPosAU[1] + rAU * Math.sin(ang), focusPosAU[2]]);
           }
           const isSel = body.id === selectedId;
-          drawRingPolyline3D(pts, body, focusPosAU, focusMeta, basis, isSel ? body.colorHex : 'rgba(148,163,184,0.3)', isSel ? 1.5 : 0.9);
+          drawRingPolyline3D(pts, body, focusPosAU, focusMeta, basis, isSel && !nbodyFade ? body.colorHex : 'rgba(148,163,184,0.22)', isSel && !nbodyFade ? 1.5 : 0.9, nbodyFade);
         }
       }
     }
@@ -323,7 +370,7 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
     // Dynamic ring-buffer trajectory trails (age-colored alpha ribbon past -> present)
     if (showTrails && trailBuffer) {
       for (const body of catalog) {
-        if (!snapshot.bodies[body.id] || !isBodyVisibleByFilter(body)) continue;
+        if (!snapshot.bodies[body.id] || !isBodyVisibleByFilter(body) || !isOrbitVisible(body)) continue;
         const ptsAU = trailBuffer.getOrderedPointsAU(body.id, auM);
         if (ptsAU.length < 2) continue;
         const segs = 4;
@@ -340,8 +387,22 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
       }
     }
 
+    // Forward/Reverse Predicted N-Body Trajectory Arcs (dashed amber ahead of moving bodies)
+    if (showPredicted && simMode !== 'ephemeris' && predictedPaths) {
+      for (const body of catalog) {
+        if (!snapshot.bodies[body.id] || !isBodyVisibleByFilter(body) || !isOrbitVisible(body)) continue;
+        const rawPts = predictedPaths[body.id];
+        if (!rawPts || rawPts.length < 2) continue;
+        const ptsAU = rawPts.map((p) => [p[0] / auM, p[1] / auM, p[2] / auM]);
+        const isSel = body.id === selectedId;
+        const col = isSel ? 'rgba(251, 191, 36, 0.92)' : 'rgba(251, 191, 36, 0.38)';
+        drawRingPolyline3D(ptsAU, body, focusPosAU, focusMeta, basis, col, isSel ? 2.1 : 1.15, true);
+      }
+    }
+
     // Project bodies + sort back-to-front by camera depth
     const renderItems = [];
+    const maxGlobePx = Math.max(28, Math.min(width, height) * 0.34);
     for (const body of catalog) {
       const st = snapshot.bodies[body.id];
       if (!st || !isBodyVisibleByFilter(body)) continue;
@@ -353,14 +414,14 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
       let drawR = 3.5;
       const truePx = (body.radius_m / auM) * proj.scale;
       if (camera.state.scaleMode === 'physical') {
-        drawR = Math.max(1.2, Math.min(28, truePx));
+        drawR = Math.max(1.2, Math.min(maxGlobePx, truePx));
       } else if (body.id === 'sun') {
-        drawR = camera.state.scaleMode === 'local' && camera.state.focusId !== 'sun' ? 6 : Math.max(9, Math.min(22, truePx * 1.4));
+        drawR = camera.state.scaleMode === 'local' && camera.state.focusId !== 'sun' ? 6 : Math.max(9, Math.min(maxGlobePx, truePx * 1.4));
       } else if (body.kind === 'planet') {
         const logPx = 3.5 + Math.log10(Math.max(1, body.radius_m / 2.4e6)) * 4.5;
-        drawR = camera.state.scaleMode === 'local' ? Math.max(5.5, Math.min(24, truePx > 4 ? truePx : logPx)) : Math.max(4.0, Math.min(11.5, logPx));
+        drawR = camera.state.scaleMode === 'local' ? Math.max(5.5, Math.min(maxGlobePx, truePx > 4 ? truePx : logPx)) : Math.max(4.0, Math.min(11.5, logPx));
       } else if (body.kind === 'moon' || body.kind === 'dwarf-planet') {
-        drawR = Math.max(3.0, Math.min(6.5, truePx > 3 ? truePx : 3.4));
+        drawR = camera.state.scaleMode === 'local' ? Math.max(3.5, Math.min(maxGlobePx * 0.7, truePx > 3.5 ? truePx : 4.2)) : Math.max(3.0, Math.min(6.5, truePx > 3 ? truePx : 3.4));
       } else {
         drawR = 3.2;
       }
@@ -370,6 +431,9 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
 
     renderItems.sort((a, b) => b.proj.depth - a.proj.depth);
     lastProjected = renderItems;
+    const sunItem = renderItems.find((x) => x.body.id === 'sun');
+    lastSceneProjection = { width, height, basis, focalPx, focusPosAU, renderItems, sunItem, chaosProfile };
+    onRenderFrame?.(lastSceneProjection);
 
     // Optional reference light-time comparison beam between referenceId and selectedId
     const selItem = renderItems.find((x) => x.body.id === selectedId);
@@ -418,30 +482,17 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
       }
     }
 
-    const sunItem = renderItems.find((x) => x.body.id === 'sun');
-
     for (const item of renderItems) {
       const { body, scenePos, proj, drawR, truePx } = item;
       const isSel = body.id === selectedId;
       const isFocus = body.id === camera.state.focusId;
 
-      if (body.ringOuterRadius_m && camera.state.scaleMode !== 'physical') {
+      if (!hudOverlayMode && body.ringOuterRadius_m && camera.state.scaleMode !== 'physical') {
         drawPlanetRings(body, scenePos, drawR, proj, focusPosAU, focusMeta, basis);
       }
 
-      if (body.id === 'sun') {
-        const isRgb = Boolean(chaosProfile?.solarRadius_AU > 0.05);
-        const rgbPx = isRgb ? Math.min(72, Math.max(drawR, chaosProfile.solarRadius_AU * proj.scale)) : drawR;
-        const g = ctx.createRadialGradient(proj.x, proj.y, rgbPx * 0.2, proj.x, proj.y, rgbPx * 2.1);
-        g.addColorStop(0, isRgb ? '#FED7AA' : '#FFFBEB');
-        g.addColorStop(0.45, isRgb ? '#EA580C' : '#FDB813');
-        g.addColorStop(1, isRgb ? 'rgba(234, 88, 12, 0)' : 'rgba(253, 184, 19, 0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(proj.x, proj.y, rgbPx * 2.1, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (body.isArtificial) {
-        // Distinct diamond + solar wing glyph for spacecraft
+      if (body.isArtificial) {
+        // Distinct diamond + solar wing glyph for spacecraft (always crisp 2D vector even over WebGL)
         const s = 4.5;
         ctx.save();
         ctx.translate(proj.x, proj.y);
@@ -460,36 +511,61 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
         ctx.closePath();
         ctx.fill();
         ctx.restore();
-      } else {
-        // Illuminated 3D sphere shading facing projected Sun direction
-        let lx = -drawR * 0.35;
-        let ly = -drawR * 0.35;
-        if (sunItem) {
-          const dx = sunItem.proj.x - proj.x;
-          const dy = sunItem.proj.y - proj.y;
-          const d = Math.hypot(dx, dy);
-          if (d > 1) {
-            lx = (dx / d) * drawR * 0.45;
-            ly = (dy / d) * drawR * 0.45;
-          }
-        }
-        const grad = ctx.createRadialGradient(proj.x + lx, proj.y + ly, Math.max(0.5, drawR * 0.12), proj.x, proj.y, drawR);
-        grad.addColorStop(0, '#FFFFFF');
-        grad.addColorStop(0.35, body.colorHex);
-        grad.addColorStop(1, '#111827');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(proj.x, proj.y, drawR, 0, Math.PI * 2);
-        ctx.fill();
-
-        // In True 1:1 Scale mode, draw calibrated reticle around sub-pixel targets so location stays clear without fake disk scaling
-        if (camera.state.scaleMode === 'physical' && truePx < 1.8) {
-          ctx.strokeStyle = `${body.colorHex}88`;
-          ctx.lineWidth = 1;
+      } else if (!hudOverlayMode) {
+        if (body.id === 'sun') {
+          const isRgb = Boolean(chaosProfile?.solarRadius_AU > 0.05);
+          const rgbPx = isRgb ? Math.min(72, Math.max(drawR, chaosProfile.solarRadius_AU * proj.scale)) : drawR;
+          const g = ctx.createRadialGradient(proj.x, proj.y, rgbPx * 0.2, proj.x, proj.y, rgbPx * 2.1);
+          g.addColorStop(0, isRgb ? '#FED7AA' : '#FFFBEB');
+          g.addColorStop(0.45, isRgb ? '#EA580C' : '#FDB813');
+          g.addColorStop(1, isRgb ? 'rgba(234, 88, 12, 0)' : 'rgba(253, 184, 19, 0)');
+          ctx.fillStyle = g;
           ctx.beginPath();
-          ctx.arc(proj.x, proj.y, 5.5, 0, Math.PI * 2);
-          ctx.stroke();
+          ctx.arc(proj.x, proj.y, rgbPx * 2.1, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // Illuminated 3D sphere shading facing projected Sun direction
+          let lx = -drawR * 0.35;
+          let ly = -drawR * 0.35;
+          if (sunItem) {
+            const dx = sunItem.proj.x - proj.x;
+            const dy = sunItem.proj.y - proj.y;
+            const d = Math.hypot(dx, dy);
+            if (d > 1) {
+              lx = (dx / d) * drawR * 0.45;
+              ly = (dy / d) * drawR * 0.45;
+            }
+          }
+          const grad = ctx.createRadialGradient(proj.x + lx, proj.y + ly, Math.max(0.5, drawR * 0.12), proj.x, proj.y, drawR);
+          grad.addColorStop(0, '#FFFFFF');
+          grad.addColorStop(0.35, body.colorHex);
+          grad.addColorStop(1, '#111827');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(proj.x, proj.y, drawR, 0, Math.PI * 2);
+          ctx.fill();
         }
+      } else if (body.id === 'sun') {
+        // Subtle outer solar corona glow wrapping cleanly around WebGL granulated photosphere without tinting the disk center
+        const isRgb = Boolean(chaosProfile?.solarRadius_AU > 0.05);
+        const rgbPx = isRgb ? Math.min(72, Math.max(drawR, chaosProfile.solarRadius_AU * proj.scale)) : drawR;
+        const g = ctx.createRadialGradient(proj.x, proj.y, rgbPx * 0.82, proj.x, proj.y, rgbPx * 2.15);
+        g.addColorStop(0, 'rgba(253, 184, 19, 0)');
+        g.addColorStop(0.18, isRgb ? 'rgba(234, 88, 12, 0.34)' : 'rgba(253, 184, 19, 0.32)');
+        g.addColorStop(1, 'rgba(253, 184, 19, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(proj.x, proj.y, rgbPx * 2.15, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // In True 1:1 Scale mode, draw calibrated reticle around sub-pixel targets so location stays clear without fake disk scaling
+      if (!body.isArtificial && camera.state.scaleMode === 'physical' && truePx < 1.8) {
+        ctx.strokeStyle = `${body.colorHex}88`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(proj.x, proj.y, 5.5, 0, Math.PI * 2);
+        ctx.stroke();
       }
 
       if (isSel || isFocus) {
@@ -499,27 +575,82 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
         ctx.arc(proj.x, proj.y, drawR + 5.5, 0, Math.PI * 2);
         ctx.stroke();
       }
+    }
 
-      if (showLabels && (isSel || isFocus || body.kind === 'planet' || body.kind === 'star' || camera.state.distance < 1.5 || body.id === 'pluto' || body.id === 'halley')) {
-        ctx.font = isSel ? '700 10.5px ui-monospace, monospace' : '500 9.5px ui-monospace, monospace';
-        ctx.textAlign = 'left';
+    // Priority-sorted 2D bounding-box label collision culling
+    lastPlacedLabels = [];
+    if (showLabels) {
+      const labelCandidates = [];
+      for (const item of renderItems) {
+        const { body, proj, drawR } = item;
+        const isSel = body.id === selectedId;
+        const isFocus = body.id === camera.state.focusId;
+        const eligible =
+          isSel ||
+          isFocus ||
+          body.kind === 'planet' ||
+          body.kind === 'star' ||
+          camera.state.distance < 1.5 ||
+          body.id === 'pluto' ||
+          body.id === 'halley';
+        if (!eligible) continue;
+        const prio =
+          (isSel ? 1000 : 0) +
+          (isFocus ? 600 : 0) +
+          (body.id === 'sun' ? 450 : 0) +
+          (body.id === referenceId ? 400 : 0) +
+          (body.kind === 'planet' ? 240 : body.kind === 'dwarf-planet' ? 160 : body.kind === 'comet' ? 130 : body.kind === 'moon' ? 95 : 70);
         const tag = body.isArtificial ? `${body.name.split(' ')[0]} [Craft]` : body.name;
-        ctx.fillStyle = 'rgba(8, 11, 16, 0.8)';
-        ctx.fillText(tag, proj.x + drawR + 7, proj.y + 4);
-        ctx.fillStyle = isSel ? '#2DD4BF' : '#E6EDF5';
-        ctx.fillText(tag, proj.x + drawR + 6, proj.y + 3);
+        labelCandidates.push({ body, proj, drawR, isSel, prio, tag });
+      }
+      labelCandidates.sort((a, b) => b.prio - a.prio || b.proj.depth - a.proj.depth);
+
+      // Reserve top-left floating overlay chip strip so labels never collide with epoch HUD pills
+      const placedBoxes = [{ x0: 4, y0: 4, x1: Math.min(260, width * 0.7), y1: 38 }];
+      const overlaps = (b) =>
+        b.x0 < 4 ||
+        b.x1 > width - 4 ||
+        b.y0 < 4 ||
+        b.y1 > height - 4 ||
+        placedBoxes.some((o) => !(b.x1 <= o.x0 || b.x0 >= o.x1 || b.y1 <= o.y0 || b.y0 >= o.y1));
+
+      for (const c of labelCandidates) {
+        const w = Math.max(24, c.tag.length * 6.4 + 6);
+        const h = 13;
+        const padR = c.drawR + 6;
+        const slots = [
+          { tx: c.proj.x + padR, ty: c.proj.y + 3, align: 'left', bx: c.proj.x + padR - 2, by: c.proj.y - 8 },
+          { tx: c.proj.x, ty: c.proj.y - c.drawR - 6, align: 'center', bx: c.proj.x - w * 0.5, by: c.proj.y - c.drawR - 17 },
+          { tx: c.proj.x, ty: c.proj.y + c.drawR + 14, align: 'center', bx: c.proj.x - w * 0.5, by: c.proj.y + c.drawR + 3 },
+        ];
+        for (const s of slots) {
+          const box = { x0: s.bx, y0: s.by, x1: s.bx + w, y1: s.by + h };
+          if (!overlaps(box) || c.isSel) {
+            placedBoxes.push(box);
+            lastPlacedLabels.push({ id: c.body.id, text: c.tag, ...box });
+            ctx.font = c.isSel ? '700 10.5px ui-monospace, monospace' : '500 9.5px ui-monospace, monospace';
+            ctx.textAlign = s.align;
+            ctx.fillStyle = 'rgba(8, 11, 16, 0.85)';
+            ctx.fillText(c.tag, s.tx + 1, s.ty + 1);
+            ctx.fillStyle = c.isSel ? '#2DD4BF' : '#E6EDF5';
+            ctx.fillText(c.tag, s.tx, s.ty);
+            break;
+          }
+        }
       }
     }
   }
 
-  // Unified Pointer & Two-Finger Touch Gestures (Rotate, Pinch Zoom, Pan, Single Tap Pick)
+  // Unified Pointer & Two-Finger Touch Gestures (Rotate, Pinch Zoom, Pan, Single Tap Pick & Double-Tap Focus)
   const activePointers = new Map();
   let gesture = null;
   let movedPx = 0;
   let tapStartX = 0;
   let tapStartY = 0;
+  let lastTapMs = 0;
+  let lastTapId = null;
 
-  function pickAt(clientX, clientY) {
+  function findHitBodyId(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
     const px = clientX - rect.left;
     const py = clientY - rect.top;
@@ -532,9 +663,22 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
         bestId = item.body.id;
       }
     }
-    if (bestId && onSelectBody) {
-      onSelectBody(bestId);
+    return bestId;
+  }
+
+  function handleTap(clientX, clientY) {
+    const bestId = findHitBodyId(clientX, clientY);
+    if (!bestId) return;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (lastTapId === bestId && now - lastTapMs <= 340 && onDoubleTapBody) {
+      lastTapId = null;
+      lastTapMs = 0;
+      onDoubleTapBody(bestId);
+      return;
     }
+    lastTapId = bestId;
+    lastTapMs = now;
+    onSelectBody?.(bestId);
   }
 
   canvas.addEventListener('pointerdown', (e) => {
@@ -593,7 +737,7 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
     const wasSingle = activePointers.size === 1;
     activePointers.delete(e.pointerId);
     if (wasSingle && gesture?.type === 'orbit' && movedPx < 9 && e.type === 'pointerup') {
-      pickAt(e.clientX, e.clientY);
+      handleTap(e.clientX, e.clientY);
     }
     if (activePointers.size === 0) gesture = null;
   };
@@ -635,19 +779,50 @@ export function createTimeflowRenderer(canvas, engine, { onSelectBody = null, on
       retardedOverlay = nextOverlay;
       draw();
     },
-    setOptions({ orbits, trails, labels, refBeam, filter, select, ref, chaosProfile: nextChaos, retardedOverlay: nextRetarded } = {}) {
+    setPredictedPaths(nextPaths) {
+      predictedPaths = nextPaths ?? null;
+      draw();
+    },
+    setOptions({
+      orbits,
+      trails,
+      labels,
+      refBeam,
+      isolateOrbit: nextIsolate,
+      predicted: nextPredicted,
+      filter,
+      select,
+      ref,
+      simMode: nextSimMode,
+      isHypothetical,
+      chaosProfile: nextChaos,
+      retardedOverlay: nextRetarded,
+      predictedPaths: nextPredPaths,
+      hudOnly: nextHudOnly,
+      constellations,
+    } = {}) {
       if (orbits !== undefined) showOrbits = Boolean(orbits);
       if (trails !== undefined) showTrails = Boolean(trails);
       if (labels !== undefined) showLabels = Boolean(labels);
       if (refBeam !== undefined) showRefBeam = Boolean(refBeam);
+      if (nextIsolate !== undefined) isolateOrbit = Boolean(nextIsolate);
+      if (nextPredicted !== undefined) showPredicted = Boolean(nextPredicted);
+      if (nextHudOnly !== undefined) hudOverlayMode = Boolean(nextHudOnly);
+      if (constellations !== undefined) showConstellations = Boolean(constellations);
       if (filter !== undefined) activeFilter = filter;
       if (select !== undefined) selectedId = select;
       if (ref !== undefined) referenceId = ref;
+      if (nextSimMode !== undefined) simMode = nextSimMode;
+      if (isHypothetical !== undefined) isHypotheticalSim = Boolean(isHypothetical);
       if (nextChaos !== undefined) chaosProfile = nextChaos;
       if (nextRetarded !== undefined) retardedOverlay = nextRetarded;
+      if (nextPredPaths !== undefined) predictedPaths = nextPredPaths;
       draw();
     },
+    getStarfield: () => sky,
+    getSceneProjection: () => lastSceneProjection,
     getProjectedBodies: () => lastProjected,
+    getPlacedLabels: () => lastPlacedLabels,
     destroy() {
       ro?.disconnect();
     },

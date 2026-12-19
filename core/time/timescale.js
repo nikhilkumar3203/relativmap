@@ -256,8 +256,47 @@ export function createTimeModule(constants = {}) {
       minute,
       second,
       decimalYear: year + (month - 0.5) / 12,
+      astronomicalYearLabel: formatAstronomicalYear(year),
       isoString: `${yrStr}-${moStr}-${dyStr} ${hrStr}:${mnStr}:${scStr}`,
     };
+  }
+
+  /**
+   * Format integer astronomical year clearly with CE / BCE notation (Year 0 = 1 BCE).
+   */
+  function formatAstronomicalYear(year) {
+    assertFinite(year, 'year');
+    const y = Math.trunc(year);
+    if (y >= 1) return `${y} CE`;
+    if (y === 0) return '1 BCE (Astro 0)';
+    return `${1 - y} BCE (Astro ${y})`;
+  }
+
+  /**
+   * Compare two split epochs for equality within tolerance in days (default 1e-12 d ~ 86 ns).
+   */
+  function splitEpochsEqual(a, b, tolDays = 1e-12) {
+    return Math.abs(compareSplitEpochs(a, b)) <= tolDays;
+  }
+
+  /**
+   * Convert Unix epoch milliseconds (strictly UTC) -> twin-Float64 split UTC Julian Date.
+   * Immune to host local timezone and Daylight Saving Time rules.
+   */
+  function unixMsToUtcSplit(unixMs) {
+    assertFinite(unixMs, 'unixMs');
+    const wholeDays = Math.floor(unixMs / 86400000);
+    const msInDay = unixMs - wholeDays * 86400000;
+    // Unix epoch 1970-01-01 00:00:00.000 UTC === JD 2440587.5
+    return normalizeSplitEpoch(2440587 + wholeDays, 0.5 + msInDay / 86400000);
+  }
+
+  /**
+   * Convert twin-Float64 split UTC Julian Date -> Unix epoch milliseconds.
+   */
+  function splitUtcToUnixMs(utcSplit) {
+    const s = createSplitEpoch(utcSplit);
+    return ((s.jdInt - 2440587) + (s.dayFrac - 0.5)) * 86400000;
   }
 
   /**
@@ -319,20 +358,10 @@ export function createTimeModule(constants = {}) {
     return 0.001657 * Math.sin(gRad) + 0.00001385 * Math.sin(2 * gRad);
   }
 
-  /**
-   * Full UTC -> TAI -> TT -> TDB conversion pipeline wrapped in a formal ScienceResult.
-   */
-  function convertFromUtc({
-    year = 2000,
-    month = 1,
-    day = 1,
-    hour = 12,
-    minute = 0,
-    second = 0,
-  } = {}) {
-    const utcSplit = calendarToSplitJD({ year, month, day, hour, minute, second });
-    const cal = splitJDToCalendar(utcSplit);
-    const taiMinusUtc = getTaiMinusUtc(utcSplit);
+  function _convertUtcSplitPipeline(utcSplit, extraValue = {}) {
+    const normalizedUtc = createSplitEpoch(utcSplit);
+    const cal = splitJDToCalendar(normalizedUtc);
+    const taiMinusUtc = getTaiMinusUtc(normalizedUtc);
     const isAtomicEra = taiMinusUtc !== null;
 
     let taiSplit = null;
@@ -340,12 +369,12 @@ export function createTimeModule(constants = {}) {
     let deltaT_s;
 
     if (isAtomicEra) {
-      taiSplit = advanceSplitEpoch(utcSplit, taiMinusUtc);
+      taiSplit = advanceSplitEpoch(normalizedUtc, taiMinusUtc);
       ttSplit = advanceSplitEpoch(taiSplit, ttMinusTai_s);
       deltaT_s = taiMinusUtc + ttMinusTai_s;
     } else {
       deltaT_s = estimateDeltaT_s(cal.decimalYear);
-      ttSplit = advanceSplitEpoch(utcSplit, deltaT_s);
+      ttSplit = advanceSplitEpoch(normalizedUtc, deltaT_s);
     }
 
     const tdbMinusTt_s = computeTdbMinusTt_s(ttSplit);
@@ -353,7 +382,14 @@ export function createTimeModule(constants = {}) {
 
     return createScienceResult({
       value: {
-        utc: { ...utcSplit, jd: splitEpochToJD(utcSplit), mjd: splitEpochToMJD(utcSplit), iso: cal.isoString },
+        ...extraValue,
+        utc: {
+          ...normalizedUtc,
+          jd: splitEpochToJD(normalizedUtc),
+          mjd: splitEpochToMJD(normalizedUtc),
+          iso: cal.isoString,
+          calendar: cal,
+        },
         tai: taiSplit ? { ...taiSplit, jd: splitEpochToJD(taiSplit), taiMinusUtc_s: taiMinusUtc } : null,
         tt: { ...ttSplit, jd: splitEpochToJD(ttSplit), mjd: splitEpochToMJD(ttSplit), ttMinusUtcOrUt1_s: deltaT_s },
         tdb: {
@@ -381,6 +417,30 @@ export function createTimeModule(constants = {}) {
         : 'Stephenson, Morrison & Hohenkerk (2016); Espenak & Meeus',
       representation: REPRESENTATIONS.REFERENCE,
     });
+  }
+
+  /**
+   * Full UTC -> TAI -> TT -> TDB conversion pipeline wrapped in a formal ScienceResult.
+   */
+  function convertFromUtc({
+    year = 2000,
+    month = 1,
+    day = 1,
+    hour = 12,
+    minute = 0,
+    second = 0,
+  } = {}) {
+    const utcSplit = calendarToSplitJD({ year, month, day, hour, minute, second });
+    return _convertUtcSplitPipeline(utcSplit);
+  }
+
+  /**
+   * Convert Unix epoch milliseconds (device UTC clock) through UTC -> TAI -> TT -> TDB.
+   */
+  function convertFromUnixMs(unixMs) {
+    assertFinite(unixMs, 'unixMs');
+    const utcSplit = unixMsToUtcSplit(unixMs);
+    return _convertUtcSplitPipeline(utcSplit, { unixMs });
   }
 
   /**
@@ -581,12 +641,17 @@ export function createTimeModule(constants = {}) {
     splitEpochToJulianCenturies,
     advanceSplitEpoch,
     compareSplitEpochs,
+    splitEpochsEqual,
     calendarToSplitJD,
     splitJDToCalendar,
+    formatAstronomicalYear,
+    unixMsToUtcSplit,
+    splitUtcToUnixMs,
     getTaiMinusUtc,
     estimateDeltaT_s,
     computeTdbMinusTt_s,
     convertFromUtc,
+    convertFromUnixMs,
     convertFromTdb,
     parseSpeedExpression,
     createClockAccumulator,
