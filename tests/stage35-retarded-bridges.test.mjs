@@ -47,9 +47,9 @@ test('Stage TF-6 Orbital Proper Time & 3D Elliptical Mars Shapiro compute exact 
   assert.ok(grazingShap.shapiroRoundTrip_s > 2e-4 && grazingShap.shapiroRoundTrip_s < 2.5e-4);
 });
 
-test('Stage TF-6 IndexedDB v3+ stores and Workspace Backup round-trip bookmarks & ephemeris packs cleanly', async () => {
+test('Stage TF-6 IndexedDB v3 stores and Workspace Backup round-trip bookmarks & ephemeris packs cleanly', async () => {
   const store = await createRunsStore();
-  assert.ok(store.dbVersion >= 3);
+  assert.equal(store.dbVersion, 3);
 
   const bm = await store.saveTimeflowBookmark({
     id: 'bm-test-1',

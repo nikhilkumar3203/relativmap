@@ -31,9 +31,6 @@ export function attachTimeflowWorker(host) {
         simMirror.vel.buffer,
         simMirror.properDiff_s.buffer,
       ];
-      if (simMirror.tpPos?.buffer) transfers.push(simMirror.tpPos.buffer);
-      if (simMirror.tpVel?.buffer) transfers.push(simMirror.tpVel.buffer);
-      if (simMirror.tpProperDiff_s?.buffer) transfers.push(simMirror.tpProperDiff_s.buffer);
       host.postMessage(payload, transfers);
     } catch {
       host.postMessage(payload);
@@ -98,12 +95,7 @@ export function attachTimeflowWorker(host) {
       }
 
       if (msg.type === 'MUTATE') {
-        nbody.mutateBodyState(sim, msg.bodyId, {
-          massMult: msg.massMult ?? null,
-          speedMult: msg.speedMult ?? null,
-          deltaV_ms: msg.deltaV_ms ?? null,
-          deltaVPrograde_ms: msg.deltaVPrograde_ms ?? null,
-        });
+        nbody.mutateBodyState(sim, msg.bodyId, { massMult: msg.massMult ?? null, speedMult: msg.speedMult ?? null });
         emitSnapshot(reqId, generation, msg.frameOrigin ?? 'helio', {
           substepsUsed: 0,
           requestedDeltaSim_s: 0,
@@ -116,42 +108,6 @@ export function attachTimeflowWorker(host) {
 
       if (msg.type === 'SPAWN') {
         nbody.addHypotheticalBody(sim, msg.body);
-        emitSnapshot(reqId, generation, msg.frameOrigin ?? 'helio', {
-          substepsUsed: 0,
-          requestedDeltaSim_s: 0,
-          actualAdvanced_s: 0,
-          achievedRatio: 1,
-          throttled: false,
-        });
-      }
-
-      if (msg.type === 'LAUNCH_CRAFT') {
-        if (msg.replaceExistingId) {
-          nbody.removeTestCraft(sim, msg.replaceExistingId);
-        }
-        nbody.launchTestCraft(sim, msg.craft ?? {});
-        emitSnapshot(reqId, generation, msg.frameOrigin ?? 'helio', {
-          substepsUsed: 0,
-          requestedDeltaSim_s: 0,
-          actualAdvanced_s: 0,
-          achievedRatio: 1,
-          throttled: false,
-        });
-      }
-
-      if (msg.type === 'REMOVE_CRAFT') {
-        nbody.removeTestCraft(sim, msg.craftId);
-        emitSnapshot(reqId, generation, msg.frameOrigin ?? 'helio', {
-          substepsUsed: 0,
-          requestedDeltaSim_s: 0,
-          actualAdvanced_s: 0,
-          achievedRatio: 1,
-          throttled: false,
-        });
-      }
-
-      if (msg.type === 'APPLY_BURN') {
-        nbody.applyCraftBurn(sim, msg.craftId, msg.burn ?? {});
         emitSnapshot(reqId, generation, msg.frameOrigin ?? 'helio', {
           substepsUsed: 0,
           requestedDeltaSim_s: 0,

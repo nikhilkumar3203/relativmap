@@ -106,5 +106,5 @@ test('Stage Obs-6 (v3.6.0) version, precache, manual, and README parity', () => 
   assert.ok(manualText.includes('Astronomical Data Packs & Cross-Workspace Bridges'));
 
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(/v[3-9]\./.test(readme) && readme.includes('Data Packs'));
+  assert.ok(/v[345]\./.test(readme) && readme.includes('Data Packs'));
 });

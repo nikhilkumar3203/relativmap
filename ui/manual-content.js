@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '6.0.0';
+export const MANUAL_VERSION = '5.2.1';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -637,8 +637,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
     title: 'TIMEFLOW — 3D Space & Time Machine',
     workspace: 'timeflow',
     guidePoints: [
-      'TIMEFLOW plots 47 real Solar System bodies & spacecraft in interactive Float64-shifted 3D using Standish planetary ephemerides, Meeus/ELP2000 Moon terms, Universal Kepler conics, and Vallado SGP4, with depth-tested WebGL 3D orbital ribbons and continuous world-space camera cruises.',
-      'Opens synchronized to your device UTC clock (LIVE 1×) via UTC→TAI→TT→TDB. Use Sync to Now, Return to Live, Reset Sim, Reset Cam, Screen-Edge Wayfinder chevrons, Perf HUD telemetry, or optional external keyboard shortcuts alongside 5 Scale Modes.',
+      'TIMEFLOW plots 36 real Solar System bodies & spacecraft in interactive Float64-shifted 3D using Standish planetary ephemerides, Meeus/ELP2000 Moon terms, Universal Kepler conics, and Vallado SGP4.',
+      'Opens synchronized to your device UTC clock (LIVE 1×) via UTC→TAI→TT→TDB. Use Sync to Now, Return to Live, Reset Sim (epoch choice), or Reset Cam (camera only) alongside Playback speeds & 5 Scale Modes.',
     ],
     sections: [
       {
@@ -667,16 +667,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         ],
       },
       {
-        heading: '2. Viewport-First Spatial HUD, 3D Space Controls & Five Scale Modes',
+        heading: '2. 3D Space Controls & Five Viewing Scale Modes',
         items: [
-          {
-            term: 'Viewport-First Locked Portrait HUD, 4-Mode Dock & Swipeable Half-Sheets',
-            detail: 'TIMEFLOW locks cleanly into the workspace viewport without pushing the 3D universe off-screen. Floating Top Micro-Bar chips show your focused object, UTC epoch, speed, and conditional HYPOTHETICAL exit pill. Use the permanent Bottom Time Ribbon for pause/reverse/speed or tap Observe, Pilot, Experiment, or Journeys in the 4-Mode Dock to slide up a 38–42% swipeable Half-Sheet — while centered planets automatically shift upward in both WebGL and Canvas 2D so they remain unobstructed above open panels.',
-          },
-          {
-            term: '1-Tap Contextual Object Pill, Proximity Reveal Badges & Dismissible Hint',
-            detail: 'Single-tapping any 3D object reveals a floating Quick Pill with 1-tap Cruise, Track, Info, and Actions ⋯ plus an automatic Proximity Reveal Badge (+N Orbiters/Moons/Craft) when orbiting moons or spacecraft cluster around a host planet; tap empty sky or × to dismiss. The compact first-time gesture hint can be dismissed permanently and hides automatically in Clean UI mode.',
-          },
           {
             term: 'Touch Gestures, Quick Focus Bar, 5 Zoom Tiers & Sensitivity',
             detail: 'One-finger drag orbits in 3D, two-finger pinch/drag zooms & pans cleanly (pinch cancels accidental taps), single tap selects any body, and double-tap (<340 ms) flies smoothly into a viewport-framed Close-Up. Step across 5 category-adapted zoom levels (Overview → Regional → Approach → Close-Up → Extreme Detail) using the zoom tier pills, smart +/− Zoom In (which auto-tracks your selected body from any distance), Quick Focus Bar (including Mars & ISS), or instant presets. Adjust the Camera Drag / Pinch Sensitivity slider (0.4×–2.2×) anytime; manual gestures interrupt camera glides immediately.',
@@ -702,44 +694,12 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Visible text labels pass through a priority-sorted 2D bounding-box collision filter reserving the top-left HUD badge strip so dense clusters never stack unreadable text. Toggle Isolate Orbit to show only the selected body (plus its host planet/moons), and use Fold Panels or section headers (Controls, Telemetry, Catalog & Lab) to collapse drawers cleanly on mobile screens without interrupting live rendering.',
           },
           {
-            term: 'Hybrid WebGL 2/1 + 2D HUD, Depth-Tested 3D Orbits, Dual LOD & Extended Structures',
-            detail: 'Renders depth-lit 3D UV spheres, double-sided translucent rings (Saturn, Uranus, and close-up Jupiter/Neptune dust/ring hints), and GLSL ES 1.00 depth-tested extruded 3D orbital ellipses, age-faded trails, predicted N-body curves, reference beams, and 3D comet tail ribbons in WebGL 2/1 across stratified local depth bins (<0.25 AU) so background arcs pass cleanly behind foreground planets — while recovering cleanly onto Canvas 2D fallback whenever WebGL is unsupported or fires webglcontextlost with adaptive ~30 fps LIVE 1× battery throttling. Preserves camera-independent physical heliocentric sunlight, clip-space rings, dual sphere LOD, triaxial asteroids, 7 bespoke 3D spacecraft meshes, and Perf HUD thermal auto-DPR stepdown (>28 ms).',
-          },
-          {
-            term: 'Mutual Eclipses, Transits, Atmospheric Limbs & Material Immersion',
-            detail: 'Evaluates analytic up-to-4-occluder Mutual Eclipses & Transits (render/shadow-solver.js: 2024 Moon umbra on North America, coppery-red 2025 Lunar Eclipse on the Moon, Galilean shadows across Jupiter, plus Saturn/Uranus ring-on-planet shadows) together with 2-octave fBm close-up procedural micro-detail & crater terminator relief, Earth/Titan ocean solar glint, and volumetric Rayleigh atmospheric limbs & solar corona additive shells (Balanced/High tiers).',
-          },
-          {
-            term: 'Surface Sky-Dome ("Stand on This World"), Co-Rotating L2, Velocity Chase & Dual-Body Framing',
-            detail: 'Open the Pilot dock tab to switch Reference Frames seamlessly: stand on Earth (including one-tap Atlas Home City coordinates in Jamshedpur or custom Lat/Lon), Moon, Mars, Io, Titan, Venus, or Pluto via Surface Sky-Dome (enforcing True 1:1 angular diameters + 46°→4° binocular zoom with a REPRESENTATIVE HORIZON skirt masking sub-horizon objects), lock into Earth–Moon or Sun–Earth L2 Co-Rotating frames to inspect JWST’s halo orbit, ride behind bodies in Velocity Chase Cam, or tap Frame Both (A ↔ B) to enclose two worlds simultaneously while neighboring moons automatically repel camera clipping.',
-          },
-          {
-            term: 'Fly-By-Wire Guided Pilot, Auto-Scaled Throttle & 3rd-Person Scout Probe',
-            detail: 'Engage Guided Pilot to fly freely across space using 1-finger pitch/yaw steering and the right-edge vertical throttle pill: maximum speed automatically scales logarithmically with nearest-surface clearance (km/s near moons/ISS up to 4 AU/s in deep space), auto-cushions cleanly outside 1.08× body radius (surfacing a one-tap Land / Sky-Dome pill), keeps Host Local Frame Lock active (capping >3600× speed unless overridden), offers Lock Orbit / Cruise To Target / Brake / Snap Home, and toggles 1st-Person Cockpit HUD vs. 3rd-Person Scout Probe.',
-          },
-          {
-            term: 'Physical Orbital Flight (Prograde/Retrograde/Normal Burns), Transfer Planner (Hohmann, Lambert & 1g Torchship) & Living Event Radar',
-            detail: 'Launch up to 128 massless test spacecraft inside Symplectic/RK45 N-Body (with periapsis auto-stepdown safety and mandatory Local/Physical 1:1 scale enforcement so GM/r² gravity stays authentic), lock Prograde/Retrograde/Radial/Normal burn directions (thrusters auto-locked while scrubbing backward in reverse time), and view live predicted PE/AP/Closest-Approach diamond markers. Open Radar & Transfers to scan upcoming eclipses/Jovian shadow transits/oppositions/comet perihelions (throttled ≤ 1 Hz) with Curiosity Sparks, test 5 Physics Puzzles, plan Hohmann / Stumpff Universal Lambert / Hypothetical 1g Torchship trajectories with Auto-Execute & Ride or Transit bridge, and save observations to IndexedDB v4 Cosmic Field Log.',
-          },
-          {
-            term: 'Playable Relativity Lab: 1c Photon Rides, Replace-Sun Black Hole, Kerr ISCO & 0.995c Cockpit',
-            detail: 'Launch live c = 299,792 km/s Photon wave-packets (Sun→Earth 8m 19s, Earth→Moon 1.28s, Earth→Mars, Sun→Pluto) with grazing solar Shapiro GR delay and limb deflection readouts; swap the Sun cleanly to a 1 M☉ Black Hole (or Cygnus X-1 / Sgr A* / M87* with single-pass analytic Einstein lensing + Doppler accretion glow and Kerr spin a* up to 0.998) proving planetary orbits stay unchanged; dial Relativistic Cockpit speed (0–0.995c) for real-time GPU/2D Lorentz stellar aberration & Doppler color shifts; and scrub 0–12.1 Gyr Solar Evolution Habitable Zone rings coupled to astrophysics.stellarEvolutionTrack(1.0).',
-          },
-          {
-            term: 'Alien Star Systems, Custom Star Builder, Roche Tidal Rings & Shareable Scenario Capsules',
-            detail: 'Launch catalog-sourced Exoplanet Star Systems (TRAPPIST-1 7-world resonant chain, Kepler-186, Circumbinary Twin Suns, PSR B1257+12 Pulsar) or synthesize custom main-sequence stars (0.08–5.0 M☉ Star Builder) directly in Symplectic N-Body; monitor Fluid & Rigid Roche Limit breaches (d < 2.44 R_M (ρ_M/ρ_m)^(1/3)) and surface impact energy flashes with real-time 3D debris rings; and package offline RMCAP1 share codes, Capsule JSON, or 1080×1920 Storyboard PNG cards.',
-          },
-          {
-            term: 'Continuous World-Space Cruise, Screen-Edge Wayfinder & Keyboard Controls',
-            detail: 'Switching focus targets executes a parabolic Float64 world-space spatial cruise (tap empty sky to skip or drag to interrupt) instead of an instant origin snap, and smoothly blends radial scale modes. Toggle Wayfinder for screen-edge compass arrows pointing toward off-screen targets & the Sun (tap any arrow to cruise there), and use Space / WASD / Arrows / +− / [] / F / N / P / R on external keyboards.',
-          },
-          {
-            term: 'Reverse-Time Trail Cleanup & Modular Worker IPC Bridge',
-            detail: 'Reversing simulation time cleanly unwinds overwritten trail samples along your turnaround epoch instead of drawing double-back polylines, while ui/tf-worker-bridge.js isolates off-thread N-body integration and measures Worker round-trip timings.',
+            term: 'Hybrid WebGL 2/1 + 2D HUD, Dual LOD, Two-Pass Depth & Extended 3D Structures',
+            detail: 'Renders depth-lit 3D UV spheres and double-sided translucent rings in WebGL 2/1 beneath a transparent Canvas 2D overlay (recovering cleanly onto Canvas 2D fallback whenever WebGL is unsupported or fires webglcontextlost) with adaptive ~30 fps LIVE 1× battery throttling. Uses camera-independent physical heliocentric sunlight (no artificial shadow when orbiting between Earth and the Sun), clip-space ring projection & two-pass local depth splitting so Saturn’s rings stay sharp at close range, close-up sphere mesh LOD upgrades, triaxial asteroids, comet coma + anti-sunward ion/dust tails, and 3D spacecraft meshes.',
           },
           {
             term: 'Hybrid Planetary Texture System (21 Offline WebP Maps) & Resolution Disclosure',
-            detail: 'Loads 21 documented, strictly power-of-two WebP planetary, cloud, and ring textures (745.5 KB total; credited in TEXTURE_ATTRIBUTION.md) lazily via render/texture-manager.js with LRU GPU disposal, anisotropic filtering, WebP codec checks, and automatic procedural shader fallback. When zoomed past native mosaic resolution, Telemetry explicitly discloses interpolated pixel limits alongside synthetic procedural micro-detail blending rather than claiming unmeasured topography.',
+            detail: 'Loads 21 documented, strictly power-of-two WebP planetary, cloud, and ring textures (745.5 KB total; credited in TEXTURE_ATTRIBUTION.md) lazily via render/texture-manager.js with LRU GPU disposal, anisotropic filtering, WebP codec checks, and automatic procedural shader fallback. When zoomed past native mosaic resolution, Telemetry explicitly discloses interpolated pixel limits rather than inventing fake surface features.',
           },
           {
             term: 'Epoch-Locked Axial Spin, Obliquity, Clouds, Rings & Venus Radar Distinction',
@@ -759,12 +719,12 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: '3. Catalog, SGP4 Ephemeris Limits & Bridges',
         items: [
           {
-            term: 'Natural Bodies vs. Artificial Spacecraft (47-Body Catalog & 7 3D Meshes)',
-            detail: 'Inspect 8 planets, 15 moons (including Galilean Laplace 1:2:4 resonance, Phobos/Deimos, Uranus’s Miranda/Ariel/Titania/Oberon, retrograde Triton, and Pluto’s Charon), 5 dwarfs, 6 asteroids/NEAs, 4 comets/interstellar objects (Halley, 67P, NEOWISE, and tail-free 1I/′Oumuamua), plus 8 artificial spacecraft rendered as bespoke multi-part 3D WebGL meshes in close-up (ISS truss/modules, Hubble barrel, JWST gold hex mirror & sunshield, Voyager 1/2 magnetometer boom & dish, Cassini/Huygens Saturn orbiter, New Horizons 2015 Pluto flyby, and Parker Solar Probe carbon TPS shield with glowing perihelion heat).',
+            term: 'Natural Bodies vs. Artificial Spacecraft',
+            detail: 'Inspect 8 planets, 8 moons (including Galilean Laplace 1:2:4 resonance & retrograde Triton), 5 dwarfs, 6 asteroids/NEAs, 4 comets/interstellar objects (Halley, 67P, NEOWISE, 1I/′Oumuamua), plus tagged diamond spacecraft icons (ISS/HST via Vallado SGP4, JWST L2 approx, Voyager 1).',
           },
           {
             term: '7-Section Scientific Object Information Centre (Object Info ⓘ)',
-            detail: 'Tap Object Info ⓘ in Telemetry — or pick Information / Mission Info / Orbital Elements from the long-press menu — to inspect 7 structured panels for any of the 47 bodies: (1) Overview & Parent/Moon Hierarchy, (2) Physical & Rotational Properties (explicitly flagging unmeasured quantities rather than guessing), (3) Conic Orbit & Live Energetics, (4) Interior Shells / Atmosphere / Rings / Spacecraft Subsystems, (5) Light-Time, Solar Flux & Orbital Clocks with Transit/Gravity bridges, (6) Discovery History & Ephemeris Limits, and (7) Offline SVG Interior & Orbital Schematics.',
+            detail: 'Tap Object Info ⓘ in Telemetry — or pick Information / Mission Info / Orbital Elements from the long-press menu — to inspect 7 structured panels for any of the 36 bodies: (1) Overview & Parent/Moon Hierarchy, (2) Physical & Rotational Properties (explicitly flagging unmeasured quantities rather than guessing), (3) Conic Orbit & Live Energetics, (4) Interior Shells / Atmosphere / Rings / Spacecraft Subsystems, (5) Light-Time, Solar Flux & Orbital Clocks with Transit/Gravity bridges, (6) Discovery History & Ephemeris Limits, and (7) Offline SVG Interior & Orbital Schematics.',
           },
           {
             term: 'Cross-Category Object Comparison Lab (Compare ⇄)',
@@ -772,7 +732,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Instant Search, Category/Favourites Filters, Hierarchy Bar & Sub-Pixel Reticles',
-            detail: 'Filter all 47 bodies live by category (Planets, Moons, Dwarfs, Asteroids, Comets, Spacecraft, ★ Favourites) or type a name, parent planet, spectral class, or mission keyword (e.g. "Saturn", "67P", "JWST", "Parker") into Search — tapping a result focuses it in 3D immediately. Use the Parent ↔ Satellite Hierarchy strip above Inspect Object to step cleanly between planets and moons, pin objects with ☆ Fav (automatically backed up inside Verify → Full Workspace Backup JSON), and spot distant sub-pixel bodies cleanly via calibrated crosshair/star reticles.',
+            detail: 'Filter all 36 bodies live by category (Planets, Moons, Dwarfs, Asteroids, Comets, Spacecraft, ★ Favourites) or type a name, parent planet, spectral class, or mission keyword (e.g. "Saturn", "67P", "L2") into Search — tapping a result focuses it in 3D immediately. Use the Parent ↔ Satellite Hierarchy strip above Inspect Object to step cleanly between planets and moons, pin objects with ☆ Fav (automatically backed up inside Verify → Full Workspace Backup JSON), and spot distant sub-pixel bodies cleanly via calibrated crosshair/star reticles.',
           },
           {
             term: 'Guided Cosmic Tours, Distance Calculator & What-If Sandbox Labs',
@@ -793,7 +753,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
         items: [
           {
             term: 'Ephemeris vs. Symplectic N-Body vs. Experimental Sandbox',
-            detail: 'Switch cleanly between 47-body analytical Ephemeris, live gravitational Symplectic N-Body simulation (run authoritatively inside workers/timeflow-worker.js with full constant parity and live simMirror state synchronization so main-thread fallback resumes seamlessly on error), and Hypothetical Sandbox perturbations (where static catalog Kepler ellipses are suppressed).',
+            detail: 'Switch cleanly between 36-body analytical Ephemeris, live gravitational Symplectic N-Body simulation (run authoritatively inside workers/timeflow-worker.js with full constant parity and live simMirror state synchronization so main-thread fallback resumes seamlessly on error), and Hypothetical Sandbox perturbations (where static catalog Kepler ellipses are suppressed).',
           },
           {
             term: 'Yoshida-4, Velocity Verlet, Adaptive RK45 & Classical RK4 Contrast',
@@ -807,22 +767,14 @@ export const MANUAL_CHAPTERS = Object.freeze([
             term: 'Circular Ring-Buffer Trails, Predicted N-Body Arcs, Auto Reset & Rogue Spawner',
             detail: 'Fixed-capacity Float64Array circular buffers (400 pts/body) track frame/mode/preset context and auto-clear on Helio ↔ SSB swaps or mutations so mixed frames never tangle. Toggle Predicted Arc to project zero-side-effect forward or reverse N-body dashed amber trajectories directly from the live gravitational state — recomputing immediately after mass/speed kicks or 15 M_Jup brown-dwarf spawns in Experimental Sandbox (tagged HYPOTHETICAL).',
           },
-          {
-            term: 'Tactile Tap-and-Drag Slingshot Spawner, Sculptor Sliders & 3D Gravity-Well Mesh',
-            detail: 'Inside N-Body & Chaos (Experimental Sandbox), choose from 6 astrophysical templates (Asteroid, Moon-Size, Earth-Like, Super-Jupiter, Brown Dwarf, Red Dwarf 0.15 M☉), tap Place via Slingshot, and drag across the 3D sky to aim a velocity vector with live 2-body impact/bound/escape conic preview arcs before launch. Use Mass (0.1×–10×) & Speed (0.5×–1.8×) sliders, or toggle Gravity Well to render a compressed logarithmic wireframe surface Φ = −ΣGMᵢ/rᵢ (EDUCATIONAL_VISUAL).',
-          },
-          {
-            term: 'Apophis April 2029 Flyby Deflection Lab',
-            detail: 'Load the Sun + Earth + Moon + (99942) Apophis N-body preset at either its 4-day April 2029 approach window or Jump 1 Yr Early (2028) to test how firing tiny ±1 cm/s or ±1 m/s prograde delta-v kicks produces orders-of-magnitude larger Earth miss-distance changes (km) years later.',
-          },
         ],
       },
       {
         heading: '5. Astronomical Events, Alignment Scanner, Resonances & Deep-Time Chaos (>5 Myr)',
         items: [
           {
-            term: 'Documented Astronomical Events & Quick Mission / Eclipse Presets',
-            detail: 'Filter and jump instantaneously to J2000.0, Halley 1986 & 2061, Shoemaker–Levy 9 Jupiter Impact (1994), Transit of Venus (2012), 1I/′Oumuamua (2017), Jupiter–Saturn Great Conjunction (2020), ISS TLE Window, 2024 Total Solar Eclipse, 2025 Total Lunar Eclipse (red Rayleigh umbra), 2009 Cassini Saturn Tour, 2015 New Horizons Pluto Flyby, 2024 Parker Solar Probe Sun Dive, and Apophis 2029 Earth Flyby.',
+            term: 'Documented Astronomical Events Catalog (10)',
+            detail: 'Filter and jump instantaneously to J2000.0, Halley 1986 & 2061, Shoemaker–Levy 9 Jupiter Impact (1994), Transit of Venus (2012), 1I/′Oumuamua (2017), Jupiter–Saturn Great Conjunction (2020), ISS TLE Window, 2024 Total Eclipse, and Apophis 2029 Earth Flyby.',
           },
           {
             term: 'Opposition, Conjunction & Quadrature Alignment Scanner',
@@ -986,7 +938,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Updates & Signed Release APKs',
-            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v6.0.0, versionCode 60000, upgrading seamlessly in place over v5.1.0–v5.9.0 versionCode 50100/50400/50500/50600/50700/50800/50900), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
+            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v5.2.1, versionCode 50201, upgrading seamlessly in place over v5.1.0–v5.2.0 versionCode 50100–50200), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
           },
         ],
       },

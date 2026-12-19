@@ -710,8 +710,6 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       const datasets = runsStore?.listDatasets ? await runsStore.listDatasets() : [];
       const timeflowPacks = runsStore?.listTimeflowPacks ? await runsStore.listTimeflowPacks() : [];
       const timeflowBookmarks = runsStore?.listTimeflowBookmarks ? await runsStore.listTimeflowBookmarks() : [];
-      const timeflowFieldLog = runsStore?.listFieldLogEntries ? await runsStore.listFieldLogEntries() : [];
-      const timeflowScenarios = runsStore?.listTimeflowScenarios ? await runsStore.listTimeflowScenarios() : [];
       let timeflowFavourites = [];
       try {
         const rawFav = readFavRaw();
@@ -732,8 +730,6 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
         timeflowPacks,
         timeflowBookmarks,
         timeflowFavourites,
-        timeflowFieldLog,
-        timeflowScenarios,
         challengeProgress: solvedMap,
         busContext: engine.bus.getSnapshot(),
       });
@@ -792,16 +788,6 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       if (runsStore?.saveTimeflowBookmark && backup.timeflowBookmarks?.length > 0) {
         for (const bm of backup.timeflowBookmarks) {
           await runsStore.saveTimeflowBookmark(bm);
-        }
-      }
-      if (runsStore?.saveFieldLogEntry && backup.timeflowFieldLog?.length > 0) {
-        for (const entry of backup.timeflowFieldLog) {
-          await runsStore.saveFieldLogEntry(entry);
-        }
-      }
-      if (runsStore?.saveTimeflowScenario && backup.timeflowScenarios?.length > 0) {
-        for (const sc of backup.timeflowScenarios) {
-          await runsStore.saveTimeflowScenario(sc);
         }
       }
       if (backup.timeflowFavourites?.length > 0) {

@@ -7,30 +7,6 @@
 
 import { createTimeflowRenderer } from './timeflow-canvas.js';
 import { createStarfieldCatalog } from './starfield.js';
-import { createWebGLLineBatcher } from './webgl-lines.js';
-import { createPerfMonitor } from './perf-monitor.js';
-import { computeEclipseOccluders } from './shadow-solver.js';
-import {
-  SPACECRAFT_ARCHETYPES,
-  resolveSpacecraftMeshKey,
-  buildSpacecraftMeshByType,
-} from './meshes/spacecraft-meshes.js';
-import { buildSkyDomeMesh } from './meshes/sky-dome.js';
-import {
-  BG_VS,
-  BG_FS,
-  STAR_VS,
-  STAR_FS,
-  LINE_VS,
-  LINE_FS,
-  SPHERE_V2_VS,
-  SPHERE_V2_FS,
-  RING_VS,
-  RING_FS,
-} from './shaders/sphere-v2.js';
-import { ATMOS_VS, ATMOS_FS } from './shaders/atmos-shell.js';
-import { SKY_DOME_VS, SKY_DOME_FS } from './shaders/sky-dome.js';
-import { STAR_REL_VS, STAR_REL_FS, BH_LENS_VS, BH_LENS_FS } from './shaders/blackhole-lens.js';
 
 export const GRAPHICS_TIERS = Object.freeze({
   PERFORMANCE: 'performance',
@@ -138,11 +114,72 @@ export function buildRingDiscMesh(innerRatio = 1.24, outerRatio = 2.35, segments
 }
 
 /**
- * Pure 3D procedural spacecraft geometry (ISS, Hubble, JWST, Voyager, Cassini, New Horizons, Parker Solar Probe)
- * oriented inside unit radius [-1, 1] so Close-Up inspects distinct articulated silhouettes without external assets.
+ * Pure 3D procedural spacecraft geometry (central gold-foil bus + twin solar array wings + HGA dish)
+ * oriented inside unit radius [-1, 1] so Close-Up inspects articulated craft without external assets.
  */
-export function buildSpacecraftMesh(kind = 'voyager') {
-  return buildSpacecraftMeshByType(resolveSpacecraftMeshKey(kind));
+export function buildSpacecraftMesh() {
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const indices = [];
+
+  const pushQuad = (a, b, c, d, nrm, u0 = 0.1, u1 = 0.9) => {
+    const base = positions.length / 3;
+    positions.push(...a, ...b, ...c, ...d);
+    normals.push(...nrm, ...nrm, ...nrm, ...nrm);
+    uvs.push(u0, 0.2, u1, 0.2, u1, 0.8, u0, 0.8);
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  };
+
+  // Central octagonal module prism along Z [-0.28 .. +0.28], radius 0.22
+  const segs = 8;
+  for (let i = 0; i < segs; i += 1) {
+    const a0 = (i / segs) * Math.PI * 2;
+    const a1 = ((i + 1) / segs) * Math.PI * 2;
+    const x0 = Math.cos(a0) * 0.22, y0 = Math.sin(a0) * 0.22;
+    const x1 = Math.cos(a1) * 0.22, y1 = Math.sin(a1) * 0.22;
+    const nx = Math.cos(0.5 * (a0 + a1)), ny = Math.sin(0.5 * (a0 + a1));
+    pushQuad([x0, y0, -0.26], [x1, y1, -0.26], [x1, y1, 0.26], [x0, y0, 0.26], [nx, ny, 0], 0.45, 0.65);
+  }
+  // End caps (+Z / -Z)
+  for (const [z, nz] of [[0.26, 1], [-0.26, -1]]) {
+    for (let i = 0; i < segs; i += 1) {
+      const a0 = (i / segs) * Math.PI * 2;
+      const a1 = ((i + 1) / segs) * Math.PI * 2;
+      const base = positions.length / 3;
+      positions.push(0, 0, z, Math.cos(a0) * 0.22, Math.sin(a0) * 0.22, z, Math.cos(a1) * 0.22, Math.sin(a1) * 0.22, z);
+      normals.push(0, 0, nz, 0, 0, nz, 0, 0, nz);
+      uvs.push(0.5, 0.5, 0.5, 0.5, 0.5, 0.5);
+      indices.push(base, base + 1, base + 2);
+    }
+  }
+  // Twin Solar Array Wings along +X [0.30..0.98] & -X [-0.98..-0.30], double-sided normal tilt
+  pushQuad([0.28, -0.22, 0.02], [0.98, -0.22, 0.06], [0.98, 0.22, 0.06], [0.28, 0.22, 0.02], [0, 0, 1], 0.05, 0.35);
+  pushQuad([0.28, 0.22, -0.02], [0.98, 0.22, 0.02], [0.98, -0.22, 0.02], [0.28, -0.22, -0.02], [0, 0, -1], 0.05, 0.35);
+  pushQuad([-0.98, -0.22, 0.06], [-0.28, -0.22, 0.02], [-0.28, 0.22, 0.02], [-0.98, 0.22, 0.06], [0, 0, 1], 0.05, 0.35);
+  pushQuad([-0.98, 0.22, 0.02], [-0.28, 0.22, -0.02], [-0.28, -0.22, -0.02], [-0.98, -0.22, 0.02], [0, 0, -1], 0.05, 0.35);
+  // High-Gain Parabolic Dish Antenna along +Y [0.24..0.52]
+  for (let i = 0; i < 10; i += 1) {
+    const a0 = (i / 10) * Math.PI * 2;
+    const a1 = ((i + 1) / 10) * Math.PI * 2;
+    const base = positions.length / 3;
+    positions.push(
+      0, 0.28, 0,
+      Math.cos(a0) * 0.26, 0.36, Math.sin(a0) * 0.26,
+      Math.cos(a1) * 0.26, 0.36, Math.sin(a1) * 0.26,
+    );
+    normals.push(0, 1, 0, Math.cos(a0) * 0.3, 0.9, Math.sin(a0) * 0.3, Math.cos(a1) * 0.3, 0.9, Math.sin(a1) * 0.3);
+    uvs.push(0.85, 0.5, 0.85, 0.5, 0.85, 0.5);
+    indices.push(base, base + 1, base + 2);
+  }
+
+  return {
+    positions: new Float32Array(positions),
+    normals: new Float32Array(normals),
+    uvs: new Float32Array(uvs),
+    indices: new Uint16Array(indices),
+    indexCount: indices.length,
+  };
 }
 
 function getTriaxialAsteroidShape(body) {
@@ -214,31 +251,337 @@ function compileProgram(gl, vsSrc, fsSrc) {
   return prog;
 }
 
+// GLSL ES 1.00 shaders work identically across WebGL 2 & older Android WebGL 1 GPUs
+const BG_VS = `
+  attribute vec2 aPos;
+  varying vec2 vUv;
+  void main() {
+    vUv = aPos * 0.5 + 0.5;
+    gl_Position = vec4(aPos, 0.999, 1.0);
+  }
+`;
+
+const BG_FS = `
+  precision mediump float;
+  varying vec2 vUv;
+  void main() {
+    float d = length((vUv - vec2(0.5, 0.55)) * vec2(1.0, 0.85));
+    float t = clamp(d / 0.85, 0.0, 1.0);
+    vec3 innerCol = vec3(0.055, 0.090, 0.157);
+    vec3 outerCol = vec3(0.024, 0.035, 0.059);
+    gl_FragColor = vec4(mix(innerCol, outerCol, t), 1.0);
+  }
+`;
+
+const STAR_VS = `
+  attribute vec3 aDir;
+  attribute vec3 aColor;
+  attribute float aSize;
+  attribute float aAlpha;
+  uniform vec3 uRight;
+  uniform vec3 uUp;
+  uniform vec3 uForward;
+  uniform vec2 uProjScale;
+  uniform float uDpr;
+  varying vec3 vColor;
+  varying float vAlpha;
+  void main() {
+    float zc = dot(aDir, uForward);
+    if (zc <= 0.12) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      gl_PointSize = 0.0;
+      vAlpha = 0.0;
+      vColor = aColor;
+      return;
+    }
+    float xc = dot(aDir, uRight);
+    float yc = dot(aDir, uUp);
+    gl_Position = vec4(uProjScale.x * xc / zc, uProjScale.y * yc / zc, 0.995, 1.0);
+    gl_PointSize = aSize * uDpr;
+    vColor = aColor;
+    vAlpha = aAlpha;
+  }
+`;
+
+const STAR_FS = `
+  precision mediump float;
+  varying vec3 vColor;
+  varying float vAlpha;
+  uniform float uSoftGlow;
+  void main() {
+    if (vAlpha <= 0.0) discard;
+    vec2 d = gl_PointCoord - vec2(0.5);
+    float r = length(d) * 2.0;
+    if (r > 1.0) discard;
+    float falloff = uSoftGlow > 0.5 ? exp(-r * r * 2.6) : smoothstep(1.0, 0.15, r);
+    gl_FragColor = vec4(vColor, vAlpha * falloff);
+  }
+`;
+
+const LINE_VS = `
+  attribute vec3 aDir;
+  uniform vec3 uRight;
+  uniform vec3 uUp;
+  uniform vec3 uForward;
+  uniform vec2 uProjScale;
+  void main() {
+    float zc = dot(aDir, uForward);
+    if (zc <= 0.15) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+    float xc = dot(aDir, uRight);
+    float yc = dot(aDir, uUp);
+    gl_Position = vec4(uProjScale.x * xc / zc, uProjScale.y * yc / zc, 0.994, 1.0);
+  }
+`;
+
+const LINE_FS = `
+  precision mediump float;
+  uniform vec4 uColor;
+  void main() {
+    gl_FragColor = uColor;
+  }
+`;
+
+const SPHERE_VS = `
+  attribute vec3 aPos;
+  attribute vec3 aNormal;
+  attribute vec2 aUv;
+  uniform vec3 uBodyPos;
+  uniform float uBodyRadius;
+  uniform mat3 uBodyRot;
+  uniform vec3 uShapeScale;
+  uniform float uShapeRough;
+  uniform vec3 uCamPos;
+  uniform vec3 uRight;
+  uniform vec3 uUp;
+  uniform vec3 uForward;
+  uniform vec2 uProjScale;
+  uniform vec2 uDepthParams;
+  varying vec3 vWorldNormal;
+  varying vec3 vViewDir;
+  varying vec2 vUv;
+  varying vec3 vLocalPos;
+  void main() {
+    float ripple = 1.0 + uShapeRough * (sin(aPos.x * 5.2 + aPos.y * 4.1) * cos(aPos.z * 6.3));
+    vec3 shapedPos = aPos * uShapeScale * ripple;
+    vec3 shapedNrm = normalize(aNormal / max(vec3(0.25), uShapeScale));
+    vec3 rotPos = uBodyRot * shapedPos;
+    vec3 rotNrm = normalize(uBodyRot * shapedNrm);
+    vec3 pScene = uBodyPos + uBodyRadius * rotPos;
+    vec3 rel = pScene - uCamPos;
+    float xCam = dot(rel, uRight);
+    float yCam = dot(rel, uUp);
+    float zCam = dot(rel, uForward);
+    float n = uDepthParams.x;
+    float f = uDepthParams.y;
+    gl_Position = vec4(
+      uProjScale.x * xCam,
+      uProjScale.y * yCam,
+      ((f + n) * zCam - 2.0 * f * n) / (f - n),
+      zCam
+    );
+    vWorldNormal = rotNrm;
+    vViewDir = normalize(-rel);
+    vUv = aUv;
+    vLocalPos = aPos;
+  }
+`;
+
+const SPHERE_FS = `
+  precision mediump float;
+  varying vec3 vWorldNormal;
+  varying vec3 vViewDir;
+  varying vec2 vUv;
+  varying vec3 vLocalPos;
+  uniform vec3 uBaseColor;
+  uniform vec3 uLightDir;
+  uniform float uIsSun;
+  uniform float uHasTexture;
+  uniform sampler2D uTex;
+  uniform float uHasClouds;
+  uniform sampler2D uCloudTex;
+  uniform float uCloudOffset;
+  uniform float uHasNight;
+  uniform sampler2D uNightTex;
+  uniform float uGasBandMode;
+  uniform float uAtmGlow;
+  uniform vec3 uAtmColor;
+  uniform float uSunRedGiant;
+
+  void main() {
+    vec3 N = normalize(vWorldNormal);
+    vec3 V = normalize(vViewDir);
+    if (uIsSun > 0.5) {
+      float ndv = clamp(dot(N, V), 0.0, 1.0);
+      vec3 coreCol = uHasTexture > 0.5
+        ? texture2D(uTex, vUv).rgb
+        : mix(vec3(0.99, 0.72, 0.08), vec3(1.0, 0.97, 0.84), pow(max(0.0001, ndv), 0.55));
+      if (uSunRedGiant > 0.5) {
+        coreCol = mix(coreCol, vec3(0.92, 0.34, 0.08), 0.68);
+      }
+      // Realistic solar limb darkening
+      float limbDark = 0.58 + 0.42 * pow(max(0.0001, ndv), 0.45);
+      gl_FragColor = vec4(coreCol * limbDark * 1.08, 1.0);
+      return;
+    }
+
+    // Strictly camera-independent incoming sunlight direction
+    float lenL = length(uLightDir);
+    vec3 L = lenL > 0.0001 ? (uLightDir / lenL) : vec3(1.0, 0.0, 0.0);
+    float ndl = dot(N, L);
+    float dayDot = max(0.0, ndl);
+    float twilight = smoothstep(-0.14, 0.08, ndl);
+    float diff = 0.038 + 0.092 * twilight + 0.870 * pow(max(0.0001, dayDot), 0.90);
+
+    vec3 albedo;
+    if (uHasTexture > 0.5) {
+      albedo = texture2D(uTex, vUv).rgb;
+    } else if (uGasBandMode > 0.5) {
+      float lat = vLocalPos.z;
+      float band = 0.5 + 0.5 * sin(lat * 26.0 + sin(vUv.x * 12.566) * 0.35);
+      albedo = mix(uBaseColor * 0.76, min(vec3(1.0), uBaseColor * 1.22 + vec3(0.08)), band);
+    } else {
+      albedo = uBaseColor;
+    }
+
+    vec3 lit = albedo * diff;
+
+    // Optional real night-lights emission on unlit hemisphere only
+    if (uHasNight > 0.5) {
+      float nightMask = smoothstep(0.06, -0.25, ndl);
+      lit += texture2D(uNightTex, vUv).rgb * nightMask * 0.88;
+    }
+
+    // Optional simulated cloud shell tied to simulation rotation offset
+    if (uHasClouds > 0.5) {
+      vec2 cUv = vec2(fract(vUv.x + uCloudOffset), vUv.y);
+      float cld = texture2D(uCloudTex, cUv).r;
+      lit = mix(lit, vec3(0.97, 0.98, 1.0) * diff, clamp(cld * 0.72, 0.0, 0.78));
+    }
+
+    // Atmospheric Fresnel scattering rim on lit crescent only (never casts artificial camera shadow)
+    if (uAtmGlow > 0.01) {
+      float rimTerm = max(0.0001, 1.0 - clamp(dot(N, V), 0.0, 1.0));
+      float fresnel = pow(rimTerm, 2.8);
+      float sunSide = smoothstep(-0.22, 0.35, ndl);
+      lit += uAtmColor * fresnel * (0.14 + 0.86 * sunSide) * uAtmGlow;
+    }
+
+    gl_FragColor = vec4(lit, 1.0);
+  }
+`;
+
+const RING_VS = `
+  attribute vec3 aPos;
+  attribute vec2 aUv;
+  uniform vec3 uBodyPos;
+  uniform float uBodyRadius;
+  uniform mat3 uBodyRot;
+  uniform vec2 uRingRadii;
+  uniform vec3 uCamPos;
+  uniform vec3 uRight;
+  uniform vec3 uUp;
+  uniform vec3 uForward;
+  uniform vec2 uProjScale;
+  uniform vec2 uDepthParams;
+  varying vec2 vUv;
+  varying vec3 vLocalRingPos;
+  void main() {
+    float baseLen = max(0.001, length(aPos.xy));
+    vec2 radialUnit = aPos.xy / baseLen;
+    float rRatio = mix(uRingRadii.x, uRingRadii.y, aUv.x);
+    vec3 scaledPos = vec3(radialUnit * rRatio, aPos.z);
+    vec3 rotPos = uBodyRot * scaledPos;
+    vec3 pScene = uBodyPos + uBodyRadius * rotPos;
+    vec3 rel = pScene - uCamPos;
+    float xCam = dot(rel, uRight);
+    float yCam = dot(rel, uUp);
+    float zCam = dot(rel, uForward);
+    float n = uDepthParams.x;
+    float f = uDepthParams.y;
+    // Unclamped homogeneous clip w = zCam enables clean hardware frustum clipping at close zoom
+    gl_Position = vec4(
+      uProjScale.x * xCam,
+      uProjScale.y * yCam,
+      ((f + n) * zCam - 2.0 * f * n) / (f - n),
+      zCam
+    );
+    vUv = aUv;
+    vLocalRingPos = rotPos;
+  }
+`;
+
+const RING_FS = `
+  precision mediump float;
+  varying vec2 vUv;
+  varying vec3 vLocalRingPos;
+  uniform vec3 uRingColor;
+  uniform vec3 uLightDir;
+  uniform float uHasTexture;
+  uniform sampler2D uRingTex;
+  uniform float uShadowRadiusRatio;
+  uniform float uRingOpacity;
+  uniform float uIsCometTail;
+  void main() {
+    vec3 col;
+    float alpha;
+    if (uIsCometTail > 0.5) {
+      // vUv.x runs radially inner->outer [0..1] across 360 deg (vUv.y is azimuthal)
+      float radial = 1.0 - clamp(vUv.x, 0.0, 1.0);
+      col = uRingColor;
+      alpha = radial * radial * uRingOpacity;
+      if (alpha < 0.008) discard;
+      gl_FragColor = vec4(col, alpha);
+      return;
+    }
+    if (uHasTexture > 0.5) {
+      vec4 t = texture2D(uRingTex, vec2(vUv.x, 0.5));
+      col = t.rgb;
+      alpha = t.a * uRingOpacity;
+    } else {
+      float cassini = smoothstep(0.02, 0.06, abs(vUv.x - 0.61));
+      float fade = sin(clamp(vUv.x, 0.0, 1.0) * 3.14159);
+      col = uRingColor * (0.85 + 0.15 * sin(vUv.x * 48.0));
+      alpha = (0.35 + 0.35 * fade) * cassini * uRingOpacity;
+    }
+    if (alpha < 0.008) discard;
+
+    // Analytic planet shadow cylinder behind planet along -uLightDir
+    float lenL = length(uLightDir);
+    vec3 L = lenL > 0.0001 ? (uLightDir / lenL) : vec3(1.0, 0.0, 0.0);
+    float along = dot(vLocalRingPos, L);
+    float shadow = 1.0;
+    if (along < 0.0) {
+      vec3 perp = vLocalRingPos - along * L;
+      float dPerp = length(perp);
+      shadow = smoothstep(uShadowRadiusRatio * 0.96, uShadowRadiusRatio * 1.04, dPerp);
+      shadow = mix(0.16, 1.0, shadow);
+    }
+    gl_FragColor = vec4(col * shadow, alpha);
+  }
+`;
+
 export function createTimeflowHybridRenderer(
   { glCanvas, overlayCanvas },
   engine,
   {
     onSelectBody = null,
-    onEmptyTap = null,
     onDoubleTapBody = null,
     onLongPressBody = null,
-    onWayfinderTap = null,
     onCanvasGestureStart = null,
     onCameraChange = null,
     onRendererStatus = null,
-    perfMonitor: externalPerfMonitor = null,
     initialTier = GRAPHICS_TIERS.BALANCED,
     constellations = false,
   } = {},
 ) {
   const starfield = createStarfieldCatalog({ fieldCount: 2600 });
-  const perfMonitor = externalPerfMonitor ?? createPerfMonitor();
   let tier = Object.values(GRAPHICS_TIERS).includes(initialTier) ? initialTier : GRAPHICS_TIERS.BALANCED;
   let showConstellations = Boolean(constellations);
   let chaosProfile = null;
-  let relativityState = null;
   let textureProvider = null;
-  let isActivePlaybackHint = false;
 
   let gl = null;
   let isWebGL2 = false;
@@ -273,7 +616,6 @@ export function createTimeflowHybridRenderer(
     }
     try {
       textureProvider?.disposeAll?.(gl);
-      glResources.lineBatcher?.dispose?.();
       const { programs, buffers, vaos } = glResources;
       if (isWebGL2 && vaos && typeof gl.deleteVertexArray === 'function') {
         for (const v of vaos) if (v) gl.deleteVertexArray(v);
@@ -291,13 +633,10 @@ export function createTimeflowHybridRenderer(
     disposeGLResources();
     try {
       const bgProg = compileProgram(gl, BG_VS, BG_FS);
-      const starProg = compileProgram(gl, STAR_REL_VS, STAR_REL_FS);
+      const starProg = compileProgram(gl, STAR_VS, STAR_FS);
       const lineProg = compileProgram(gl, LINE_VS, LINE_FS);
-      const sphereProg = compileProgram(gl, SPHERE_V2_VS, SPHERE_V2_FS);
+      const sphereProg = compileProgram(gl, SPHERE_VS, SPHERE_FS);
       const ringProg = compileProgram(gl, RING_VS, RING_FS);
-      const atmosProg = compileProgram(gl, ATMOS_VS, ATMOS_FS);
-      const skyDomeProg = compileProgram(gl, SKY_DOME_VS, SKY_DOME_FS);
-      const bhProg = compileProgram(gl, BH_LENS_VS, BH_LENS_FS);
 
       const quadBuf = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
@@ -383,6 +722,36 @@ export function createTimeflowHybridRenderer(
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, spHiIdxBuf);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, sphereHighMesh.indices, gl.STATIC_DRAW);
 
+      const craftMesh = buildSpacecraftMesh();
+      const crPosBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, crPosBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, craftMesh.positions, gl.STATIC_DRAW);
+
+      const crNrmBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, crNrmBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, craftMesh.normals, gl.STATIC_DRAW);
+
+      const crUvBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, crUvBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, craftMesh.uvs, gl.STATIC_DRAW);
+
+      const crIdxBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, crIdxBuf);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, craftMesh.indices, gl.STATIC_DRAW);
+
+      const ringMesh = buildRingDiscMesh(1.24, 2.35, 96);
+      const rgPosBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, rgPosBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, ringMesh.positions, gl.STATIC_DRAW);
+
+      const rgUvBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, rgUvBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, ringMesh.uvs, gl.STATIC_DRAW);
+
+      const rgIdxBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, rgIdxBuf);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ringMesh.indices, gl.STATIC_DRAW);
+
       const makeMeshVao = (pB, nB, uB, iB) => {
         if (!isWebGL2 || typeof gl.createVertexArray !== 'function') return null;
         const vao = gl.createVertexArray();
@@ -403,122 +772,26 @@ export function createTimeflowHybridRenderer(
         gl.bindVertexArray(null);
         return vao;
       };
-
-      const craftMeshes = {};
-      const craftBuffers = [];
-      const craftVaos = [];
-      for (const archKey of SPACECRAFT_ARCHETYPES) {
-        const cm = buildSpacecraftMeshByType(archKey);
-        const pB = gl.createBuffer();
-        gl.bindBuffer(gl.ARRAY_BUFFER, pB);
-        gl.bufferData(gl.ARRAY_BUFFER, cm.positions, gl.STATIC_DRAW);
-
-        const nB = gl.createBuffer();
-        gl.bindBuffer(gl.ARRAY_BUFFER, nB);
-        gl.bufferData(gl.ARRAY_BUFFER, cm.normals, gl.STATIC_DRAW);
-
-        const uB = gl.createBuffer();
-        gl.bindBuffer(gl.ARRAY_BUFFER, uB);
-        gl.bufferData(gl.ARRAY_BUFFER, cm.uvs, gl.STATIC_DRAW);
-
-        const iB = gl.createBuffer();
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, iB);
-        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, cm.indices, gl.STATIC_DRAW);
-
-        const vao = makeMeshVao(pB, nB, uB, iB);
-        craftMeshes[archKey] = {
-          posBuf: pB,
-          nrmBuf: nB,
-          uvBuf: uB,
-          idxBuf: iB,
-          indexCount: cm.indexCount,
-          vao,
-        };
-        craftBuffers.push(pB, nB, uB, iB);
-        if (vao) craftVaos.push(vao);
-      }
-      const primaryCraft = craftMeshes.voyager;
-      const crPosBuf = primaryCraft.posBuf;
-      const crNrmBuf = primaryCraft.nrmBuf;
-      const crUvBuf = primaryCraft.uvBuf;
-      const crIdxBuf = primaryCraft.idxBuf;
-      const craftIndexCount = primaryCraft.indexCount;
-      const craftVao = primaryCraft.vao;
-
-      const ringMesh = buildRingDiscMesh(1.24, 2.35, 96);
-      const rgPosBuf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, rgPosBuf);
-      gl.bufferData(gl.ARRAY_BUFFER, ringMesh.positions, gl.STATIC_DRAW);
-
-      const rgUvBuf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, rgUvBuf);
-      gl.bufferData(gl.ARRAY_BUFFER, ringMesh.uvs, gl.STATIC_DRAW);
-
-      const rgIdxBuf = gl.createBuffer();
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, rgIdxBuf);
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ringMesh.indices, gl.STATIC_DRAW);
-
-      const skyDomeMeshes = buildSkyDomeMesh(12, 28);
-      const skyPosBuf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, skyPosBuf);
-      gl.bufferData(gl.ARRAY_BUFFER, skyDomeMeshes.sky.positions, gl.STATIC_DRAW);
-      const skyUvBuf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, skyUvBuf);
-      gl.bufferData(gl.ARRAY_BUFFER, skyDomeMeshes.sky.uvs, gl.STATIC_DRAW);
-      const skyIdxBuf = gl.createBuffer();
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, skyIdxBuf);
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, skyDomeMeshes.sky.indices, gl.STATIC_DRAW);
-
-      const grdPosBuf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, grdPosBuf);
-      gl.bufferData(gl.ARRAY_BUFFER, skyDomeMeshes.ground.positions, gl.STATIC_DRAW);
-      const grdUvBuf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, grdUvBuf);
-      gl.bufferData(gl.ARRAY_BUFFER, skyDomeMeshes.ground.uvs, gl.STATIC_DRAW);
-      const grdIdxBuf = gl.createBuffer();
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, grdIdxBuf);
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, skyDomeMeshes.ground.indices, gl.STATIC_DRAW);
-
       const sphereVao = makeMeshVao(spPosBuf, spNrmBuf, spUvBuf, spIdxBuf);
       const sphereHighVao = makeMeshVao(spHiPosBuf, spHiNrmBuf, spHiUvBuf, spHiIdxBuf);
-      let lineBatcher = null;
-      try {
-        lineBatcher = createWebGLLineBatcher(gl, { compileProgramFn: compileProgram });
-      } catch {
-        lineBatcher = null;
-      }
-      perfMonitor.inspectGlCapabilities(gl, isWebGL2 ? 'webgl2' : 'webgl1');
+      const craftVao = makeMeshVao(crPosBuf, crNrmBuf, crUvBuf, crIdxBuf);
 
       glResources = {
-        programs: [bgProg, starProg, lineProg, sphereProg, ringProg, atmosProg, skyDomeProg, bhProg],
+        programs: [bgProg, starProg, lineProg, sphereProg, ringProg],
         buffers: [
           quadBuf, starDirBuf, starColBuf, starSizeBuf, starAlphaBuf,
           mwDirBuf, mwColBuf, mwSizeBuf, mwAlphaBuf, constBuf,
           spPosBuf, spNrmBuf, spUvBuf, spIdxBuf,
           spHiPosBuf, spHiNrmBuf, spHiUvBuf, spHiIdxBuf,
-          ...craftBuffers,
+          crPosBuf, crNrmBuf, crUvBuf, crIdxBuf,
           rgPosBuf, rgUvBuf, rgIdxBuf,
-          skyPosBuf, skyUvBuf, skyIdxBuf,
-          grdPosBuf, grdUvBuf, grdIdxBuf,
         ],
-        vaos: [sphereVao, sphereHighVao, ...craftVaos].filter(Boolean),
+        vaos: [sphereVao, sphereHighVao, craftVao].filter(Boolean),
         bgProg,
         starProg,
         lineProg,
         sphereProg,
         ringProg,
-        atmosProg,
-        skyDomeProg,
-        bhProg,
-        skyPosBuf,
-        skyUvBuf,
-        skyIdxBuf,
-        skyIndexCount: skyDomeMeshes.sky.indexCount,
-        grdPosBuf,
-        grdUvBuf,
-        grdIdxBuf,
-        groundIndexCount: skyDomeMeshes.ground.indexCount,
-        craftMeshes,
         quadBuf,
         starDirBuf,
         starColBuf,
@@ -546,13 +819,12 @@ export function createTimeflowHybridRenderer(
         crNrmBuf,
         crUvBuf,
         crIdxBuf,
-        craftIndexCount,
+        craftIndexCount: craftMesh.indexCount,
         craftVao,
         rgPosBuf,
         rgUvBuf,
         rgIdxBuf,
         ringIndexCount: ringMesh.indexCount,
-        lineBatcher,
         builtTier: tier,
       };
       return true;
@@ -585,61 +857,7 @@ export function createTimeflowHybridRenderer(
     if (!gl || !glResources || contextLost || tier === GRAPHICS_TIERS.PERFORMANCE) return;
     if (!scene || scene.width < 10 || scene.height < 10) return;
 
-    const { width, height, basis, focalPx, renderItems, sunItem, worldPolylines = [], frameCtx = null } = scene;
-    const camState = overlayRenderer.camera.state;
-    const offsetNdcY = -(2.0 * (Number(camState.viewportOffsetY_px) || 0)) / Math.max(1, height);
-    const isSkyDome = frameCtx?.frameMode === 'sky-dome' && Boolean(frameCtx?.skyEnu);
-    const projX = (2.0 * focalPx) / width;
-    const projY = (2.0 * focalPx) / height;
-
-    const drawSkyDomeLayer = (isGroundPass) => {
-      if (!isSkyDome || !glResources.skyDomeProg) return;
-      const enu = frameCtx.skyEnu;
-      const pal = enu.palette;
-      const sVec = sunItem?.scenePos ?? [0, 0, 1];
-      const sm = Math.hypot(sVec[0], sVec[1], sVec[2]) || 1;
-      const sunDir = [sVec[0] / sm, sVec[1] / sm, sVec[2] / sm];
-
-      if (gl.CULL_FACE !== undefined) gl.disable(gl.CULL_FACE);
-      gl.disable(gl.DEPTH_TEST);
-      gl.depthMask(false);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.useProgram(glResources.skyDomeProg);
-      gl.uniform3fv(gl.getUniformLocation(glResources.skyDomeProg, 'uEast'), enu.east);
-      gl.uniform3fv(gl.getUniformLocation(glResources.skyDomeProg, 'uNorth'), enu.north);
-      gl.uniform3fv(gl.getUniformLocation(glResources.skyDomeProg, 'uUp'), enu.up);
-      gl.uniform3fv(gl.getUniformLocation(glResources.skyDomeProg, 'uRight'), basis.right);
-      gl.uniform3fv(gl.getUniformLocation(glResources.skyDomeProg, 'uCamUp'), basis.up);
-      gl.uniform3fv(gl.getUniformLocation(glResources.skyDomeProg, 'uForward'), basis.forward);
-      gl.uniform2f(gl.getUniformLocation(glResources.skyDomeProg, 'uProjScale'), projX, projY);
-      gl.uniform2f(gl.getUniformLocation(glResources.skyDomeProg, 'uCenterOffset'), 0, offsetNdcY);
-      gl.uniform1f(gl.getUniformLocation(glResources.skyDomeProg, 'uIsGround'), isGroundPass ? 1.0 : 0.0);
-      gl.uniform3fv(gl.getUniformLocation(glResources.skyDomeProg, 'uSunDir'), sunDir);
-      gl.uniform3f(gl.getUniformLocation(glResources.skyDomeProg, 'uZenithDay'), pal.zenithDay[0], pal.zenithDay[1], pal.zenithDay[2]);
-      gl.uniform3f(gl.getUniformLocation(glResources.skyDomeProg, 'uHorizonDay'), pal.horizonDay[0], pal.horizonDay[1], pal.horizonDay[2]);
-      gl.uniform3f(gl.getUniformLocation(glResources.skyDomeProg, 'uTwilightGlow'), pal.twilightGlow[0], pal.twilightGlow[1], pal.twilightGlow[2]);
-      gl.uniform3f(gl.getUniformLocation(glResources.skyDomeProg, 'uZenithNight'), pal.zenithNight[0], pal.zenithNight[1], pal.zenithNight[2]);
-      gl.uniform3f(gl.getUniformLocation(glResources.skyDomeProg, 'uGroundColor'), pal.groundColor[0], pal.groundColor[1], pal.groundColor[2]);
-      gl.uniform1f(gl.getUniformLocation(glResources.skyDomeProg, 'uHazeDensity'), pal.hazeDensity);
-
-      const dLoc = gl.getAttribLocation(glResources.skyDomeProg, 'aLocalDir');
-      const uLoc = gl.getAttribLocation(glResources.skyDomeProg, 'aUv');
-      gl.bindBuffer(gl.ARRAY_BUFFER, isGroundPass ? glResources.grdPosBuf : glResources.skyPosBuf);
-      gl.enableVertexAttribArray(dLoc);
-      gl.vertexAttribPointer(dLoc, 3, gl.FLOAT, false, 0, 0);
-      gl.bindBuffer(gl.ARRAY_BUFFER, isGroundPass ? glResources.grdUvBuf : glResources.skyUvBuf);
-      gl.enableVertexAttribArray(uLoc);
-      gl.vertexAttribPointer(uLoc, 2, gl.FLOAT, false, 0, 0);
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, isGroundPass ? glResources.grdIdxBuf : glResources.skyIdxBuf);
-      gl.drawElements(gl.TRIANGLES, isGroundPass ? glResources.groundIndexCount : glResources.skyIndexCount, gl.UNSIGNED_SHORT, 0);
-      gl.disableVertexAttribArray(dLoc);
-      gl.disableVertexAttribArray(uLoc);
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
-    };
-
-    glResources.lineBatcher?.resetFrameStats?.();
+    const { width, height, basis, focalPx, renderItems, sunItem } = scene;
     const glW = Math.round(width * dpr);
     const glH = Math.round(height * dpr);
     if (glCanvas.width !== glW || glCanvas.height !== glH) {
@@ -663,9 +881,9 @@ export function createTimeflowHybridRenderer(
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.disableVertexAttribArray(bgPosLoc);
 
-    if (isSkyDome) drawSkyDomeLayer(false);
-
     // 2. Milky Way haze + 2,636 spectral O/B/A/F/G/K/M starfield
+    const projX = (2.0 * focalPx) / width;
+    const projY = (2.0 * focalPx) / height;
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
     gl.useProgram(glResources.starProg);
@@ -673,14 +891,7 @@ export function createTimeflowHybridRenderer(
     gl.uniform3fv(gl.getUniformLocation(glResources.starProg, 'uUp'), basis.up);
     gl.uniform3fv(gl.getUniformLocation(glResources.starProg, 'uForward'), basis.forward);
     gl.uniform2f(gl.getUniformLocation(glResources.starProg, 'uProjScale'), projX, projY);
-    gl.uniform2f(gl.getUniformLocation(glResources.starProg, 'uCenterOffset'), 0, offsetNdcY);
     gl.uniform1f(gl.getUniformLocation(glResources.starProg, 'uDpr'), dpr);
-    const relBeta = relativityState?.beta ?? 0;
-    const relGamma = relativityState?.gamma ?? 1;
-    const relHead = relativityState?.headingUnit ?? [0, 1, 0];
-    gl.uniform1f(gl.getUniformLocation(glResources.starProg, 'uRelBeta'), relBeta);
-    gl.uniform1f(gl.getUniformLocation(glResources.starProg, 'uRelGamma'), relGamma);
-    gl.uniform3fv(gl.getUniformLocation(glResources.starProg, 'uRelHeading'), relHead);
 
     const sDir = gl.getAttribLocation(glResources.starProg, 'aDir');
     const sCol = gl.getAttribLocation(glResources.starProg, 'aColor');
@@ -719,7 +930,6 @@ export function createTimeflowHybridRenderer(
       gl.uniform3fv(gl.getUniformLocation(glResources.lineProg, 'uUp'), basis.up);
       gl.uniform3fv(gl.getUniformLocation(glResources.lineProg, 'uForward'), basis.forward);
       gl.uniform2f(gl.getUniformLocation(glResources.lineProg, 'uProjScale'), projX, projY);
-      gl.uniform2f(gl.getUniformLocation(glResources.lineProg, 'uCenterOffset'), 0, offsetNdcY);
       gl.uniform4f(gl.getUniformLocation(glResources.lineProg, 'uColor'), 0.49, 0.83, 0.99, 0.22);
       const lLoc = gl.getAttribLocation(glResources.lineProg, 'aDir');
       gl.bindBuffer(gl.ARRAY_BUFFER, glResources.constBuf);
@@ -729,40 +939,12 @@ export function createTimeflowHybridRenderer(
       gl.disableVertexAttribArray(lLoc);
     }
 
-    if (!renderItems || renderItems.length === 0) {
-      if (relativityState?.blackHole?.active && sunItem?.proj?.visible && glResources.bhProg) {
-      const bh = relativityState.blackHole;
-      const bhPx = Math.max(46, Math.min(240, (sunItem.drawR || 12) * 3.6));
-      const cxNdc = (2.0 * sunItem.proj.x) / width - 1.0;
-      const cyNdc = 1.0 - (2.0 * sunItem.proj.y) / height;
-      const rxNdc = (2.0 * bhPx) / width;
-      const ryNdc = (2.0 * bhPx) / height;
-      gl.disable(gl.DEPTH_TEST);
-      gl.depthMask(false);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.useProgram(glResources.bhProg);
-      gl.uniform2f(gl.getUniformLocation(glResources.bhProg, 'uBhCenterNdc'), cxNdc, cyNdc);
-      gl.uniform2f(gl.getUniformLocation(glResources.bhProg, 'uBhRadiusNdc'), rxNdc, ryNdc);
-      gl.uniform1f(gl.getUniformLocation(glResources.bhProg, 'uSpin'), Number(bh.spinChi) || 0);
-      gl.uniform1f(gl.getUniformLocation(glResources.bhProg, 'uTimeSec'), (Date.now() % 60000) / 1000);
-      const cLoc = gl.getAttribLocation(glResources.bhProg, 'aCorner');
-      gl.bindBuffer(gl.ARRAY_BUFFER, glResources.quadBuf);
-      gl.enableVertexAttribArray(cLoc);
-      gl.vertexAttribPointer(cLoc, 2, gl.FLOAT, false, 0, 0);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      gl.disableVertexAttribArray(cLoc);
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
-    }
-
-    if (isSkyDome) drawSkyDomeLayer(true);
-      return;
-    }
+    if (!renderItems || renderItems.length === 0) return;
 
     if (gl.CULL_FACE !== undefined) gl.disable(gl.CULL_FACE);
 
     // 4. Two-Pass Depth-Precision Solid Body Rendering + Double-Sided Rings & Comet Tails
+    const camState = overlayRenderer.camera.state;
     const camPos = [
       basis.eye[0] + basis.right[0] * camState.panRight + basis.up[0] * camState.panUp,
       basis.eye[1] + basis.right[1] * camState.panRight + basis.up[1] * camState.panUp,
@@ -783,17 +965,6 @@ export function createTimeflowHybridRenderer(
         uB = glResources.spHiUvBuf;
         iB = glResources.spHiIdxBuf;
         idxCount = glResources.sphereHighIndexCount;
-      } else if (meshKind.startsWith('craft:')) {
-        const archKey = meshKind.slice(6);
-        const cm = glResources.craftMeshes?.[archKey] ?? glResources.craftMeshes?.voyager;
-        if (cm) {
-          vao = cm.vao;
-          pB = cm.posBuf;
-          nB = cm.nrmBuf;
-          uB = cm.uvBuf;
-          iB = cm.idxBuf;
-          idxCount = cm.indexCount;
-        }
       } else if (meshKind === 'craft') {
         vao = glResources.craftVao;
         pB = glResources.crPosBuf;
@@ -822,243 +993,124 @@ export function createTimeflowHybridRenderer(
       return idxCount;
     };
 
-    const sunWorld_m = sunItem?.st?.rVec ?? [0, 0, 0];
+    const drawPass = (itemsSubset, nearZ, farZ) => {
+      if (itemsSubset.length === 0) return;
+      gl.disable(gl.BLEND);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.depthMask(true);
+      gl.useProgram(glResources.sphereProg);
+      gl.uniform3fv(gl.getUniformLocation(glResources.sphereProg, 'uCamPos'), camPos);
+      gl.uniform3fv(gl.getUniformLocation(glResources.sphereProg, 'uRight'), basis.right);
+      gl.uniform3fv(gl.getUniformLocation(glResources.sphereProg, 'uUp'), basis.up);
+      gl.uniform3fv(gl.getUniformLocation(glResources.sphereProg, 'uForward'), basis.forward);
+      gl.uniform2f(gl.getUniformLocation(glResources.sphereProg, 'uProjScale'), projX, projY);
+      gl.uniform2f(gl.getUniformLocation(glResources.sphereProg, 'uDepthParams'), nearZ, farZ);
 
-    const drawPass = (itemsSubset, nearZ, farZ, clipMinZ = nearZ, clipMaxZ = farZ) => {
-      const hasLines = Boolean(glResources.lineBatcher && worldPolylines.length > 0);
-      if (itemsSubset.length === 0 && !hasLines) return;
       const ringedItems = [];
       const cometItems = [];
-      const atmosItems = [];
+      let activeMeshKind = null;
+      let activeIdxCount = 0;
 
-      if (itemsSubset.length > 0) {
-        gl.disable(gl.BLEND);
-        gl.enable(gl.DEPTH_TEST);
-        gl.depthFunc(gl.LEQUAL);
-        gl.depthMask(true);
-        gl.useProgram(glResources.sphereProg);
-        gl.uniform3fv(gl.getUniformLocation(glResources.sphereProg, 'uCamPos'), camPos);
-        gl.uniform3fv(gl.getUniformLocation(glResources.sphereProg, 'uRight'), basis.right);
-        gl.uniform3fv(gl.getUniformLocation(glResources.sphereProg, 'uUp'), basis.up);
-        gl.uniform3fv(gl.getUniformLocation(glResources.sphereProg, 'uForward'), basis.forward);
-        gl.uniform2f(gl.getUniformLocation(glResources.sphereProg, 'uProjScale'), projX, projY);
-        gl.uniform2f(gl.getUniformLocation(glResources.sphereProg, 'uDepthParams'), nearZ, farZ);
-        gl.uniform2f(gl.getUniformLocation(glResources.sphereProg, 'uCenterOffset'), 0, offsetNdcY);
+      for (const item of itemsSubset) {
+        const { body, scenePos, proj, drawR, lightDir, velDir, helioDist_AU } = item;
+        // Distant spacecraft render cleanly as crisp HUD diamond glyphs; zoomed spacecraft render 3D mesh
+        if (body.isArtificial && drawR < 7) continue;
 
-        let activeMeshKind = null;
-        let activeIdxCount = 0;
-
-        for (const item of itemsSubset) {
-          const { body, scenePos, proj, drawR, lightDir, velDir, helioDist_AU } = item;
-          // Distant spacecraft render cleanly as crisp HUD diamond glyphs; zoomed spacecraft render bespoke 3D meshes
-          if (body.isArtificial && drawR < 7) continue;
-
-          const meshKind = body.isArtificial
-            ? `craft:${resolveSpacecraftMeshKey(body.id)}`
-            : (drawR >= 22 || item.proj.partiallyClipped ? 'high' : 'low');
-          if (meshKind !== activeMeshKind) {
-            activeMeshKind = meshKind;
-            activeIdxCount = bindSolidMesh(meshKind);
-          }
-
-          const rawRadiusScene = drawR / Math.max(1e-12, proj.scale);
-          const sceneRadius = item.proj.partiallyClipped
-            ? rawRadiusScene
-            : Math.min(Math.max(proj.depth, nearZ * 1.1) * 0.72, rawRadiusScene);
-          const col = hexToRgbNorm(body.colorHex);
-          const isSun = body.id === 'sun';
-          // Strictly physical camera-independent incoming sunlight vector
-          const lDir = Array.isArray(lightDir) && lightDir.length === 3
-            ? lightDir
-            : (() => {
-                const sPos = sunItem ? sunItem.scenePos : [0, 0, 0];
-                const lx = sPos[0] - scenePos[0];
-                const ly = sPos[1] - scenePos[1];
-                const lz = sPos[2] - scenePos[2];
-                const ld = Math.hypot(lx, ly, lz);
-                return ld > 1e-12 ? [lx / ld, ly / ld, lz / ld] : [1, 0, 0];
-              })();
-
-          const texInfo = body.isArtificial ? null : (textureProvider?.getSphereMaterial?.(gl, body, item.st, tier) ?? null);
-          const rotMat = texInfo?.rotMatrix ?? buildBodyRotationMatrix(body.axialTilt_deg ?? 0, texInfo?.spinRad ?? 0);
-          const shape = getTriaxialAsteroidShape(body);
-
-          gl.uniform3fv(gl.getUniformLocation(glResources.sphereProg, 'uBodyPos'), scenePos);
-          gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uBodyRadius'), sceneRadius);
-          gl.uniformMatrix3fv(gl.getUniformLocation(glResources.sphereProg, 'uBodyRot'), false, rotMat);
-          gl.uniform3f(gl.getUniformLocation(glResources.sphereProg, 'uShapeScale'), shape[0], shape[1], shape[2]);
-          gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uShapeRough'), shape[3]);
-          gl.uniform3fv(gl.getUniformLocation(glResources.sphereProg, 'uBaseColor'), col);
-          gl.uniform3fv(gl.getUniformLocation(glResources.sphereProg, 'uLightDir'), lDir);
-          gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uIsSun'), isSun ? 1.0 : 0.0);
-          gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uSunRedGiant'), isSun && chaosProfile?.solarRadius_AU > 0.05 ? 1.0 : 0.0);
-          gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uGasBandMode'), (body.id === 'jupiter' || body.id === 'saturn') ? 1.0 : 0.0);
-          const atmGlow = body.id === 'earth' ? 0.56
-            : body.id === 'venus' ? 0.44
-              : body.id === 'mars' ? 0.26
-                : body.id === 'titan' ? 0.68
-                  : body.id === 'uranus' ? 0.26
-                    : body.id === 'neptune' ? 0.30
-                      : (body.id === 'jupiter' || body.id === 'saturn') ? 0.22
-                        : 0.0;
-          const atmColor = body.id === 'venus'
-            ? [0.96, 0.80, 0.45]
-            : body.id === 'titan'
-              ? [0.94, 0.65, 0.22]
-              : body.id === 'mars'
-                ? [0.92, 0.56, 0.36]
-                : body.id === 'uranus'
-                  ? [0.42, 0.85, 0.94]
-                  : body.id === 'neptune'
-                    ? [0.25, 0.52, 0.98]
-                    : [0.35, 0.68, 1.0];
-          gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uAtmGlow'), atmGlow);
-          gl.uniform3f(gl.getUniformLocation(glResources.sphereProg, 'uAtmColor'), atmColor[0], atmColor[1], atmColor[2]);
-
-          // Stage 4: Analytic Mutual Eclipses, Ring-on-Planet Shadows & Close-Up Material Immersion
-          const occResult = (!isSun && !body.isArtificial && renderItems.length > 1)
-            ? computeEclipseOccluders({ targetItem: item, allItems: renderItems, sunWorld_m })
-            : { count: 0, posPen: null, umbraMeta: null };
-          gl.uniform1i(gl.getUniformLocation(glResources.sphereProg, 'uOccCount'), occResult.count);
-          for (let oi = 0; oi < 4; oi += 1) {
-            const b4 = oi * 4;
-            if (oi < occResult.count && occResult.posPen && occResult.umbraMeta) {
-              gl.uniform4f(
-                gl.getUniformLocation(glResources.sphereProg, `uOccPosPen[${oi}]`),
-                occResult.posPen[b4],
-                occResult.posPen[b4 + 1],
-                occResult.posPen[b4 + 2],
-                occResult.posPen[b4 + 3],
-              );
-              gl.uniform4f(
-                gl.getUniformLocation(glResources.sphereProg, `uOccUmbra[${oi}]`),
-                occResult.umbraMeta[b4],
-                occResult.umbraMeta[b4 + 1],
-                occResult.umbraMeta[b4 + 2],
-                occResult.umbraMeta[b4 + 3],
-              );
-            } else {
-              gl.uniform4f(gl.getUniformLocation(glResources.sphereProg, `uOccPosPen[${oi}]`), 0, 0, 0, 0);
-              gl.uniform4f(gl.getUniformLocation(glResources.sphereProg, `uOccUmbra[${oi}]`), 0, 0, 0, 0);
-            }
-          }
-
-          const hasRingShadow = tier !== GRAPHICS_TIERS.PERFORMANCE
-            && (body.id === 'saturn' || body.id === 'uranus')
-            && Boolean(body.ringOuterRadius_m);
-          const ringInnerNorm = body.ringOuterRadius_m
-            ? (body.ringInnerRadius_m || body.radius_m * 1.24) / body.radius_m
-            : 1.24;
-          const ringOuterNorm = body.ringOuterRadius_m
-            ? body.ringOuterRadius_m / body.radius_m
-            : 2.35;
-          gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uHasRingShadow'), hasRingShadow ? 1.0 : 0.0);
-          gl.uniform2f(gl.getUniformLocation(glResources.sphereProg, 'uRingShadowRadii'), ringInnerNorm, ringOuterNorm);
-          gl.uniform3f(gl.getUniformLocation(glResources.sphereProg, 'uRingNormal'), rotMat[6], rotMat[7], rotMat[8]);
-
-          const texRes = (!isSun && !body.isArtificial) ? textureProvider?.evaluateTextureResolution?.(body.id, drawR * 2) : null;
-          const isFocusedCloseUp = body.id === camState.focusId && drawR >= 24;
-          const isOverZoomed = Boolean(texRes?.status && texRes.status !== 'native' && drawR >= 22);
-          const detailStrength = tier === GRAPHICS_TIERS.PERFORMANCE
-            ? 0.0
-            : (isSun || isFocusedCloseUp || isOverZoomed)
-              ? (tier === GRAPHICS_TIERS.HIGH ? 0.85 : 0.65)
-              : 0.0;
-          const oceanGlint = (tier !== GRAPHICS_TIERS.PERFORMANCE && (body.id === 'earth' || body.id === 'titan')) ? 0.78 : 0.0;
-          const craterRelief = (tier !== GRAPHICS_TIERS.PERFORMANCE
-            && (body.kind === 'moon' || body.kind === 'asteroid' || body.kind === 'dwarf-planet' || body.id === 'mercury')
-            && body.id !== 'titan' && body.id !== 'io' && body.id !== 'europa') ? 0.82 : 0.0;
-          const craftHeatGlow = body.id === 'parker-solar-probe'
-            ? Math.max(0, Math.min(1, (0.28 - helioDist_AU) / 0.22))
-            : 0.0;
-          gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uDetailStrength'), detailStrength);
-          gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uOceanGlint'), oceanGlint);
-          gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uCraterRelief'), craterRelief);
-          gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uCraftMode'), body.isArtificial ? 1.0 : 0.0);
-          gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uCraftHeatGlow'), craftHeatGlow);
-
-          if (texInfo?.baseTex) {
-            gl.activeTexture(gl.TEXTURE0);
-            gl.bindTexture(gl.TEXTURE_2D, texInfo.baseTex);
-            gl.uniform1i(gl.getUniformLocation(glResources.sphereProg, 'uTex'), 0);
-            gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uHasTexture'), 1.0);
-          } else {
-            gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uHasTexture'), 0.0);
-          }
-
-          if (texInfo?.cloudTex) {
-            gl.activeTexture(gl.TEXTURE1);
-            gl.bindTexture(gl.TEXTURE_2D, texInfo.cloudTex);
-            gl.uniform1i(gl.getUniformLocation(glResources.sphereProg, 'uCloudTex'), 1);
-            gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uHasClouds'), 1.0);
-            gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uCloudOffset'), texInfo.cloudOffset ?? 0.0);
-          } else {
-            gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uHasClouds'), 0.0);
-          }
-
-          if (texInfo?.nightTex) {
-            gl.activeTexture(gl.TEXTURE2);
-            gl.bindTexture(gl.TEXTURE_2D, texInfo.nightTex);
-            gl.uniform1i(gl.getUniformLocation(glResources.sphereProg, 'uNightTex'), 2);
-            gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uHasNight'), 1.0);
-          } else {
-            gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uHasNight'), 0.0);
-          }
-
-          gl.drawElements(gl.TRIANGLES, activeIdxCount, gl.UNSIGNED_SHORT, 0);
-
-          const showRing = body.ringOuterRadius_m
-            && (camState.scaleMode !== 'physical' || item.truePx >= 4)
-            && (!body.ringOpacity || body.ringOpacity >= 0.35 || drawR >= 14 || camState.focusId === body.id);
-          if (showRing) {
-            const innerR = (body.ringInnerRadius_m || body.radius_m * 1.24) / body.radius_m;
-            const outerR = body.ringOuterRadius_m / body.radius_m;
-            ringedItems.push({ body, scenePos, sceneRadius, lightDir: lDir, rotMat, innerR, outerR });
-          }
-          if (body.kind === 'comet' && !body.suppressCometTail && helioDist_AU < 6.5) {
-            cometItems.push({ body, scenePos, sceneRadius, lightDir: lDir, velDir, helioDist_AU });
-          }
-          const isBhSun = Boolean(isSun && relativityState?.blackHole?.active);
-          if (tier !== GRAPHICS_TIERS.PERFORMANCE && drawR >= 5 && !isBhSun && (isSun || atmGlow > 0.15)) {
-            const sunRG = Boolean(isSun && chaosProfile?.solarRadius_AU > 0.05);
-            atmosItems.push({
-              scenePos,
-              shellRadius: isSun ? sceneRadius * 1.18 : sceneRadius * (body.id === 'titan' ? 1.055 : 1.042),
-              lightDir: lDir,
-              color: isSun ? (sunRG ? [1.0, 0.42, 0.16] : [1.0, 0.72, 0.26]) : atmColor,
-              intensity: isSun ? 0.58 : atmGlow * 0.78,
-              isCorona: isSun,
-              useHigh: meshKind === 'high',
-            });
-          }
+        const meshKind = body.isArtificial ? 'craft' : (drawR >= 22 || item.proj.partiallyClipped ? 'high' : 'low');
+        if (meshKind !== activeMeshKind) {
+          activeMeshKind = meshKind;
+          activeIdxCount = bindSolidMesh(meshKind);
         }
 
-        if (isWebGL2 && activeMeshKind !== null) {
-          gl.bindVertexArray(null);
-        } else if (activeMeshKind !== null) {
-          gl.disableVertexAttribArray(gl.getAttribLocation(glResources.sphereProg, 'aPos'));
-          gl.disableVertexAttribArray(gl.getAttribLocation(glResources.sphereProg, 'aNormal'));
-          gl.disableVertexAttribArray(gl.getAttribLocation(glResources.sphereProg, 'aUv'));
+        const rawRadiusScene = drawR / Math.max(1e-12, proj.scale);
+        const sceneRadius = item.proj.partiallyClipped
+          ? rawRadiusScene
+          : Math.min(Math.max(proj.depth, nearZ * 1.1) * 0.72, rawRadiusScene);
+        const col = hexToRgbNorm(body.colorHex);
+        const isSun = body.id === 'sun';
+        // Strictly physical camera-independent incoming sunlight vector
+        const lDir = Array.isArray(lightDir) && lightDir.length === 3
+          ? lightDir
+          : (() => {
+              const sPos = sunItem ? sunItem.scenePos : [0, 0, 0];
+              const lx = sPos[0] - scenePos[0];
+              const ly = sPos[1] - scenePos[1];
+              const lz = sPos[2] - scenePos[2];
+              const ld = Math.hypot(lx, ly, lz);
+              return ld > 1e-12 ? [lx / ld, ly / ld, lz / ld] : [1, 0, 0];
+            })();
+
+        const texInfo = body.isArtificial ? null : (textureProvider?.getSphereMaterial?.(gl, body, item.st, tier) ?? null);
+        const rotMat = texInfo?.rotMatrix ?? buildBodyRotationMatrix(body.axialTilt_deg ?? 0, texInfo?.spinRad ?? 0);
+        const shape = getTriaxialAsteroidShape(body);
+
+        gl.uniform3fv(gl.getUniformLocation(glResources.sphereProg, 'uBodyPos'), scenePos);
+        gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uBodyRadius'), sceneRadius);
+        gl.uniformMatrix3fv(gl.getUniformLocation(glResources.sphereProg, 'uBodyRot'), false, rotMat);
+        gl.uniform3f(gl.getUniformLocation(glResources.sphereProg, 'uShapeScale'), shape[0], shape[1], shape[2]);
+        gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uShapeRough'), shape[3]);
+        gl.uniform3fv(gl.getUniformLocation(glResources.sphereProg, 'uBaseColor'), col);
+        gl.uniform3fv(gl.getUniformLocation(glResources.sphereProg, 'uLightDir'), lDir);
+        gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uIsSun'), isSun ? 1.0 : 0.0);
+        gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uSunRedGiant'), isSun && chaosProfile?.solarRadius_AU > 0.05 ? 1.0 : 0.0);
+        gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uGasBandMode'), (body.id === 'jupiter' || body.id === 'saturn') ? 1.0 : 0.0);
+        const atmGlow = body.id === 'earth' ? 0.56 : body.id === 'venus' ? 0.44 : body.id === 'titan' ? 0.68 : (body.id === 'jupiter' || body.id === 'saturn') ? 0.22 : 0.0;
+        gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uAtmGlow'), atmGlow);
+        if (body.id === 'venus') {
+          gl.uniform3f(gl.getUniformLocation(glResources.sphereProg, 'uAtmColor'), 0.96, 0.80, 0.45);
+        } else if (body.id === 'titan') {
+          gl.uniform3f(gl.getUniformLocation(glResources.sphereProg, 'uAtmColor'), 0.94, 0.65, 0.22);
+        } else {
+          gl.uniform3f(gl.getUniformLocation(glResources.sphereProg, 'uAtmColor'), 0.35, 0.68, 1.0);
+        }
+
+        if (texInfo?.baseTex) {
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, texInfo.baseTex);
+          gl.uniform1i(gl.getUniformLocation(glResources.sphereProg, 'uTex'), 0);
+          gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uHasTexture'), 1.0);
+        } else {
+          gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uHasTexture'), 0.0);
+        }
+
+        if (texInfo?.cloudTex) {
+          gl.activeTexture(gl.TEXTURE1);
+          gl.bindTexture(gl.TEXTURE_2D, texInfo.cloudTex);
+          gl.uniform1i(gl.getUniformLocation(glResources.sphereProg, 'uCloudTex'), 1);
+          gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uHasClouds'), 1.0);
+          gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uCloudOffset'), texInfo.cloudOffset ?? 0.0);
+        } else {
+          gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uHasClouds'), 0.0);
+        }
+
+        if (texInfo?.nightTex) {
+          gl.activeTexture(gl.TEXTURE2);
+          gl.bindTexture(gl.TEXTURE_2D, texInfo.nightTex);
+          gl.uniform1i(gl.getUniformLocation(glResources.sphereProg, 'uNightTex'), 2);
+          gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uHasNight'), 1.0);
+        } else {
+          gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uHasNight'), 0.0);
+        }
+
+        gl.drawElements(gl.TRIANGLES, activeIdxCount, gl.UNSIGNED_SHORT, 0);
+
+        if (body.ringOuterRadius_m && (camState.scaleMode !== 'physical' || item.truePx >= 4)) {
+          const innerR = (body.ringInnerRadius_m || body.radius_m * 1.24) / body.radius_m;
+          const outerR = body.ringOuterRadius_m / body.radius_m;
+          ringedItems.push({ body, scenePos, sceneRadius, lightDir: lDir, rotMat, innerR, outerR });
+        }
+        if (body.kind === 'comet' && helioDist_AU < 6.5) {
+          cometItems.push({ body, scenePos, sceneRadius, lightDir: lDir, velDir, helioDist_AU });
         }
       }
 
-      // 4b. Depth-tested 3D WebGL Orbits, Trails, Predicted Arcs, Reference Beams & Comet Tail Ribbons
-      if (hasLines) {
-        glResources.lineBatcher.renderBin({
-          polylines: worldPolylines,
-          camPos,
-          basis,
-          projX,
-          projY,
-          nearZ,
-          farZ,
-          clipMinZ,
-          clipMaxZ,
-          viewportW: width,
-          viewportH: height,
-          centerOffset: [0, offsetNdcY],
-          dpr,
-        });
+      if (isWebGL2 && (glResources.sphereVao || glResources.sphereHighVao || glResources.craftVao)) {
+        gl.bindVertexArray(null);
+      } else if (activeMeshKind !== null) {
+        gl.disableVertexAttribArray(gl.getAttribLocation(glResources.sphereProg, 'aPos'));
+        gl.disableVertexAttribArray(gl.getAttribLocation(glResources.sphereProg, 'aNormal'));
+        gl.disableVertexAttribArray(gl.getAttribLocation(glResources.sphereProg, 'aUv'));
       }
 
       // 5. Depth-tested double-sided translucent rings & comet tail glow
@@ -1074,7 +1126,6 @@ export function createTimeflowHybridRenderer(
         gl.uniform3fv(gl.getUniformLocation(glResources.ringProg, 'uForward'), basis.forward);
         gl.uniform2f(gl.getUniformLocation(glResources.ringProg, 'uProjScale'), projX, projY);
         gl.uniform2f(gl.getUniformLocation(glResources.ringProg, 'uDepthParams'), nearZ, farZ);
-        gl.uniform2f(gl.getUniformLocation(glResources.ringProg, 'uCenterOffset'), 0, offsetNdcY);
 
         const rpLoc = gl.getAttribLocation(glResources.ringProg, 'aPos');
         const ruLoc = gl.getAttribLocation(glResources.ringProg, 'aUv');
@@ -1088,15 +1139,7 @@ export function createTimeflowHybridRenderer(
 
         for (const rItem of ringedItems) {
           const texRing = textureProvider?.getRingTexture?.(gl, rItem.body, tier) ?? null;
-          const rid = rItem.body.id;
-          const ringAlpha = rItem.body.ringOpacity ?? (rid === 'uranus' ? 0.38 : rid === 'jupiter' ? 0.14 : rid === 'neptune' ? 0.16 : 1.0);
-          const ringCol = rid === 'uranus'
-            ? [0.55, 0.74, 0.84]
-            : rid === 'jupiter'
-              ? [0.73, 0.60, 0.49]
-              : rid === 'neptune'
-                ? [0.62, 0.78, 0.88]
-                : [0.91, 0.84, 0.72];
+          const isUranus = rItem.body.id === 'uranus';
           gl.uniform1f(gl.getUniformLocation(glResources.ringProg, 'uIsCometTail'), 0.0);
           gl.uniform2f(gl.getUniformLocation(glResources.ringProg, 'uRingRadii'), rItem.innerR, rItem.outerR);
           gl.uniform3fv(gl.getUniformLocation(glResources.ringProg, 'uBodyPos'), rItem.scenePos);
@@ -1104,8 +1147,8 @@ export function createTimeflowHybridRenderer(
           gl.uniformMatrix3fv(gl.getUniformLocation(glResources.ringProg, 'uBodyRot'), false, rItem.rotMat);
           gl.uniform3fv(gl.getUniformLocation(glResources.ringProg, 'uLightDir'), rItem.lightDir);
           gl.uniform1f(gl.getUniformLocation(glResources.ringProg, 'uShadowRadiusRatio'), 1.0);
-          gl.uniform1f(gl.getUniformLocation(glResources.ringProg, 'uRingOpacity'), ringAlpha);
-          gl.uniform3f(gl.getUniformLocation(glResources.ringProg, 'uRingColor'), ringCol[0], ringCol[1], ringCol[2]);
+          gl.uniform1f(gl.getUniformLocation(glResources.ringProg, 'uRingOpacity'), isUranus ? 0.38 : 1.0);
+          gl.uniform3f(gl.getUniformLocation(glResources.ringProg, 'uRingColor'), isUranus ? 0.55 : 0.91, isUranus ? 0.74 : 0.84, isUranus ? 0.84 : 0.72);
           if (texRing) {
             gl.activeTexture(gl.TEXTURE0);
             gl.bindTexture(gl.TEXTURE_2D, texRing);
@@ -1142,234 +1185,65 @@ export function createTimeflowHybridRenderer(
         gl.depthMask(true);
         gl.disable(gl.BLEND);
       }
-
-      // 6. Volumetric Additive Atmosphere Limb & Solar Corona Halos (Balanced / High tiers only)
-      if (atmosItems.length > 0 && glResources.atmosProg && tier !== GRAPHICS_TIERS.PERFORMANCE) {
-        if (gl.CULL_FACE !== undefined) gl.disable(gl.CULL_FACE);
-        gl.enable(gl.DEPTH_TEST);
-        gl.depthFunc(gl.LEQUAL);
-        gl.depthMask(false);
-        gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
-        gl.useProgram(glResources.atmosProg);
-        gl.uniform3fv(gl.getUniformLocation(glResources.atmosProg, 'uCamPos'), camPos);
-        gl.uniform3fv(gl.getUniformLocation(glResources.atmosProg, 'uRight'), basis.right);
-        gl.uniform3fv(gl.getUniformLocation(glResources.atmosProg, 'uUp'), basis.up);
-        gl.uniform3fv(gl.getUniformLocation(glResources.atmosProg, 'uForward'), basis.forward);
-        gl.uniform2f(gl.getUniformLocation(glResources.atmosProg, 'uProjScale'), projX, projY);
-        gl.uniform2f(gl.getUniformLocation(glResources.atmosProg, 'uDepthParams'), nearZ, farZ);
-        gl.uniform2f(gl.getUniformLocation(glResources.atmosProg, 'uCenterOffset'), 0, offsetNdcY);
-
-        const apLoc = gl.getAttribLocation(glResources.atmosProg, 'aPos');
-        const anLoc = gl.getAttribLocation(glResources.atmosProg, 'aNormal');
-        let lastHigh = null;
-        for (const aItem of atmosItems) {
-          if (lastHigh !== aItem.useHigh) {
-            lastHigh = aItem.useHigh;
-            gl.bindBuffer(gl.ARRAY_BUFFER, aItem.useHigh ? glResources.spHiPosBuf : glResources.spPosBuf);
-            gl.enableVertexAttribArray(apLoc);
-            gl.vertexAttribPointer(apLoc, 3, gl.FLOAT, false, 0, 0);
-            gl.bindBuffer(gl.ARRAY_BUFFER, aItem.useHigh ? glResources.spHiNrmBuf : glResources.spNrmBuf);
-            gl.enableVertexAttribArray(anLoc);
-            gl.vertexAttribPointer(anLoc, 3, gl.FLOAT, false, 0, 0);
-            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, aItem.useHigh ? glResources.spHiIdxBuf : glResources.spIdxBuf);
-          }
-          gl.uniform3fv(gl.getUniformLocation(glResources.atmosProg, 'uBodyPos'), aItem.scenePos);
-          gl.uniform1f(gl.getUniformLocation(glResources.atmosProg, 'uShellRadius'), aItem.shellRadius);
-          gl.uniform3fv(gl.getUniformLocation(glResources.atmosProg, 'uLightDir'), aItem.lightDir);
-          gl.uniform3f(gl.getUniformLocation(glResources.atmosProg, 'uAtmColor'), aItem.color[0], aItem.color[1], aItem.color[2]);
-          gl.uniform1f(gl.getUniformLocation(glResources.atmosProg, 'uIntensity'), aItem.intensity);
-          gl.uniform1f(gl.getUniformLocation(glResources.atmosProg, 'uIsCorona'), aItem.isCorona ? 1.0 : 0.0);
-          gl.drawElements(
-            gl.TRIANGLES,
-            aItem.useHigh ? glResources.sphereHighIndexCount : glResources.sphereIndexCount,
-            gl.UNSIGNED_SHORT,
-            0,
-          );
-        }
-        gl.disableVertexAttribArray(apLoc);
-        gl.disableVertexAttribArray(anLoc);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-        gl.depthMask(true);
-        gl.disable(gl.BLEND);
-      }
     };
 
-    const isPilotMode = frameCtx?.frameMode === 'pilot';
-    const effCloseDist = isSkyDome
-      ? 4e-5
-      : isPilotMode
-        ? Math.max(1e-7, frameCtx?.pilotTelemetry?.nearestSurfaceDist_AU || 1e-4)
-        : camState.distance;
-    const maxFar = Math.max(3000, effCloseDist * 80);
-    if (effCloseDist < 0.25 || isSkyDome || isPilotMode) {
+    const maxFar = Math.max(3000, camState.distance * 80);
+    if (camState.distance < 0.25) {
       // Back-to-front stratified depth bins prevent farZ < splitCutDepth clip holes across close-up spacecraft/moon/planet scales
-      const maxStratFar = effCloseDist * 60 < 0.15 ? 0.15 : 25;
+      const maxStratFar = camState.distance * 60 < 0.15 ? 0.15 : 25;
       const bins = [];
-      let n = Math.max(1e-11, effCloseDist * 0.025);
+      let n = Math.max(1e-11, camState.distance * 0.025);
       while (n < 0.04) {
-        const f = Math.min(maxStratFar, Math.max(n * 2400, effCloseDist * 60));
+        const f = Math.min(maxStratFar, Math.max(n * 2400, camState.distance * 60));
         const hi = f * 0.85;
         bins.push({ nearZ: n, farZ: f, hi });
         n = Math.min(0.04, Math.max(n * 400, hi * 0.18));
       }
       bins.push({ nearZ: Math.max(0.04, n), farZ: maxFar, hi: maxFar });
 
-      const activeBins = [];
-      let spanLo = -Infinity;
-      for (let i = 0; i < bins.length; i += 1) {
-        const b = bins[i];
-        const subset = renderItems.filter((it) => it.proj.depth > spanLo && it.proj.depth <= b.hi);
-        if (subset.length > 0 || i === bins.length - 1) {
-          activeBins.push({
-            nearZ: b.nearZ,
-            farZ: b.farZ,
-            clipLo: spanLo === -Infinity ? b.nearZ : Math.max(b.nearZ, spanLo),
-            clipHi: b.hi,
-            subset,
-          });
-          spanLo = b.hi;
-        }
-      }
-
       let anyDrawn = false;
-      for (let i = activeBins.length - 1; i >= 0; i -= 1) {
-        const b = activeBins[i];
-        if (anyDrawn) gl.clear(gl.DEPTH_BUFFER_BIT);
-        drawPass(b.subset, b.nearZ, b.farZ, b.clipLo, b.clipHi);
-        anyDrawn = true;
+      for (let i = bins.length - 1; i >= 0; i -= 1) {
+        const b = bins[i];
+        const binLo = i === 0 ? -Infinity : bins[i - 1].hi;
+        const subset = renderItems.filter((it) => it.proj.depth > binLo && it.proj.depth <= b.hi);
+        if (subset.length > 0) {
+          if (anyDrawn) gl.clear(gl.DEPTH_BUFFER_BIT);
+          drawPass(subset, b.nearZ, b.farZ);
+          anyDrawn = true;
+        }
       }
     } else {
       const nearZ = Math.max(0.01, camState.distance * 0.005);
-      drawPass(renderItems, nearZ, maxFar, nearZ, maxFar);
+      drawPass(renderItems, nearZ, maxFar);
     }
-
-    // Optional 3rd-Person Guided Pilot Scout Probe slightly ahead & below cockpit lens
-    if (isPilotMode && frameCtx?.pilotTelemetry?.cockpitMode === 'third-person' && glResources.craftMeshes?.['new-horizons']) {
-      const cm = glResources.craftMeshes['new-horizons'];
-      const probePos = [
-        camPos[0] + basis.forward[0] * 0.000022 - basis.up[0] * 0.000007,
-        camPos[1] + basis.forward[1] * 0.000022 - basis.up[1] * 0.000007,
-        camPos[2] + basis.forward[2] * 0.000022 - basis.up[2] * 0.000007,
-      ];
-      const probeMat = new Float32Array([
-        basis.right[0], basis.right[1], basis.right[2],
-        basis.forward[0], basis.forward[1], basis.forward[2],
-        basis.up[0], basis.up[1], basis.up[2],
-      ]);
-      const sunRotPos = sunItem?.scenePos ?? [0, 0, 0];
-      const lx = sunRotPos[0] - probePos[0];
-      const ly = sunRotPos[1] - probePos[1];
-      const lz = sunRotPos[2] - probePos[2];
-      const ld = Math.hypot(lx, ly, lz) || 1;
-      gl.clear(gl.DEPTH_BUFFER_BIT);
-      gl.enable(gl.DEPTH_TEST);
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
-      gl.useProgram(glResources.sphereProg);
-      gl.uniform3fv(gl.getUniformLocation(glResources.sphereProg, 'uCamPos'), camPos);
-      gl.uniform3fv(gl.getUniformLocation(glResources.sphereProg, 'uRight'), basis.right);
-      gl.uniform3fv(gl.getUniformLocation(glResources.sphereProg, 'uUp'), basis.up);
-      gl.uniform3fv(gl.getUniformLocation(glResources.sphereProg, 'uForward'), basis.forward);
-      gl.uniform2f(gl.getUniformLocation(glResources.sphereProg, 'uProjScale'), projX, projY);
-      gl.uniform2f(gl.getUniformLocation(glResources.sphereProg, 'uDepthParams'), 1e-7, 1e-3);
-      gl.uniform2f(gl.getUniformLocation(glResources.sphereProg, 'uCenterOffset'), 0, offsetNdcY);
-      gl.uniform3fv(gl.getUniformLocation(glResources.sphereProg, 'uBodyPos'), probePos);
-      gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uBodyRadius'), 0.0000032);
-      gl.uniformMatrix3fv(gl.getUniformLocation(glResources.sphereProg, 'uBodyRot'), false, probeMat);
-      gl.uniform3f(gl.getUniformLocation(glResources.sphereProg, 'uShapeScale'), 1, 1, 1);
-      gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uShapeRough'), 0);
-      gl.uniform3fv(gl.getUniformLocation(glResources.sphereProg, 'uLightDir'), [lx / ld, ly / ld, lz / ld]);
-      gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uIsSun'), 0.0);
-      gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uCraftMode'), 1.0);
-      gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uCraftHeatGlow'), 0.0);
-      gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uHasTexture'), 0.0);
-      gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uHasClouds'), 0.0);
-      gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uHasNight'), 0.0);
-      gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uDetailStrength'), 0.0);
-      gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uOceanGlint'), 0.0);
-      gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uCraterRelief'), 0.0);
-      gl.uniform1i(gl.getUniformLocation(glResources.sphereProg, 'uOccCount'), 0);
-      gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uHasRingShadow'), 0.0);
-      const countP = bindSolidMesh('craft:new-horizons');
-      gl.drawElements(gl.TRIANGLES, countP, gl.UNSIGNED_SHORT, 0);
-      if (isWebGL2) {
-        gl.bindVertexArray(null);
-      } else {
-        gl.disableVertexAttribArray(gl.getAttribLocation(glResources.sphereProg, 'aPos'));
-        gl.disableVertexAttribArray(gl.getAttribLocation(glResources.sphereProg, 'aNormal'));
-        gl.disableVertexAttribArray(gl.getAttribLocation(glResources.sphereProg, 'aUv'));
-      }
-    }
-
-    if (relativityState?.blackHole?.active && sunItem?.proj?.visible && glResources.bhProg) {
-      const bh = relativityState.blackHole;
-      const bhPx = Math.max(46, Math.min(240, (sunItem.drawR || 12) * 3.6));
-      const cxNdc = (2.0 * sunItem.proj.x) / width - 1.0;
-      const cyNdc = 1.0 - (2.0 * sunItem.proj.y) / height;
-      const rxNdc = (2.0 * bhPx) / width;
-      const ryNdc = (2.0 * bhPx) / height;
-      gl.disable(gl.DEPTH_TEST);
-      gl.depthMask(false);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.useProgram(glResources.bhProg);
-      gl.uniform2f(gl.getUniformLocation(glResources.bhProg, 'uBhCenterNdc'), cxNdc, cyNdc);
-      gl.uniform2f(gl.getUniformLocation(glResources.bhProg, 'uBhRadiusNdc'), rxNdc, ryNdc);
-      gl.uniform1f(gl.getUniformLocation(glResources.bhProg, 'uSpin'), Number(bh.spinChi) || 0);
-      gl.uniform1f(gl.getUniformLocation(glResources.bhProg, 'uTimeSec'), (Date.now() % 60000) / 1000);
-      const cLoc = gl.getAttribLocation(glResources.bhProg, 'aCorner');
-      gl.bindBuffer(gl.ARRAY_BUFFER, glResources.quadBuf);
-      gl.enableVertexAttribArray(cLoc);
-      gl.vertexAttribPointer(cLoc, 2, gl.FLOAT, false, 0, 0);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      gl.disableVertexAttribArray(cLoc);
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
-    }
-
-    if (isSkyDome) drawSkyDomeLayer(true);
-
-    perfMonitor.setLineStats(glResources.lineBatcher?.getStats?.() ?? { segmentsDrawn: 0, verticesDrawn: 0, drawCalls: 0 });
   }
 
   let webglAvailable = tier !== GRAPHICS_TIERS.PERFORMANCE && tryAttachWebGL();
 
   const overlayRenderer = createTimeflowRenderer(overlayCanvas, engine, {
     onSelectBody,
-    onEmptyTap,
     onDoubleTapBody,
     onLongPressBody,
-    onWayfinderTap,
     onCanvasGestureStart,
     onCameraChange,
     starfield,
     hudOnly: webglAvailable && tier !== GRAPHICS_TIERS.PERFORMANCE,
-    webglWorldLines: Boolean(glResources?.lineBatcher),
     onRenderFrame: (scene) => {
       cachedWidth = scene.width;
       cachedHeight = scene.height;
-      perfMonitor.recordFrame(null, { isActivePlayback: isActivePlaybackHint });
-      const rawDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-      dpr = perfMonitor.computeEffectiveDpr(rawDpr, tier === GRAPHICS_TIERS.HIGH ? 2 : 1.5);
+      dpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, tier === GRAPHICS_TIERS.HIGH ? 2 : 1.5);
       if (webglAvailable && tier !== GRAPHICS_TIERS.PERFORMANCE && !contextLost) {
         renderWebGLScene(scene);
       }
     },
   });
-  overlayRenderer.setPerfMonitor?.(perfMonitor);
 
   function syncCanvasVisibility() {
     const activeGl = computeEffectiveApi() !== 'canvas2d';
     if (glCanvas?.style) {
       glCanvas.style.display = activeGl ? 'block' : 'none';
     }
-    if (!activeGl) perfMonitor.inspectGlCapabilities(null);
-    overlayRenderer.setOptions({
-      hudOnly: activeGl,
-      webglWorldLines: Boolean(activeGl && glResources?.lineBatcher),
-      constellations: showConstellations,
-    });
+    overlayRenderer.setOptions({ hudOnly: activeGl, constellations: showConstellations });
     emitStatus();
   }
 
@@ -1394,18 +1268,12 @@ export function createTimeflowHybridRenderer(
 
   return {
     camera: overlayRenderer.camera,
-    rig: overlayRenderer.rig,
-    perfMonitor,
     resize() {
-      const rawDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-      dpr = perfMonitor.computeEffectiveDpr(rawDpr, tier === GRAPHICS_TIERS.HIGH ? 2 : 1.5);
+      dpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, tier === GRAPHICS_TIERS.HIGH ? 2 : 1.5);
       overlayRenderer.resize();
     },
     draw() {
       overlayRenderer.draw();
-    },
-    setEpochState(st) {
-      overlayRenderer.setEpochState?.(st);
     },
     setSnapshot(nextSnap) {
       overlayRenderer.setSnapshot(nextSnap);
@@ -1423,28 +1291,12 @@ export function createTimeflowHybridRenderer(
     setPredictedPaths(nextPaths) {
       overlayRenderer.setPredictedPaths(nextPaths);
     },
-    setTransferOverlay(nextTransfer) {
-      overlayRenderer.setTransferOverlay?.(nextTransfer);
-    },
-    setCraftMarkers(nextMarkers) {
-      overlayRenderer.setCraftMarkers?.(nextMarkers);
-    },
-    setRelativityState(nextRel) {
-      relativityState = nextRel ?? null;
-      overlayRenderer.setRelativityState?.(relativityState);
-    },
-    setExoState(nextExo) {
-      overlayRenderer.setExoState?.(nextExo ?? null);
-    },
     setOptions(opts = {}) {
       if (opts.constellations !== undefined) showConstellations = Boolean(opts.constellations);
       if (opts.chaosProfile !== undefined) chaosProfile = opts.chaosProfile;
-      if (opts.activePlayback !== undefined) isActivePlaybackHint = Boolean(opts.activePlayback);
-      const activeGl = computeEffectiveApi() !== 'canvas2d';
       overlayRenderer.setOptions({
         ...opts,
-        hudOnly: activeGl,
-        webglWorldLines: Boolean(activeGl && glResources?.lineBatcher),
+        hudOnly: computeEffectiveApi() !== 'canvas2d',
         constellations: showConstellations,
       });
     },
@@ -1469,7 +1321,6 @@ export function createTimeflowHybridRenderer(
       overlayRenderer.draw();
     },
     getStarfield: () => starfield,
-    setInteractiveTool: (tool) => overlayRenderer.setInteractiveTool?.(tool),
     getViewportSize: () => overlayRenderer.getViewportSize?.() ?? { width: cachedWidth || 360, height: cachedHeight || 520 },
     getProjectedBodies: () => overlayRenderer.getProjectedBodies(),
     getPlacedLabels: () => overlayRenderer.getPlacedLabels(),
@@ -1482,10 +1333,8 @@ export function createTimeflowHybridRenderer(
         contextLost,
         webglSupported: Boolean(gl),
         isWebGL2,
-        webglWorldLines: Boolean(computeEffectiveApi() !== 'canvas2d' && glResources?.lineBatcher),
         starCount: starfield.starCount,
         textureStatus: textureProvider?.getStatus?.() ?? null,
-        perf: perfMonitor.getSnapshot(),
       };
     },
     getExportCanvas() {

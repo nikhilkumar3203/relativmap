@@ -15,7 +15,7 @@ const engine = createRelativEngine(loadDataBundleFromDisk());
 test('Stage TF-2 Catalog completeness, DATA_QUALITY_TIERS tags, Helio vs SSB invariance & EMB offset', () => {
   const { ephemeris, time, accuracy, constants } = engine;
   const bodies = ephemeris.listBodies();
-  assert.equal(bodies.length, 47);
+  assert.equal(bodies.length, 36);
 
   const byKind = new Map();
   for (const b of bodies) {
@@ -24,11 +24,11 @@ test('Stage TF-2 Catalog completeness, DATA_QUALITY_TIERS tags, Helio vs SSB inv
   }
   assert.equal(byKind.get('star'), 1);
   assert.equal(byKind.get('planet'), 8);
-  assert.equal(byKind.get('moon'), 15);
+  assert.equal(byKind.get('moon'), 8);
   assert.equal(byKind.get('dwarf-planet'), 5);
   assert.equal(byKind.get('asteroid'), 6);
   assert.equal(byKind.get('comet'), 4);
-  assert.equal(byKind.get('spacecraft'), 8);
+  assert.equal(byKind.get('spacecraft'), 4);
 
   const ep2025 = time.calendarToSplitJD({ year: 2025, month: 1, day: 1, hour: 0 });
   const helio = ephemeris.getAllStatesAtEpoch(ep2025, { frameOrigin: 'helio' }).value;
@@ -129,7 +129,7 @@ test('Stage TF-2 Vallado SGP4 matches Spacetrack #3 reference vector, enforces c
   for (const yr of [1900, 2061, 2800]) {
     const ep = time.calendarToSplitJD({ year: yr, month: 6, day: 15, hour: 12 });
     const all = ephemeris.getAllStatesAtEpoch(ep).value;
-    assert.equal(all.bodyCount, 47);
+    assert.equal(all.bodyCount, 36);
     assert.equal(all.bodies.iss.staleness, 'UNVALIDATED_FAR_EPOCH');
     assert.equal(all.bodies.iss.outOfFitSpan, true);
   }
@@ -141,14 +141,14 @@ test('Stage TF-2 Vallado SGP4 matches Spacetrack #3 reference vector, enforces c
   );
 });
 
-test('Stage TF-2+ v4.2.0+ release parity: >=50 benchmarks, >=28 formulas, 47 catalog bodies, diagnostics & sw.js precache', () => {
+test('Stage TF-2+ v4.2.0+ release parity: >=50 benchmarks, >=28 formulas, 36 catalog bodies, diagnostics & sw.js precache', () => {
   const report = engine.runBenchmarks();
   assert.ok(report.total >= 50);
   assert.equal(report.allPassed, true);
   assert.ok(engine.formulas.list().length >= 28);
 
   const diag = buildDiagnosticsReport(engine);
-  assert.equal(diag.catalog.timeflowBodiesCount, 47);
+  assert.equal(diag.catalog.timeflowBodiesCount, 36);
 
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.ok(semverToVersionCode(pkg.version) >= 40200);

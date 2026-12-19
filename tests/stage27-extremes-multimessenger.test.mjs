@@ -107,5 +107,5 @@ test('Stage Obs-5 (v3.5.0) version, precache, manual, and README parity', () => 
   assert.ok(manualText.includes('Extreme Cosmic Objects & Multi-Messenger Astronomy'));
 
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(/v[3-9]\./.test(readme) && readme.includes('Multi-Messenger'));
+  assert.ok(/v[345]\./.test(readme) && readme.includes('Multi-Messenger'));
 });

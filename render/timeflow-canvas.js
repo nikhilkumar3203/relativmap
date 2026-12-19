@@ -6,10 +6,7 @@
  */
 
 import { createCamera3D } from './camera3d.js';
-import { createCameraRig } from './camera-rig.js';
 import { createStarfieldCatalog } from './starfield.js';
-import { drawWayfinderMarkers, findWayfinderHit } from './wayfinder-hud.js';
-import { buildGravityWellWireframe } from './gravity-well.js';
 
 const DEG2RAD = Math.PI / 180;
 
@@ -18,46 +15,30 @@ export function createTimeflowRenderer(
   engine,
   {
     onSelectBody = null,
-    onEmptyTap = null,
     onDoubleTapBody = null,
     onLongPressBody = null,
-    onWayfinderTap = null,
     onCanvasGestureStart = null,
     onCameraChange = null,
     onRenderFrame = null,
     hudOnly = false,
-    webglWorldLines = false,
     starfield = null,
   } = {},
 ) {
   const ctx = canvas.getContext('2d');
   const auM = engine.constants.AU.value;
   const camera = createCamera3D();
-  const rig = createCameraRig(camera, { auM });
   const sky = starfield ?? createStarfieldCatalog();
 
   let width = 0;
   let height = 0;
   let hudOverlayMode = Boolean(hudOnly);
-  let hasWebGLWorldLines = Boolean(webglWorldLines);
   let showOrbits = true;
   let showTrails = true;
   let showLabels = true;
   let showRefBeam = true;
   let showConstellations = false;
-  let showGravityWell = false;
   let isolateOrbit = false;
   let showPredicted = true;
-  let showWayfinder = true;
-  let cleanMode = false;
-  let perfMonitor = null;
-  let slingshotPreview = null;
-  let transferOverlay = null;
-  let craftMarkers = null;
-  let relativityState = null;
-  let exoState = null;
-  let interactiveTool = null;
-  let lastWayfinderMarkers = [];
   let activeFilter = 'all'; // 'all' | 'planet' | 'moon' | 'dwarf-planet' | 'asteroid' | 'comet' | 'spacecraft' | 'fav'
   let favouriteIds = new Set();
   let simMode = 'ephemeris'; // 'ephemeris' | 'nbody' | 'sandbox'
@@ -72,169 +53,6 @@ export function createTimeflowRenderer(
   let lastProjected = [];
   let lastPlacedLabels = [];
   let lastSceneProjection = null;
-  let epochJdTdb = 2451545.0;
-  let epochSplit = null;
-
-  function drawSkyDome2DBackdrop(b, skyEnu, sunDirWorld, focalPx) {
-    if (!skyEnu) return;
-    const pal = skyEnu.palette;
-    if (!pal.hasAtmosphere) return;
-    const U = skyEnu.up;
-    const sunAlt = sunDirWorld[0] * U[0] + sunDirWorld[1] * U[1] + sunDirWorld[2] * U[2];
-    const dayMix = Math.max(0, Math.min(1, (sunAlt + 0.18) / 0.42));
-    const twMix = Math.exp(-Math.pow((sunAlt + 0.02) / 0.14, 2));
-    const mixRgb = (a, c, t) => [
-      Math.round((a[0] + (c[0] - a[0]) * t) * 255),
-      Math.round((a[1] + (c[1] - a[1]) * t) * 255),
-      Math.round((a[2] + (c[2] - a[2]) * t) * 255),
-    ];
-    const zRgb = mixRgb(pal.zenithNight, pal.zenithDay, dayMix);
-    const hRgb = mixRgb(pal.zenithNight, pal.horizonDay, dayMix);
-    const alpha = Math.min(0.9, (0.22 + 0.68 * dayMix + 0.35 * twMix) * pal.hazeDensity);
-    const grad = ctx.createLinearGradient(0, 0, 0, height);
-    grad.addColorStop(0, `rgba(${zRgb[0]}, ${zRgb[1]}, ${zRgb[2]}, ${alpha.toFixed(2)})`);
-    grad.addColorStop(0.75, `rgba(${hRgb[0]}, ${hRgb[1]}, ${hRgb[2]}, ${alpha.toFixed(2)})`);
-    grad.addColorStop(1, `rgba(${hRgb[0]}, ${hRgb[1]}, ${hRgb[2]}, ${alpha.toFixed(2)})`);
-    ctx.save();
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, width, height);
-    ctx.restore();
-  }
-
-  function drawSkyDomeHorizonHud(b, skyEnu, sunDirWorld, focalPx, skySunAltAz, skyTargetAltAz, drawOpaqueGround) {
-    if (!skyEnu) return;
-    const pal = skyEnu.palette;
-    const U = skyEnu.up;
-    const cy = height * 0.5 + (Number(camera.state.viewportOffsetY_px) || 0);
-    const dirs = [];
-    for (let az = 0; az <= 360; az += 10) {
-      const a = az * DEG2RAD;
-      const wDir = [
-        Math.sin(a) * skyEnu.east[0] + Math.cos(a) * skyEnu.north[0],
-        Math.sin(a) * skyEnu.east[1] + Math.cos(a) * skyEnu.north[1],
-        Math.sin(a) * skyEnu.east[2] + Math.cos(a) * skyEnu.north[2],
-      ];
-      const zc = wDir[0] * b.forward[0] + wDir[1] * b.forward[1] + wDir[2] * b.forward[2];
-      const xc = wDir[0] * b.right[0] + wDir[1] * b.right[1] + wDir[2] * b.right[2];
-      const yc = wDir[0] * b.up[0] + wDir[1] * b.up[1] + wDir[2] * b.up[2];
-      if (zc > 0.05) {
-        dirs.push({ az, sx: width * 0.5 + (xc / zc) * focalPx, sy: cy - (yc / zc) * focalPx });
-      } else {
-        dirs.push(null);
-      }
-    }
-
-    if (drawOpaqueGround) {
-      const sunAlt = sunDirWorld[0] * U[0] + sunDirWorld[1] * U[1] + sunDirWorld[2] * U[2];
-      const lit = 0.22 + 0.78 * Math.max(0, sunAlt + 0.15);
-      const gc = pal.groundColor;
-      const gr = Math.round(gc[0] * lit * 255);
-      const gg = Math.round(gc[1] * lit * 255);
-      const gb = Math.round(gc[2] * lit * 255);
-      ctx.save();
-      ctx.fillStyle = `rgb(${gr}, ${gg}, ${gb})`;
-      ctx.beginPath();
-      let started = false;
-      let firstX = 0;
-      let lastX = width;
-      for (const p of dirs) {
-        if (!p) continue;
-        if (!started) {
-          firstX = p.sx;
-          ctx.moveTo(p.sx, p.sy);
-          started = true;
-        } else {
-          ctx.lineTo(p.sx, p.sy);
-        }
-        lastX = p.sx;
-      }
-      if (started) {
-        ctx.lineTo(lastX, height + 40);
-        ctx.lineTo(firstX, height + 40);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-
-    // Horizon line & cardinal compass labels (N/NE/E/SE/S/SW/W/NW)
-    ctx.save();
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
-    ctx.lineWidth = 1.25;
-    ctx.beginPath();
-    let pen = false;
-    for (const p of dirs) {
-      if (!p) { pen = false; continue; }
-      if (!pen) { ctx.moveTo(p.sx, p.sy); pen = true; }
-      else ctx.lineTo(p.sx, p.sy);
-    }
-    ctx.stroke();
-
-    const labels = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
-    ctx.font = 'bold 10px ui-monospace, monospace';
-    ctx.fillStyle = '#7DD3FC';
-    ctx.textAlign = 'center';
-    for (const p of dirs) {
-      if (!p || !labels[p.az]) continue;
-      if (p.sx >= 16 && p.sx <= width - 16 && p.sy >= 36 && p.sy <= height - 20) {
-        ctx.fillText(labels[p.az], p.sx, p.sy + 12);
-      }
-    }
-
-    // Top-right concise Alt/Az telemetry readout
-    if (!cleanMode) {
-      const lines = [
-        `${rig.skySite.siteName || rig.skySite.bodyId} (${rig.skySite.lat_deg.toFixed(1)}°, ${rig.skySite.lon_deg.toFixed(1)}°) · FOV ${camera.state.fov_deg.toFixed(0)}°`,
-      ];
-      if (skySunAltAz) {
-        lines.push(`Sun Alt ${skySunAltAz.altitude_deg.toFixed(1)}° · Az ${skySunAltAz.azimuth_deg.toFixed(1)}° (${skySunAltAz.angularDiameter_arcmin.toFixed(1)}′)`);
-      }
-      if (skyTargetAltAz) {
-        lines.push(`Target Alt ${skyTargetAltAz.altitude_deg.toFixed(1)}° · Az ${skyTargetAltAz.azimuth_deg.toFixed(1)}°`);
-      }
-      lines.push('REPRESENTATIVE HORIZON · TRUE 1:1 SKY');
-      ctx.font = '10px ui-monospace, monospace';
-      ctx.fillStyle = 'rgba(226, 232, 240, 0.92)';
-      ctx.textAlign = 'left';
-      for (let idx = 0; idx < lines.length; idx += 1) {
-        ctx.fillText(lines[idx], 10, height - 66 + idx * 13);
-      }
-    }
-    ctx.restore();
-  }
-
-  function drawPilotCockpitHud(pilotTelem) {
-    if (!pilotTelem || cleanMode) return;
-    const cx = width * 0.5;
-    const cy = height * 0.5 + (Number(camera.state.viewportOffsetY_px) || 0);
-    ctx.save();
-    ctx.strokeStyle = 'rgba(45, 212, 191, 0.62)';
-    ctx.lineWidth = 1.25;
-    // Center reticle brackets
-    ctx.beginPath();
-    ctx.moveTo(cx - 26, cy);
-    ctx.lineTo(cx - 10, cy);
-    ctx.moveTo(cx + 10, cy);
-    ctx.lineTo(cx + 26, cy);
-    ctx.moveTo(cx, cy - 16);
-    ctx.lineTo(cx, cy - 7);
-    ctx.moveTo(cx, cy + 7);
-    ctx.lineTo(cx, cy + 16);
-    ctx.stroke();
-
-    const spdLabel = pilotTelem.speed_c > 0.01
-      ? `${(pilotTelem.speedAU_s).toFixed(3)} AU/s (${pilotTelem.speed_c.toFixed(1)} c viz)`
-      : `${pilotTelem.speed_kms.toFixed(1)} km/s`;
-    const altLabel = pilotTelem.nearestSurfaceDist_AU > 0.02
-      ? `${pilotTelem.nearestSurfaceDist_AU.toFixed(3)} AU`
-      : `${Math.round(pilotTelem.nearestSurfaceDist_km).toLocaleString()} km`;
-    const hudStr = `PILOT (${pilotTelem.cockpitMode.toUpperCase()}) · ${spdLabel} · Alt above ${pilotTelem.nearestBodyName}: ${altLabel}`;
-    ctx.font = '10px ui-monospace, monospace';
-    ctx.fillStyle = 'rgba(45, 212, 191, 0.94)';
-    ctx.textAlign = 'left';
-    ctx.fillText(hudStr, 10, height - 28);
-    ctx.restore();
-  }
 
   // Static orbital wireframe curves cache in heliocentric AU
   const helioCurveCache = new Map();
@@ -305,16 +123,17 @@ export function createTimeflowRenderer(
     return body.kind === activeFilter;
   }
 
-  function drawScenePolyline2D(scenePts, basis, strokeStyle, lineWidth = 1, dashed = false) {
-    if (!scenePts || scenePts.length < 2) return;
+  function drawRingPolyline3D(ptsAU, bodyMeta, focusPosAU, focusMeta, basis, strokeStyle, lineWidth = 1, dashed = false) {
+    if (!ptsAU || ptsAU.length < 2) return;
     ctx.save();
     ctx.strokeStyle = strokeStyle;
     ctx.lineWidth = lineWidth;
     if (dashed) ctx.setLineDash([4, 4]);
     ctx.beginPath();
     let penDown = false;
-    for (let i = 0; i < scenePts.length; i += 1) {
-      const p = camera.projectPoint(scenePts[i], width, height, basis);
+    for (let i = 0; i < ptsAU.length; i += 1) {
+      const sVec = camera.mapBodyScenePos(ptsAU[i], focusPosAU, bodyMeta, focusMeta);
+      const p = camera.projectPoint(sVec, width, height, basis);
       if (!p.visible || p.x < -width || p.x > width * 2 || p.y < -height || p.y > height * 2) {
         penDown = false;
         continue;
@@ -328,35 +147,6 @@ export function createTimeflowRenderer(
     }
     ctx.stroke();
     ctx.restore();
-  }
-
-  function pushWorldPolyline(
-    worldPolylines,
-    ptsAU,
-    bodyMeta,
-    focusPosAU,
-    focusMeta,
-    basis,
-    strokeStyle,
-    lineWidth = 1,
-    dashed = false,
-    extra = null,
-  ) {
-    if (!ptsAU || ptsAU.length < 2) return;
-    const scenePts = new Array(ptsAU.length);
-    for (let i = 0; i < ptsAU.length; i += 1) {
-      scenePts[i] = rig.mapWorldToScenePos(ptsAU[i], focusPosAU, bodyMeta, focusMeta);
-    }
-    worldPolylines.push({
-      points: scenePts,
-      color: strokeStyle,
-      widthPx: lineWidth,
-      dashed,
-      ...(extra || {}),
-    });
-    if (!hudOverlayMode || !hasWebGLWorldLines) {
-      drawScenePolyline2D(scenePts, basis, strokeStyle, lineWidth, dashed);
-    }
   }
 
   function drawPlanetRings(body, centerScenePos, bodyScalePx, proj, focusPosAU, focusMeta, basis) {
@@ -374,22 +164,14 @@ export function createTimeflowRenderer(
     const scaleFactor = camera.state.scaleMode === 'physical' ? 1 : visRatio;
     const rInAU = (body.ringInnerRadius_m / auM) * scaleFactor;
     const rOutAU = (body.ringOuterRadius_m / auM) * scaleFactor;
-    const ringOpacity = body.ringOpacity ?? (body.id === 'uranus' ? 0.36 : 1.0);
-    const ringBaseRgb = body.id === 'uranus'
-      ? '128, 216, 230'
-      : body.id === 'jupiter'
-        ? '186, 152, 126'
-        : body.id === 'neptune'
-          ? '158, 198, 224'
-          : '234, 214, 184';
     const bands = [
-      { rAU: rInAU + (rOutAU - rInAU) * 0.25, alpha: Math.min(0.75, 0.45 * ringOpacity), widthMul: 0.40 },
-      { rAU: rInAU + (rOutAU - rInAU) * 0.72, alpha: Math.min(0.85, 0.62 * ringOpacity), widthMul: 0.45 },
+      { rAU: rInAU + (rOutAU - rInAU) * 0.25, alpha: body.id === 'uranus' ? 0.28 : 0.45, widthMul: 0.40 },
+      { rAU: rInAU + (rOutAU - rInAU) * 0.72, alpha: body.id === 'uranus' ? 0.36 : 0.62, widthMul: 0.45 },
     ];
 
     for (const band of bands) {
       ctx.save();
-      ctx.strokeStyle = `rgba(${ringBaseRgb}, ${band.alpha.toFixed(3)})`;
+      ctx.strokeStyle = body.id === 'uranus' ? `rgba(128, 216, 230, ${band.alpha})` : `rgba(234, 214, 184, ${band.alpha})`;
       ctx.lineWidth = Math.max(1.5, Math.min(22, (rOutAU - rInAU) * proj.scale * band.widthMul));
       ctx.beginPath();
       let penDown = false;
@@ -424,50 +206,8 @@ export function createTimeflowRenderer(
     if (width < 10 || height < 10) return;
     ctx.clearRect(0, 0, width, height);
 
-    const catalog = [...engine.ephemeris.listBodies()];
-    const metaById = new Map(catalog.map((b) => [b.id, b]));
-    if (snapshot?.bodies) {
-      for (const [dynId, dynSt] of Object.entries(snapshot.bodies)) {
-        if (!metaById.has(dynId)) {
-          const dynMeta = {
-            id: dynId,
-            name: dynSt.name ?? dynId,
-            kind: dynSt.kind ?? 'planet',
-            radius_m: dynSt.radius_m ?? 69911000,
-            colorHex: dynSt.colorHex ?? '#F43F5E',
-            isArtificial: Boolean(dynSt.isArtificial),
-            parentId: 'sun',
-          };
-          metaById.set(dynId, dynMeta);
-          catalog.push(dynMeta);
-        }
-      }
-    }
-
-    const frameCtx = snapshot?.bodies
-      ? rig.resolveActiveBasis(snapshot, {
-          catalog,
-          splitEpoch: snapshot.tdbSplit ?? epochSplit,
-          jdTdb: snapshot.jdTdb ?? epochJdTdb,
-          frames: engine.frames,
-          targetId: selectedId,
-        })
-      : { frameMode: rig.getFrameMode(), basis: camera.getBasis(), anchorWorldAU: [0, 0, 0], skyEnu: null, pilotTelemetry: null };
-
-    const basis = frameCtx.basis;
-    const isSkyDome = frameCtx.frameMode === 'sky-dome' && Boolean(frameCtx.skyEnu);
+    const basis = camera.getBasis();
     const focalPx = (0.5 * Math.min(width, height)) / Math.tan((camera.state.fov_deg * 0.5 * Math.PI) / 180);
-
-    let sunDirForSky = [0, 0, 1];
-    if (isSkyDome && snapshot?.bodies?.sun?.rVec) {
-      const sVec = snapshot.bodies.sun.rVec;
-      const oVec = frameCtx.skyEnu.observerWorld_m;
-      const dx = sVec[0] - oVec[0];
-      const dy = sVec[1] - oVec[1];
-      const dz = sVec[2] - oVec[2];
-      const dm = Math.hypot(dx, dy, dz) || 1;
-      sunDirForSky = [dx / dm, dy / dm, dz / dm];
-    }
 
     if (!hudOverlayMode) {
       // Space backdrop gradient in standalone Canvas 2D fallback mode
@@ -477,31 +217,13 @@ export function createTimeflowRenderer(
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, width, height);
 
-      if (isSkyDome) {
-        drawSkyDome2DBackdrop(basis, frameCtx.skyEnu, sunDirForSky, focalPx);
-      }
-
       // Infinite sky sphere spectral stars (every star if few, strided nicely for fast 2D fallback + all bright stars)
-      const relBeta = relativityState?.beta ?? 0;
-      const relHeading = relativityState?.headingUnit ?? [0, 1, 0];
-      const useRelAb = relBeta > 0.0001 && Boolean(engine.relativitySim?.aberrateDirection);
       const stride = sky.starCount > 900 ? 4 : 1;
       for (let i = 0; i < sky.starCount; i += 1) {
         if (i >= sky.brightStars.length && (i % stride) !== 0) continue;
-        let dx = sky.dirs[i * 3];
-        let dy = sky.dirs[i * 3 + 1];
-        let dz = sky.dirs[i * 3 + 2];
-        let dopplerFac = 1;
-        if (useRelAb) {
-          const ab = engine.relativitySim.aberrateDirection([dx, dy, dz], relHeading, relBeta);
-          dx = ab.aberratedDir[0];
-          dy = ab.aberratedDir[1];
-          dz = ab.aberratedDir[2];
-          dopplerFac = ab.dopplerFactor;
-        }
-        if (isSkyDome && (dx * frameCtx.skyEnu.up[0] + dy * frameCtx.skyEnu.up[1] + dz * frameCtx.skyEnu.up[2]) < -0.02) {
-          continue;
-        }
+        const dx = sky.dirs[i * 3];
+        const dy = sky.dirs[i * 3 + 1];
+        const dz = sky.dirs[i * 3 + 2];
         const zc = dx * basis.forward[0] + dy * basis.forward[1] + dz * basis.forward[2];
         if (zc <= 0.15) continue;
         const xc = dx * basis.right[0] + dy * basis.right[1] + dz * basis.right[2];
@@ -509,24 +231,9 @@ export function createTimeflowRenderer(
         const sx = width * 0.5 + (xc / zc) * focalPx;
         const sy = height * 0.5 - (yc / zc) * focalPx;
         if (sx < 0 || sx > width || sy < 0 || sy > height) continue;
-        let rC = sky.colors[i * 3];
-        let gC = sky.colors[i * 3 + 1];
-        let bC = sky.colors[i * 3 + 2];
-        if (useRelAb) {
-          const sh = Math.max(-0.85, Math.min(0.95, (dopplerFac - 1) * 0.55));
-          if (sh >= 0) {
-            rC += (0.42 - rC) * sh;
-            gC += (0.85 - gC) * sh;
-            bC += (1.0 - bC) * sh;
-          } else {
-            rC += (1.0 - rC) * (-sh);
-            gC += (0.34 - gC) * (-sh);
-            bC += (0.22 - bC) * (-sh);
-          }
-        }
-        const r = Math.round(rC * 255);
-        const g = Math.round(gC * 255);
-        const b = Math.round(bC * 255);
+        const r = Math.round(sky.colors[i * 3] * 255);
+        const g = Math.round(sky.colors[i * 3 + 1] * 255);
+        const b = Math.round(sky.colors[i * 3 + 2] * 255);
         ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${sky.alphas[i].toFixed(2)})`;
         const sz = sky.sizes[i];
         ctx.fillRect(sx, sy, sz, sz);
@@ -556,20 +263,35 @@ export function createTimeflowRenderer(
     }
 
     if (!snapshot || !snapshot.bodies) {
-      lastSceneProjection = { width, height, basis, focalPx, focusPosAU: [0, 0, 0], renderItems: [], sunItem: null, frameCtx };
+      lastSceneProjection = { width, height, basis, focalPx, focusPosAU: [0, 0, 0], renderItems: [], sunItem: null };
       onRenderFrame?.(lastSceneProjection);
-      if (isSkyDome) drawSkyDomeHorizonHud(basis, frameCtx.skyEnu, sunDirForSky, focalPx, null, null, !hudOverlayMode);
       return;
     }
 
+    const catalog = [...engine.ephemeris.listBodies()];
+    const metaById = new Map(catalog.map((b) => [b.id, b]));
+    for (const [dynId, dynSt] of Object.entries(snapshot.bodies)) {
+      if (!metaById.has(dynId)) {
+        const dynMeta = {
+          id: dynId,
+          name: dynSt.name ?? dynId,
+          kind: dynSt.kind ?? 'planet',
+          radius_m: dynSt.radius_m ?? 69911000,
+          colorHex: dynSt.colorHex ?? '#F43F5E',
+          isArtificial: Boolean(dynSt.isArtificial),
+          parentId: 'sun',
+        };
+        metaById.set(dynId, dynMeta);
+        catalog.push(dynMeta);
+      }
+    }
     const focusMeta = metaById.get(camera.state.focusId) ?? metaById.get('sun');
-    const focusPosAU = frameCtx.anchorWorldAU;
-    const worldPolylines = [];
+    const focusState = snapshot.bodies[camera.state.focusId] ?? snapshot.bodies.sun;
+    const focusPosAU = [focusState.rVec[0] / auM, focusState.rVec[1] / auM, focusState.rVec[2] / auM];
 
-    // Reference ecliptic scale grid rings (hidden in Surface Sky-Dome & Pilot cockpit views)
-    const gridRadiiAU = (isSkyDome || frameCtx.frameMode === 'pilot')
-      ? []
-      : camera.state.scaleMode === 'local' && camera.state.focusId !== 'sun'
+    // Reference ecliptic scale grid rings (centered at focus or Sun)
+    const gridRadiiAU =
+      camera.state.scaleMode === 'local' && camera.state.focusId !== 'sun'
         ? [0.00257] // Moon mean distance 384,400 km ~ 0.00257 AU
         : [1, 5.2, 30];
     for (const rRing of gridRadiiAU) {
@@ -579,13 +301,13 @@ export function createTimeflowRenderer(
         const base = camera.state.scaleMode === 'local' ? focusPosAU : [0, 0, 0];
         ringPts.push([base[0] + rRing * Math.cos(a), base[1] + rRing * Math.sin(a), base[2]]);
       }
-      pushWorldPolyline(worldPolylines, ringPts, null, focusPosAU, focusMeta, basis, 'rgba(122, 140, 163, 0.16)', 1, true);
+      drawRingPolyline3D(ringPts, null, focusPosAU, focusMeta, basis, 'rgba(122, 140, 163, 0.16)', 1, true);
     }
 
     // Vernal Equinox +X reference axis tick
     const eqAxis = [[0, 0, 0], [1.25, 0, 0]];
     if (camera.state.scaleMode !== 'local' || camera.state.focusId === 'sun') {
-      pushWorldPolyline(worldPolylines, eqAxis, null, focusPosAU, focusMeta, basis, 'rgba(56, 189, 248, 0.28)', 1, false);
+      drawRingPolyline3D(eqAxis, null, focusPosAU, focusMeta, basis, 'rgba(56, 189, 248, 0.28)', 1, false);
     }
 
     const isOrbitVisible = (body) => {
@@ -611,7 +333,7 @@ export function createTimeflowRenderer(
           if (!ptsAU) continue;
           const isSel = body.id === selectedId;
           const stroke = nbodyFade ? `${body.colorHex}26` : isSel ? body.colorHex : `${body.colorHex}55`;
-          pushWorldPolyline(worldPolylines, ptsAU, body, focusPosAU, focusMeta, basis, stroke, isSel && !nbodyFade ? 1.8 : 1.0, body.kind === 'comet' || nbodyFade);
+          drawRingPolyline3D(ptsAU, body, focusPosAU, focusMeta, basis, stroke, isSel && !nbodyFade ? 1.8 : 1.0, body.kind === 'comet' || nbodyFade);
         } else if (camera.state.scaleMode === 'local' && body.parentId === camera.state.focusId && body.elements?.a_km) {
           // Draw circularized / local moon orbit ring around focused host planet
           const pts = [];
@@ -621,7 +343,7 @@ export function createTimeflowRenderer(
             pts.push([focusPosAU[0] + rAU * Math.cos(ang), focusPosAU[1] + rAU * Math.sin(ang), focusPosAU[2]]);
           }
           const isSel = body.id === selectedId;
-          pushWorldPolyline(worldPolylines, pts, body, focusPosAU, focusMeta, basis, isSel && !nbodyFade ? body.colorHex : 'rgba(148,163,184,0.22)', isSel && !nbodyFade ? 1.5 : 0.9, nbodyFade);
+          drawRingPolyline3D(pts, body, focusPosAU, focusMeta, basis, isSel && !nbodyFade ? body.colorHex : 'rgba(148,163,184,0.22)', isSel && !nbodyFade ? 1.5 : 0.9, nbodyFade);
         }
       }
     }
@@ -636,7 +358,7 @@ export function createTimeflowRenderer(
         if (!ptsAU || ptsAU.length < 12) continue;
         const isSel = body.id === selectedId;
         if (spreadDeg >= 350) {
-          pushWorldPolyline(worldPolylines, ptsAU, body, focusPosAU, focusMeta, basis, isSel ? 'rgba(245, 158, 11, 0.58)' : `${body.colorHex}44`, isSel ? 4.8 : 3.4, false);
+          drawRingPolyline3D(ptsAU, body, focusPosAU, focusMeta, basis, isSel ? 'rgba(245, 158, 11, 0.58)' : `${body.colorHex}44`, isSel ? 5.0 : 3.5, false);
         } else {
           const curAng = Math.atan2(st.rVec[1], st.rVec[0]);
           const halfRad = (spreadDeg * 0.5) * DEG2RAD;
@@ -648,7 +370,7 @@ export function createTimeflowRenderer(
             return Math.abs(diff) <= halfRad;
           });
           if (arcPts.length >= 2) {
-            pushWorldPolyline(worldPolylines, arcPts, body, focusPosAU, focusMeta, basis, isSel ? 'rgba(245, 158, 11, 0.72)' : `${body.colorHex}66`, isSel ? 4.8 : 3.4, false);
+            drawRingPolyline3D(arcPts, body, focusPosAU, focusMeta, basis, isSel ? 'rgba(245, 158, 11, 0.72)' : `${body.colorHex}66`, isSel ? 5.0 : 3.5, false);
           }
         }
       }
@@ -664,7 +386,7 @@ export function createTimeflowRenderer(
             sunPosAU[2],
           ]);
         }
-        pushWorldPolyline(worldPolylines, rgbPts, snapshot.bodies.sun, focusPosAU, focusMeta, basis, 'rgba(249, 115, 22, 0.78)', 2.2, false);
+        drawRingPolyline3D(rgbPts, snapshot.bodies.sun, focusPosAU, focusMeta, basis, 'rgba(249, 115, 22, 0.78)', 2.2, false);
       }
     }
 
@@ -674,29 +396,16 @@ export function createTimeflowRenderer(
         if (!snapshot.bodies[body.id] || !isBodyVisibleByFilter(body) || !isOrbitVisible(body)) continue;
         const ptsAU = trailBuffer.getOrderedPointsAU(body.id, auM);
         if (ptsAU.length < 2) continue;
-        if (hudOverlayMode && hasWebGLWorldLines) {
-          const scenePts = ptsAU.map((p) => rig.mapWorldToScenePos(p, focusPosAU, body, focusMeta));
-          const col = body.id === selectedId ? '#2DD4BF' : (body.colorHex || '#38BDF8');
-          worldPolylines.push({
-            points: scenePts,
-            color: col,
-            widthPx: body.id === selectedId ? 2.1 : 1.4,
-            dashed: false,
-            fadeStartAlpha: 0.16,
-            fadeEndAlpha: 0.94,
-          });
-        } else {
-          const segs = 4;
-          const chunk = Math.max(2, Math.ceil(ptsAU.length / segs));
-          for (let b = 0; b < segs; b += 1) {
-            const iStart = b * (chunk - 1);
-            if (iStart >= ptsAU.length - 1) break;
-            const iEnd = Math.min(ptsAU.length, iStart + chunk);
-            const slice = ptsAU.slice(iStart, iEnd);
-            const alphaHex = ['35', '65', '9A', 'EE'][b] ?? 'CC';
-            const col = body.id === selectedId ? `#2DD4BF${alphaHex}` : `${body.colorHex || '#38BDF8'}${alphaHex}`;
-            pushWorldPolyline([], slice, body, focusPosAU, focusMeta, basis, col, body.id === selectedId ? 2.0 : 1.35, false);
-          }
+        const segs = 4;
+        const chunk = Math.max(2, Math.ceil(ptsAU.length / segs));
+        for (let b = 0; b < segs; b += 1) {
+          const iStart = b * (chunk - 1);
+          if (iStart >= ptsAU.length - 1) break;
+          const iEnd = Math.min(ptsAU.length, iStart + chunk);
+          const slice = ptsAU.slice(iStart, iEnd);
+          const alphaHex = ['35', '65', '9A', 'EE'][b] ?? 'CC';
+          const col = body.id === selectedId ? `#2DD4BF${alphaHex}` : `${body.colorHex || '#38BDF8'}${alphaHex}`;
+          drawRingPolyline3D(slice, body, focusPosAU, focusMeta, basis, col, body.id === selectedId ? 2.0 : 1.35, false);
         }
       }
     }
@@ -710,7 +419,7 @@ export function createTimeflowRenderer(
         const ptsAU = rawPts.map((p) => [p[0] / auM, p[1] / auM, p[2] / auM]);
         const isSel = body.id === selectedId;
         const col = isSel ? 'rgba(251, 191, 36, 0.92)' : 'rgba(251, 191, 36, 0.38)';
-        pushWorldPolyline(worldPolylines, ptsAU, body, focusPosAU, focusMeta, basis, col, isSel ? 2.1 : 1.15, true);
+        drawRingPolyline3D(ptsAU, body, focusPosAU, focusMeta, basis, col, isSel ? 2.1 : 1.15, true);
       }
     }
 
@@ -721,16 +430,10 @@ export function createTimeflowRenderer(
     const sunWorldAU = [sunWorld[0] / auM, sunWorld[1] / auM, sunWorld[2] / auM];
 
     for (const body of catalog) {
-      if (isSkyDome && body.id === frameCtx.standBodyId) continue;
       const st = snapshot.bodies[body.id];
       if (!st || !isBodyVisibleByFilter(body)) continue;
       const worldAU = [st.rVec[0] / auM, st.rVec[1] / auM, st.rVec[2] / auM];
-      const scenePos = rig.mapWorldToScenePos(worldAU, focusPosAU, body, focusMeta);
-      if (isSkyDome) {
-        const dH = Math.hypot(scenePos[0], scenePos[1], scenePos[2]) || 1;
-        const elev = (scenePos[0] * frameCtx.skyEnu.up[0] + scenePos[1] * frameCtx.skyEnu.up[1] + scenePos[2] * frameCtx.skyEnu.up[2]) / dH;
-        if (elev < -0.22) continue;
-      }
+      const scenePos = camera.mapBodyScenePos(worldAU, focusPosAU, body, focusMeta);
       const extRadiusAU = Math.max((body.ringOuterRadius_m ?? body.radius_m) / auM, body.kind === 'comet' ? Math.max(body.radius_m * 4.5, 18000) / auM : 0);
       const proj = camera.projectSphereBounds(scenePos, Math.max(extRadiusAU * 1.15, 0.0005), width, height, basis);
       if (!proj.renderVisible) continue;
@@ -782,281 +485,13 @@ export function createTimeflowRenderer(
     renderItems.sort((a, b) => b.proj.depth - a.proj.depth);
     lastProjected = renderItems;
     const sunItem = renderItems.find((x) => x.body.id === 'sun');
-
-    // Add WebGL 3D depth-tested ref beam, causal light beam & 3D comet ion/dust ribbons before invoking WebGL pass
-    const selStateWorld = snapshot.bodies[selectedId];
-    const refStateWorld = snapshot.bodies[referenceId];
-    if (showRefBeam && selStateWorld?.rVec && refStateWorld?.rVec && selectedId !== referenceId) {
-      const selMetaB = metaById.get(selectedId);
-      const refMetaB = metaById.get(referenceId);
-      const sSel = rig.mapWorldToScenePos([selStateWorld.rVec[0] / auM, selStateWorld.rVec[1] / auM, selStateWorld.rVec[2] / auM], focusPosAU, selMetaB, focusMeta);
-      const sRef = rig.mapWorldToScenePos([refStateWorld.rVec[0] / auM, refStateWorld.rVec[1] / auM, refStateWorld.rVec[2] / auM], focusPosAU, refMetaB, focusMeta);
-      if (hudOverlayMode && hasWebGLWorldLines) {
-        worldPolylines.push({
-          points: [sRef, sSel],
-          color: 'rgba(45, 212, 191, 0.56)',
-          widthPx: 1.5,
-          dashed: true,
-        });
-      }
-    }
-
-    if (hudOverlayMode && hasWebGLWorldLines) {
-      for (const item of renderItems) {
-        const { body, scenePos, lightDir, velDir, helioDist_AU } = item;
-        if (body.kind !== 'comet' || body.suppressCometTail || helioDist_AU >= 6.5) continue;
-        const activity = Math.max(0.08, Math.min(1.0, Math.pow(1.0 / Math.max(0.35, helioDist_AU), 1.25)));
-        const tailBaseAU = Math.min(0.65, Math.max(0.04, 0.36 * activity));
-        const ionSegs = 6;
-        const ionPts = [];
-        const dustPts = [];
-        const dVec = [
-          -lightDir[0] * 0.85 - velDir[0] * 0.35,
-          -lightDir[1] * 0.85 - velDir[1] * 0.35,
-          -lightDir[2] * 0.85 - velDir[2] * 0.35,
-        ];
-        const dMag = Math.hypot(dVec[0], dVec[1], dVec[2]) || 1;
-        for (let k = 0; k <= ionSegs; k += 1) {
-          const frac = k / ionSegs;
-          ionPts.push([
-            scenePos[0] - lightDir[0] * tailBaseAU * frac,
-            scenePos[1] - lightDir[1] * tailBaseAU * frac,
-            scenePos[2] - lightDir[2] * tailBaseAU * frac,
-          ]);
-          dustPts.push([
-            scenePos[0] + (dVec[0] / dMag) * tailBaseAU * 0.78 * frac,
-            scenePos[1] + (dVec[1] / dMag) * tailBaseAU * 0.78 * frac,
-            scenePos[2] + (dVec[2] / dMag) * tailBaseAU * 0.78 * frac,
-          ]);
-        }
-        worldPolylines.push({
-          points: ionPts,
-          color: '#38BDF8',
-          widthPx: 2.2,
-          endWidthPx: 6.5,
-          fadeStartAlpha: 0.52 * activity,
-          fadeEndAlpha: 0.02,
-        });
-        worldPolylines.push({
-          points: dustPts,
-          color: '#FDE68A',
-          widthPx: 3.0,
-          endWidthPx: 9.0,
-          fadeStartAlpha: 0.42 * activity,
-          fadeEndAlpha: 0.02,
-        });
-      }
-    }
-
-    if (showGravityWell) {
-      const gwMesh = buildGravityWellWireframe({
-        snapshot,
-        camera,
-        resolveBodyMeta: (id) => metaById.get(id),
-        focusPosAU,
-        focusMeta,
-        centerAU: focusPosAU,
-        spanAU: Math.max(0.25, Math.min(28, camera.state.distance * 1.15)),
-        gridSteps: cleanMode ? 18 : 22,
-      });
-      if (hudOverlayMode && hasWebGLWorldLines) {
-        for (const seg of gwMesh.polylines) {
-          worldPolylines.push({
-            points: seg.points,
-            color: seg.color,
-            widthPx: seg.width,
-          });
-        }
-      } else if (gwMesh.polylines.length) {
-        ctx.save();
-        for (const seg of gwMesh.polylines) {
-          const p0 = camera.projectPoint(seg.points[0], width, height, basis);
-          const p1 = camera.projectPoint(seg.points[1], width, height, basis);
-          if (!p0.visible || !p1.visible) continue;
-          ctx.strokeStyle = seg.color;
-          ctx.lineWidth = seg.width;
-          ctx.beginPath();
-          ctx.moveTo(p0.x, p0.y);
-          ctx.lineTo(p1.x, p1.y);
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
-    }
-
-    if (slingshotPreview?.conic?.pointsAU?.length >= 2) {
-      const scPts = slingshotPreview.conic.pointsAU.map((wAU) => rig.mapWorldToScenePos(wAU, focusPosAU, null, focusMeta));
-      const reg = slingshotPreview.conic.regime;
-      const arcCol = reg === 'impact' ? 'rgba(244, 63, 94, 0.92)' : reg === 'escape' ? 'rgba(52, 211, 153, 0.92)' : 'rgba(56, 189, 248, 0.92)';
-      if (hudOverlayMode && hasWebGLWorldLines) {
-        worldPolylines.push({
-          points: scPts,
-          color: arcCol,
-          widthPx: 2.3,
-          dashed: true,
-        });
-      } else {
-        ctx.save();
-        ctx.strokeStyle = arcCol;
-        ctx.lineWidth = 2.1;
-        ctx.setLineDash([5, 4]);
-        ctx.beginPath();
-        let started = false;
-        for (const sp of scPts) {
-          const p = camera.projectPoint(sp, width, height, basis);
-          if (!p.visible) { started = false; continue; }
-          if (!started) { ctx.moveTo(p.x, p.y); started = true; } else ctx.lineTo(p.x, p.y);
-        }
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-      }
-    }
-
-    if (transferOverlay?.pointsHelio_m?.length >= 2) {
-      const scPts = transferOverlay.pointsHelio_m.map((p) =>
-        rig.mapWorldToScenePos([p[0] / auM, p[1] / auM, p[2] / auM], focusPosAU, null, focusMeta));
-      const trCol = transferOverlay.mode === 'torchship'
-        ? 'rgba(251, 146, 60, 0.92)'
-        : transferOverlay.mode === 'hohmann'
-          ? 'rgba(45, 212, 191, 0.90)'
-          : 'rgba(56, 189, 248, 0.92)';
-      if (hudOverlayMode && hasWebGLWorldLines) {
-        worldPolylines.push({ points: scPts, color: trCol, widthPx: 2.3, dashed: true });
-      } else {
-        ctx.save();
-        ctx.strokeStyle = trCol;
-        ctx.lineWidth = 2.1;
-        ctx.setLineDash([6, 4]);
-        ctx.beginPath();
-        let started = false;
-        for (const sp of scPts) {
-          const p = camera.projectPoint(sp, width, height, basis);
-          if (!p.visible) { started = false; continue; }
-          if (!started) { ctx.moveTo(p.x, p.y); started = true; } else ctx.lineTo(p.x, p.y);
-        }
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-      }
-    }
-
-    if (craftMarkers?.predictedPoints_m?.length >= 2) {
-      const scPts = craftMarkers.predictedPoints_m.map((p) =>
-        rig.mapWorldToScenePos([p[0] / auM, p[1] / auM, p[2] / auM], focusPosAU, null, focusMeta));
-      const cCol = 'rgba(34, 211, 238, 0.86)';
-      if (hudOverlayMode && hasWebGLWorldLines) {
-        worldPolylines.push({ points: scPts, color: cCol, widthPx: 1.9, dashed: true });
-      } else {
-        ctx.save();
-        ctx.strokeStyle = cCol;
-        ctx.lineWidth = 1.8;
-        ctx.setLineDash([4, 4]);
-        ctx.beginPath();
-        let started = false;
-        for (const sp of scPts) {
-          const p = camera.projectPoint(sp, width, height, basis);
-          if (!p.visible) { started = false; continue; }
-          if (!started) { ctx.moveTo(p.x, p.y); started = true; } else ctx.lineTo(p.x, p.y);
-        }
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-      }
-    }
-
-    if (relativityState?.photonPulse?.pointsHelio_m?.length >= 2) {
-      const scPts = relativityState.photonPulse.pointsHelio_m.map((p) =>
-        rig.mapWorldToScenePos([p[0] / auM, p[1] / auM, p[2] / auM], focusPosAU, null, focusMeta));
-      if (hudOverlayMode && hasWebGLWorldLines) {
-        worldPolylines.push({ points: scPts, color: 'rgba(103, 232, 249, 0.88)', widthPx: 2.2, dashed: true });
-      } else {
-        ctx.save();
-        ctx.strokeStyle = 'rgba(103, 232, 249, 0.85)';
-        ctx.lineWidth = 2.0;
-        ctx.setLineDash([6, 4]);
-        ctx.beginPath();
-        let started = false;
-        for (const sp of scPts) {
-          const p = camera.projectPoint(sp, width, height, basis);
-          if (!p.visible) { started = false; continue; }
-          if (!started) { ctx.moveTo(p.x, p.y); started = true; } else ctx.lineTo(p.x, p.y);
-        }
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-      }
-    }
-
-    if (relativityState?.habitableZone?.hzInner_AU > 0 && relativityState?.habitableZone?.hzOuter_AU > 0) {
-      const drawHzRing = (rAU, col) => {
-        const pts = [];
-        for (let k = 0; k <= 48; k += 1) {
-          const a = (k / 48) * Math.PI * 2;
-          pts.push(rig.mapWorldToScenePos([rAU * Math.cos(a), rAU * Math.sin(a), 0], focusPosAU, null, focusMeta));
-        }
-        if (hudOverlayMode && hasWebGLWorldLines) {
-          worldPolylines.push({ points: pts, color: col, widthPx: 1.8, dashed: true });
-        } else {
-          ctx.save();
-          ctx.strokeStyle = col;
-          ctx.lineWidth = 1.6;
-          ctx.setLineDash([5, 4]);
-          ctx.beginPath();
-          let started = false;
-          for (const sp of pts) {
-            const p = camera.projectPoint(sp, width, height, basis);
-            if (!p.visible) { started = false; continue; }
-            if (!started) { ctx.moveTo(p.x, p.y); started = true; } else ctx.lineTo(p.x, p.y);
-          }
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.restore();
-        }
-      };
-      drawHzRing(relativityState.habitableZone.hzInner_AU, 'rgba(52, 211, 153, 0.72)');
-      drawHzRing(relativityState.habitableZone.hzOuter_AU, 'rgba(56, 189, 248, 0.65)');
-    }
-
-    if (exoState?.rocheEvents?.length > 0) {
-      for (const rv of exoState.rocheEvents) {
-        const cxAU = rv.hostPos_m[0] / auM;
-        const cyAU = rv.hostPos_m[1] / auM;
-        const czAU = rv.hostPos_m[2] / auM;
-        const rRingAU = (0.5 * (rv.ringInner_m + rv.ringOuter_m)) / auM;
-        const ringPts = [];
-        for (let k = 0; k <= 36; k += 1) {
-          const a = (k / 36) * Math.PI * 2;
-          ringPts.push(rig.mapWorldToScenePos([cxAU + rRingAU * Math.cos(a), cyAU + rRingAU * Math.sin(a), czAU], focusPosAU, null, focusMeta));
-        }
-        if (hudOverlayMode && hasWebGLWorldLines) {
-          worldPolylines.push({ points: ringPts, color: 'rgba(251, 146, 60, 0.88)', widthPx: 2.2, dashed: true });
-        } else {
-          ctx.save();
-          ctx.strokeStyle = 'rgba(251, 146, 60, 0.85)';
-          ctx.lineWidth = 2.0;
-          ctx.setLineDash([4, 3]);
-          ctx.beginPath();
-          let st = false;
-          for (const sp of ringPts) {
-            const p = camera.projectPoint(sp, width, height, basis);
-            if (!p.visible) { st = false; continue; }
-            if (!st) { ctx.moveTo(p.x, p.y); st = true; } else ctx.lineTo(p.x, p.y);
-          }
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.restore();
-        }
-      }
-    }
-
-    lastSceneProjection = { width, height, basis, focalPx, focusPosAU, sunWorldAU, renderItems, sunItem, chaosProfile, relativityState, exoState, worldPolylines, frameCtx };
+    lastSceneProjection = { width, height, basis, focalPx, focusPosAU, sunWorldAU, renderItems, sunItem, chaosProfile };
     onRenderFrame?.(lastSceneProjection);
 
-    // Reference & optical light beams in Canvas 2D fallback / non-WebGL mode
+    // Optional reference light-time comparison beam between referenceId and selectedId
     const selItem = renderItems.find((x) => x.body.id === selectedId);
     const refItem = renderItems.find((x) => x.body.id === referenceId);
-    if ((!hudOverlayMode || !hasWebGLWorldLines) && showRefBeam && selItem && refItem && selItem !== refItem) {
+    if (showRefBeam && selItem && refItem && selItem !== refItem) {
       ctx.save();
       ctx.strokeStyle = 'rgba(45, 212, 191, 0.52)';
       ctx.lineWidth = 1.3;
@@ -1073,8 +508,8 @@ export function createTimeflowRenderer(
     if (retardedOverlay?.rRetardedEmit_m && retardedOverlay?.observerHelio_m) {
       const obsAU = [retardedOverlay.observerHelio_m[0] / auM, retardedOverlay.observerHelio_m[1] / auM, retardedOverlay.observerHelio_m[2] / auM];
       const emitAU = [retardedOverlay.rRetardedEmit_m[0] / auM, retardedOverlay.rRetardedEmit_m[1] / auM, retardedOverlay.rRetardedEmit_m[2] / auM];
-      const obsProj = camera.projectPoint(rig.mapWorldToScenePos(obsAU, focusPosAU, null, focusMeta), width, height, basis);
-      const emitProj = camera.projectPoint(rig.mapWorldToScenePos(emitAU, focusPosAU, null, focusMeta), width, height, basis);
+      const obsProj = camera.projectPoint(camera.mapBodyScenePos(obsAU, focusPosAU, null, focusMeta), width, height, basis);
+      const emitProj = camera.projectPoint(camera.mapBodyScenePos(emitAU, focusPosAU, null, focusMeta), width, height, basis);
       if (emitProj.visible) {
         ctx.save();
         if (obsProj.visible) {
@@ -1100,195 +535,20 @@ export function createTimeflowRenderer(
       }
     }
 
-    // Active Slingshot Velocity Vector Arrow & Live Conic Telemetry Badge
-    if (slingshotPreview?.anchorAU && slingshotPreview?.conic) {
-      const aScene = rig.mapWorldToScenePos(slingshotPreview.anchorAU, focusPosAU, null, focusMeta);
-      const aProj = camera.projectPoint(aScene, width, height, basis);
-      const eScene = slingshotPreview.velEndAU ? rig.mapWorldToScenePos(slingshotPreview.velEndAU, focusPosAU, null, focusMeta) : aScene;
-      const eProj = camera.projectPoint(eScene, width, height, basis);
-      if (aProj.visible) {
-        const reg = slingshotPreview.conic.regime;
-        const vecCol = reg === 'impact' ? '#F43F5E' : reg === 'escape' ? '#34D399' : '#38BDF8';
-        ctx.save();
-        ctx.fillStyle = slingshotPreview.colorHex || vecCol;
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc(aProj.x, aProj.y, 6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        if (eProj.visible) {
-          ctx.strokeStyle = vecCol;
-          ctx.lineWidth = 2.4;
-          ctx.beginPath();
-          ctx.moveTo(aProj.x, aProj.y);
-          ctx.lineTo(eProj.x, eProj.y);
-          ctx.stroke();
-          ctx.fillStyle = vecCol;
-          ctx.beginPath();
-          ctx.arc(eProj.x, eProj.y, 4.5, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        const badgeTxt = `${slingshotPreview.conic.speed_kms.toFixed(1)} km/s · ${reg.toUpperCase()} e=${slingshotPreview.conic.eccentricity.toFixed(2)}`;
-        ctx.font = 'bold 10.5px system-ui, -apple-system, sans-serif';
-        ctx.fillStyle = vecCol;
-        ctx.textAlign = 'left';
-        ctx.fillText(badgeTxt, aProj.x + 10, aProj.y - 8);
-        ctx.restore();
-      }
-    }
-
-    const drawOrbitalDiamondMarker = (posM, label, colorHex) => {
-      if (!posM || posM.length !== 3) return;
-      const scPos = rig.mapWorldToScenePos([posM[0] / auM, posM[1] / auM, posM[2] / auM], focusPosAU, null, focusMeta);
-      const mp = camera.projectPoint(scPos, width, height, basis);
-      if (!mp.visible) return;
-      ctx.save();
-      ctx.fillStyle = colorHex;
-      ctx.strokeStyle = '#0F172A';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(mp.x, mp.y - 5);
-      ctx.lineTo(mp.x + 5, mp.y);
-      ctx.lineTo(mp.x, mp.y + 5);
-      ctx.lineTo(mp.x - 5, mp.y);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.font = 'bold 10px system-ui, -apple-system, sans-serif';
-      ctx.fillStyle = colorHex;
-      ctx.textAlign = 'left';
-      ctx.fillText(label, mp.x + 8, mp.y + 3);
-      ctx.restore();
-    };
-
-    if (transferOverlay?.flipPoint_m) {
-      drawOrbitalDiamondMarker(
-        transferOverlay.flipPoint_m,
-        `1g FLIP · τ ${(transferOverlay.properTime_days ?? 0).toFixed(2)}d`,
-        '#FB923C',
-      );
-    }
-    if (craftMarkers) {
-      if (craftMarkers.periapsisPos_m) {
-        const peStr = (craftMarkers.periapsis_AU ?? 0) < 0.02
-          ? `PE ${Math.round((craftMarkers.periapsis_m ?? 0) / 1000).toLocaleString()} km`
-          : `PE ${(craftMarkers.periapsis_AU ?? 0).toFixed(3)} AU`;
-        drawOrbitalDiamondMarker(craftMarkers.periapsisPos_m, peStr, '#22D3EE');
-      }
-      if (craftMarkers.apoapsisPos_m) {
-        const apStr = (craftMarkers.apoapsis_AU ?? 0) < 0.02
-          ? `AP ${Math.round((craftMarkers.apoapsis_m ?? 0) / 1000).toLocaleString()} km`
-          : `AP ${(craftMarkers.apoapsis_AU ?? 0).toFixed(3)} AU`;
-        drawOrbitalDiamondMarker(craftMarkers.apoapsisPos_m, apStr, '#A78BFA');
-      }
-      if (craftMarkers.closestApproach?.point_m) {
-        const ca = craftMarkers.closestApproach;
-        const caStr = ca.minDist_AU < 0.05
-          ? `CA ${Math.round(ca.minDist_km).toLocaleString()} km`
-          : `CA ${ca.minDist_AU.toFixed(3)} AU`;
-        drawOrbitalDiamondMarker(ca.point_m, caStr, '#34D399');
-      }
-    }
-
-    if (relativityState?.photonPulse?.pulsePos_m) {
-      const pp = relativityState.photonPulse;
-      const pSc = rig.mapWorldToScenePos([pp.pulsePos_m[0] / auM, pp.pulsePos_m[1] / auM, pp.pulsePos_m[2] / auM], focusPosAU, null, focusMeta);
-      const pProj = camera.projectPoint(pSc, width, height, basis);
-      if (pProj.visible) {
-        ctx.save();
-        const grad = ctx.createRadialGradient(pProj.x, pProj.y, 1, pProj.x, pProj.y, 13);
-        grad.addColorStop(0, '#FFFFFF');
-        grad.addColorStop(0.45, 'rgba(34, 211, 238, 0.95)');
-        grad.addColorStop(1, 'rgba(34, 211, 238, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(pProj.x, pProj.y, 13, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.font = 'bold 10.5px system-ui, -apple-system, sans-serif';
-        ctx.fillStyle = '#67E8F9';
-        ctx.textAlign = 'left';
-        const shapStr = pp.shapiroExcess_us > 0 ? ` · Shapiro +${pp.shapiroExcess_us.toFixed(1)}µs` : '';
-        ctx.fillText(`1c PHOTON · ${pp.traveled_AU.toFixed(3)} AU (${(pp.progress * 100).toFixed(0)}%)${shapStr}`, pProj.x + 12, pProj.y - 6);
-        ctx.restore();
-      }
-    }
-
-    if (relativityState?.blackHole?.active && sunItem?.proj?.visible) {
-      const bh = relativityState.blackHole;
-      const bx = sunItem.proj.x;
-      const by = sunItem.proj.y;
-      if (!hudOverlayMode) {
-        const bR = Math.max(14, Math.min(72, sunItem.drawR * 1.4));
-        ctx.save();
-        const halo = ctx.createRadialGradient(bx, by, bR * 0.45, bx, by, bR * 1.8);
-        halo.addColorStop(0, 'rgba(0,0,0,0.98)');
-        halo.addColorStop(0.48, 'rgba(251, 146, 60, 0.85)');
-        halo.addColorStop(0.75, 'rgba(56, 189, 248, 0.35)');
-        halo.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = halo;
-        ctx.beginPath();
-        ctx.arc(bx, by, bR * 1.8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#000000';
-        ctx.beginPath();
-        ctx.arc(bx, by, bR * 0.44, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-      ctx.save();
-      ctx.font = 'bold 10.5px system-ui, -apple-system, sans-serif';
-      ctx.fillStyle = '#FDBA74';
-      ctx.textAlign = 'left';
-      ctx.fillText(`BLACK HOLE ${bh.mass_solar >= 1e3 ? bh.mass_solar.toExponential(1) : bh.mass_solar.toFixed(1)} M☉ · r_s ${bh.rs_km < 1000 ? `${bh.rs_km.toFixed(2)} km` : `${(bh.rs_m / auM).toFixed(2)} AU`}`, bx + 18, by + 18);
-      ctx.restore();
-    }
-
-    if (exoState?.rocheEvents?.length > 0) {
-      for (const rv of exoState.rocheEvents) {
-        drawOrbitalDiamondMarker(rv.satellitePos_m, `ROCHE: ${rv.title}`, '#FB923C');
-      }
-    }
-
-    if (exoState?.impactFlashes?.length > 0) {
-      for (const fl of exoState.impactFlashes) {
-        const scPos = rig.mapWorldToScenePos([fl.posHelio_m[0] / auM, fl.posHelio_m[1] / auM, fl.posHelio_m[2] / auM], focusPosAU, null, focusMeta);
-        const mp = camera.projectPoint(scPos, width, height, basis);
-        if (!mp.visible) continue;
-        ctx.save();
-        const blast = ctx.createRadialGradient(mp.x, mp.y, 1, mp.x, mp.y, 22);
-        blast.addColorStop(0, '#FFFFFF');
-        blast.addColorStop(0.35, 'rgba(251, 146, 60, 0.95)');
-        blast.addColorStop(0.75, 'rgba(244, 63, 94, 0.55)');
-        blast.addColorStop(1, 'rgba(244, 63, 94, 0)');
-        ctx.fillStyle = blast;
-        ctx.beginPath();
-        ctx.arc(mp.x, mp.y, 22, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.font = 'bold 10.5px system-ui, -apple-system, sans-serif';
-        ctx.fillStyle = '#FDA4AF';
-        ctx.textAlign = 'left';
-        ctx.fillText(`IMPACT ${fl.relSpeed_kms.toFixed(1)} km/s (${fl.energy_J.toExponential(1)} J)`, mp.x + 16, mp.y - 6);
-        ctx.restore();
-      }
-    }
-
     for (const item of renderItems) {
       const { body, scenePos, proj, drawR, truePx, lightDir, velDir, helioDist_AU } = item;
       const isSel = body.id === selectedId;
       const isFocus = body.id === camera.state.focusId;
 
-      if (!hudOverlayMode && body.ringOuterRadius_m
-        && (camera.state.scaleMode !== 'physical' || truePx >= 4)
-        && (!body.ringOpacity || body.ringOpacity >= 0.35 || drawR >= 14 || isFocus)) {
+      if (!hudOverlayMode && body.ringOuterRadius_m && (camera.state.scaleMode !== 'physical' || truePx >= 4)) {
         drawPlanetRings(body, scenePos, drawR, proj, focusPosAU, focusMeta, basis);
       }
 
       // Guard 2D sphere drawing cleanly when planet center is clipped off behind lens (while keeping WebGL rings intact)
       if (!proj.visible) continue;
 
-      // Project anti-sunward Comet Ion & Dust tails only in Canvas 2D fallback (WebGL draws 3D depth-tested comet ribbons)
-      if (body.kind === 'comet' && !body.suppressCometTail && helioDist_AU < 6.5 && (!hudOverlayMode || !hasWebGLWorldLines)) {
+      // Project anti-sunward Comet Ion & Dust tails in both WebGL HUD and Canvas 2D fallback
+      if (body.kind === 'comet' && helioDist_AU < 6.5) {
         const activity = Math.max(0.08, Math.min(1.0, Math.pow(1.0 / Math.max(0.35, helioDist_AU), 1.25)));
         const tailLenPx = Math.max(14, Math.min(110, Math.max(drawR * 3.8, 22) * activity));
         const ionDirCamX = -(lightDir[0] * basis.right[0] + lightDir[1] * basis.right[1] + lightDir[2] * basis.right[2]);
@@ -1533,42 +793,6 @@ export function createTimeflowRenderer(
         }
       }
     }
-
-    if (isSkyDome) {
-      drawSkyDomeHorizonHud(basis, frameCtx.skyEnu, sunDirForSky, focalPx, frameCtx.skySunAltAz, frameCtx.skyTargetAltAz, !hudOverlayMode);
-    } else if (frameCtx.frameMode === 'pilot') {
-      drawPilotCockpitHud(frameCtx.pilotTelemetry);
-    }
-
-    // Screen-Edge Off-Screen Wayfinder Compass Chevrons (selected target + Sun when off-screen)
-    lastWayfinderMarkers = [];
-    if (showWayfinder && !cleanMode && snapshot?.bodies) {
-      const wfCandidates = [];
-      const selMetaW = metaById.get(selectedId);
-      const selW = snapshot.bodies[selectedId];
-      if (selW?.rVec) {
-        const wAU = [selW.rVec[0] / auM, selW.rVec[1] / auM, selW.rVec[2] / auM];
-        const dAU = Math.hypot(wAU[0] - focusPosAU[0], wAU[1] - focusPosAU[1], wAU[2] - focusPosAU[2]);
-        wfCandidates.push({ id: selectedId, label: selMetaW?.name ?? selectedId, worldAU: wAU, meta: selMetaW, color: '#2DD4BF', distAU: dAU });
-      }
-      if (selectedId !== 'sun' && snapshot.bodies.sun?.rVec) {
-        const sAU = [snapshot.bodies.sun.rVec[0] / auM, snapshot.bodies.sun.rVec[1] / auM, snapshot.bodies.sun.rVec[2] / auM];
-        const dSun = Math.hypot(sAU[0] - focusPosAU[0], sAU[1] - focusPosAU[1], sAU[2] - focusPosAU[2]);
-        wfCandidates.push({ id: 'sun', label: 'Sun', worldAU: sAU, meta: metaById.get('sun'), color: '#FBBF24', distAU: dSun });
-      }
-      lastWayfinderMarkers = drawWayfinderMarkers(ctx, {
-        markers: wfCandidates,
-        width,
-        height,
-        camera,
-        basis,
-        focalPx,
-        focusPosAU,
-        focusMeta,
-      });
-    }
-
-    perfMonitor?.drawOverlayChip?.(ctx, width, cleanMode);
   }
 
   // Unified Pointer & Two-Finger Touch Gestures (Rotate, Pinch Zoom, Pan, Tap Pick, Double-Tap Focus & 450ms Long-Press Context Menu)
@@ -1645,26 +869,9 @@ export function createTimeflowRenderer(
   }
 
   function handleTap(clientX, clientY) {
-    const rect = canvas.getBoundingClientRect();
-    const px = clientX - rect.left;
-    const py = clientY - rect.top;
-    const wfHit = findWayfinderHit(lastWayfinderMarkers, px, py);
-    if (wfHit) {
-      onWayfinderTap?.(wfHit.id);
-      return;
-    }
-    if (rig.isCruising()) {
-      rig.skipCruise(snapshot);
-      draw();
-      onCameraChange?.(camera.state);
-      return;
-    }
     const candidates = findHitBodyCandidates(clientX, clientY, { radiusPx: 30, maxCandidates: 6 });
     const bestId = candidates[0]?.id ?? null;
-    if (!bestId) {
-      onEmptyTap?.({ px, py });
-      return;
-    }
+    if (!bestId) return;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (lastTapId === bestId && now - lastTapMs <= 340 && onDoubleTapBody) {
       lastTapId = null;
@@ -1686,14 +893,6 @@ export function createTimeflowRenderer(
       longPressFired = false;
       tapStartX = e.clientX;
       tapStartY = e.clientY;
-      if (interactiveTool?.isActive?.()) {
-        cancelLongPress();
-        const rect = canvas.getBoundingClientRect();
-        gesture = { type: 'tool', px: e.clientX - rect.left, py: e.clientY - rect.top };
-        interactiveTool.onStart?.({ px: e.clientX - rect.left, py: e.clientY - rect.top, width, height, camera, rig });
-        draw();
-        return;
-      }
       gesture = { type: 'orbit', prevX: e.clientX, prevY: e.clientY };
       cancelLongPress();
       if (onLongPressBody && (e.button === undefined || e.button === 0)) {
@@ -1721,13 +920,6 @@ export function createTimeflowRenderer(
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     const sens = Math.max(0.35, Math.min(2.5, camera.state.sensitivity ?? 1.0));
-    if (activePointers.size === 1 && gesture.type === 'tool') {
-      const rect = canvas.getBoundingClientRect();
-      movedPx = Math.max(movedPx, Math.hypot(e.clientX - tapStartX, e.clientY - tapStartY));
-      interactiveTool?.onMove?.({ px: e.clientX - rect.left, py: e.clientY - rect.top, width, height, camera, rig });
-      draw();
-      return;
-    }
     if (activePointers.size === 1 && gesture.type === 'orbit') {
       const dx = e.clientX - gesture.prevX;
       const dy = e.clientY - gesture.prevY;
@@ -1735,38 +927,24 @@ export function createTimeflowRenderer(
       if (movedPx >= 9) cancelLongPress();
       gesture.prevX = e.clientX;
       gesture.prevY = e.clientY;
-      if (e.shiftKey && rig.getFrameMode() !== 'sky-dome' && rig.getFrameMode() !== 'pilot') {
-        rig.cancelCruise();
+      if (e.shiftKey) {
         const span = camera.state.distance * 0.0025 * sens;
         camera.pan(-dx * span, dy * span);
-      } else if (rig.getFrameMode() === 'sky-dome') {
-        rig.cancelCruise();
-        const fovFactor = Math.max(0.15, (camera.state.fov_deg || 46) / 46);
-        rig.orbitSkyLook(dx * 0.16 * sens * fovFactor, dy * 0.16 * sens * fovFactor);
-      } else if (rig.getFrameMode() === 'pilot') {
-        rig.cancelCruise();
-        rig.flightController.steer(dx * 0.0045 * sens, -dy * 0.0045 * sens, 0);
       } else {
-        rig.cancelCruise();
         camera.orbit(-dx * 0.007 * sens, dy * 0.007 * sens);
       }
       draw();
       onCameraChange?.(camera.state);
     } else if (activePointers.size >= 2 && gesture.type === 'pinch') {
       cancelLongPress();
-      rig.cancelCruise();
       const pts = Array.from(activePointers.values());
       const dist = Math.max(8, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
       const midX = 0.5 * (pts[0].x + pts[1].x);
       const midY = 0.5 * (pts[0].y + pts[1].y);
       const zoomRatio = Math.pow(gesture.prevDist / dist, sens);
-      if (rig.getFrameMode() === 'sky-dome') {
-        camera.setFovDeg?.((camera.state.fov_deg || 46) * zoomRatio);
-      } else {
-        camera.zoomByFactor(zoomRatio);
-        const span = camera.state.distance * 0.0022 * sens;
-        camera.pan(-(midX - gesture.prevMidX) * span, (midY - gesture.prevMidY) * span);
-      }
+      camera.zoomByFactor(zoomRatio);
+      const span = camera.state.distance * 0.0022 * sens;
+      camera.pan(-(midX - gesture.prevMidX) * span, (midY - gesture.prevMidY) * span);
       gesture.prevDist = dist;
       gesture.prevMidX = midX;
       gesture.prevMidY = midY;
@@ -1780,13 +958,6 @@ export function createTimeflowRenderer(
     cancelLongPress();
     const wasSingle = activePointers.size === 1;
     activePointers.delete(e.pointerId);
-    if (wasSingle && gesture?.type === 'tool') {
-      const rect = canvas.getBoundingClientRect();
-      interactiveTool?.onEnd?.({ px: (e.clientX ?? tapStartX) - rect.left, py: (e.clientY ?? tapStartY) - rect.top, width, height, camera, rig, canceled: e.type === 'pointercancel' });
-      draw();
-      if (activePointers.size === 0) gesture = null;
-      return;
-    }
     if (wasSingle && gesture?.type === 'orbit' && movedPx < 9 && e.type === 'pointerup' && !longPressFired) {
       handleTap(e.clientX, e.clientY);
     }
@@ -1805,15 +976,10 @@ export function createTimeflowRenderer(
   const onWheel = (e) => {
     e.preventDefault();
     cancelLongPress();
-    rig.cancelCruise();
     onCanvasGestureStart?.({ type: 'wheel' });
     const sens = Math.max(0.35, Math.min(2.5, camera.state.sensitivity ?? 1.0));
     const base = e.deltaY > 0 ? 1.14 : 0.875;
-    if (rig.getFrameMode() === 'sky-dome') {
-      camera.setFovDeg?.((camera.state.fov_deg || 46) * Math.pow(base, sens));
-    } else {
-      camera.zoomByFactor(Math.pow(base, sens));
-    }
+    camera.zoomByFactor(Math.pow(base, sens));
     draw();
     onCameraChange?.(camera.state);
   };
@@ -1824,13 +990,8 @@ export function createTimeflowRenderer(
 
   return {
     camera,
-    rig,
     resize,
     draw,
-    setEpochState({ jdTdb = null, splitEpoch = null } = {}) {
-      if (Number.isFinite(jdTdb)) epochJdTdb = jdTdb;
-      if (splitEpoch) epochSplit = splitEpoch;
-    },
     setSnapshot(nextSnap) {
       snapshot = nextSnap;
       draw();
@@ -1851,25 +1012,6 @@ export function createTimeflowRenderer(
       predictedPaths = nextPaths ?? null;
       draw();
     },
-    setTransferOverlay(nextTransfer) {
-      transferOverlay = nextTransfer ?? null;
-      draw();
-    },
-    setCraftMarkers(nextMarkers) {
-      craftMarkers = nextMarkers ?? null;
-      draw();
-    },
-    setRelativityState(nextRel) {
-      relativityState = nextRel ?? null;
-      draw();
-    },
-    setExoState(nextExo) {
-      exoState = nextExo ?? null;
-      draw();
-    },
-    setPerfMonitor(mon) {
-      perfMonitor = mon ?? null;
-    },
     setOptions({
       orbits,
       trails,
@@ -1886,14 +1028,8 @@ export function createTimeflowRenderer(
       chaosProfile: nextChaos,
       retardedOverlay: nextRetarded,
       predictedPaths: nextPredPaths,
-      relativityState: nextRelState,
       hudOnly: nextHudOnly,
-      webglWorldLines: nextWebglWorldLines,
-      wayfinder: nextWayfinder,
-      cleanMode: nextCleanMode,
       constellations,
-      gravityWell: nextGravityWell,
-      slingshotPreview: nextSlingshotPreview,
     } = {}) {
       if (orbits !== undefined) showOrbits = Boolean(orbits);
       if (trails !== undefined) showTrails = Boolean(trails);
@@ -1902,12 +1038,7 @@ export function createTimeflowRenderer(
       if (nextIsolate !== undefined) isolateOrbit = Boolean(nextIsolate);
       if (nextPredicted !== undefined) showPredicted = Boolean(nextPredicted);
       if (nextHudOnly !== undefined) hudOverlayMode = Boolean(nextHudOnly);
-      if (nextWebglWorldLines !== undefined) hasWebGLWorldLines = Boolean(nextWebglWorldLines);
-      if (nextWayfinder !== undefined) showWayfinder = Boolean(nextWayfinder);
-      if (nextCleanMode !== undefined) cleanMode = Boolean(nextCleanMode);
       if (constellations !== undefined) showConstellations = Boolean(constellations);
-      if (nextGravityWell !== undefined) showGravityWell = Boolean(nextGravityWell);
-      if (nextSlingshotPreview !== undefined) slingshotPreview = nextSlingshotPreview;
       if (filter !== undefined) activeFilter = filter;
       if (favourites !== undefined) favouriteIds = new Set(Array.isArray(favourites) ? favourites : Array.from(favourites || []));
       if (select !== undefined) selectedId = select;
@@ -1917,16 +1048,13 @@ export function createTimeflowRenderer(
       if (nextChaos !== undefined) chaosProfile = nextChaos;
       if (nextRetarded !== undefined) retardedOverlay = nextRetarded;
       if (nextPredPaths !== undefined) predictedPaths = nextPredPaths;
-      if (nextRelState !== undefined) relativityState = nextRelState;
       draw();
     },
     getStarfield: () => sky,
-    setInteractiveTool(tool) { interactiveTool = tool || null; },
     getViewportSize: () => ({ width, height }),
     getSceneProjection: () => lastSceneProjection,
     getProjectedBodies: () => lastProjected,
     getPlacedLabels: () => lastPlacedLabels,
-    getLastWayfinderMarkers: () => [...lastWayfinderMarkers],
     getHitCandidatesAt: (clientX, clientY, opts) => findHitBodyCandidates(clientX, clientY, opts),
     inspectAtClientPoint: (clientX, clientY, triggerType = 'programmatic') => emitInspectMenuAt(clientX, clientY, triggerType),
     destroy() {

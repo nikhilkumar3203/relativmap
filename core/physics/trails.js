@@ -40,8 +40,6 @@ export function createTrailBuffer(capacity = 400) {
         jds: new Float64Array(maxPts),
         head: 0,
         count: 0,
-        lastDir: 0,
-        lastJd: NaN,
         lastX: NaN,
         lastY: NaN,
         lastZ: NaN,
@@ -51,53 +49,11 @@ export function createTrailBuffer(capacity = 400) {
     return ch;
   }
 
-  /**
-   * When time direction flips relative to already-stored timestamps, rewind
-   * samples lying strictly on the overturned side of `targetJd` so reversed traces
-   * cleanly unwind without leaving double-back overlapped polylines.
-   */
-  function rewindChannelForTurnaround(ch, targetJd, nextDir) {
-    while (ch.count > 0) {
-      const newestSlot = (ch.head - 1 + maxPts) % maxPts;
-      const sampleJd = ch.jds[newestSlot];
-      const isStaleTurnaround = nextDir < 0 ? sampleJd > targetJd : sampleJd < targetJd;
-      if (!isStaleTurnaround) break;
-      ch.head = newestSlot;
-      ch.count -= 1;
-    }
-    if (ch.count > 0) {
-      const tipSlot = (ch.head - 1 + maxPts) % maxPts;
-      ch.lastJd = ch.jds[tipSlot];
-      ch.lastX = ch.coords[tipSlot * 3];
-      ch.lastY = ch.coords[tipSlot * 3 + 1];
-      ch.lastZ = ch.coords[tipSlot * 3 + 2];
-    } else {
-      ch.head = 0;
-      ch.lastJd = NaN;
-      ch.lastX = NaN;
-      ch.lastY = NaN;
-      ch.lastZ = NaN;
-    }
-  }
-
-  function pushPoint(id, rVec_m, jdTdb, minStepSq_m2 = 0, { trimOnReverse = true } = {}) {
+  function pushPoint(id, rVec_m, jdTdb, minStepSq_m2 = 0) {
     const ch = getOrCreate(id);
     const x = rVec_m[0];
     const y = rVec_m[1];
     const z = rVec_m[2];
-
-    if (ch.count > 0 && Number.isFinite(jdTdb) && Number.isFinite(ch.lastJd)) {
-      const dJd = jdTdb - ch.lastJd;
-      if (Math.abs(dJd) > 1e-12) {
-        const nextDir = dJd > 0 ? 1 : -1;
-        if (trimOnReverse && ch.lastDir !== 0 && nextDir !== ch.lastDir) {
-          rewindChannelForTurnaround(ch, jdTdb, nextDir);
-        }
-        ch.lastDir = nextDir;
-      }
-    } else if (ch.count === 0) {
-      ch.lastDir = 0;
-    }
 
     if (ch.count > 0 && minStepSq_m2 > 0) {
       const dx = x - ch.lastX;
@@ -114,7 +70,6 @@ export function createTrailBuffer(capacity = 400) {
 
     ch.head = (ch.head + 1) % maxPts;
     if (ch.count < maxPts) ch.count += 1;
-    ch.lastJd = jdTdb;
     ch.lastX = x;
     ch.lastY = y;
     ch.lastZ = z;

@@ -406,10 +406,9 @@ export function createEphemerisModule(constants = {}, rawCatalog = {}, { time, k
         relSpeed_kms: Math.hypot(...vRel) / 1000,
         altitude_km: elSat.value.r_m / 1000 - 6371,
         staleness: 'UNVALIDATED_FAR_EPOCH',
-        referenceOrbitLabel: 'Reference Orbit (Approximate LEO Shell)',
         epochAge_days,
         validityStatus: EPHEMERIS_VALIDITY.EDUCATIONAL,
-        validityNote: `Reference Orbit (Approximate LEO Shell): bundled TLE is ${Math.abs(epochAge_days).toFixed(0)} d away from epoch (limit ±14 d), so SGP4 drag decay is replaced with a stable schematic orbital shell. Import fresh offline TLE JSON for real live tracking.`,
+        validityNote: `Bundled TLE is ${Math.abs(epochAge_days).toFixed(0)} d away from epoch (limit ±14 d): SGP4 drag decay invalid; rendering schematic orbital shell only. Import fresh offline TLE JSON for real live overhead tracking.`,
         outOfFitSpan: true,
         tierOverride: ACCURACY_TIERS.EDUCATIONAL_VISUAL,
       };
@@ -559,7 +558,7 @@ export function createEphemerisModule(constants = {}, rawCatalog = {}, { time, k
           id: body.id,
           name: body.name,
           kind: body.kind,
-          isArtificial: Boolean(body.isArtificial),
+          isArtificial: false,
           rVec: [
             parentState.rVec[0] + rot.rVec[0],
             parentState.rVec[1] + rot.rVec[1],
