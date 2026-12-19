@@ -152,6 +152,7 @@ export function createTextureManager({
   // Status per texture key: 'idle' | 'loading' | 'ready' | 'fallback'
   const entries = new Map();
   const simulatedFailures = new Set();
+  let loadGeneration = 0;
 
   function maxCacheEntriesForTier(t) {
     if (t === GRAPHICS_TIERS.PERFORMANCE) return 0;
@@ -275,15 +276,22 @@ export function createTextureManager({
     }
 
     ent.status = 'loading';
+    const capturedGen = loadGeneration;
     const url = `${basePath.replace(/\/$/, '')}/${meta.file}`;
     loadImage(
       url,
       (img) => {
-        // Re-check if reset/failure happened asynchronously
+        // Re-check if reset, tier downgraded to Performance 2D, or failure happened asynchronously
         if (simulatedFailures.has(texId)) {
           ent.status = 'fallback';
           ent.error = 'Texture invalidated during load';
           onStatusChange?.(getStatus());
+          return;
+        }
+        if (capturedGen !== loadGeneration || tier === GRAPHICS_TIERS.PERFORMANCE) {
+          ent.img = null;
+          ent.glTex = null;
+          ent.status = 'idle';
           return;
         }
         ent.img = img;
@@ -355,6 +363,7 @@ export function createTextureManager({
   }
 
   function disposeAll(gl = null) {
+    loadGeneration += 1;
     for (const ent of entries.values()) {
       const targetGl = gl ?? ent.glRef;
       try {

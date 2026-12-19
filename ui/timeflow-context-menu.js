@@ -207,6 +207,7 @@ export function createTimeflowContextMenu({
   let candidateList = [];
   let lastAnchor = { x: 120, y: 120, stageWidth: 360, stageHeight: 360 };
   let triggerSource = 'longpress';
+  let lastRenderSig = '';
 
   const onDocPointerDown = (e) => {
     if (!isOpen) return;
@@ -231,6 +232,7 @@ export function createTimeflowContextMenu({
     if (!isOpen) return;
     isOpen = false;
     moreExpanded = false;
+    lastRenderSig = '';
     menuEl.style.display = 'none';
     menuEl.innerHTML = '';
     onClose?.({ restoreFocus });
@@ -256,7 +258,7 @@ export function createTimeflowContextMenu({
     menuEl.style.maxHeight = `${pos.maxHeight}px`;
   }
 
-  function render() {
+  function render({ force = false } = {}) {
     if (!isOpen || !activeBodyId) return;
     const bodyMeta = getBodyMeta(activeBodyId);
     if (!bodyMeta) {
@@ -266,6 +268,22 @@ export function createTimeflowContextMenu({
     const catalog = getCatalog() || [];
     const hostMeta = bodyMeta.parentId && bodyMeta.parentId !== 'sun' ? getBodyMeta(bodyMeta.parentId) : null;
     const st = getStateForBody(activeBodyId, bodyMeta) || {};
+    const renderSig = JSON.stringify([
+      activeBodyId,
+      moreExpanded,
+      candidateList.map((c) => c.id),
+      Boolean(st.tracking),
+      Boolean(st.isolateOrbit),
+      Boolean(st.isFavourite),
+      Boolean(st.isSameAsRef),
+      lastAnchor.x,
+      lastAnchor.y,
+      lastAnchor.stageWidth,
+      lastAnchor.stageHeight,
+    ]);
+    if (!force && renderSig === lastRenderSig) return;
+    lastRenderSig = renderSig;
+    const prevScroll = menuEl.scrollTop || 0;
     const spec = getContextMenuActions(bodyMeta, {
       catalog,
       tracking: st.tracking,
@@ -356,12 +374,13 @@ export function createTimeflowContextMenu({
         if (!actId) return;
         const result = onAction?.(actId, activeBodyId, bodyMeta);
         if (result?.keepOpen) {
-          render();
+          render({ force: true });
         } else {
           close({ restoreFocus: false });
         }
       });
     }
+    menuEl.scrollTop = prevScroll;
   }
 
   function open({
@@ -399,8 +418,9 @@ export function createTimeflowContextMenu({
     triggerSource = trigger;
     moreExpanded = Boolean(expandMore);
     isOpen = true;
+    lastRenderSig = '';
     menuEl.style.display = 'flex';
-    render();
+    render({ force: true });
     menuEl.focus?.();
     return true;
   }

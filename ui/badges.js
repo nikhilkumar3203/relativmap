@@ -68,7 +68,25 @@ export function createToastController(el) {
   return function showToast(msg) {
     el.textContent = msg;
     el.classList.add('show');
+    // Re-promote popover above any active <dialog>.showModal() top-layer backdrop when supported
+    if (typeof el.showPopover === 'function') {
+      try {
+        el.hidePopover?.();
+        el.showPopover();
+      } catch {
+        // Safe fallback for older WebViews or mock DOMs
+      }
+    }
     clearTimeout(timer);
-    timer = setTimeout(() => el.classList.remove('show'), 2200);
+    timer = setTimeout(() => {
+      el.classList.remove('show');
+      if (typeof el.hidePopover === 'function') {
+        try {
+          el.hidePopover();
+        } catch {
+          // Ignore already closed popover
+        }
+      }
+    }, 2200);
   };
 }

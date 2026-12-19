@@ -145,8 +145,12 @@ async function boot() {
       inspector,
       toast,
       runsStore,
+      storageAdapter,
       onGazetteerChange: notifyGazetteerChange,
-      onRunsChange: () => views.transit?.onShow?.(),
+      onRunsChange: () => {
+        views.transit?.onShow?.();
+        views.timeflow?.refreshExternalData?.();
+      },
       onOpenManual: (chapterId) => manual.open(chapterId || 'all'),
       exportDialog,
     });

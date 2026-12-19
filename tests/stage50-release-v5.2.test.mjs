@@ -24,21 +24,21 @@ const STAGE_52_FILES = [
   'ui/timeflow-discovery-dialog.js',
 ];
 
-test('Stage 5.2-8 final release v5.2.0 audit: version parity, Android versionCode 50200, SW precache, zero external URLs & APK CI checks', () => {
+test('Stage 5.2-8 final release v5.2.0+ audit: version parity, monotonic Android versionCode >= 50200, SW precache, zero external URLs & APK CI checks', () => {
   const pkg = JSON.parse(readFileSync(join(ROOT_DIR, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '5.2.0');
-  assert.equal(MANUAL_VERSION, '5.2.0');
-  assert.equal(semverToVersionCode(pkg.version), 50200);
+  const code = semverToVersionCode(pkg.version);
+  assert.ok(code >= 50200, `Expected versionCode >= 50200, got ${code} (${pkg.version})`);
+  assert.equal(MANUAL_VERSION, pkg.version);
 
   const patched = patchAndroidBuildGradle(
     'defaultConfig {\n  versionCode 50100\n  versionName "5.1.0"\n}\n',
     pkg.version,
   );
-  assert.equal(patched.versionCode, 50200);
-  assert.equal(patched.versionName, '5.2.0');
+  assert.equal(patched.versionCode, code);
+  assert.equal(patched.versionName, pkg.version);
 
   const sw = readFileSync(join(ROOT_DIR, 'sw.js'), 'utf8');
-  assert.ok(sw.includes("relativmap-v5.2.0-release"), 'sw.js CACHE_VERSION set to 5.2.0');
+  assert.ok(sw.includes(`relativmap-v${pkg.version}-release`), `sw.js CACHE_VERSION set to ${pkg.version}`);
 
   for (const rel of STAGE_52_FILES) {
     const abs = join(ROOT_DIR, rel);
@@ -64,9 +64,9 @@ test('Stage 5.2-8 final release v5.2.0 audit: version parity, Android versionCod
   const release = readFileSync(join(ROOT_DIR, 'RELEASE.md'), 'utf8');
   const apkYml = readFileSync(join(ROOT_DIR, '.github', 'workflows', 'build-apk.yml'), 'utf8');
 
-  assert.ok(idx.includes('v5.2.0'));
-  assert.ok(readme.includes('v5.2.0') && readme.includes('50200'));
-  assert.ok(release.includes('v5.2.0') && release.includes('50200'));
+  assert.ok(idx.includes(`v${pkg.version}`));
+  assert.ok(readme.includes(`v${pkg.version}`) && readme.includes(String(code)));
+  assert.ok(release.includes('v5.2.0') && release.includes('50200') && release.includes(`v${pkg.version}`));
   assert.ok(apkYml.includes('assets/public/data/timeflow-profiles.json'));
   assert.ok(apkYml.includes('assets/public/ui/timeflow-discovery-dialog.js'));
 

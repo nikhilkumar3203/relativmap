@@ -803,6 +803,8 @@ dialog.inspector::backdrop {
 
 .toast {
   position: fixed;
+  inset: auto;
+  margin: 0;
   left: 50%;
   bottom: calc(var(--tabbar-h) + 12px);
   transform: translateX(-50%);

@@ -116,6 +116,8 @@ export function createTimeflowCompareDialog({
   let idB = 'mars';
   let graphicScale = 'linear'; // 'linear' | 'log'
   let latestCmpRes = null;
+  let renderedCatalogSig = '';
+  let renderedStaticKey = '';
 
   function close() {
     isOpen = false;
@@ -138,6 +140,7 @@ export function createTimeflowCompareDialog({
     const lg = c.liveGeometry;
 
     const catalog = getCatalog();
+    const catSig = catalog.map((b) => b.id).join(',');
     const optionsFor = (selId) =>
       catalog
         .map(
@@ -145,6 +148,88 @@ export function createTimeflowCompareDialog({
             `<option value="${escapeHtml(b.id)}"${b.id === selId ? ' selected' : ''}>${escapeHtml(b.name)} [${escapeHtml(b.kind)}]</option>`,
         )
         .join('');
+
+    const presetHtml = COMPARISON_PRESETS.map(
+      (pr) =>
+        `<button type="button" class="pill-btn ${pr.idA === idA && pr.idB === idB ? 'active active-sr' : ''}" data-tfcmp-preset="${escapeHtml(pr.id)}">${escapeHtml(pr.label)}</button>`,
+    ).join('');
+
+    // Build fixed header & <select> controls only when unmounted or catalog changed so native pickers never close on ticks
+    if (!dialogEl.querySelector('#tf-cmp-body') || renderedCatalogSig !== catSig) {
+      dialogEl.innerHTML = `
+        <div class="manual-header">
+          <div class="manual-title-wrap">
+            <h2 id="tf-compare-title" class="manual-title">Object Comparison Lab</h2>
+            <span class="overlay-chip sr" id="tf-cmp-pair-chip">${escapeHtml(pA.name)} &harr; ${escapeHtml(pB.name)}</span>
+            <span id="tf-cmp-badge-host"></span>
+          </div>
+          <button id="tf-cmp-close-btn" class="btn btn-sm" type="button">Close</button>
+        </div>
+        <div class="manual-controls tf-info-controls">
+          <ul class="guide-points">
+            <li><strong>Cross-Category Object Comparison:</strong> pair any two Solar System planets, moons, dwarfs, asteroids, comets, or spacecraft; tap <em>Swap</em> to invert <span class="mono">A / B</span> ratios, or switch <em>Log10 Scale</em> when size ratios exceed 100:1.</li>
+          </ul>
+          <div class="tf-cmp-picker-row">
+            <select id="tf-cmp-select-a" aria-label="Comparison Object A">${optionsFor(idA)}</select>
+            <button id="tf-cmp-swap-btn" class="btn btn-sm btn-sr" type="button" aria-label="Swap Comparison Objects">&harr; Swap</button>
+            <select id="tf-cmp-select-b" aria-label="Comparison Object B">${optionsFor(idB)}</select>
+          </div>
+          <div class="pill-row" id="tf-cmp-presets" style="margin-top:6px;">
+            ${presetHtml}
+          </div>
+        </div>
+        <div class="manual-body tf-info-body" id="tf-cmp-body"></div>
+      `;
+
+      dialogEl.querySelector('#tf-cmp-close-btn')?.addEventListener('click', close);
+
+      const selAEl = dialogEl.querySelector('#tf-cmp-select-a');
+      const selBEl = dialogEl.querySelector('#tf-cmp-select-b');
+      selAEl?.addEventListener('change', () => {
+        idA = selAEl.value;
+        onPairChange?.(idA, idB);
+      });
+      selBEl?.addEventListener('change', () => {
+        idB = selBEl.value;
+        onPairChange?.(idA, idB);
+      });
+
+      dialogEl.querySelector('#tf-cmp-swap-btn')?.addEventListener('click', () => {
+        const tmp = idA;
+        idA = idB;
+        idB = tmp;
+        onPairChange?.(idA, idB);
+      });
+
+      for (const pBtn of dialogEl.querySelectorAll('[data-tfcmp-preset]')) {
+        pBtn.addEventListener('click', () => {
+          const pr = COMPARISON_PRESETS.find((x) => x.id === pBtn.dataset.tfcmpPreset);
+          if (!pr) return;
+          idA = pr.idA;
+          idB = pr.idB;
+          onPairChange?.(idA, idB);
+        });
+      }
+      renderedCatalogSig = catSig;
+    }
+
+    const pairChipEl = dialogEl.querySelector('#tf-cmp-pair-chip');
+    if (pairChipEl) pairChipEl.textContent = `${pA.name} ↔ ${pB.name}`;
+    const selAEl = dialogEl.querySelector('#tf-cmp-select-a');
+    const selBEl = dialogEl.querySelector('#tf-cmp-select-b');
+    if (selAEl && selAEl.value !== idA) selAEl.value = idA;
+    if (selBEl && selBEl.value !== idB) selBEl.value = idB;
+    for (const pBtn of dialogEl.querySelectorAll('[data-tfcmp-preset]')) {
+      const pr = COMPARISON_PRESETS.find((x) => x.id === pBtn.dataset.tfcmpPreset);
+      const isActive = Boolean(pr && pr.idA === idA && pr.idB === idB);
+      pBtn.className = `pill-btn ${isActive ? 'active active-sr' : ''}`;
+    }
+
+    const badgeHost = dialogEl.querySelector('#tf-cmp-badge-host');
+    if (badgeHost && inspector?.makeBadgeButton) {
+      badgeHost.innerHTML = '';
+      badgeHost.appendChild(inspector.makeBadgeButton(latestCmpRes, `${pA.name} vs ${pB.name} Comparison`));
+    }
 
     const rows = [
       ['Category', pA.kind, '—', pB.kind],
@@ -166,34 +251,12 @@ export function createTimeflowCompareDialog({
       ['Host / Primary', obA.parentName, '—', obB.parentName],
     ];
 
-    const presetHtml = COMPARISON_PRESETS.map(
-      (pr) =>
-        `<button type="button" class="pill-btn ${pr.idA === idA && pr.idB === idB ? 'active active-sr' : ''}" data-tfcmp-preset="${escapeHtml(pr.id)}">${escapeHtml(pr.label)}</button>`,
-    ).join('');
+    const bodyEl = dialogEl.querySelector('#tf-cmp-body');
+    const staticKey = `${idA}|${idB}|${graphicScale}`;
+    const prevScroll = staticKey === renderedStaticKey ? (bodyEl?.scrollTop || 0) : 0;
 
-    dialogEl.innerHTML = `
-      <div class="manual-header">
-        <div class="manual-title-wrap">
-          <h2 id="tf-compare-title" class="manual-title">Object Comparison Lab</h2>
-          <span class="overlay-chip sr">${escapeHtml(pA.name)} &harr; ${escapeHtml(pB.name)}</span>
-          <span id="tf-cmp-badge-host"></span>
-        </div>
-        <button id="tf-cmp-close-btn" class="btn btn-sm" type="button">Close</button>
-      </div>
-      <div class="manual-controls tf-info-controls">
-        <ul class="guide-points">
-          <li><strong>Cross-Category Object Comparison:</strong> pair any two Solar System planets, moons, dwarfs, asteroids, comets, or spacecraft; tap <em>Swap</em> to invert <span class="mono">A / B</span> ratios, or switch <em>Log10 Scale</em> when size ratios exceed 100:1.</li>
-        </ul>
-        <div class="tf-cmp-picker-row">
-          <select id="tf-cmp-select-a" aria-label="Comparison Object A">${optionsFor(idA)}</select>
-          <button id="tf-cmp-swap-btn" class="btn btn-sm btn-sr" type="button" aria-label="Swap Comparison Objects">&harr; Swap</button>
-          <select id="tf-cmp-select-b" aria-label="Comparison Object B">${optionsFor(idB)}</select>
-        </div>
-        <div class="pill-row" id="tf-cmp-presets" style="margin-top:6px;">
-          ${presetHtml}
-        </div>
-      </div>
-      <div class="manual-body tf-info-body" id="tf-cmp-body">
+    if (bodyEl) {
+      bodyEl.innerHTML = `
         <div class="btn-row" style="justify-content:space-between;align-items:center;">
           <div class="btn-row">
             <button type="button" class="pill-btn ${graphicScale === 'linear' ? 'active' : ''}" data-tfcmpscale="linear">Linear 1:1 Radii</button>
@@ -245,71 +308,41 @@ export function createTimeflowCompareDialog({
             </tbody>
           </table>
         </div>
-      </div>
-    `;
+      `;
 
-    const badgeHost = dialogEl.querySelector('#tf-cmp-badge-host');
-    if (badgeHost && inspector?.makeBadgeButton) {
-      badgeHost.appendChild(inspector.makeBadgeButton(latestCmpRes, `${pA.name} vs ${pB.name} Comparison`));
-    }
+      for (const sBtn of bodyEl.querySelectorAll('[data-tfcmpscale]')) {
+        sBtn.addEventListener('click', () => {
+          graphicScale = sBtn.dataset.tfcmpscale;
+          render();
+        });
+      }
 
-    dialogEl.querySelector('#tf-cmp-close-btn')?.addEventListener('click', close);
-
-    const selAEl = dialogEl.querySelector('#tf-cmp-select-a');
-    const selBEl = dialogEl.querySelector('#tf-cmp-select-b');
-    selAEl?.addEventListener('change', () => {
-      idA = selAEl.value;
-      onPairChange?.(idA, idB);
-    });
-    selBEl?.addEventListener('change', () => {
-      idB = selBEl.value;
-      onPairChange?.(idA, idB);
-    });
-
-    dialogEl.querySelector('#tf-cmp-swap-btn')?.addEventListener('click', () => {
-      const tmp = idA;
-      idA = idB;
-      idB = tmp;
-      onPairChange?.(idA, idB);
-    });
-
-    for (const pBtn of dialogEl.querySelectorAll('[data-tfcmp-preset]')) {
-      pBtn.addEventListener('click', () => {
-        const pr = COMPARISON_PRESETS.find((x) => x.id === pBtn.dataset.tfcmpPreset);
-        if (!pr) return;
-        idA = pr.idA;
-        idB = pr.idB;
-        onPairChange?.(idA, idB);
+      bodyEl.querySelector('#tf-cmp-link-btn')?.addEventListener('click', () => {
+        close();
+        onLinkPair3D?.(idA, idB);
       });
-    }
-
-    for (const sBtn of dialogEl.querySelectorAll('[data-tfcmpscale]')) {
-      sBtn.addEventListener('click', () => {
-        graphicScale = sBtn.dataset.tfcmpscale;
-        render();
+      bodyEl.querySelector('#tf-cmp-transit-btn')?.addEventListener('click', () => {
+        close();
+        onBridgeTransit?.(latestCmpRes.value);
       });
+      bodyEl.querySelector('#tf-cmp-info-a')?.addEventListener('click', () => {
+        close();
+        onOpenInfo?.(idA);
+      });
+      bodyEl.querySelector('#tf-cmp-info-b')?.addEventListener('click', () => {
+        close();
+        onOpenInfo?.(idB);
+      });
+      bodyEl.scrollTop = prevScroll;
+      renderedStaticKey = staticKey;
     }
-
-    dialogEl.querySelector('#tf-cmp-link-btn')?.addEventListener('click', () => {
-      close();
-      onLinkPair3D?.(idA, idB);
-    });
-    dialogEl.querySelector('#tf-cmp-transit-btn')?.addEventListener('click', () => {
-      close();
-      onBridgeTransit?.(c);
-    });
-    dialogEl.querySelector('#tf-cmp-info-a')?.addEventListener('click', () => {
-      close();
-      onOpenInfo?.(idA);
-    });
-    dialogEl.querySelector('#tf-cmp-info-b')?.addEventListener('click', () => {
-      close();
-      onOpenInfo?.(idB);
-    });
   }
 
   dialogEl.addEventListener('click', (e) => {
     if (e.target === dialogEl) close();
+  });
+  dialogEl.addEventListener('close', () => {
+    isOpen = false;
   });
 
   return {
@@ -318,6 +351,8 @@ export function createTimeflowCompareDialog({
       idA = cmpResult.value.idA;
       idB = cmpResult.value.idB;
       latestCmpRes = cmpResult;
+      renderedCatalogSig = '';
+      renderedStaticKey = '';
       isOpen = true;
       render();
       dialogEl.showModal?.();

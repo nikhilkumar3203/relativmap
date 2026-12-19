@@ -417,12 +417,12 @@ const SPHERE_FS = `
       float ndv = clamp(dot(N, V), 0.0, 1.0);
       vec3 coreCol = uHasTexture > 0.5
         ? texture2D(uTex, vUv).rgb
-        : mix(vec3(0.99, 0.72, 0.08), vec3(1.0, 0.97, 0.84), pow(ndv, 0.55));
+        : mix(vec3(0.99, 0.72, 0.08), vec3(1.0, 0.97, 0.84), pow(max(0.0001, ndv), 0.55));
       if (uSunRedGiant > 0.5) {
         coreCol = mix(coreCol, vec3(0.92, 0.34, 0.08), 0.68);
       }
       // Realistic solar limb darkening
-      float limbDark = 0.58 + 0.42 * pow(ndv, 0.45);
+      float limbDark = 0.58 + 0.42 * pow(max(0.0001, ndv), 0.45);
       gl_FragColor = vec4(coreCol * limbDark * 1.08, 1.0);
       return;
     }
@@ -433,7 +433,7 @@ const SPHERE_FS = `
     float ndl = dot(N, L);
     float dayDot = max(0.0, ndl);
     float twilight = smoothstep(-0.14, 0.08, ndl);
-    float diff = 0.038 + 0.092 * twilight + 0.870 * pow(dayDot, 0.90);
+    float diff = 0.038 + 0.092 * twilight + 0.870 * pow(max(0.0001, dayDot), 0.90);
 
     vec3 albedo;
     if (uHasTexture > 0.5) {
@@ -463,7 +463,8 @@ const SPHERE_FS = `
 
     // Atmospheric Fresnel scattering rim on lit crescent only (never casts artificial camera shadow)
     if (uAtmGlow > 0.01) {
-      float fresnel = pow(1.0 - max(0.0, dot(N, V)), 2.8);
+      float rimTerm = max(0.0001, 1.0 - clamp(dot(N, V), 0.0, 1.0));
+      float fresnel = pow(rimTerm, 2.8);
       float sunSide = smoothstep(-0.22, 0.35, ndl);
       lit += uAtmColor * fresnel * (0.14 + 0.86 * sunSide) * uAtmGlow;
     }
@@ -527,10 +528,10 @@ const RING_FS = `
     vec3 col;
     float alpha;
     if (uIsCometTail > 0.5) {
-      float taper = 1.0 - vUv.x;
-      float edge = sin(clamp(vUv.y, 0.0, 1.0) * 3.14159);
+      // vUv.x runs radially inner->outer [0..1] across 360 deg (vUv.y is azimuthal)
+      float radial = 1.0 - clamp(vUv.x, 0.0, 1.0);
       col = uRingColor;
-      alpha = taper * taper * edge * uRingOpacity;
+      alpha = radial * radial * uRingOpacity;
       if (alpha < 0.008) discard;
       gl_FragColor = vec4(col, alpha);
       return;
@@ -824,6 +825,7 @@ export function createTimeflowHybridRenderer(
         rgUvBuf,
         rgIdxBuf,
         ringIndexCount: ringMesh.indexCount,
+        builtTier: tier,
       };
       return true;
     } catch {
@@ -1021,7 +1023,10 @@ export function createTimeflowHybridRenderer(
           activeIdxCount = bindSolidMesh(meshKind);
         }
 
-        const sceneRadius = Math.min(Math.max(proj.depth, nearZ * 1.1) * 0.72, drawR / Math.max(1e-12, proj.scale));
+        const rawRadiusScene = drawR / Math.max(1e-12, proj.scale);
+        const sceneRadius = item.proj.partiallyClipped
+          ? rawRadiusScene
+          : Math.min(Math.max(proj.depth, nearZ * 1.1) * 0.72, rawRadiusScene);
         const col = hexToRgbNorm(body.colorHex);
         const isSun = body.id === 'sun';
         // Strictly physical camera-independent incoming sunlight vector
@@ -1088,9 +1093,7 @@ export function createTimeflowHybridRenderer(
           gl.uniform1f(gl.getUniformLocation(glResources.sphereProg, 'uHasNight'), 0.0);
         }
 
-        if (!item.proj.partiallyClipped) {
-          gl.drawElements(gl.TRIANGLES, activeIdxCount, gl.UNSIGNED_SHORT, 0);
-        }
+        gl.drawElements(gl.TRIANGLES, activeIdxCount, gl.UNSIGNED_SHORT, 0);
 
         if (body.ringOuterRadius_m && (camState.scaleMode !== 'physical' || item.truePx >= 4)) {
           const innerR = (body.ringInnerRadius_m || body.radius_m * 1.24) / body.radius_m;
@@ -1104,6 +1107,10 @@ export function createTimeflowHybridRenderer(
 
       if (isWebGL2 && (glResources.sphereVao || glResources.sphereHighVao || glResources.craftVao)) {
         gl.bindVertexArray(null);
+      } else if (activeMeshKind !== null) {
+        gl.disableVertexAttribArray(gl.getAttribLocation(glResources.sphereProg, 'aPos'));
+        gl.disableVertexAttribArray(gl.getAttribLocation(glResources.sphereProg, 'aNormal'));
+        gl.disableVertexAttribArray(gl.getAttribLocation(glResources.sphereProg, 'aUv'));
       }
 
       // 5. Depth-tested double-sided translucent rings & comet tail glow
@@ -1180,21 +1187,34 @@ export function createTimeflowHybridRenderer(
       }
     };
 
-    const splitCutDepth = Math.max(0.15, camState.distance * 25);
+    const maxFar = Math.max(3000, camState.distance * 80);
     if (camState.distance < 0.25) {
-      const farItems = renderItems.filter((it) => it.proj.depth > splitCutDepth);
-      const nearItems = renderItems.filter((it) => it.proj.depth <= splitCutDepth);
-      if (farItems.length > 0) {
-        drawPass(farItems, 0.05, Math.max(3000, camState.distance * 80));
-        gl.clear(gl.DEPTH_BUFFER_BIT);
+      // Back-to-front stratified depth bins prevent farZ < splitCutDepth clip holes across close-up spacecraft/moon/planet scales
+      const maxStratFar = camState.distance * 60 < 0.15 ? 0.15 : 25;
+      const bins = [];
+      let n = Math.max(1e-11, camState.distance * 0.025);
+      while (n < 0.04) {
+        const f = Math.min(maxStratFar, Math.max(n * 2400, camState.distance * 60));
+        const hi = f * 0.85;
+        bins.push({ nearZ: n, farZ: f, hi });
+        n = Math.min(0.04, Math.max(n * 400, hi * 0.18));
       }
-      const nearZ = Math.max(1e-11, camState.distance * 0.025);
-      const farZ = Math.max(nearZ * 1000, camState.distance * 45);
-      drawPass(nearItems, nearZ, farZ);
+      bins.push({ nearZ: Math.max(0.04, n), farZ: maxFar, hi: maxFar });
+
+      let anyDrawn = false;
+      for (let i = bins.length - 1; i >= 0; i -= 1) {
+        const b = bins[i];
+        const binLo = i === 0 ? -Infinity : bins[i - 1].hi;
+        const subset = renderItems.filter((it) => it.proj.depth > binLo && it.proj.depth <= b.hi);
+        if (subset.length > 0) {
+          if (anyDrawn) gl.clear(gl.DEPTH_BUFFER_BIT);
+          drawPass(subset, b.nearZ, b.farZ);
+          anyDrawn = true;
+        }
+      }
     } else {
       const nearZ = Math.max(0.01, camState.distance * 0.005);
-      const farZ = Math.max(3000, camState.distance * 80);
-      drawPass(renderItems, nearZ, farZ);
+      drawPass(renderItems, nearZ, maxFar);
     }
   }
 
@@ -1286,8 +1306,10 @@ export function createTimeflowHybridRenderer(
       textureProvider?.setTier?.(nextTier);
       if (tier !== GRAPHICS_TIERS.PERFORMANCE && !contextLost) {
         if (!gl) webglAvailable = tryAttachWebGL();
-        else if (!glResources) webglAvailable = initGLResources();
-        else webglAvailable = true;
+        else if (!glResources || glResources.builtTier !== tier) {
+          webglAvailable = initGLResources();
+          if (webglAvailable) textureProvider?.onContextRestored?.(gl);
+        } else webglAvailable = true;
       } else if (tier === GRAPHICS_TIERS.PERFORMANCE) {
         // Free GPU textures cleanly in low-memory / battery-saver mode
         textureProvider?.disposeAll?.(gl);

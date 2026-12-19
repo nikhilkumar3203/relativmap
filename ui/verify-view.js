@@ -7,7 +7,14 @@ import { buildDiagnosticsReport } from '../core/diagnostics.js';
 import { serializeWorkspaceBackup, parseWorkspaceBackup } from '../core/workspace-backup.js';
 import { detectExportCapabilities } from './export-helper.js';
 
-export function mountVerifyView(container, { engine, inspector, toast, runsStore = null, onGazetteerChange, onRunsChange = null, onOpenManual, exportDialog }) {
+export function mountVerifyView(container, { engine, inspector, toast, runsStore = null, storageAdapter = null, onGazetteerChange, onRunsChange = null, onOpenManual, exportDialog }) {
+  const readFavRaw = () =>
+    storageAdapter?.get?.('relativmap.timeflow.favourites.v1') ??
+    (typeof localStorage !== 'undefined' ? localStorage.getItem('relativmap.timeflow.favourites.v1') : null);
+  const writeFavRaw = (val) => {
+    if (storageAdapter?.set) storageAdapter.set('relativmap.timeflow.favourites.v1', val);
+    else if (typeof localStorage !== 'undefined') localStorage.setItem('relativmap.timeflow.favourites.v1', val);
+  };
   container.innerHTML = `
     <div class="card">
       <div class="card-header">
@@ -705,7 +712,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       const timeflowBookmarks = runsStore?.listTimeflowBookmarks ? await runsStore.listTimeflowBookmarks() : [];
       let timeflowFavourites = [];
       try {
-        const rawFav = typeof localStorage !== 'undefined' ? localStorage.getItem('relativmap.timeflow.favourites.v1') : null;
+        const rawFav = readFavRaw();
         if (rawFav) {
           const parsedFav = JSON.parse(rawFav);
           if (Array.isArray(parsedFav)) timeflowFavourites = parsedFav.filter((x) => typeof x === 'string');
@@ -785,12 +792,10 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       }
       if (backup.timeflowFavourites?.length > 0) {
         try {
-          if (typeof localStorage !== 'undefined') {
-            const prevRaw = localStorage.getItem('relativmap.timeflow.favourites.v1');
-            const prevArr = prevRaw ? JSON.parse(prevRaw) : [];
-            const mergedFav = Array.from(new Set([...(Array.isArray(prevArr) ? prevArr : []), ...backup.timeflowFavourites]));
-            localStorage.setItem('relativmap.timeflow.favourites.v1', JSON.stringify(mergedFav));
-          }
+          const prevRaw = readFavRaw();
+          const prevArr = prevRaw ? JSON.parse(prevRaw) : [];
+          const mergedFav = Array.from(new Set([...(Array.isArray(prevArr) ? prevArr : []), ...backup.timeflowFavourites]));
+          writeFavRaw(JSON.stringify(mergedFav));
         } catch {
           // Ignore storage unavailability
         }

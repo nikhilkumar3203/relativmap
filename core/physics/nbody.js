@@ -902,8 +902,8 @@ export function createNBodyModule(constants = {}, ephemerisModule = null) {
     if (!sim || !sim.n) return {};
     let hor = Number.isFinite(horizon_s) && horizon_s !== 0 ? horizon_s : null;
     if (hor === null) {
-      if (sim.presetId === 'earth-moon' || sim.presetId === 'galilean-124') hor = 28 * 86400;
-      else if (sim.presetId === 'jupiter-saturn-52' || sim.presetId === 'trojans-l4l5') hor = 12 * 365.25 * 86400;
+      if (sim.presetId === 'galilean-resonance' || sim.presetId === 'earth-moon' || sim.presetId === 'galilean-124') hor = 28 * 86400;
+      else if (sim.presetId === 'giant-planets-5-2' || sim.presetId === 'jupiter-saturn-52' || sim.presetId === 'trojans-l4l5') hor = 12 * 365.25 * 86400;
       else hor = 1.2 * 365.25 * 86400;
     }
     const nSamples = Math.max(8, Math.min(72, Math.trunc(samples)));

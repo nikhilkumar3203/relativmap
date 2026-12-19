@@ -178,6 +178,9 @@ export function createTimeflowInfoDialog({
   let activeTab = 'overview';
   let currentProfileRes = null;
   let currentUiState = {};
+  let renderedBodyId = null;
+  let renderedSimMode = null;
+  let renderedNoteMsg = '';
 
   function close() {
     isOpen = false;
@@ -360,10 +363,68 @@ export function createTimeflowInfoDialog({
     `;
   }
 
-  function render() {
+  function bindBodyListeners() {
+    for (const jBtn of dialogEl.querySelectorAll('[data-tfinfo-jump]')) {
+      jBtn.addEventListener('click', () => {
+        const nextId = jBtn.dataset.tfinfoJump;
+        if (nextId) onJumpToBody?.(nextId);
+      });
+    }
+
+    dialogEl.querySelector('#tf-info-bridge-transit')?.addEventListener('click', () => {
+      close();
+      onBridge?.('transit', currentProfileRes?.value);
+    });
+    dialogEl.querySelector('#tf-info-bridge-gravity')?.addEventListener('click', () => {
+      close();
+      onBridge?.('gravity', currentProfileRes?.value);
+    });
+  }
+
+  function render({ liveTickOnly = false } = {}) {
     if (!isOpen || !currentProfileRes) return;
     const p = currentProfileRes.value;
     const uiSt = currentUiState;
+    const noteMsg = uiSt.textureNote?.message ?? '';
+    const existingBodyEl = dialogEl.querySelector('#tf-info-body');
+
+    if (existingBodyEl && renderedBodyId === p.bodyId) {
+      const trackBtn = dialogEl.querySelector('#tf-info-track-btn');
+      if (trackBtn) {
+        trackBtn.className = `btn btn-sm ${uiSt.tracking ? 'btn-sr' : ''}`;
+        trackBtn.setAttribute('aria-pressed', String(Boolean(uiSt.tracking)));
+        trackBtn.textContent = uiSt.tracking ? 'Tracking ✓' : 'Track Object';
+      }
+      const favBtn = dialogEl.querySelector('#tf-info-fav-btn');
+      if (favBtn) {
+        favBtn.className = `btn btn-sm ${uiSt.isFavourite ? 'btn-sr' : ''}`;
+        favBtn.setAttribute('aria-pressed', String(Boolean(uiSt.isFavourite)));
+        favBtn.textContent = uiSt.isFavourite ? 'Favourite ★' : 'Favourite ☆';
+      }
+      for (const tb of dialogEl.querySelectorAll('[data-tfinfotab]')) {
+        tb.className = `manual-nav-btn ${tb.dataset.tfinfotab === activeTab ? 'active' : ''}`;
+      }
+      const badgeHost = dialogEl.querySelector('#tf-info-badge-host');
+      if (badgeHost && inspector?.makeBadgeButton) {
+        badgeHost.innerHTML = '';
+        badgeHost.appendChild(inspector.makeBadgeButton(currentProfileRes, `${p.name} — Profile Provenance`));
+      }
+
+      const isDynamicTab = activeTab === 'orbit' || activeTab === 'relativity';
+      const noteChanged = activeTab === 'diagrams' && noteMsg !== renderedNoteMsg;
+      if (liveTickOnly && !isDynamicTab && !noteChanged && renderedSimMode === p.simMode) {
+        return;
+      }
+
+      const prevScroll = liveTickOnly ? (existingBodyEl.scrollTop || 0) : 0;
+      existingBodyEl.innerHTML = renderSectionBody(p, uiSt);
+      bindBodyListeners();
+      existingBodyEl.scrollTop = prevScroll;
+      renderedSimMode = p.simMode;
+      renderedNoteMsg = noteMsg;
+      return;
+    }
+
     const parentBtnHtml = p.overview.hostId && p.overview.hostId !== 'sun'
       ? `<button type="button" class="btn btn-sm" id="tf-info-parent-btn">Orbit ${escapeHtml(p.overview.hostName ?? p.overview.hostId)}</button>`
       : '';
@@ -407,13 +468,13 @@ export function createTimeflowInfoDialog({
     for (const tb of dialogEl.querySelectorAll('[data-tfinfotab]')) {
       tb.addEventListener('click', () => {
         activeTab = tb.dataset.tfinfotab;
-        render();
+        render({ liveTickOnly: false });
       });
     }
 
     const bindAction = (sel, actId) => {
       dialogEl.querySelector(sel)?.addEventListener('click', () => {
-        onAction?.(actId, p.bodyId, p);
+        onAction?.(actId, currentProfileRes?.value?.bodyId, currentProfileRes?.value);
       });
     };
     bindAction('#tf-info-zoom-btn', 'zoom-in');
@@ -422,25 +483,17 @@ export function createTimeflowInfoDialog({
     bindAction('#tf-info-fav-btn', 'toggle-favourite');
     bindAction('#tf-info-parent-btn', 'follow-parent');
 
-    for (const jBtn of dialogEl.querySelectorAll('[data-tfinfo-jump]')) {
-      jBtn.addEventListener('click', () => {
-        const nextId = jBtn.dataset.tfinfoJump;
-        if (nextId) onJumpToBody?.(nextId);
-      });
-    }
-
-    dialogEl.querySelector('#tf-info-bridge-transit')?.addEventListener('click', () => {
-      close();
-      onBridge?.('transit', p);
-    });
-    dialogEl.querySelector('#tf-info-bridge-gravity')?.addEventListener('click', () => {
-      close();
-      onBridge?.('gravity', p);
-    });
+    bindBodyListeners();
+    renderedBodyId = p.bodyId;
+    renderedSimMode = p.simMode;
+    renderedNoteMsg = noteMsg;
   }
 
   dialogEl.addEventListener('click', (e) => {
     if (e.target === dialogEl) close();
+  });
+  dialogEl.addEventListener('close', () => {
+    isOpen = false;
   });
 
   return {
@@ -448,21 +501,22 @@ export function createTimeflowInfoDialog({
       if (!profileResult?.value) return;
       currentProfileRes = profileResult;
       currentUiState = uiState ?? {};
+      renderedBodyId = null;
       if (INFO_SECTIONS.some((s) => s.id === tab)) activeTab = tab;
       isOpen = true;
-      render();
+      render({ liveTickOnly: false });
       dialogEl.showModal?.();
     },
     update(profileResult, uiState = {}) {
       if (!isOpen || !profileResult?.value) return;
       currentProfileRes = profileResult;
       currentUiState = uiState ?? {};
-      render();
+      render({ liveTickOnly: true });
     },
     setTab(tab) {
       if (!INFO_SECTIONS.some((s) => s.id === tab)) return;
       activeTab = tab;
-      render();
+      render({ liveTickOnly: false });
     },
     close,
     isOpen: () => isOpen,

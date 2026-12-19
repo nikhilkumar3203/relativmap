@@ -173,7 +173,9 @@ export function mountTimeflowView(
   let workerReady = false;
   let workerBusy = false;
   let workerReqId = 0;
+  let minExpectedWorkerReqId = 0;
   let simGeneration = 0;
+  const searchBlobCache = new Map();
   let lastStepStats = { substepsUsed: 0, requestedDeltaSim_s: 0, actualAdvanced_s: 0, achievedRatio: 1, throttled: false };
   let lastWorkerStepThrottled = false;
 
@@ -756,8 +758,8 @@ export function mountTimeflowView(
     }
     const dir = accumulator.getState().direction < 0 ? -1 : 1;
     let baseHor = 1.2 * 365.25 * 86400;
-    if (nbodyPresetId === 'earth-moon' || nbodyPresetId === 'galilean-124') baseHor = 28 * 86400;
-    else if (nbodyPresetId === 'jupiter-saturn-52' || nbodyPresetId === 'trojans-l4l5') baseHor = 12 * 365.25 * 86400;
+    if (nbodyPresetId === 'galilean-resonance' || nbodyPresetId === 'earth-moon' || nbodyPresetId === 'galilean-124') baseHor = 28 * 86400;
+    else if (nbodyPresetId === 'giant-planets-5-2' || nbodyPresetId === 'jupiter-saturn-52' || nbodyPresetId === 'trojans-l4l5') baseHor = 12 * 365.25 * 86400;
     const res = nbody.predictTrajectories(activeSim, {
       horizon_s: dir * baseHor,
       samples: 40,
@@ -1151,7 +1153,8 @@ export function mountTimeflowView(
     pendingRestoreSession = null;
     nbodyPresetId = sc.presetId || 'inner-solar-1pn';
     simMode = 'sandbox';
-    initNBodySystem(nbodyPresetId, { applyHints: false });
+    // Build initial activeSim without starting Worker yet so Worker INIT receives the already-mutated simMirror
+    initNBodySystem(nbodyPresetId, { applyHints: false, syncWorker: false });
     if (sc.targetId && activeSim) selectedId = sc.targetId;
     if (sc.mutation?.spawnRogue) {
       rogueCounter += 1;
@@ -1167,35 +1170,20 @@ export function mountTimeflowView(
         rVec: [rDist * Math.cos(1.1), rDist * Math.sin(1.1), 0.12 * rDist],
         vVec: [-vCirc * Math.sin(1.1), vCirc * Math.cos(1.1), -1200],
       };
-      if (worker && workerReady) {
-        worker.postMessage({ type: 'SPAWN', reqId: ++workerReqId, generation: simGeneration, body: rogue, frameOrigin });
-      } else {
-        nbody.addHypotheticalBody(activeSim, rogue);
-      }
+      nbody.addHypotheticalBody(activeSim, rogue);
       selectedId = rogue.id;
     } else if (activeSim && (sc.mutation?.massMult || sc.mutation?.speedMult)) {
-      if (worker && workerReady) {
-        worker.postMessage({
-          type: 'MUTATE',
-          reqId: ++workerReqId,
-          generation: simGeneration,
-          bodyId: selectedId,
-          massMult: sc.mutation.massMult,
-          speedMult: sc.mutation.speedMult,
-          frameOrigin,
-        });
-      } else {
-        nbody.mutateBodyState(activeSim, selectedId, {
-          massMult: sc.mutation.massMult ?? null,
-          speedMult: sc.mutation.speedMult ?? null,
-        });
-      }
+      nbody.mutateBodyState(activeSim, selectedId, {
+        massMult: sc.mutation.massMult ?? null,
+        speedMult: sc.mutation.speedMult ?? null,
+      });
     }
     if (activeSim) {
       activeSim.isHypothetical = true;
       latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
       showPredictedArc = true;
       recomputePredictedArcs();
+      startOrSyncWorker();
     }
     followSelected = false;
     focusCameraSmoothly('solar-overview', { focusId: 'sun', zoomLevel: 'overview' });
@@ -1372,6 +1360,9 @@ export function mountTimeflowView(
           if (msg.generation !== undefined && msg.generation !== simGeneration) {
             return; // Drop stale packet from prior reset/mode generation
           }
+          if (typeof msg.reqId === 'number' && msg.reqId < minExpectedWorkerReqId) {
+            return; // Drop superseded in-flight step packet from before an explicit mutation/spawn
+          }
           if (msg.type === 'SNAPSHOT' && msg.snap?.value) {
             workerBusy = false;
             workerReady = true;
@@ -1414,10 +1405,12 @@ export function mountTimeflowView(
         };
       }
       simGeneration += 1;
+      const initReqId = ++workerReqId;
+      minExpectedWorkerReqId = initReqId;
       const mirror = nbody.exportStateMirror(activeSim);
       worker.postMessage({
         type: 'INIT',
-        reqId: ++workerReqId,
+        reqId: initReqId,
         generation: simGeneration,
         constants: {
           G: { value: constants.G.value },
@@ -1443,7 +1436,7 @@ export function mountTimeflowView(
     }
   }
 
-  function initNBodySystem(presetId = nbodyPresetId, { applyHints = false } = {}) {
+  function initNBodySystem(presetId = nbodyPresetId, { applyHints = false, syncWorker = true } = {}) {
     nbodyPresetId = presetId;
     const presetMeta = nbody.presets.find((p) => p.id === presetId) ?? nbody.presets[0];
     const splitEp = clock.getSnapshot().tdbSplit;
@@ -1478,7 +1471,7 @@ export function mountTimeflowView(
     nbodyPresetEl.value = nbodyPresetId;
     nbodyIntegratorEl.value = integrator;
     recomputePredictedArcs();
-    startOrSyncWorker();
+    if (syncWorker) startOrSyncWorker();
     populateSelectors();
   }
 
@@ -1603,9 +1596,12 @@ export function mountTimeflowView(
       favouriteIds,
       byIdMap,
       getSearchBlob: (id) => {
+        if (searchBlobCache.has(id)) return searchBlobCache.get(id);
         if (!engine.timeflowProfiles?.hasProfile?.(id)) return '';
         const pr = engine.timeflowProfiles.buildObjectProfile(id, { simMode }).value;
-        return `${pr.overview.classification} ${pr.overview.summary} ${pr.discoveryExploration.explorationMissions.join(' ')}`;
+        const blob = `${pr.overview.classification} ${pr.overview.summary} ${pr.discoveryExploration.explorationMissions.join(' ')}`;
+        searchBlobCache.set(id, blob);
+        return blob;
       },
     });
     const dropdownList = matched.some((b) => b.id === selectedId)
@@ -2818,12 +2814,14 @@ export function mountTimeflowView(
     if (!activeSim) initNBodySystem(nbodyPresetId);
     try {
       trailBuffer.clear();
+      // Keep main-thread activeSim synchronized immediately so UI, predictions & selection never lag Worker packets
+      nbody.mutateBodyState(activeSim, selectedId, { massMult, speedMult });
+      latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
+      recomputePredictedArcs();
       if (worker && workerReady) {
-        worker.postMessage({ type: 'MUTATE', reqId: ++workerReqId, generation: simGeneration, bodyId: selectedId, massMult, speedMult, frameOrigin });
-      } else {
-        nbody.mutateBodyState(activeSim, selectedId, { massMult, speedMult });
-        latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
-        recomputePredictedArcs();
+        const mutReqId = ++workerReqId;
+        minExpectedWorkerReqId = mutReqId;
+        worker.postMessage({ type: 'MUTATE', reqId: mutReqId, generation: simGeneration, bodyId: selectedId, massMult, speedMult, frameOrigin });
       }
       renderSnapshot(true);
       toast(`Sandbox (${selectedId}): ${label}`);
@@ -2855,13 +2853,14 @@ export function mountTimeflowView(
         vVec: [-vCirc * Math.sin(angle), vCirc * Math.cos(angle), -1200],
       };
       trailBuffer.clear();
+      nbody.addHypotheticalBody(activeSim, rogueBody);
       selectedId = rogueBody.id;
+      latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
+      recomputePredictedArcs();
       if (worker && workerReady) {
-        worker.postMessage({ type: 'SPAWN', reqId: ++workerReqId, generation: simGeneration, body: rogueBody, frameOrigin });
-      } else {
-        nbody.addHypotheticalBody(activeSim, rogueBody);
-        latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
-        recomputePredictedArcs();
+        const spawnReqId = ++workerReqId;
+        minExpectedWorkerReqId = spawnReqId;
+        worker.postMessage({ type: 'SPAWN', reqId: spawnReqId, generation: simGeneration, body: rogueBody, frameOrigin });
       }
       populateSelectors();
       renderSnapshot(true);
@@ -3486,6 +3485,27 @@ export function mountTimeflowView(
     },
     isTrackingObject: () => followSelected,
     getFavourites: () => Array.from(favouriteIds),
+    async refreshExternalData() {
+      favouriteIds.clear();
+      for (const id of readFavourites()) favouriteIds.add(id);
+      if (runsStore?.listTimeflowBookmarks) {
+        const bms = await runsStore.listTimeflowBookmarks().catch(() => []);
+        const bmMap = new Map([...bms, ...savedBookmarks].map((x) => [x.id, x]));
+        savedBookmarks = Array.from(bmMap.values());
+      }
+      if (runsStore?.listTimeflowPacks) {
+        const packs = await runsStore.listTimeflowPacks().catch(() => []);
+        const pkMap = new Map([...packs, ...savedPacks].map((x) => [x.packId, x]));
+        savedPacks = Array.from(pkMap.values());
+        for (const p of savedPacks) {
+          for (const bodyDef of p.bodies ?? []) {
+            if (bodyDef?.id) ephemeris.registerCustomBody(bodyDef);
+          }
+        }
+      }
+      populateSelectors();
+      renderSnapshot(false);
+    },
     toggleFavourite: (id = selectedId) => {
       if (!id) return false;
       if (favouriteIds.has(id)) favouriteIds.delete(id);
