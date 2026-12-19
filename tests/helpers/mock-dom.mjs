@@ -430,6 +430,7 @@ export function loadOfflineGeoGlobals(rootDir) {
 }
 
 export function createMockDocument() {
+  const listeners = new Map();
   const doc = {
     body: null,
     createElement: (tag) => new MockElement(tag, doc),
@@ -441,6 +442,30 @@ export function createMockDocument() {
     },
     querySelectorAll(sel) {
       return this.body.querySelectorAll(sel);
+    },
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      const arr = listeners.get(type);
+      if (!arr) return;
+      const idx = arr.indexOf(fn);
+      if (idx >= 0) arr.splice(idx, 1);
+    },
+    dispatchEvent(event) {
+      const evt = {
+        type: event?.type ?? event,
+        defaultPrevented: false,
+        preventDefault() {
+          this.defaultPrevented = true;
+        },
+        ...event,
+      };
+      for (const fn of [...(listeners.get(evt.type) ?? [])]) {
+        fn.call(doc, evt);
+      }
+      return !evt.defaultPrevented;
     },
   };
   doc.body = new MockElement('body', doc);

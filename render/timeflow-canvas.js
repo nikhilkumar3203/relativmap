@@ -13,7 +13,16 @@ const DEG2RAD = Math.PI / 180;
 export function createTimeflowRenderer(
   canvas,
   engine,
-  { onSelectBody = null, onDoubleTapBody = null, onCameraChange = null, onRenderFrame = null, hudOnly = false, starfield = null } = {},
+  {
+    onSelectBody = null,
+    onDoubleTapBody = null,
+    onLongPressBody = null,
+    onCanvasGestureStart = null,
+    onCameraChange = null,
+    onRenderFrame = null,
+    hudOnly = false,
+    starfield = null,
+  } = {},
 ) {
   const ctx = canvas.getContext('2d');
   const auM = engine.constants.AU.value;
@@ -30,7 +39,8 @@ export function createTimeflowRenderer(
   let showConstellations = false;
   let isolateOrbit = false;
   let showPredicted = true;
-  let activeFilter = 'all'; // 'all' | 'planet' | 'moon' | 'dwarf-planet' | 'asteroid' | 'comet' | 'spacecraft'
+  let activeFilter = 'all'; // 'all' | 'planet' | 'moon' | 'dwarf-planet' | 'asteroid' | 'comet' | 'spacecraft' | 'fav'
+  let favouriteIds = new Set();
   let simMode = 'ephemeris'; // 'ephemeris' | 'nbody' | 'sandbox'
   let isHypotheticalSim = false;
   let selectedId = 'earth';
@@ -101,6 +111,7 @@ export function createTimeflowRenderer(
       if (body.kind === 'planet') return true;
       return false;
     }
+    if (activeFilter === 'fav') return favouriteIds.has(body.id);
     // Hide small planetocentric moons at wide Solar System overview unless Local mode or explicitly filtered
     if (body.kind === 'moon' && activeFilter !== 'moon') {
       if (camera.state.distance > 0.25) return false;
@@ -147,36 +158,48 @@ export function createTimeflowRenderer(
     const cn = Math.cos(node);
     const sn = Math.sin(node);
 
-    // Match scale ratio used for visual disk so rings proportionally wrap Saturn
+    // Match scale ratio used for visual disk so rings proportionally wrap Saturn/Uranus
     const baseRadiusAU = body.radius_m / auM;
     const visRatio = Math.max(1, bodyScalePx / Math.max(1e-12, baseRadiusAU * proj.scale));
-    const rInAU = (body.ringInnerRadius_m / auM) * (camera.state.scaleMode === 'physical' ? 1 : visRatio);
-    const rOutAU = (body.ringOuterRadius_m / auM) * (camera.state.scaleMode === 'physical' ? 1 : visRatio);
-    const midAU = 0.5 * (rInAU + rOutAU);
+    const scaleFactor = camera.state.scaleMode === 'physical' ? 1 : visRatio;
+    const rInAU = (body.ringInnerRadius_m / auM) * scaleFactor;
+    const rOutAU = (body.ringOuterRadius_m / auM) * scaleFactor;
+    const bands = [
+      { rAU: rInAU + (rOutAU - rInAU) * 0.25, alpha: body.id === 'uranus' ? 0.28 : 0.45, widthMul: 0.40 },
+      { rAU: rInAU + (rOutAU - rInAU) * 0.72, alpha: body.id === 'uranus' ? 0.36 : 0.62, widthMul: 0.45 },
+    ];
 
-    const pts = [];
-    for (let k = 0; k <= 36; k += 1) {
-      const a = (k / 36) * Math.PI * 2;
-      const lx = midAU * Math.cos(a);
-      const ly = midAU * Math.sin(a);
-      const x1 = lx;
-      const y1 = ci * ly;
-      const z1 = si * ly;
-      const rx = cn * x1 - sn * y1;
-      const ry = sn * x1 + cn * y1;
-      const rz = z1;
-      const p = camera.projectPoint([centerScenePos[0] + rx, centerScenePos[1] + ry, centerScenePos[2] + rz], width, height, basis);
-      if (p.visible) pts.push(p);
+    for (const band of bands) {
+      ctx.save();
+      ctx.strokeStyle = body.id === 'uranus' ? `rgba(128, 216, 230, ${band.alpha})` : `rgba(234, 214, 184, ${band.alpha})`;
+      ctx.lineWidth = Math.max(1.5, Math.min(22, (rOutAU - rInAU) * proj.scale * band.widthMul));
+      ctx.beginPath();
+      let penDown = false;
+      for (let k = 0; k <= 64; k += 1) {
+        const a = (k / 64) * Math.PI * 2;
+        const lx = band.rAU * Math.cos(a);
+        const ly = band.rAU * Math.sin(a);
+        const x1 = lx;
+        const y1 = ci * ly;
+        const z1 = si * ly;
+        const rx = cn * x1 - sn * y1;
+        const ry = sn * x1 + cn * y1;
+        const rz = z1;
+        const p = camera.projectPoint([centerScenePos[0] + rx, centerScenePos[1] + ry, centerScenePos[2] + rz], width, height, basis);
+        if (!p.visible || p.x < -width * 1.5 || p.x > width * 2.5 || p.y < -height * 1.5 || p.y > height * 2.5) {
+          penDown = false;
+          continue;
+        }
+        if (!penDown) {
+          ctx.moveTo(p.x, p.y);
+          penDown = true;
+        } else {
+          ctx.lineTo(p.x, p.y);
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
     }
-    if (pts.length < 12) return;
-    ctx.save();
-    ctx.strokeStyle = 'rgba(234, 214, 184, 0.55)';
-    ctx.lineWidth = Math.max(1.5, Math.min(5, (rOutAU - rInAU) * proj.scale));
-    ctx.beginPath();
-    ctx.moveTo(pts[0].x, pts[0].y);
-    for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i].x, pts[i].y);
-    ctx.stroke();
-    ctx.restore();
   }
 
   function draw() {
@@ -402,37 +425,67 @@ export function createTimeflowRenderer(
 
     // Project bodies + sort back-to-front by camera depth
     const renderItems = [];
-    const maxGlobePx = Math.max(28, Math.min(width, height) * 0.34);
+    const maxGlobePx = Math.max(36, Math.min(width, height) * 0.46);
+    const sunWorld = snapshot.bodies.sun?.rVec ?? [0, 0, 0];
+    const sunWorldAU = [sunWorld[0] / auM, sunWorld[1] / auM, sunWorld[2] / auM];
+
     for (const body of catalog) {
       const st = snapshot.bodies[body.id];
       if (!st || !isBodyVisibleByFilter(body)) continue;
       const worldAU = [st.rVec[0] / auM, st.rVec[1] / auM, st.rVec[2] / auM];
       const scenePos = camera.mapBodyScenePos(worldAU, focusPosAU, body, focusMeta);
-      const proj = camera.projectPoint(scenePos, width, height, basis);
-      if (!proj.visible) continue;
+      const extRadiusAU = Math.max((body.ringOuterRadius_m ?? body.radius_m) / auM, body.kind === 'comet' ? Math.max(body.radius_m * 4.5, 18000) / auM : 0);
+      const proj = camera.projectSphereBounds(scenePos, Math.max(extRadiusAU * 1.15, 0.0005), width, height, basis);
+      if (!proj.renderVisible) continue;
+
+      // Physical heliocentric sunlight vector from body -> Sun (strictly camera-independent)
+      const slx = sunWorld[0] - st.rVec[0];
+      const sly = sunWorld[1] - st.rVec[1];
+      const slz = sunWorld[2] - st.rVec[2];
+      const sunDist_m = Math.hypot(slx, sly, slz);
+      const lightDir = sunDist_m > 1 ? [slx / sunDist_m, sly / sunDist_m, slz / sunDist_m] : [1, 0, 0];
+      const helioDist_AU = sunDist_m / auM;
+
+      let velDir = [0, 1, 0];
+      if (st.vVec) {
+        const vm = Math.hypot(st.vVec[0], st.vVec[1], st.vVec[2]);
+        if (vm > 1e-6) velDir = [st.vVec[0] / vm, st.vVec[1] / vm, st.vVec[2] / vm];
+      }
 
       let drawR = 3.5;
       const truePx = (body.radius_m / auM) * proj.scale;
+      const isFocusedOrNear =
+        camera.state.scaleMode === 'local' ||
+        body.id === camera.state.focusId ||
+        truePx >= 3.2;
+
       if (camera.state.scaleMode === 'physical') {
         drawR = Math.max(1.2, Math.min(maxGlobePx, truePx));
       } else if (body.id === 'sun') {
-        drawR = camera.state.scaleMode === 'local' && camera.state.focusId !== 'sun' ? 6 : Math.max(9, Math.min(maxGlobePx, truePx * 1.4));
+        const sunFloor = camera.state.scaleMode === 'local' && camera.state.focusId !== 'sun' ? 6 : 9;
+        drawR = camera.state.scaleMode === 'local' && camera.state.focusId !== 'sun'
+          ? 6
+          : Math.max(sunFloor, Math.min(maxGlobePx, truePx * (camera.state.scaleMode === 'local' ? 1.0 : 1.35)));
       } else if (body.kind === 'planet') {
-        const logPx = 3.5 + Math.log10(Math.max(1, body.radius_m / 2.4e6)) * 4.5;
-        drawR = camera.state.scaleMode === 'local' ? Math.max(5.5, Math.min(maxGlobePx, truePx > 4 ? truePx : logPx)) : Math.max(4.0, Math.min(11.5, logPx));
+        const logPx = Math.max(4.0, Math.min(11.5, 3.5 + Math.log10(Math.max(1, body.radius_m / 2.4e6)) * 4.5));
+        drawR = isFocusedOrNear ? Math.max(logPx * 0.7, Math.min(maxGlobePx, truePx > logPx * 0.5 ? truePx : logPx)) : logPx;
       } else if (body.kind === 'moon' || body.kind === 'dwarf-planet') {
-        drawR = camera.state.scaleMode === 'local' ? Math.max(3.5, Math.min(maxGlobePx * 0.7, truePx > 3.5 ? truePx : 4.2)) : Math.max(3.0, Math.min(6.5, truePx > 3 ? truePx : 3.4));
+        const floorPx = camera.state.scaleMode === 'local' ? 4.2 : 3.4;
+        drawR = isFocusedOrNear ? Math.max(3.5, Math.min(maxGlobePx * 0.9, truePx > 3.5 ? truePx : floorPx)) : Math.max(3.0, Math.min(6.5, truePx > 3 ? truePx : floorPx));
+      } else if (body.kind === 'comet') {
+        drawR = isFocusedOrNear ? Math.max(3.5, Math.min(maxGlobePx * 0.85, truePx)) : 3.6;
       } else {
-        drawR = 3.2;
+        const craftBoundPx = body.isArtificial ? (Math.max(body.radius_m, 10.5) / auM) * proj.scale : truePx;
+        drawR = isFocusedOrNear ? Math.max(3.4, Math.min(maxGlobePx * 0.85, craftBoundPx)) : 3.2;
       }
 
-      renderItems.push({ body, st, scenePos, proj, drawR, truePx });
+      renderItems.push({ body, st, scenePos, proj, drawR, truePx, lightDir, velDir, helioDist_AU });
     }
 
     renderItems.sort((a, b) => b.proj.depth - a.proj.depth);
     lastProjected = renderItems;
     const sunItem = renderItems.find((x) => x.body.id === 'sun');
-    lastSceneProjection = { width, height, basis, focalPx, focusPosAU, renderItems, sunItem, chaosProfile };
+    lastSceneProjection = { width, height, basis, focalPx, focusPosAU, sunWorldAU, renderItems, sunItem, chaosProfile };
     onRenderFrame?.(lastSceneProjection);
 
     // Optional reference light-time comparison beam between referenceId and selectedId
@@ -483,31 +536,94 @@ export function createTimeflowRenderer(
     }
 
     for (const item of renderItems) {
-      const { body, scenePos, proj, drawR, truePx } = item;
+      const { body, scenePos, proj, drawR, truePx, lightDir, velDir, helioDist_AU } = item;
       const isSel = body.id === selectedId;
       const isFocus = body.id === camera.state.focusId;
 
-      if (!hudOverlayMode && body.ringOuterRadius_m && camera.state.scaleMode !== 'physical') {
+      if (!hudOverlayMode && body.ringOuterRadius_m && (camera.state.scaleMode !== 'physical' || truePx >= 4)) {
         drawPlanetRings(body, scenePos, drawR, proj, focusPosAU, focusMeta, basis);
       }
 
-      if (body.isArtificial) {
-        // Distinct diamond + solar wing glyph for spacecraft (always crisp 2D vector even over WebGL)
-        const s = 4.5;
+      // Guard 2D sphere drawing cleanly when planet center is clipped off behind lens (while keeping WebGL rings intact)
+      if (!proj.visible) continue;
+
+      // Project anti-sunward Comet Ion & Dust tails in both WebGL HUD and Canvas 2D fallback
+      if (body.kind === 'comet' && helioDist_AU < 6.5) {
+        const activity = Math.max(0.08, Math.min(1.0, Math.pow(1.0 / Math.max(0.35, helioDist_AU), 1.25)));
+        const tailLenPx = Math.max(14, Math.min(110, Math.max(drawR * 3.8, 22) * activity));
+        const ionDirCamX = -(lightDir[0] * basis.right[0] + lightDir[1] * basis.right[1] + lightDir[2] * basis.right[2]);
+        const ionDirCamY = lightDir[0] * basis.up[0] + lightDir[1] * basis.up[1] + lightDir[2] * basis.up[2];
+        const ionNorm = Math.hypot(ionDirCamX, ionDirCamY) || 1;
+        const ix = ionDirCamX / ionNorm;
+        const iy = ionDirCamY / ionNorm;
+
+        const dust3D = [
+          -lightDir[0] * 0.85 - velDir[0] * 0.35,
+          -lightDir[1] * 0.85 - velDir[1] * 0.35,
+          -lightDir[2] * 0.85 - velDir[2] * 0.35,
+        ];
+        const dxCam = dust3D[0] * basis.right[0] + dust3D[1] * basis.right[1] + dust3D[2] * basis.right[2];
+        const dyCam = -(dust3D[0] * basis.up[0] + dust3D[1] * basis.up[1] + dust3D[2] * basis.up[2]);
+        const dNorm = Math.hypot(dxCam, dyCam) || 1;
+        const dx = dxCam / dNorm;
+        const dy = dyCam / dNorm;
+
+        ctx.save();
+        if (!hudOverlayMode) {
+          const comaGrad = ctx.createRadialGradient(proj.x, proj.y, drawR * 0.3, proj.x, proj.y, Math.max(8, drawR * 2.1));
+          comaGrad.addColorStop(0, `rgba(103, 232, 249, ${(0.45 * activity).toFixed(2)})`);
+          comaGrad.addColorStop(1, 'rgba(103, 232, 249, 0)');
+          ctx.fillStyle = comaGrad;
+          ctx.beginPath();
+          ctx.arc(proj.x, proj.y, Math.max(8, drawR * 2.1), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Straight blue Ion tail (strictly anti-sunward)
+        const ionGrad = ctx.createLinearGradient(proj.x, proj.y, proj.x + ix * tailLenPx, proj.y + iy * tailLenPx);
+        ionGrad.addColorStop(0, `rgba(56, 189, 248, ${(0.55 * activity).toFixed(2)})`);
+        ionGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.strokeStyle = ionGrad;
+        ctx.lineWidth = Math.max(2, Math.min(8, drawR * 0.45));
+        ctx.beginPath();
+        ctx.moveTo(proj.x, proj.y);
+        ctx.lineTo(proj.x + ix * tailLenPx, proj.y + iy * tailLenPx);
+        ctx.stroke();
+
+        // Swept golden Dust tail (radiation pressure + orbital velocity lag)
+        const dustGrad = ctx.createLinearGradient(proj.x, proj.y, proj.x + dx * tailLenPx * 0.78, proj.y + dy * tailLenPx * 0.78);
+        dustGrad.addColorStop(0, `rgba(253, 230, 138, ${(0.44 * activity).toFixed(2)})`);
+        dustGrad.addColorStop(1, 'rgba(253, 230, 138, 0)');
+        ctx.strokeStyle = dustGrad;
+        ctx.lineWidth = Math.max(2.5, Math.min(11, drawR * 0.7));
+        ctx.beginPath();
+        ctx.moveTo(proj.x, proj.y);
+        ctx.lineTo(proj.x + dx * tailLenPx * 0.78, proj.y + dy * tailLenPx * 0.78);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (body.isArtificial && (!hudOverlayMode || drawR < 7)) {
+        // Distinct scaled diamond + solar wing glyph for spacecraft (always sharp; scales smoothly in 2D HUD)
+        const s = Math.max(4.5, Math.min(maxGlobePx * 0.55, drawR * 0.62));
         ctx.save();
         ctx.translate(proj.x, proj.y);
         ctx.strokeStyle = body.colorHex;
         ctx.fillStyle = body.colorHex;
-        ctx.lineWidth = 1.4;
+        ctx.lineWidth = Math.max(1.4, Math.min(3.0, s * 0.14));
         ctx.beginPath();
-        ctx.moveTo(-s * 1.6, 0);
-        ctx.lineTo(s * 1.6, 0);
+        ctx.moveTo(-s * 1.65, 0);
+        ctx.lineTo(s * 1.65, 0);
         ctx.stroke();
+        if (s > 10) {
+          ctx.strokeRect(-s * 1.65, -s * 0.36, s * 0.9, s * 0.72);
+          ctx.strokeRect(s * 0.75, -s * 0.36, s * 0.9, s * 0.72);
+        }
         ctx.beginPath();
         ctx.moveTo(0, -s);
-        ctx.lineTo(s, 0);
+        ctx.lineTo(s * 0.55, 0);
         ctx.lineTo(0, s);
-        ctx.lineTo(-s, 0);
+        ctx.lineTo(-s * 0.55, 0);
         ctx.closePath();
         ctx.fill();
         ctx.restore();
@@ -524,26 +640,41 @@ export function createTimeflowRenderer(
           ctx.arc(proj.x, proj.y, rgbPx * 2.1, 0, Math.PI * 2);
           ctx.fill();
         } else {
-          // Illuminated 3D sphere shading facing projected Sun direction
-          let lx = -drawR * 0.35;
-          let ly = -drawR * 0.35;
-          if (sunItem) {
-            const dx = sunItem.proj.x - proj.x;
-            const dy = sunItem.proj.y - proj.y;
-            const d = Math.hypot(dx, dy);
-            if (d > 1) {
-              lx = (dx / d) * drawR * 0.45;
-              ly = (dy / d) * drawR * 0.45;
-            }
-          }
-          const grad = ctx.createRadialGradient(proj.x + lx, proj.y + ly, Math.max(0.5, drawR * 0.12), proj.x, proj.y, drawR);
+          // Camera-independent physical 3D illumination projected from authoritative Ecliptic Sun vector
+          const lxCam = lightDir[0] * basis.right[0] + lightDir[1] * basis.right[1] + lightDir[2] * basis.right[2];
+          const lyCam = lightDir[0] * basis.up[0] + lightDir[1] * basis.up[1] + lightDir[2] * basis.up[2];
+          const lzCam = lightDir[0] * basis.forward[0] + lightDir[1] * basis.forward[1] + lightDir[2] * basis.forward[2];
+          // lzCam < 0 => Sun is BEHIND the camera => viewer looks onto the SUNLIT DAY side!
+          const sunBehindCamera = lzCam < 0;
+          const hx = lxCam * drawR * (sunBehindCamera ? 0.35 : 0.72);
+          const hy = -lyCam * drawR * (sunBehindCamera ? 0.35 : 0.72);
+          const innerR = sunBehindCamera ? Math.max(1, drawR * (0.28 + 0.52 * (-lzCam))) : Math.max(0.5, drawR * 0.12);
+
+          const grad = ctx.createRadialGradient(proj.x + hx, proj.y + hy, innerR, proj.x, proj.y, drawR);
           grad.addColorStop(0, '#FFFFFF');
-          grad.addColorStop(0.35, body.colorHex);
-          grad.addColorStop(1, '#111827');
+          grad.addColorStop(sunBehindCamera ? 0.78 : 0.32, body.colorHex);
+          grad.addColorStop(1, sunBehindCamera ? body.colorHex : '#0D1321');
           ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(proj.x, proj.y, drawR, 0, Math.PI * 2);
-          ctx.fill();
+
+          if (body.kind === 'asteroid' && drawR >= 7) {
+            // Irregular faceted silhouette for rocky minor bodies in close-up
+            ctx.beginPath();
+            const nVerts = 14;
+            for (let v = 0; v <= nVerts; v += 1) {
+              const ang = (v / nVerts) * Math.PI * 2;
+              const jag = 0.84 + 0.18 * Math.sin(ang * 3 + body.id.length) + 0.08 * Math.cos(ang * 5);
+              const px = proj.x + Math.cos(ang) * drawR * jag * (body.id === 'eros' ? 1.28 : 1.0);
+              const py = proj.y + Math.sin(ang) * drawR * jag * (body.id === 'eros' ? 0.72 : 0.92);
+              if (v === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.fill();
+          } else {
+            ctx.beginPath();
+            ctx.arc(proj.x, proj.y, drawR, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
       } else if (body.id === 'sun') {
         // Subtle outer solar corona glow wrapping cleanly around WebGL granulated photosphere without tinting the disk center
@@ -559,20 +690,42 @@ export function createTimeflowRenderer(
         ctx.fill();
       }
 
-      // In True 1:1 Scale mode, draw calibrated reticle around sub-pixel targets so location stays clear without fake disk scaling
-      if (!body.isArtificial && camera.state.scaleMode === 'physical' && truePx < 1.8) {
-        ctx.strokeStyle = `${body.colorHex}88`;
-        ctx.lineWidth = 1;
+      // Sub-pixel / small-object calibrated reticle so tiny moons, NEAs, comets & True 1:1 bodies stay discoverable
+      const isFav = favouriteIds.has(body.id);
+      if ((camera.state.scaleMode === 'physical' && truePx < 2.2) || (!body.isArtificial && drawR <= 4.0 && (isSel || isFav || body.kind === 'comet' || body.kind === 'dwarf-planet'))) {
+        const retR = Math.max(5.5, drawR + 3.0);
+        ctx.save();
+        ctx.strokeStyle = isFav ? 'rgba(250, 204, 21, 0.78)' : `${body.colorHex || '#38BDF8'}99`;
+        ctx.lineWidth = isFav ? 1.2 : 1;
         ctx.beginPath();
-        ctx.arc(proj.x, proj.y, 5.5, 0, Math.PI * 2);
+        ctx.arc(proj.x, proj.y, retR, 0, Math.PI * 2);
+        ctx.moveTo(proj.x - retR - 3, proj.y);
+        ctx.lineTo(proj.x - retR + 1.5, proj.y);
+        ctx.moveTo(proj.x + retR - 1.5, proj.y);
+        ctx.lineTo(proj.x + retR + 3, proj.y);
+        ctx.moveTo(proj.x, proj.y - retR - 3);
+        ctx.lineTo(proj.x, proj.y - retR + 1.5);
+        ctx.moveTo(proj.x, proj.y + retR - 1.5);
+        ctx.lineTo(proj.x, proj.y + retR + 3);
         ctx.stroke();
+        ctx.restore();
+      } else if (isFav && !isSel) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([2, 2]);
+        ctx.beginPath();
+        ctx.arc(proj.x, proj.y, drawR + 4.5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
       }
 
       if (isSel || isFocus) {
+        const ringR = Math.max(7.5, drawR + 5.5);
         ctx.strokeStyle = isSel ? '#2DD4BF' : '#F59E0B';
         ctx.lineWidth = isSel ? 1.7 : 1.1;
         ctx.beginPath();
-        ctx.arc(proj.x, proj.y, drawR + 5.5, 0, Math.PI * 2);
+        ctx.arc(proj.x, proj.y, ringR, 0, Math.PI * 2);
         ctx.stroke();
       }
     }
@@ -582,6 +735,7 @@ export function createTimeflowRenderer(
     if (showLabels) {
       const labelCandidates = [];
       for (const item of renderItems) {
+        if (!item.proj.visible) continue;
         const { body, proj, drawR } = item;
         const isSel = body.id === selectedId;
         const isFocus = body.id === camera.state.focusId;
@@ -641,7 +795,7 @@ export function createTimeflowRenderer(
     }
   }
 
-  // Unified Pointer & Two-Finger Touch Gestures (Rotate, Pinch Zoom, Pan, Single Tap Pick & Double-Tap Focus)
+  // Unified Pointer & Two-Finger Touch Gestures (Rotate, Pinch Zoom, Pan, Tap Pick, Double-Tap Focus & 450ms Long-Press Context Menu)
   const activePointers = new Map();
   let gesture = null;
   let movedPx = 0;
@@ -649,47 +803,108 @@ export function createTimeflowRenderer(
   let tapStartY = 0;
   let lastTapMs = 0;
   let lastTapId = null;
+  let longPressTimer = null;
+  let longPressFired = false;
+  const LONG_PRESS_MS = 450;
 
-  function findHitBodyId(clientX, clientY) {
+  function cancelLongPress() {
+    if (longPressTimer !== null) {
+      clearTimeout(longPressTimer);
+      longPressTimer = null;
+    }
+  }
+
+  function findHitBodyCandidates(clientX, clientY, { radiusPx = 32, maxCandidates = 6 } = {}) {
     const rect = canvas.getBoundingClientRect();
     const px = clientX - rect.left;
     const py = clientY - rect.top;
-    let bestId = null;
-    let bestD = 28; // generous touch hit target >= 56px diameter
+    const hits = [];
     for (const item of lastProjected) {
-      const d = Math.hypot(item.proj.x - px, item.proj.y - py);
-      if (d < bestD) {
-        bestD = d;
-        bestId = item.body.id;
+      if (!item.proj.visible) continue;
+      const distPx = Math.hypot(item.proj.x - px, item.proj.y - py);
+      const effectiveRadius = Math.max(radiusPx, (item.drawR || 0) + 12);
+      if (distPx <= effectiveRadius) {
+        const edgeDist = Math.max(0, distPx - Math.min(item.drawR || 0, 28) * 0.45);
+        hits.push({
+          id: item.body.id,
+          name: item.body.name,
+          kind: item.body.kind,
+          colorHex: item.body.colorHex,
+          distPx,
+          edgeDist,
+          drawR: item.drawR || 0,
+          depth: item.proj.depth ?? 0,
+          x: item.proj.x,
+          y: item.proj.y,
+        });
       }
     }
-    return bestId;
+    hits.sort((a, b) => a.edgeDist - b.edgeDist || a.distPx - b.distPx || a.depth - b.depth);
+    return hits.slice(0, Math.max(1, maxCandidates));
+  }
+
+  function findHitBodyId(clientX, clientY) {
+    return findHitBodyCandidates(clientX, clientY, { radiusPx: 28, maxCandidates: 1 })[0]?.id ?? null;
+  }
+
+  function emitInspectMenuAt(clientX, clientY, triggerType = 'longpress') {
+    const candidates = findHitBodyCandidates(clientX, clientY, { radiusPx: 36, maxCandidates: 6 });
+    if (candidates.length === 0) return null;
+    const rect = canvas.getBoundingClientRect();
+    const payload = {
+      bodyId: candidates[0].id,
+      candidates,
+      clientX,
+      clientY,
+      x: clientX - rect.left,
+      y: clientY - rect.top,
+      width: rect.width || width,
+      height: rect.height || height,
+      rect,
+      triggerType,
+    };
+    if (triggerType === 'longpress') longPressFired = true;
+    onLongPressBody?.(payload);
+    return payload;
   }
 
   function handleTap(clientX, clientY) {
-    const bestId = findHitBodyId(clientX, clientY);
+    const candidates = findHitBodyCandidates(clientX, clientY, { radiusPx: 30, maxCandidates: 6 });
+    const bestId = candidates[0]?.id ?? null;
     if (!bestId) return;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (lastTapId === bestId && now - lastTapMs <= 340 && onDoubleTapBody) {
       lastTapId = null;
       lastTapMs = 0;
-      onDoubleTapBody(bestId);
+      onDoubleTapBody(bestId, candidates);
       return;
     }
     lastTapId = bestId;
     lastTapMs = now;
-    onSelectBody?.(bestId);
+    onSelectBody?.(bestId, candidates);
   }
 
-  canvas.addEventListener('pointerdown', (e) => {
+  const onPointerDown = (e) => {
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     canvas.setPointerCapture?.(e.pointerId);
+    onCanvasGestureStart?.({ type: 'pointerdown', clientX: e.clientX, clientY: e.clientY });
     if (activePointers.size === 1) {
       movedPx = 0;
+      longPressFired = false;
       tapStartX = e.clientX;
       tapStartY = e.clientY;
       gesture = { type: 'orbit', prevX: e.clientX, prevY: e.clientY };
+      cancelLongPress();
+      if (onLongPressBody && (e.button === undefined || e.button === 0)) {
+        longPressTimer = setTimeout(() => {
+          longPressTimer = null;
+          if (activePointers.size === 1 && gesture?.type === 'orbit' && movedPx < 9) {
+            emitInspectMenuAt(tapStartX, tapStartY, 'longpress');
+          }
+        }, LONG_PRESS_MS);
+      }
     } else if (activePointers.size === 2) {
+      cancelLongPress();
       const pts = Array.from(activePointers.values());
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
       const midX = 0.5 * (pts[0].x + pts[1].x);
@@ -697,33 +912,38 @@ export function createTimeflowRenderer(
       gesture = { type: 'pinch', prevDist: Math.max(8, dist), prevMidX: midX, prevMidY: midY };
       movedPx = 999; // prevent accidental tap select after pinch
     }
-  });
+  };
+  canvas.addEventListener('pointerdown', onPointerDown);
 
-  canvas.addEventListener('pointermove', (e) => {
+  const onPointerMove = (e) => {
     if (!activePointers.has(e.pointerId) || !gesture) return;
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
+    const sens = Math.max(0.35, Math.min(2.5, camera.state.sensitivity ?? 1.0));
     if (activePointers.size === 1 && gesture.type === 'orbit') {
       const dx = e.clientX - gesture.prevX;
       const dy = e.clientY - gesture.prevY;
       movedPx = Math.max(movedPx, Math.hypot(e.clientX - tapStartX, e.clientY - tapStartY));
+      if (movedPx >= 9) cancelLongPress();
       gesture.prevX = e.clientX;
       gesture.prevY = e.clientY;
       if (e.shiftKey) {
-        const span = camera.state.distance * 0.0025;
+        const span = camera.state.distance * 0.0025 * sens;
         camera.pan(-dx * span, dy * span);
       } else {
-        camera.orbit(-dx * 0.007, dy * 0.007);
+        camera.orbit(-dx * 0.007 * sens, dy * 0.007 * sens);
       }
       draw();
       onCameraChange?.(camera.state);
     } else if (activePointers.size >= 2 && gesture.type === 'pinch') {
+      cancelLongPress();
       const pts = Array.from(activePointers.values());
       const dist = Math.max(8, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
       const midX = 0.5 * (pts[0].x + pts[1].x);
       const midY = 0.5 * (pts[0].y + pts[1].y);
-      camera.zoomByFactor(gesture.prevDist / dist);
-      const span = camera.state.distance * 0.0022;
+      const zoomRatio = Math.pow(gesture.prevDist / dist, sens);
+      camera.zoomByFactor(zoomRatio);
+      const span = camera.state.distance * 0.0022 * sens;
       camera.pan(-(midX - gesture.prevMidX) * span, (midY - gesture.prevMidY) * span);
       gesture.prevDist = dist;
       gesture.prevMidX = midX;
@@ -731,12 +951,14 @@ export function createTimeflowRenderer(
       draw();
       onCameraChange?.(camera.state);
     }
-  });
+  };
+  canvas.addEventListener('pointermove', onPointerMove);
 
   const endPointer = (e) => {
+    cancelLongPress();
     const wasSingle = activePointers.size === 1;
     activePointers.delete(e.pointerId);
-    if (wasSingle && gesture?.type === 'orbit' && movedPx < 9 && e.type === 'pointerup') {
+    if (wasSingle && gesture?.type === 'orbit' && movedPx < 9 && e.type === 'pointerup' && !longPressFired) {
       handleTap(e.clientX, e.clientY);
     }
     if (activePointers.size === 0) gesture = null;
@@ -744,17 +966,24 @@ export function createTimeflowRenderer(
   canvas.addEventListener('pointerup', endPointer);
   canvas.addEventListener('pointercancel', endPointer);
 
-  canvas.addEventListener(
-    'wheel',
-    (e) => {
-      e.preventDefault();
-      const factor = e.deltaY > 0 ? 1.14 : 0.875;
-      camera.zoomByFactor(factor);
-      draw();
-      onCameraChange?.(camera.state);
-    },
-    { passive: false },
-  );
+  const onContextMenu = (e) => {
+    e.preventDefault?.();
+    cancelLongPress();
+    emitInspectMenuAt(e.clientX ?? tapStartX, e.clientY ?? tapStartY, 'contextmenu');
+  };
+  canvas.addEventListener('contextmenu', onContextMenu);
+
+  const onWheel = (e) => {
+    e.preventDefault();
+    cancelLongPress();
+    onCanvasGestureStart?.({ type: 'wheel' });
+    const sens = Math.max(0.35, Math.min(2.5, camera.state.sensitivity ?? 1.0));
+    const base = e.deltaY > 0 ? 1.14 : 0.875;
+    camera.zoomByFactor(Math.pow(base, sens));
+    draw();
+    onCameraChange?.(camera.state);
+  };
+  canvas.addEventListener('wheel', onWheel, { passive: false });
 
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => resize()) : null;
   if (ro && canvas.parentElement) ro.observe(canvas.parentElement);
@@ -791,6 +1020,7 @@ export function createTimeflowRenderer(
       isolateOrbit: nextIsolate,
       predicted: nextPredicted,
       filter,
+      favourites,
       select,
       ref,
       simMode: nextSimMode,
@@ -810,6 +1040,7 @@ export function createTimeflowRenderer(
       if (nextHudOnly !== undefined) hudOverlayMode = Boolean(nextHudOnly);
       if (constellations !== undefined) showConstellations = Boolean(constellations);
       if (filter !== undefined) activeFilter = filter;
+      if (favourites !== undefined) favouriteIds = new Set(Array.isArray(favourites) ? favourites : Array.from(favourites || []));
       if (select !== undefined) selectedId = select;
       if (ref !== undefined) referenceId = ref;
       if (nextSimMode !== undefined) simMode = nextSimMode;
@@ -820,10 +1051,20 @@ export function createTimeflowRenderer(
       draw();
     },
     getStarfield: () => sky,
+    getViewportSize: () => ({ width, height }),
     getSceneProjection: () => lastSceneProjection,
     getProjectedBodies: () => lastProjected,
     getPlacedLabels: () => lastPlacedLabels,
+    getHitCandidatesAt: (clientX, clientY, opts) => findHitBodyCandidates(clientX, clientY, opts),
+    inspectAtClientPoint: (clientX, clientY, triggerType = 'programmatic') => emitInspectMenuAt(clientX, clientY, triggerType),
     destroy() {
+      cancelLongPress();
+      canvas.removeEventListener?.('pointerdown', onPointerDown);
+      canvas.removeEventListener?.('pointermove', onPointerMove);
+      canvas.removeEventListener?.('pointerup', endPointer);
+      canvas.removeEventListener?.('pointercancel', endPointer);
+      canvas.removeEventListener?.('contextmenu', onContextMenu);
+      canvas.removeEventListener?.('wheel', onWheel);
       ro?.disconnect();
     },
   };

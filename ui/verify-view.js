@@ -703,6 +703,16 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       const datasets = runsStore?.listDatasets ? await runsStore.listDatasets() : [];
       const timeflowPacks = runsStore?.listTimeflowPacks ? await runsStore.listTimeflowPacks() : [];
       const timeflowBookmarks = runsStore?.listTimeflowBookmarks ? await runsStore.listTimeflowBookmarks() : [];
+      let timeflowFavourites = [];
+      try {
+        const rawFav = typeof localStorage !== 'undefined' ? localStorage.getItem('relativmap.timeflow.favourites.v1') : null;
+        if (rawFav) {
+          const parsedFav = JSON.parse(rawFav);
+          if (Array.isArray(parsedFav)) timeflowFavourites = parsedFav.filter((x) => typeof x === 'string');
+        }
+      } catch {
+        // Safe skip when localStorage unavailable
+      }
       const verBadge = document.getElementById('manual-version')?.textContent?.replace(/^v/, '') || '5.0.1';
       const json = serializeWorkspaceBackup({
         appVersion: verBadge,
@@ -712,6 +722,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
         datasets,
         timeflowPacks,
         timeflowBookmarks,
+        timeflowFavourites,
         challengeProgress: solvedMap,
         busContext: engine.bus.getSnapshot(),
       });
@@ -770,6 +781,18 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       if (runsStore?.saveTimeflowBookmark && backup.timeflowBookmarks?.length > 0) {
         for (const bm of backup.timeflowBookmarks) {
           await runsStore.saveTimeflowBookmark(bm);
+        }
+      }
+      if (backup.timeflowFavourites?.length > 0) {
+        try {
+          if (typeof localStorage !== 'undefined') {
+            const prevRaw = localStorage.getItem('relativmap.timeflow.favourites.v1');
+            const prevArr = prevRaw ? JSON.parse(prevRaw) : [];
+            const mergedFav = Array.from(new Set([...(Array.isArray(prevArr) ? prevArr : []), ...backup.timeflowFavourites]));
+            localStorage.setItem('relativmap.timeflow.favourites.v1', JSON.stringify(mergedFav));
+          }
+        } catch {
+          // Ignore storage unavailability
         }
       }
       if (Object.keys(backup.challengeProgress).length > 0) {

@@ -209,12 +209,20 @@ export function createTextureManager({
       const tex = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.pixelStorei?.(gl.UNPACK_FLIP_Y_WEBGL, false);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      const isRingTex = ent.meta?.layer === 'ring';
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, isRingTex ? gl.CLAMP_TO_EDGE : gl.REPEAT);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR ?? gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, isRingTex ? gl.LINEAR : (gl.LINEAR_MIPMAP_LINEAR ?? gl.LINEAR));
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, ent.img);
-      gl.generateMipmap?.(gl.TEXTURE_2D);
+      if (!isRingTex) gl.generateMipmap?.(gl.TEXTURE_2D);
+      const anisoExt = gl.getExtension?.('EXT_texture_filter_anisotropic') ||
+        gl.getExtension?.('MOZ_EXT_texture_filter_anisotropic') ||
+        gl.getExtension?.('WEBKIT_EXT_texture_filter_anisotropic');
+      if (anisoExt && typeof gl.getParameter === 'function') {
+        const maxAniso = gl.getParameter(anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 1;
+        gl.texParameterf?.(gl.TEXTURE_2D, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(4, maxAniso));
+      }
       ent.glTex = tex;
       ent.glRef = gl;
       evictOldestIfNeeded(gl);
@@ -408,6 +416,38 @@ export function createTextureManager({
     };
   }
 
+  function evaluateTextureResolution(bodyId, projDiameterPx = 0, useRadar = useVenusRadar) {
+    const texKey = bodyId === 'venus' && useRadar ? 'venus-radar' : bodyId;
+    const meta = TEXTURE_CATALOG[texKey];
+    if (!meta) {
+      return {
+        status: 'procedural-model',
+        texKey: null,
+        nativeWidth: 0,
+        note: 'No photographic global mosaic bundled for this object class; using physical shape & shader lighting.',
+      };
+    }
+    const ent = entries.get(texKey);
+    if (ent?.status === 'fallback') {
+      return {
+        status: 'fallback',
+        texKey,
+        nativeWidth: meta.width,
+        note: ent.error || 'Procedural fallback active without inventing unmapped detail.',
+      };
+    }
+    const overSampled = projDiameterPx > meta.width * 0.72;
+    return {
+      status: overSampled ? 'interpolated-limit' : 'native',
+      texKey,
+      nativeWidth: meta.width,
+      nativeHeight: meta.height,
+      note: overSampled
+        ? `Zoom (${Math.round(projDiameterPx)} px) exceeds native ${meta.width}×${meta.height}px mosaic detail; bilinearly interpolated without synthesizing fake features.`
+        : `Within native ${meta.width}×${meta.height}px texture resolution.`,
+    };
+  }
+
   return {
     setTier(nextTier) {
       if (!Object.values(GRAPHICS_TIERS).includes(nextTier)) return;
@@ -461,6 +501,7 @@ export function createTextureManager({
     },
     getSphereMaterial,
     getRingTexture,
+    evaluateTextureResolution,
     disposeAll,
     onContextRestored,
     getStatus,

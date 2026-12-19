@@ -1,7 +1,8 @@
 /**
- * Zero-dependency 3D Spherical Trackball & Perspective Camera for TIMEFLOW (Canvas 2D).
+ * Zero-dependency 3D Spherical Trackball & Perspective Camera for TIMEFLOW (Canvas 2D & WebGL).
  * Performs Float64 camera-relative origin subtraction before 3D projection so
- * kilometer-scale LEO / lunar systems stay rock-steady at 1 AU heliocentric coordinates.
+ * kilometer-scale LEO / lunar / asteroid / spacecraft inspection stays rock-steady
+ * at 1 AU+ heliocentric coordinates without floating-point jitter.
  */
 
 export const TIMEFLOW_SCALE_MODES = Object.freeze([
@@ -22,6 +23,14 @@ export const CAMERA_PRESETS = Object.freeze([
   { id: 'saturn-rings', label: 'Saturn Rings', targetFocus: 'saturn' },
 ]);
 
+export const ZOOM_LEVELS = Object.freeze([
+  { id: 'overview', label: 'Overview', fillFraction: null },
+  { id: 'regional', label: 'Regional', fillFraction: 0.08 },
+  { id: 'approach', label: 'Approach', fillFraction: 0.24 },
+  { id: 'closeup', label: 'Close-Up', fillFraction: 0.56 },
+  { id: 'extreme', label: 'Extreme', fillFraction: 0.80 },
+]);
+
 const AU_M_DEFAULT = 1.495978707e11;
 
 export const SCHEMATIC_ORDER = [
@@ -40,17 +49,117 @@ export const SCHEMATIC_ORDER = [
   'eris',
 ];
 
+/**
+ * Exact perspective camera distance for a target bounding radius to subtend
+ * `fillFraction` of the limiting minor viewport dimension (`Math.min(width, height)`).
+ */
+export function computeDistanceForFill(radiusAU, fillFraction = 0.56, fovDeg = 46) {
+  const r = Math.max(1e-13, Number(radiusAU) || 1e-13);
+  const f = Math.max(0.02, Math.min(0.95, Number(fillFraction) || 0.56));
+  const halfFov = ((Math.max(15, Math.min(100, fovDeg)) * 0.5) * Math.PI) / 180;
+  const denom = f * Math.tan(halfFov);
+  return r * Math.sqrt(1 + 1 / Math.max(1e-9, denom * denom));
+}
+
+/**
+ * Compute viewport-aware, category-adapted visual bounding radii, safe zoom bounds,
+ * and five discrete zoom distances (`overview` -> `extreme`) for any celestial object.
+ */
+export function computeObjectFramingInfo(
+  bodyMeta = null,
+  {
+    viewportWidth = 360,
+    viewportHeight = 520,
+    fov_deg = 46,
+    scaleMode = 'enhanced',
+    maxMoonOrbit_AU = null,
+  } = {},
+) {
+  const r_m = Math.max(0.5, Number(bodyMeta?.radius_m) || 6371000);
+  const rAU = r_m / AU_M_DEFAULT;
+  const kind = bodyMeta?.kind || (bodyMeta?.isArtificial ? 'spacecraft' : 'planet');
+  const isRinged = Number.isFinite(bodyMeta?.ringOuterRadius_m) && bodyMeta.ringOuterRadius_m > r_m;
+
+  // Extended visual bounding radius prevents cropping Saturn's rings, comet coma/tail envelopes,
+  // and small multi-module spacecraft structures while Extreme tier inspects the core body.
+  let boundRadius_m = r_m;
+  let extremeRadius_m = r_m;
+  if (isRinged) {
+    boundRadius_m = bodyMeta.ringOuterRadius_m;
+    // Extreme Saturn frames ~1.45x planet radius (inner B/C rings + belt structure) cleanly
+    extremeRadius_m = bodyMeta.id === 'saturn' ? r_m * 1.48 : r_m * 1.25;
+  } else if (kind === 'comet') {
+    boundRadius_m = Math.max(r_m * 4.5, 18000);
+    extremeRadius_m = r_m * 1.4;
+  } else if (kind === 'spacecraft' || bodyMeta?.isArtificial) {
+    // ISS (54m half-span) vs HST (6.6m -> ~10m boom), JWST (10.1m), Voyager (~10m magnetometer)
+    boundRadius_m = Math.max(r_m, 10.5);
+    extremeRadius_m = Math.max(r_m, 7.5);
+  }
+
+  const boundAU = boundRadius_m / AU_M_DEFAULT;
+  const extremeAU = extremeRadius_m / AU_M_DEFAULT;
+
+  // Keep camera strictly exterior to surface / dense cloud-top so spheres never invert/clip
+  const minDistAU = Math.max(1e-10, rAU * (kind === 'asteroid' || kind === 'comet' || kind === 'spacecraft' ? 1.55 : 1.48));
+  const maxDistAU = 1200;
+
+  // Minor-axis safety guarantees framing stays uncropped in both portrait and landscape phones
+  const aspectRatio = viewportWidth > 0 && viewportHeight > 0 ? viewportWidth / viewportHeight : 1;
+  const aspectPad = aspectRatio < 0.72 && isRinged ? 1.08 : 1.0;
+
+  const extremeDistAU = Math.max(minDistAU, computeDistanceForFill(extremeAU, 0.80, fov_deg));
+  const closeupDistAU = Math.max(minDistAU, computeDistanceForFill(boundAU, 0.56, fov_deg) * aspectPad);
+  const approachDistAU = Math.max(closeupDistAU * 1.5, computeDistanceForFill(boundAU, 0.24, fov_deg) * aspectPad);
+
+  let regionalDistAU;
+  if (bodyMeta?.id === 'sun') {
+    regionalDistAU = 2.4;
+  } else if (Number.isFinite(maxMoonOrbit_AU) && maxMoonOrbit_AU > boundAU * 2) {
+    regionalDistAU = computeDistanceForFill(maxMoonOrbit_AU, 0.68, fov_deg);
+  } else if (kind === 'planet' || kind === 'dwarf-planet') {
+    regionalDistAU = Math.max(approachDistAU * 2.5, rAU * 45);
+  } else if (kind === 'moon') {
+    regionalDistAU = Math.max(approachDistAU * 2.2, 0.004);
+  } else if (kind === 'spacecraft') {
+    regionalDistAU = bodyMeta?.id === 'jwst' ? 0.032 : bodyMeta?.parentId === 'earth' ? 0.00028 : 4.5;
+  } else {
+    // Asteroids & Comets: local perihelion / NEO neighborhood
+    regionalDistAU = Math.max(approachDistAU * 4.0, 0.06);
+  }
+
+  const overviewDistAU = scaleMode === 'log' ? 14 : scaleMode === 'schematic' ? 18 : 6.8;
+
+  return {
+    radiusAU: rAU,
+    boundRadiusAU: boundAU,
+    minDistAU,
+    maxDistAU,
+    distances: {
+      overview: overviewDistAU,
+      regional: regionalDistAU,
+      approach: approachDistAU,
+      closeup: closeupDistAU,
+      extreme: extremeDistAU,
+    },
+  };
+}
+
 export function createCamera3D(initial = {}) {
   const state = {
     yaw_rad: -0.75,
     pitch_rad: 0.56,
     distance: 6.8, // scene units (default ~6.8 AU framing inner+Jupiter cleanly)
+    minDistance: 1e-10,
+    maxDistance: 1200,
     panRight: 0,
     panUp: 0,
     fov_deg: 46,
+    sensitivity: 1.0,
     scaleMode: 'enhanced',
     focusId: 'sun',
     viewPreset: 'solar-overview',
+    zoomLevel: 'overview',
     ...initial,
   };
 
@@ -58,13 +167,37 @@ export function createCamera3D(initial = {}) {
     return Math.max(-1.55, Math.min(1.55, p));
   }
 
+  function clampDistance(d) {
+    const lo = Math.max(1e-11, Number(state.minDistance) || 1e-10);
+    const hi = Math.max(lo * 10, Number(state.maxDistance) || 1200);
+    return Math.max(lo, Math.min(hi, d));
+  }
+
   let activeTransition = null;
 
-  function setState(patch) {
-    activeTransition = null;
+  const POSITIONAL_KEYS = ['yaw_rad', 'pitch_rad', 'distance', 'panRight', 'panUp', 'focusId'];
+
+  function setState(patch, { preserveTransition = false } = {}) {
+    if (!patch || typeof patch !== 'object') return;
+    if (!preserveTransition && POSITIONAL_KEYS.some((k) => k in patch)) {
+      activeTransition = null;
+    }
     Object.assign(state, patch);
     state.pitch_rad = clampPitch(state.pitch_rad);
-    state.distance = Math.max(0.00001, Math.min(1200, state.distance));
+    state.distance = clampDistance(state.distance);
+    if ('sensitivity' in patch) {
+      state.sensitivity = Math.max(0.35, Math.min(2.5, Number(state.sensitivity) || 1.0));
+    }
+  }
+
+  function setSensitivity(val) {
+    state.sensitivity = Math.max(0.35, Math.min(2.5, Number(val) || 1.0));
+  }
+
+  function setLimits({ minDistance = null, maxDistance = null } = {}) {
+    if (Number.isFinite(minDistance) && minDistance > 0) state.minDistance = minDistance;
+    if (Number.isFinite(maxDistance) && maxDistance > 0) state.maxDistance = maxDistance;
+    state.distance = clampDistance(state.distance);
   }
 
   function orbit(dYaw_rad, dPitch_rad) {
@@ -76,7 +209,8 @@ export function createCamera3D(initial = {}) {
   function zoomByFactor(factor) {
     if (!Number.isFinite(factor) || factor <= 0) return;
     activeTransition = null;
-    state.distance = Math.max(0.00001, Math.min(1200, state.distance * factor));
+    state.distance = clampDistance(state.distance * factor);
+    state.zoomLevel = 'custom';
   }
 
   function pan(dxScreenUnits, dyScreenUnits) {
@@ -85,99 +219,168 @@ export function createCamera3D(initial = {}) {
     state.panUp += dyScreenUnits;
   }
 
-  function computePresetTarget(presetId, { focusId = null, radius_m = null } = {}) {
+  function resolveSunlitAngles(sunDir, fallbackYaw = -0.58, fallbackPitch = 0.34) {
+    if (!Array.isArray(sunDir) || sunDir.length < 2) {
+      return { yaw: fallbackYaw, pitch: fallbackPitch };
+    }
+    const len = Math.hypot(sunDir[0], sunDir[1], sunDir[2] || 0);
+    if (!Number.isFinite(len) || len < 1e-12) {
+      return { yaw: fallbackYaw, pitch: fallbackPitch };
+    }
+    // Orient camera ~32 deg (0.56 rad) off sunward vector so body shows crisp 3/4 lit phase + terminator
+    const sunYaw = Math.atan2(sunDir[1], sunDir[0]);
+    return { yaw: sunYaw + 0.56, pitch: fallbackPitch };
+  }
+
+  function computePresetTarget(
+    presetId,
+    {
+      focusId = null,
+      radius_m = null,
+      ringOuterRadius_m = null,
+      kind = null,
+      bodyMeta = null,
+      viewportWidth = 360,
+      viewportHeight = 520,
+      sunDir = null,
+      maxMoonOrbit_AU = null,
+      zoomLevel = null,
+    } = {},
+  ) {
+    const resolvedMeta = bodyMeta ?? (
+      focusId
+        ? {
+            id: focusId,
+            radius_m: radius_m ?? (focusId === 'sun' ? 695700000 : 6371000),
+            ringOuterRadius_m: ringOuterRadius_m ?? (focusId === 'saturn' ? 136775000 : focusId === 'uranus' ? 51149000 : null),
+            kind: kind ?? (['iss', 'hubble', 'jwst', 'voyager-1', 'voyager-2'].includes(focusId) ? 'spacecraft' : focusId === 'sun' ? 'star' : 'planet'),
+            isArtificial: ['iss', 'hubble', 'jwst', 'voyager-1', 'voyager-2'].includes(focusId),
+          }
+        : null
+    );
+    const framing = computeObjectFramingInfo(resolvedMeta, {
+      viewportWidth,
+      viewportHeight,
+      fov_deg: state.fov_deg,
+      scaleMode: state.scaleMode,
+      maxMoonOrbit_AU,
+    });
+
     const next = {
       yaw_rad: state.yaw_rad,
       pitch_rad: state.pitch_rad,
       distance: state.distance,
+      minDistance: 1e-10,
+      maxDistance: 1200,
       panRight: 0,
       panUp: 0,
       scaleMode: state.scaleMode,
       focusId: state.focusId,
       viewPreset: presetId,
+      zoomLevel: zoomLevel ?? state.zoomLevel,
     };
-    if (presetId === 'solar-overview') {
+
+    if (presetId === 'solar-overview' || presetId === 'zoom-overview') {
       next.focusId = 'sun';
       next.scaleMode = next.scaleMode === 'local' ? 'enhanced' : next.scaleMode;
       next.yaw_rad = -0.75;
       next.pitch_rad = 0.56;
       next.distance = next.scaleMode === 'log' ? 14 : next.scaleMode === 'schematic' ? 18 : 6.8;
+      next.zoomLevel = 'overview';
     } else if (presetId === 'top-down') {
       next.yaw_rad = 0;
       next.pitch_rad = 1.54;
       next.distance = next.scaleMode === 'log' ? 15 : 8.5;
+      next.zoomLevel = 'overview';
     } else if (presetId === 'edge-on') {
       next.yaw_rad = 0.2;
       next.pitch_rad = 0.04;
       next.distance = 6.2;
+      next.zoomLevel = 'overview';
     } else if (presetId === 'outer-system') {
       next.focusId = 'sun';
       if (next.scaleMode === 'local') next.scaleMode = 'enhanced';
       next.yaw_rad = -0.85;
       next.pitch_rad = 0.52;
       next.distance = next.scaleMode === 'log' ? 20 : next.scaleMode === 'schematic' ? 24 : 72;
+      next.zoomLevel = 'overview';
     } else if (presetId === 'earth-moon') {
       next.focusId = 'earth';
       next.scaleMode = 'local';
       next.yaw_rad = -0.6;
       next.pitch_rad = 0.48;
-      next.distance = 0.008;
+      next.minDistance = computeObjectFramingInfo({ id: 'earth', radius_m: 6371000, kind: 'planet' }).minDistAU;
+      next.distance = computeDistanceForFill(384400000 / AU_M_DEFAULT, 0.70, state.fov_deg);
+      next.zoomLevel = 'regional';
     } else if (presetId === 'jovian-system') {
       next.focusId = 'jupiter';
       next.scaleMode = 'local';
       next.yaw_rad = -0.5;
       next.pitch_rad = 0.42;
-      next.distance = 0.032;
+      next.minDistance = computeObjectFramingInfo({ id: 'jupiter', radius_m: 69911000, kind: 'planet' }).minDistAU;
+      next.distance = computeDistanceForFill(1882709000 / AU_M_DEFAULT, 0.72, state.fov_deg);
+      next.zoomLevel = 'regional';
     } else if (presetId === 'saturn-rings') {
       next.focusId = 'saturn';
       next.scaleMode = 'local';
+      const satInfo = computeObjectFramingInfo({
+        id: 'saturn',
+        radius_m: 58232000,
+        ringOuterRadius_m: 136775000,
+        kind: 'planet',
+      }, { viewportWidth, viewportHeight, fov_deg: state.fov_deg });
       next.yaw_rad = -0.65;
-      next.pitch_rad = 0.38;
-      next.distance = 0.022;
-    } else if (presetId === 'focus-selected' && focusId) {
+      next.pitch_rad = 0.42;
+      next.minDistance = satInfo.minDistAU;
+      next.distance = satInfo.distances.closeup;
+      next.zoomLevel = 'closeup';
+    } else if (presetId === 'zoom-regional' && focusId) {
       next.focusId = focusId;
       next.scaleMode = 'local';
-      next.yaw_rad = -0.6;
-      next.pitch_rad = 0.45;
-      if (focusId === 'iss' || focusId === 'hubble') {
-        next.focusId = 'earth';
-        next.distance = 0.00026;
-      } else if (focusId === 'jwst') {
-        next.focusId = 'earth';
-        next.distance = 0.032;
-      } else if (focusId === 'sun') {
-        next.distance = 4.5;
-      } else {
-        next.distance = 0.015;
-      }
-    } else if (presetId === 'closeup-selected' && focusId) {
+      const ang = resolveSunlitAngles(sunDir, -0.6, 0.45);
+      next.yaw_rad = ang.yaw;
+      next.pitch_rad = ang.pitch;
+      next.minDistance = framing.minDistAU;
+      next.distance = framing.distances.regional;
+      next.zoomLevel = 'regional';
+    } else if ((presetId === 'focus-selected' || presetId === 'zoom-approach') && focusId) {
       next.focusId = focusId;
       next.scaleMode = 'local';
-      next.yaw_rad = -0.58;
-      next.pitch_rad = 0.32;
-      if (focusId === 'iss' || focusId === 'hubble') {
-        next.focusId = 'earth';
-        next.distance = 0.00018;
-      } else if (focusId === 'jwst') {
-        next.focusId = 'earth';
-        next.distance = 0.030;
-      } else if (focusId === 'sun') {
-        next.distance = 0.045;
-      } else if (focusId === 'saturn') {
-        next.distance = 0.0038;
-      } else if (Number.isFinite(radius_m) && radius_m > 0) {
-        const rAU = radius_m / AU_M_DEFAULT;
-        next.distance = Math.max(0.000025, Math.min(0.05, rAU * 4.5));
-      } else {
-        next.distance = 0.0012;
-      }
+      const ang = resolveSunlitAngles(sunDir, -0.6, 0.40);
+      next.yaw_rad = ang.yaw;
+      next.pitch_rad = ang.pitch;
+      next.minDistance = framing.minDistAU;
+      next.distance = framing.distances.approach;
+      next.zoomLevel = 'approach';
+    } else if ((presetId === 'closeup-selected' || presetId === 'zoom-closeup') && focusId) {
+      next.focusId = focusId;
+      next.scaleMode = 'local';
+      const defaultPitch = resolvedMeta?.ringOuterRadius_m ? 0.38 : 0.30;
+      const ang = resolveSunlitAngles(sunDir, -0.58, defaultPitch);
+      next.yaw_rad = ang.yaw;
+      next.pitch_rad = ang.pitch;
+      next.minDistance = framing.minDistAU;
+      next.distance = framing.distances.closeup;
+      next.zoomLevel = 'closeup';
+    } else if (presetId === 'zoom-extreme' && focusId) {
+      next.focusId = focusId;
+      next.scaleMode = 'local';
+      const defaultPitch = resolvedMeta?.ringOuterRadius_m ? 0.34 : 0.24;
+      const ang = resolveSunlitAngles(sunDir, -0.58, defaultPitch);
+      next.yaw_rad = ang.yaw;
+      next.pitch_rad = ang.pitch;
+      next.minDistance = framing.minDistAU;
+      next.distance = framing.distances.extreme;
+      next.zoomLevel = 'extreme';
     }
+
     return next;
   }
 
   function applyPreset(presetId, opts = {}) {
     activeTransition = null;
     Object.assign(state, computePresetTarget(presetId, opts));
+    state.distance = clampDistance(state.distance);
   }
 
   function flyToPreset(presetId, { durationMs = 340, nowMs = null, ...opts } = {}) {
@@ -187,10 +390,13 @@ export function createCamera3D(initial = {}) {
       return false;
     }
     const startMs = nowMs ?? (typeof performance !== 'undefined' ? performance.now() : Date.now());
-    // Lock focus & scaleMode cleanly up front so Float64 subtraction never jumps mid-flight
+    // Lock focus, scaleMode & distance bounds up front so Float64 subtraction never jumps mid-flight
     state.focusId = target.focusId;
     state.scaleMode = target.scaleMode;
     state.viewPreset = target.viewPreset;
+    state.zoomLevel = target.zoomLevel;
+    state.minDistance = target.minDistance;
+    state.maxDistance = target.maxDistance;
     let dYaw = (target.yaw_rad - state.yaw_rad) % (Math.PI * 2);
     if (dYaw > Math.PI) dYaw -= Math.PI * 2;
     if (dYaw < -Math.PI) dYaw += Math.PI * 2;
@@ -202,8 +408,8 @@ export function createCamera3D(initial = {}) {
       dYaw,
       fromPitch: state.pitch_rad,
       toPitch: target.pitch_rad,
-      fromLogDist: Math.log(Math.max(1e-6, state.distance)),
-      toLogDist: Math.log(Math.max(1e-6, target.distance)),
+      fromLogDist: Math.log(Math.max(1e-12, state.distance)),
+      toLogDist: Math.log(Math.max(1e-12, target.distance)),
       fromPanRight: state.panRight,
       toPanRight: target.panRight,
       fromPanUp: state.panUp,
@@ -213,12 +419,29 @@ export function createCamera3D(initial = {}) {
     return true;
   }
 
+  function levelToPresetId(levelId) {
+    if (levelId === 'overview') return 'solar-overview';
+    if (levelId === 'regional') return 'zoom-regional';
+    if (levelId === 'approach') return 'zoom-approach';
+    if (levelId === 'extreme') return 'zoom-extreme';
+    return 'closeup-selected';
+  }
+
+  function flyToZoomLevel(levelId, opts = {}) {
+    return flyToPreset(levelToPresetId(levelId), { ...opts, zoomLevel: levelId });
+  }
+
+  function applyZoomLevel(levelId, opts = {}) {
+    applyPreset(levelToPresetId(levelId), { ...opts, zoomLevel: levelId });
+  }
+
   function stepTransition(nowMs = null) {
     if (!activeTransition) return false;
     const tNow = nowMs ?? (typeof performance !== 'undefined' ? performance.now() : Date.now());
     const raw = (tNow - activeTransition.startMs) / activeTransition.durationMs;
     if (raw >= 1) {
       Object.assign(state, activeTransition.target);
+      state.distance = clampDistance(state.distance);
       activeTransition = null;
       return true;
     }
@@ -247,8 +470,7 @@ export function createCamera3D(initial = {}) {
     const fy = -cp * sy;
     const fz = -sp;
 
-    // Right = normalize(Forward x WorldUp[0,0,1]) = (-sy, cy, 0) (wait: check (-sy)*cos vs cross!)
-    // Forward x (0,0,1) = (fy*1 - fz*0, fz*0 - fx*1, fx*0 - fy*0) = (fy, -fx, 0) = (-cp*sy, cp*cy, 0) -> normalize = (-sy, cy, 0)
+    // Right = normalize(Forward x WorldUp[0,0,1]) = (-sy, cy, 0)
     const rx = -sy;
     const ry = cy;
     const rz = 0;
@@ -316,7 +538,7 @@ export function createCamera3D(initial = {}) {
     const yCam = ox * b.up[0] + oy * b.up[1] + oz * b.up[2];
     const zCam = ox * b.forward[0] + oy * b.forward[1] + oz * b.forward[2];
 
-    const near = Math.max(1e-7, state.distance * 0.002);
+    const near = Math.max(1e-12, Math.min(state.distance * 0.015, 0.05));
     if (zCam <= near) {
       return { x: 0, y: 0, depth: zCam, scale: 0, visible: false };
     }
@@ -332,19 +554,82 @@ export function createCamera3D(initial = {}) {
     };
   }
 
+  /**
+   * Extended bounding-volume projection so ringed planets (Saturn/Uranus), comets,
+   * and close-up globes keep rendering smoothly even when their center point drifts
+   * behind the near plane while their ring/outer geometry stays visible ahead of the lens.
+   */
+  function projectSphereBounds(sceneVec, boundRadiusScene = 0, width = 360, height = 520, basis = null) {
+    const b = basis ?? getBasis();
+    const ox = sceneVec[0] - (b.eye[0] + b.right[0] * state.panRight + b.up[0] * state.panUp);
+    const oy = sceneVec[1] - (b.eye[1] + b.right[1] * state.panRight + b.up[1] * state.panUp);
+    const oz = sceneVec[2] - (b.eye[2] + b.right[2] * state.panRight + b.up[2] * state.panUp);
+
+    const xCam = ox * b.right[0] + oy * b.right[1] + oz * b.right[2];
+    const yCam = ox * b.up[0] + oy * b.up[1] + oz * b.up[2];
+    const zCam = ox * b.forward[0] + oy * b.forward[1] + oz * b.forward[2];
+
+    const near = Math.max(1e-12, Math.min(state.distance * 0.015, 0.05));
+    const focalPx = (0.5 * Math.min(width, height)) / Math.tan((state.fov_deg * 0.5 * Math.PI) / 180);
+    const rBound = Math.max(0, Number(boundRadiusScene) || 0);
+
+    if (zCam > near) {
+      const persp = focalPx / zCam;
+      return {
+        x: width * 0.5 + xCam * persp,
+        y: height * 0.5 - yCam * persp,
+        depth: zCam,
+        scale: persp,
+        visible: true,
+        renderVisible: true,
+        partiallyClipped: false,
+      };
+    }
+
+    if (zCam + rBound > near) {
+      const effDepth = Math.max(near * 1.1, zCam);
+      const persp = focalPx / effDepth;
+      return {
+        x: width * 0.5 + xCam * persp,
+        y: height * 0.5 - yCam * persp,
+        depth: zCam,
+        scale: persp,
+        visible: false,
+        renderVisible: true,
+        partiallyClipped: true,
+      };
+    }
+
+    return {
+      x: 0,
+      y: 0,
+      depth: zCam,
+      scale: 0,
+      visible: false,
+      renderVisible: false,
+      partiallyClipped: false,
+    };
+  }
+
   return {
     state,
     setState,
+    setSensitivity,
+    setLimits,
     orbit,
     zoomByFactor,
     pan,
     applyPreset,
     flyToPreset,
+    applyZoomLevel,
+    flyToZoomLevel,
     stepTransition,
     isAnimating: () => Boolean(activeTransition),
     cancelTransition: () => { activeTransition = null; },
     getBasis,
     mapBodyScenePos,
     projectPoint,
+    projectSphereBounds,
+    getViewportFraming: (bodyMeta, viewportOpts = {}) => computeObjectFramingInfo(bodyMeta, { ...viewportOpts, fov_deg: state.fov_deg, scaleMode: state.scaleMode }),
   };
 }

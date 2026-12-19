@@ -35,6 +35,8 @@ import { createEphemerisModule } from './physics/ephemeris.js';
 import { createNBodyModule } from './physics/nbody.js';
 import * as trails from './physics/trails.js';
 import { createTimeflowAnalysisModule } from './physics/timeflow-analysis.js';
+import { createTimeflowProfilesModule } from './physics/timeflow-profiles.js';
+import { createTimeflowDiscoveryModule } from './physics/timeflow-discovery.js';
 import { createChallengesModule } from './physics/challenges.js';
 import { createFormulasModule } from './physics/formulas.js';
 import { createGeodesicsModule } from './geo/geodesics.js';
@@ -72,6 +74,14 @@ export function createRelativEngine(dataBundle, options = {}) {
       },
     ),
   );
+  const timeflowProfilesData = deepFreeze(
+    structuredClone(
+      dataBundle.timeflowProfilesData ?? {
+        schemaVersion: '1.0.0',
+        profiles: {},
+      },
+    ),
+  );
   const benchmarksData = deepFreeze(structuredClone(dataBundle.benchmarksData ?? { benchmarks: [] }));
   const rawGazetteer = dataBundle.gazetteerData ?? { schemaVersion: '1.0.0', defaultHomeCityId: null, entries: [] };
 
@@ -90,6 +100,8 @@ export function createRelativEngine(dataBundle, options = {}) {
   const ephemeris = createEphemerisModule(constants, timeflowCatalog, { time, kepler, sgp4, frames });
   const nbody = createNBodyModule(constants, ephemeris);
   const timeflowAnalysis = createTimeflowAnalysisModule(constants, timeflowCatalog, { time, ephemeris, astrophysics, gr });
+  const timeflowProfiles = createTimeflowProfilesModule(constants, timeflowCatalog, timeflowProfilesData, { time, ephemeris, gr });
+  const timeflowDiscovery = createTimeflowDiscoveryModule(constants, { ephemeris, units });
   const geo = createGeodesicsModule(constants);
   const gazetteer = createGazetteerStore(rawGazetteer, options.storageAdapter ?? null);
 
@@ -134,6 +146,8 @@ export function createRelativEngine(dataBundle, options = {}) {
     ephemeris,
     nbody,
     timeflowAnalysis,
+    timeflowProfiles,
+    timeflowDiscovery,
     trails: Object.freeze({ ...trails }),
     challenges,
     formulas,

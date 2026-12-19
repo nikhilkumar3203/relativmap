@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '5.1.0';
+export const MANUAL_VERSION = '5.2.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -670,8 +670,20 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: '2. 3D Space Controls & Five Viewing Scale Modes',
         items: [
           {
-            term: 'Touch Gestures, Quick Focus Bar, Smooth Glides & Close-Up Framing',
-            detail: 'One-finger drag orbits in 3D, two-finger pinch/drag zooms & pans cleanly (pinch cancels accidental taps), single tap selects any body, and double-tap (<340 ms) smoothly flies the camera into a radius-proportional Close-Up. Use the top Quick Focus Bar (Sun, planets, Moon, Halley, ISS), Follow Lock, Close-Up button, or instant camera presets (Solar Overview, Top-Down Ecliptic, Edge-On Inclination, Outer System, Earth–Moon, Jovian Moons, Saturn Rings) — all animated with smooth log-distance exponential glides that auto-cancel on manual drag.',
+            term: 'Touch Gestures, Quick Focus Bar, 5 Zoom Tiers & Sensitivity',
+            detail: 'One-finger drag orbits in 3D, two-finger pinch/drag zooms & pans cleanly (pinch cancels accidental taps), single tap selects any body, and double-tap (<340 ms) flies smoothly into a viewport-framed Close-Up. Step across 5 category-adapted zoom levels (Overview → Regional → Approach → Close-Up → Extreme Detail) using the zoom tier pills, smart +/− Zoom In (which auto-tracks your selected body from any distance), Quick Focus Bar (including Mars & ISS), or instant presets. Adjust the Camera Drag / Pinch Sensitivity slider (0.4×–2.2×) anytime; manual gestures interrupt camera glides immediately.',
+          },
+          {
+            term: 'Long-Press Context Menu, Overlap Disambiguation & Actions ⋯',
+            detail: 'Long-press (450 ms) or right-click any 3D object — or tap Actions ⋯ on the Quick Bar — to open an edge-clamped contextual menu with Nearby Object disambiguation pills (e.g. Earth / Moon / ISS when clustered), 5 primary actions (Zoom In, Zoom Out, Track Object, Compare, Information), and a category-filtered More drawer (View Orbit, Show Moons only when satellites exist, Follow Host Planet for moons/LEO spacecraft, Mission Info, Orbital Elements, Comet Tail View, Ring Plane View, Measure Distance, Favourites, and 1080×1920 Share Card). Cancels cleanly on drag, pinch, wheel, canvas touch, or Escape.',
+          },
+          {
+            term: 'Adaptive Full-Screen Framing, Bounding Volumes & Safe Zoom Limits',
+            detail: 'Zoom destinations compute directly from each object’s full visual bounding radius (including Saturn’s 2.35 R rings, comet comas, and spacecraft spans), viewport width/height aspect ratio, and sunlit 3/4 phase angles so Earth, Moon, Saturn’s rings, Bennu, and ISS are all inspectable clearly in Float64 without entering surfaces or freezing at small dot caps.',
+          },
+          {
+            term: 'Physical-Epoch Track Object Mode',
+            detail: 'Toggle Track Object (or tap any Quick Focus / Zoom tier on a body) to center the camera smoothly on the body’s exact computed epoch coordinates — surviving accelerated playback, reverse time, date jumps, and Ephemeris ↔ N-Body switches, with a live TRACKING pill in the canvas overlay.',
           },
           {
             term: 'True 1:1, Enhanced, Log Radial, Local Focus & Schematic + Dynamic Honesty Bar',
@@ -682,12 +694,12 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Visible text labels pass through a priority-sorted 2D bounding-box collision filter reserving the top-left HUD badge strip so dense clusters never stack unreadable text. Toggle Isolate Orbit to show only the selected body (plus its host planet/moons), and use Fold Panels or section headers (Controls, Telemetry, Catalog & Lab) to collapse drawers cleanly on mobile screens without interrupting live rendering.',
           },
           {
-            term: 'Hybrid WebGL 2/1 + 2D HUD, Quality Tiers & Automatic Canvas 2D Fallback',
-            detail: 'Renders depth-lit 3D UV spheres and translucent rings in WebGL 2 (with WebGL 1 GPU compatibility) beneath a sharp transparent Canvas 2D reticle/label overlay, with composite 1080×1920 PNG export. Switch Graphics Tier anytime between Performance (Canvas 2D), Balanced (WebGL2/1), and High Quality; if WebGL is unsupported or fires webglcontextlost, TIMEFLOW recovers seamlessly onto Canvas 2D and throttles steady LIVE 1× frames to ~30 fps to protect mobile battery.',
+            term: 'Hybrid WebGL 2/1 + 2D HUD, Dual LOD, Two-Pass Depth & Extended 3D Structures',
+            detail: 'Renders depth-lit 3D UV spheres and double-sided translucent rings in WebGL 2/1 beneath a transparent Canvas 2D overlay (recovering cleanly onto Canvas 2D fallback whenever WebGL is unsupported or fires webglcontextlost) with adaptive ~30 fps LIVE 1× battery throttling. Uses camera-independent physical heliocentric sunlight (no artificial shadow when orbiting between Earth and the Sun), clip-space ring projection & two-pass local depth splitting so Saturn’s rings stay sharp at close range, close-up sphere mesh LOD upgrades, triaxial asteroids, comet coma + anti-sunward ion/dust tails, and 3D spacecraft meshes.',
           },
           {
-            term: 'Hybrid Planetary Texture System (21 Offline WebP Maps + Procedural Fallback)',
-            detail: 'Loads 21 documented, strictly power-of-two WebP planetary, cloud, and ring textures (745.5 KB total; credited in TEXTURE_ATTRIBUTION.md) lazily via render/texture-manager.js with LRU GPU disposal, WebP codec checks, and automatic procedural shader fallback whenever any asset is missing, corrupted, or disabled in Performance (2D) tier — reporting fallback telemetry honestly in diagnostics.',
+            term: 'Hybrid Planetary Texture System (21 Offline WebP Maps) & Resolution Disclosure',
+            detail: 'Loads 21 documented, strictly power-of-two WebP planetary, cloud, and ring textures (745.5 KB total; credited in TEXTURE_ATTRIBUTION.md) lazily via render/texture-manager.js with LRU GPU disposal, anisotropic filtering, WebP codec checks, and automatic procedural shader fallback. When zoomed past native mosaic resolution, Telemetry explicitly discloses interpolated pixel limits rather than inventing fake surface features.',
           },
           {
             term: 'Epoch-Locked Axial Spin, Obliquity, Clouds, Rings & Venus Radar Distinction',
@@ -709,6 +721,22 @@ export const MANUAL_CHAPTERS = Object.freeze([
           {
             term: 'Natural Bodies vs. Artificial Spacecraft',
             detail: 'Inspect 8 planets, 8 moons (including Galilean Laplace 1:2:4 resonance & retrograde Triton), 5 dwarfs, 6 asteroids/NEAs, 4 comets/interstellar objects (Halley, 67P, NEOWISE, 1I/′Oumuamua), plus tagged diamond spacecraft icons (ISS/HST via Vallado SGP4, JWST L2 approx, Voyager 1).',
+          },
+          {
+            term: '7-Section Scientific Object Information Centre (Object Info ⓘ)',
+            detail: 'Tap Object Info ⓘ in Telemetry — or pick Information / Mission Info / Orbital Elements from the long-press menu — to inspect 7 structured panels for any of the 36 bodies: (1) Overview & Parent/Moon Hierarchy, (2) Physical & Rotational Properties (explicitly flagging unmeasured quantities rather than guessing), (3) Conic Orbit & Live Energetics, (4) Interior Shells / Atmosphere / Rings / Spacecraft Subsystems, (5) Light-Time, Solar Flux & Orbital Clocks with Transit/Gravity bridges, (6) Discovery History & Ephemeris Limits, and (7) Offline SVG Interior & Orbital Schematics.',
+          },
+          {
+            term: 'Cross-Category Object Comparison Lab (Compare ⇄)',
+            detail: 'Tap Compare ⇄ in Telemetry — or Compare inside any Context Menu or Info Centre — to place any two stars, planets, moons, dwarfs, asteroids, comets, or spacecraft side by side. Inspect Radius/Area/Volume/Mass/Gravity/Escape/Flux ratios, Swap A ↔ B, switch Linear 1:1 Radii (with sub-pixel warnings past 80:1) vs. Log10 Size Bars, view live 3D separation, 1-way/round-trip light lag, vector closing speed & orbital clock offset Δ(dτ/dt), or Link A ↔ B in 3D.',
+          },
+          {
+            term: 'Instant Search, Category/Favourites Filters, Hierarchy Bar & Sub-Pixel Reticles',
+            detail: 'Filter all 36 bodies live by category (Planets, Moons, Dwarfs, Asteroids, Comets, Spacecraft, ★ Favourites) or type a name, parent planet, spectral class, or mission keyword (e.g. "Saturn", "67P", "L2") into Search — tapping a result focuses it in 3D immediately. Use the Parent ↔ Satellite Hierarchy strip above Inspect Object to step cleanly between planets and moons, pin objects with ☆ Fav (automatically backed up inside Verify → Full Workspace Backup JSON), and spot distant sub-pixel bodies cleanly via calibrated crosshair/star reticles.',
+          },
+          {
+            term: 'Guided Cosmic Tours, Distance Calculator & What-If Sandbox Labs',
+            detail: 'Tap Tours & Labs ✦ on the Quick Bar — or Distance ↔ in Telemetry / Measure Distance in the Context Menu — to launch 5 multi-stop Guided Tours (with a compact floating Prev/Next/Info Tour HUD over the 3D view), compute real-time Euclidean separations, 1-way/2-way light lag, radial closing rates & baseline flight times into Transit, or trigger 4 explicitly labeled HYPOTHETICAL Symplectic N-Body What-If experiments (Double Solar Mass, 5× Jupiter, +28% Earth Speed, 15 M_Jup Rogue Intruder) with one-tap Restore Real Solar System.',
           },
           {
             term: 'Ephemeris Validity Tiers, Standish Span & SGP4 Staleness Warnings',
@@ -910,7 +938,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Updates & Signed Release APKs',
-            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v5.1.0, versionCode 50100), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
+            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v5.2.0, versionCode 50200, upgrading seamlessly in place over v5.1.0 versionCode 50100), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
           },
         ],
       },

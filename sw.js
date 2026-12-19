@@ -3,7 +3,7 @@
  * Bump CACHE_VERSION whenever static files change so clients update cleanly.
  */
 
-const CACHE_VERSION = 'relativmap-v5.1.0-release';
+const CACHE_VERSION = 'relativmap-v5.2.0-release';
 
 const PRECACHE_ASSETS = [
   './',
@@ -25,6 +25,7 @@ const PRECACHE_ASSETS = [
   './data/cosmology-presets.json',
   './data/observatory-catalog.json',
   './data/timeflow-catalog.json',
+  './data/timeflow-profiles.json',
   './data/countries-110m.json',
   './data/textures/manifest.json',
   './data/textures/sun.webp',
@@ -73,6 +74,8 @@ const PRECACHE_ASSETS = [
   './core/physics/trails.js',
   './core/physics/nbody.js',
   './core/physics/timeflow-analysis.js',
+  './core/physics/timeflow-profiles.js',
+  './core/physics/timeflow-discovery.js',
   './core/physics/challenges.js',
   './core/physics/formulas.js',
   './core/workspace-backup.js',
@@ -105,6 +108,11 @@ const PRECACHE_ASSETS = [
   './ui/transit-view.js',
   './ui/cosmos-view.js',
   './ui/observatory-view.js',
+  './ui/timeflow-context-menu.js',
+  './ui/timeflow-info-dialog.js',
+  './ui/timeflow-compare-dialog.js',
+  './ui/timeflow-explorer.js',
+  './ui/timeflow-discovery-dialog.js',
   './ui/timeflow-view.js',
   './ui/verify-view.js',
   './ui/manual-content.js',

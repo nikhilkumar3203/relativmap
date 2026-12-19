@@ -1317,6 +1317,313 @@ dialog.manual-dialog::backdrop {
   border-radius: 999px;
 }
 
+/* Stage 5.2 Object Interaction Context Menu & Disambiguation Strip */
+.tf-context-menu {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(244px, calc(100% - 16px));
+  padding: 9px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(56, 189, 248, 0.48);
+  background: rgba(11, 17, 28, 0.95);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.58);
+  backdrop-filter: blur(8px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.tf-ctx-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tf-ctx-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.tf-ctx-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  flex: 0 0 auto;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+}
+
+.tf-ctx-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.tf-ctx-meta {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  line-height: 1.25;
+}
+
+.tf-ctx-close {
+  padding: 1px 7px;
+  min-height: 24px;
+  line-height: 1;
+}
+
+.tf-ctx-disambig {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.tf-ctx-subhead {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-sr);
+}
+
+.tf-ctx-cand-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tf-ctx-guide {
+  margin: 0;
+  padding-left: 14px;
+  font-size: 10px;
+  line-height: 1.3;
+}
+
+.tf-ctx-primary,
+.tf-ctx-secondary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.tf-ctx-primary .btn,
+.tf-ctx-secondary .btn {
+  font-size: 11px;
+  padding: 4px 8px;
+}
+
+.tf-ctx-more-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding-top: 2px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.tf-ctx-more-toggle {
+  font-size: 10.5px;
+}
+
+/* Stage 5.2-4 7-Section Object Information Centre Dialog */
+.tf-info-controls {
+  padding: 10px 14px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-panel);
+  flex-shrink: 0;
+}
+
+.tf-info-body {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tf-info-subblock {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.tf-info-subhead {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-sr);
+}
+
+.tf-info-copy {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+.tf-info-layers {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.tf-info-layer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  padding: 4px 6px;
+  background: rgba(15, 23, 42, 0.55);
+  border-radius: 6px;
+}
+
+.tf-info-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+}
+
+.tf-cmp-picker-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tf-cmp-picker-row select {
+  flex: 1 1 140px;
+  min-width: 120px;
+}
+
+/* Stage 5.2-6 Search, Explorer & Hierarchy Bar */
+.tf-search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.tf-search-row input {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.tf-hierarchy-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-input);
+}
+
+.tf-hier-lbl {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-sr);
+}
+
+/* Stage 5.2-7 Floating Guided Tour HUD inside canvas stage */
+.tf-tour-hud {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 9px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(45, 212, 191, 0.45);
+  background: rgba(8, 12, 22, 0.88);
+  backdrop-filter: blur(6px);
+}
+
+.tf-tour-hud-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tf-tour-badge {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-exact);
+}
+
+.tf-tour-caption {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+
+/* Stage 5.2-8 Android WebView Portrait & Landscape Responsive Polish */
+.tf-context-menu,
+.tf-tour-hud {
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+@media (max-width: 480px) {
+  .tf-quickbar {
+    gap: 5px;
+  }
+
+  .tf-quickbar .pill-btn {
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+
+  .tf-info-dialog .manual-body,
+  .tf-compare-dialog .manual-body,
+  .tf-discovery-dialog .manual-body {
+    padding: 10px;
+  }
+}
+
+@media (max-height: 540px) {
+  .tf-tour-hud {
+    bottom: 4px;
+    padding: 5px 8px;
+    gap: 3px;
+  }
+
+  .tf-tour-caption {
+    font-size: 10px;
+    line-height: 1.25;
+  }
+
+  .tf-info-controls {
+    padding: 7px 10px 6px;
+  }
+
+  .tf-info-controls .guide-points {
+    display: none;
+  }
+}
+
+
 
 
 

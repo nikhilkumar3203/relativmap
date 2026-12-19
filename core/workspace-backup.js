@@ -16,6 +16,7 @@ export function serializeWorkspaceBackup({
   datasets = [],
   timeflowPacks = [],
   timeflowBookmarks = [],
+  timeflowFavourites = [],
   timeflowSession = null,
   challengeProgress = {},
   busContext = {},
@@ -46,6 +47,7 @@ export function serializeWorkspaceBackup({
       datasets: Array.isArray(datasets) ? datasets : [],
       timeflowPacks: Array.isArray(timeflowPacks) ? timeflowPacks : [],
       timeflowBookmarks: Array.isArray(timeflowBookmarks) ? timeflowBookmarks : [],
+      timeflowFavourites: Array.isArray(timeflowFavourites) ? timeflowFavourites.filter((x) => typeof x === 'string') : [],
       timeflowSession: timeflowSession && typeof timeflowSession === 'object' && !Array.isArray(timeflowSession) ? timeflowSession : null,
       challengeProgress: cleanProgress,
       busContext: busContext && typeof busContext === 'object' && !Array.isArray(busContext) ? busContext : {},
@@ -81,6 +83,9 @@ export function parseWorkspaceBackup(jsonString) {
   if (parsed.timeflowBookmarks !== undefined && !Array.isArray(parsed.timeflowBookmarks)) {
     throw new PhysicsValidationError('INVALID_BACKUP_SCHEMA', 'Workspace backup timeflowBookmarks field must be an array');
   }
+  if (parsed.timeflowFavourites !== undefined && !Array.isArray(parsed.timeflowFavourites)) {
+    throw new PhysicsValidationError('INVALID_BACKUP_SCHEMA', 'Workspace backup timeflowFavourites field must be an array');
+  }
 
   const cleanProgress = {};
   if (parsed.challengeProgress && typeof parsed.challengeProgress === 'object' && !Array.isArray(parsed.challengeProgress)) {
@@ -98,6 +103,7 @@ export function parseWorkspaceBackup(jsonString) {
     datasets: (parsed.datasets ?? []).filter((d) => d && typeof d === 'object' && !Array.isArray(d)),
     timeflowPacks: (parsed.timeflowPacks ?? []).filter((p) => p && typeof p === 'object' && !Array.isArray(p)),
     timeflowBookmarks: (parsed.timeflowBookmarks ?? []).filter((b) => b && typeof b === 'object' && !Array.isArray(b)),
+    timeflowFavourites: (parsed.timeflowFavourites ?? []).filter((f) => typeof f === 'string' && f.trim()),
     timeflowSession: parsed.timeflowSession && typeof parsed.timeflowSession === 'object' && !Array.isArray(parsed.timeflowSession) ? parsed.timeflowSession : null,
     challengeProgress: cleanProgress,
     busContext:

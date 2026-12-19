@@ -50,7 +50,7 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
 
-      - name: Verify Capacitor plugins and TIMEFLOW 5.1 offline assets in Debug APK
+      - name: Verify Capacitor plugins and TIMEFLOW 5.2 offline assets in Debug APK
         run: |
           PLUGINS_JSON=$(unzip -p android/app/build/outputs/apk/debug/app-debug.apk assets/capacitor.plugins.json)
           echo "APK capacitor.plugins.json: $PLUGINS_JSON"
@@ -60,6 +60,12 @@ jobs:
           echo "$APK_FILES" | grep -q 'assets/public/data/textures/manifest.json'
           echo "$APK_FILES" | grep -q 'assets/public/TEXTURE_ATTRIBUTION.md'
           echo "$APK_FILES" | grep -q 'assets/public/workers/timeflow-worker.js'
+          echo "$APK_FILES" | grep -q 'assets/public/data/timeflow-profiles.json'
+          echo "$APK_FILES" | grep -q 'assets/public/ui/timeflow-context-menu.js'
+          echo "$APK_FILES" | grep -q 'assets/public/ui/timeflow-info-dialog.js'
+          echo "$APK_FILES" | grep -q 'assets/public/ui/timeflow-compare-dialog.js'
+          echo "$APK_FILES" | grep -q 'assets/public/ui/timeflow-explorer.js'
+          echo "$APK_FILES" | grep -q 'assets/public/ui/timeflow-discovery-dialog.js'
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v7
@@ -123,6 +129,12 @@ jobs:
           echo "$REL_FILES" | grep -q 'assets/public/data/textures/manifest.json'
           echo "$REL_FILES" | grep -q 'assets/public/TEXTURE_ATTRIBUTION.md'
           echo "$REL_FILES" | grep -q 'assets/public/workers/timeflow-worker.js'
+          echo "$REL_FILES" | grep -q 'assets/public/data/timeflow-profiles.json'
+          echo "$REL_FILES" | grep -q 'assets/public/ui/timeflow-context-menu.js'
+          echo "$REL_FILES" | grep -q 'assets/public/ui/timeflow-info-dialog.js'
+          echo "$REL_FILES" | grep -q 'assets/public/ui/timeflow-compare-dialog.js'
+          echo "$REL_FILES" | grep -q 'assets/public/ui/timeflow-explorer.js'
+          echo "$REL_FILES" | grep -q 'assets/public/ui/timeflow-discovery-dialog.js'
 
       - name: Upload Signed Release APK artifact
         if: steps.signing_check.outputs.enabled == 'true'

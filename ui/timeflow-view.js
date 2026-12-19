@@ -7,12 +7,18 @@
 
 import { createTimeflowHybridRenderer, GRAPHICS_TIERS } from '../render/timeflow-webgl.js';
 import { createTextureManager, TEXTURE_CATALOG } from '../render/texture-manager.js';
-import { TIMEFLOW_SCALE_MODES } from '../render/camera3d.js';
+import { TIMEFLOW_SCALE_MODES, ZOOM_LEVELS, computeObjectFramingInfo } from '../render/camera3d.js';
 import { exportVerticalCardPng } from '../render/card-exporter.js';
 import { escapeHtml } from './badges.js';
+import { createTimeflowContextMenu } from './timeflow-context-menu.js';
+import { createTimeflowInfoDialog } from './timeflow-info-dialog.js';
+import { createTimeflowCompareDialog } from './timeflow-compare-dialog.js';
+import { EXPLORER_FILTERS, filterCatalogBodies, renderExplorerStrip } from './timeflow-explorer.js';
+import { createTimeflowDiscoveryController } from './timeflow-discovery-dialog.js';
 
 const SESSION_STORAGE_KEY = 'relativmap.timeflow.session.v1';
 const GFX_STORAGE_KEY = 'relativmap.timeflow.gfx.v1';
+const FAV_STORAGE_KEY = 'relativmap.timeflow.favourites.v1';
 
 const SPEED_PILLS = [
   { id: '0x', label: '0x Pause', mult: 0 },
@@ -80,24 +86,44 @@ export function mountTimeflowView(
   const readGfxPrefs = () => {
     try {
       const raw = safeStorage.get(GFX_STORAGE_KEY);
-      if (!raw) return { tier: GRAPHICS_TIERS.BALANCED, constellations: false, venusRadar: false };
+      if (!raw) return { tier: GRAPHICS_TIERS.BALANCED, constellations: false, venusRadar: false, camSensitivity: 1.0 };
       const parsed = JSON.parse(raw);
       return {
         tier: Object.values(GRAPHICS_TIERS).includes(parsed?.tier) ? parsed.tier : GRAPHICS_TIERS.BALANCED,
         constellations: Boolean(parsed?.constellations),
         venusRadar: Boolean(parsed?.venusRadar),
+        camSensitivity: Number.isFinite(parsed?.camSensitivity) ? Math.max(0.4, Math.min(2.2, parsed.camSensitivity)) : 1.0,
       };
     } catch {
-      return { tier: GRAPHICS_TIERS.BALANCED, constellations: false, venusRadar: false };
+      return { tier: GRAPHICS_TIERS.BALANCED, constellations: false, venusRadar: false, camSensitivity: 1.0 };
     }
   };
   const gfxPrefs = readGfxPrefs();
   let gfxTier = gfxPrefs.tier;
   let showConstellations = gfxPrefs.constellations;
   let venusRadar = gfxPrefs.venusRadar;
+  let camSensitivity = gfxPrefs.camSensitivity;
   const persistGfxPrefs = () => {
     try {
-      safeStorage.set(GFX_STORAGE_KEY, JSON.stringify({ tier: gfxTier, constellations: showConstellations, venusRadar }));
+      safeStorage.set(GFX_STORAGE_KEY, JSON.stringify({ tier: gfxTier, constellations: showConstellations, venusRadar, camSensitivity }));
+    } catch {
+      // Non-fatal quota error
+    }
+  };
+
+  const readFavourites = () => {
+    try {
+      const raw = safeStorage.get(FAV_STORAGE_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr.filter((x) => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  };
+  const favouriteIds = new Set(readFavourites());
+  const persistFavourites = () => {
+    try {
+      safeStorage.set(FAV_STORAGE_KEY, JSON.stringify(Array.from(favouriteIds)));
     } catch {
       // Non-fatal quota error
     }
@@ -125,6 +151,7 @@ export function mountTimeflowView(
   let scaleMode = engine.bus.getSnapshot().tfScaleMode || 'enhanced';
   let frameOrigin = engine.bus.getSnapshot().tfFrameOrigin || 'helio';
   let activeFilter = 'all';
+  let searchQuery = '';
   let showOrbits = true;
   let showTrails = true;
   let showLabels = true;
@@ -136,6 +163,7 @@ export function mountTimeflowView(
   let isFullscreen = false;
   let hasOpenedInSession = false;
   let latestPredictedPaths = null;
+  let latestSnapshotValue = null;
   let predictedStepTick = 0;
   let camRafId = null;
   const drawerStates = { controls: true, telemetry: true, analysis: true };
@@ -231,22 +259,31 @@ export function mountTimeflowView(
           <span id="tf-overlay-epoch" class="overlay-chip">UTC Synced</span>
           <span id="tf-overlay-speed" class="overlay-chip live">LIVE · 1x</span>
           <span id="tf-renderer-pill" class="overlay-chip">CANVAS2D</span>
+          <span id="tf-overlay-track" class="overlay-chip live" style="display:none;">TRACKING</span>
         </div>
       </div>
 
       <ul class="guide-points" style="margin-top:8px;">
-        <li><strong>Quick Focus, Close-Up &amp; Follow Lock:</strong> single-tap a quick focus target (or double-tap any globe) for a smooth proportional close-up; turn on <em>Follow Lock</em> to stay centered on the active body while time advances.</li>
+        <li><strong>Quick Focus, Zoom, Track &amp; Object Actions:</strong> tap any object pill or double-tap any 3D body for an adaptive Close-Up; <strong>long-press (450 ms)</strong>, right-click any 3D object, or tap <em>Actions &#8943;</em> to disambiguate overlapping objects and open category-filtered inspection tools; toggle <em>Track Object</em> to stay centered across playback and date jumps.</li>
       </ul>
       <div class="tf-quickbar" id="tf-stage-quickbar">
         <button type="button" class="pill-btn" data-tffocusbar="solar-overview">Overview</button>
         <button type="button" class="pill-btn" data-tffocusbar="sun">Sun</button>
         <button type="button" class="pill-btn" data-tffocusbar="earth">Earth</button>
         <button type="button" class="pill-btn" data-tffocusbar="moon">Moon</button>
+        <button type="button" class="pill-btn" data-tffocusbar="mars">Mars</button>
         <button type="button" class="pill-btn" data-tffocusbar="jupiter">Jupiter</button>
         <button type="button" class="pill-btn" data-tffocusbar="saturn">Saturn</button>
+        <button type="button" class="pill-btn" data-tffocusbar="iss">ISS</button>
         <button type="button" class="pill-btn active-sr" id="tf-closeup-btn">Close-Up</button>
-        <button type="button" class="pill-btn" id="tf-tog-follow" aria-pressed="false">Follow Lock</button>
+        <button type="button" class="pill-btn" id="tf-tog-follow" aria-pressed="false">Track Object</button>
+        <button type="button" class="pill-btn" id="tf-context-btn" aria-haspopup="dialog" aria-expanded="false">Actions &#8943;</button>
+        <button type="button" class="pill-btn active-exact" id="tf-open-tours-btn">Tours &amp; Labs &#10022;</button>
       </div>
+      <ul class="guide-points" style="margin-top:6px;">
+        <li><strong>Category-Adapted Zoom Tiers:</strong> step smoothly from <em>Overview</em> through <em>Regional</em>, <em>Approach</em>, <em>Close-Up</em>, and <em>Extreme</em> — auto-framed to viewport aspect and full ring/comet/spacecraft bounds.</li>
+      </ul>
+      <div class="pill-row" id="tf-zoom-levels" style="margin-top:4px;"></div>
       <div id="tf-scale-explainer" class="tf-scale-explainer">
         <strong>Scale Mode (Enhanced):</strong> 1:1 AU orbital distances with magnified planetary disks so globes remain legible; switch to <em>True 1:1</em> for zero radius inflation (sub-pixel reticles).
       </div>
@@ -374,6 +411,11 @@ export function mountTimeflowView(
           <span id="tf-renderer-status" class="overlay-chip">CANVAS2D · 2,636 stars</span>
         </div>
 
+        <div class="field" style="margin-top:8px;">
+          <label for="tf-cam-sens">Camera Drag / Pinch Sensitivity: <span id="tf-cam-sens-val" class="mono" style="color:var(--color-sr);">${camSensitivity.toFixed(2)}&times;</span></label>
+          <input id="tf-cam-sens" type="range" min="0.4" max="2.2" step="0.1" value="${camSensitivity.toFixed(1)}" />
+        </div>
+
         <div id="tf-nbody-card" style="display:none;margin-top:8px;padding-top:8px;border-top:1px solid var(--border-subtle);">
           <ul class="guide-points">
             <li><strong>Gravitational N-Body &amp; Sandbox:</strong> integrates mutual Newtonian forces on typed arrays (Web Worker when available). Toggle <em>1PN Solar GR</em> to watch Mercury precess dynamically, inspect energy drift (<span class="mono">&Delta;E/E<sub>0</sub></span>), or inject rogue planets in Sandbox mode.</li>
@@ -413,7 +455,18 @@ export function mountTimeflowView(
           </div>
         </div>
 
-        <div class="pill-row" id="tf-filter-pills" style="margin-bottom:8px;"></div>
+        <ul class="guide-points" style="margin-top:8px;">
+          <li><strong>Search, Filter, Favourites &amp; Hierarchy:</strong> search across all 36 Solar System bodies, moons, comets, missions (e.g. <em>Saturn</em>, <em>67P</em>, <em>L2</em>), star favourites (<span class="mono">☆ Fav</span>), or tap the Parent &harr; Moon breadcrumb below to jump across satellite families.</li>
+        </ul>
+        <div class="tf-search-row" id="tf-search-row">
+          <input id="tf-search-input" type="search" placeholder="Search object, host, or mission..." aria-label="Search Solar System objects" autocomplete="off" />
+          <button id="tf-search-clear" class="btn btn-sm" type="button" style="display:none;">Clear</button>
+          <button id="tf-fav-cur-btn" class="btn btn-sm" type="button" aria-pressed="false">&#9734; Fav</button>
+        </div>
+
+        <div class="pill-row" id="tf-filter-pills" style="margin-bottom:6px;"></div>
+        <div class="pill-row" id="tf-search-results" style="display:none;margin-bottom:8px;"></div>
+        <div class="tf-hierarchy-bar" id="tf-hierarchy-bar" aria-label="Parent and Satellite Hierarchy Navigation"></div>
 
         <div class="field-grid">
           <div class="field">
@@ -432,6 +485,9 @@ export function mountTimeflowView(
         <div class="card-header">
           <h2 class="card-title">Live Astronomical Object Telemetry</h2>
           <div class="btn-row">
+            <button id="tf-open-info-btn" class="btn btn-sm btn-exact" type="button">Object Info &#9432;</button>
+            <button id="tf-open-compare-btn" class="btn btn-sm" type="button">Compare &#8644;</button>
+            <button id="tf-open-distance-btn" class="btn btn-sm" type="button">Distance &harr;</button>
             <button id="tf-focus-sel-btn" class="btn btn-sm btn-sr" type="button">Focus 3D</button>
             <button id="tf-card-btn" class="btn btn-sm btn-primary" type="button">1080&times;1920 Card</button>
             <button type="button" class="btn btn-sm tf-drawer-toggle" data-tfdrawer="telemetry" aria-expanded="true">Collapse</button>
@@ -488,9 +544,14 @@ export function mountTimeflowView(
   const overlayEpochEl = container.querySelector('#tf-overlay-epoch');
   const overlaySpeedEl = container.querySelector('#tf-overlay-speed');
   const rendererPillEl = container.querySelector('#tf-renderer-pill');
+  const overlayTrackEl = container.querySelector('#tf-overlay-track');
   const scaleExplainerEl = container.querySelector('#tf-scale-explainer');
   const compactUiBtn = container.querySelector('#tf-compact-ui-btn');
   const togFollowBtn = container.querySelector('#tf-tog-follow');
+  const contextBtnEl = container.querySelector('#tf-context-btn');
+  const zoomLevelsEl = container.querySelector('#tf-zoom-levels');
+  const camSensSliderEl = container.querySelector('#tf-cam-sens');
+  const camSensValEl = container.querySelector('#tf-cam-sens-val');
   const togIsolateBtn = container.querySelector('#tf-tog-isolate');
   const togPredictBtn = container.querySelector('#tf-tog-predict');
   const gfxTierEl = container.querySelector('#tf-gfx-tier');
@@ -514,7 +575,12 @@ export function mountTimeflowView(
   const eventPillsEl = container.querySelector('#tf-event-pills');
   const scalePillsEl = container.querySelector('#tf-scale-pills');
   const camPillsEl = container.querySelector('#tf-cam-pills');
+  const searchInputEl = container.querySelector('#tf-search-input');
+  const searchClearEl = container.querySelector('#tf-search-clear');
+  const favCurBtnEl = container.querySelector('#tf-fav-cur-btn');
   const filterPillsEl = container.querySelector('#tf-filter-pills');
+  const searchResultsEl = container.querySelector('#tf-search-results');
+  const hierarchyBarEl = container.querySelector('#tf-hierarchy-bar');
   const bodySelectEl = container.querySelector('#tf-body-select');
   const refSelectEl = container.querySelector('#tf-ref-select');
   const countLblEl = container.querySelector('#tf-count-lbl');
@@ -592,20 +658,95 @@ export function mountTimeflowView(
     camRafId = requestAnimationFrame(stepGlide);
   }
 
-  function focusCameraSmoothly(presetId, { focusId = selectedId, instant = false } = {}) {
-    const meta = getBodyMetaSafe(focusId, latestNBodyRes?.value);
+  function computeFocusFramingOpts(focusId = selectedId, snapshotObj = null) {
+    const snap = snapshotObj ?? latestNBodyRes?.value ?? latestSnapshotValue;
+    const meta = getBodyMetaSafe(focusId, snap);
+    const vp = renderer?.getViewportSize?.() ?? {
+      width: stageEl?.clientWidth || 360,
+      height: stageEl?.clientHeight || 520,
+    };
+    let maxMoonOrbit_AU = null;
+    if (focusId === 'earth') maxMoonOrbit_AU = 384400000 / auM;
+    for (const b of ephemeris.listBodies()) {
+      if (b.parentId === focusId && Number.isFinite(b.elements?.a_km)) {
+        const orbitAU = (b.elements.a_km * 1000) / auM;
+        if (!maxMoonOrbit_AU || orbitAU > maxMoonOrbit_AU) maxMoonOrbit_AU = orbitAU;
+      }
+    }
+    let sunDir = null;
+    const sunSt = snap?.bodies?.sun;
+    const bodySt = snap?.bodies?.[focusId];
+    if (focusId !== 'sun' && sunSt?.rVec && bodySt?.rVec) {
+      const lx = sunSt.rVec[0] - bodySt.rVec[0];
+      const ly = sunSt.rVec[1] - bodySt.rVec[1];
+      const lz = sunSt.rVec[2] - bodySt.rVec[2];
+      const len = Math.hypot(lx, ly, lz);
+      if (len > 1e-6) sunDir = [lx / len, ly / len, lz / len];
+    }
+    return {
+      focusId,
+      bodyMeta: meta,
+      radius_m: meta?.radius_m,
+      ringOuterRadius_m: meta?.ringOuterRadius_m,
+      kind: meta?.kind,
+      viewportWidth: vp.width || 360,
+      viewportHeight: vp.height || 520,
+      maxMoonOrbit_AU,
+      sunDir,
+    };
+  }
+
+  function focusCameraSmoothly(presetId, { focusId = selectedId, instant = false, zoomLevel = null } = {}) {
+    const opts = computeFocusFramingOpts(focusId);
     if (instant || prefersReducedMotion) {
-      renderer.camera.applyPreset(presetId, { focusId, radius_m: meta?.radius_m });
+      if (zoomLevel) renderer.camera.applyZoomLevel(zoomLevel, opts);
+      else renderer.camera.applyPreset(presetId, opts);
       scaleMode = renderer.camera.state.scaleMode;
       engine.bus.publish({ tfScaleMode: scaleMode });
       renderSnapshot(false);
       return;
     }
-    renderer.camera.flyToPreset(presetId, { focusId, radius_m: meta?.radius_m, durationMs: 340 });
+    if (zoomLevel) renderer.camera.flyToZoomLevel(zoomLevel, { ...opts, durationMs: 360 });
+    else renderer.camera.flyToPreset(presetId, { ...opts, durationMs: 360 });
     scaleMode = renderer.camera.state.scaleMode;
     engine.bus.publish({ tfScaleMode: scaleMode });
     ensureCameraGlideLoop();
     renderSnapshot(false);
+  }
+
+  function zoomInToSelected() {
+    const opts = computeFocusFramingOpts(selectedId);
+    if (selectedId === 'sun') {
+      if (renderer.camera.state.focusId !== 'sun' || renderer.camera.state.distance > 2.5) {
+        followSelected = true;
+        focusCameraSmoothly('zoom-regional', { focusId: 'sun', zoomLevel: 'regional' });
+      } else {
+        renderer.camera.zoomByFactor(0.72);
+        renderSnapshot(false);
+      }
+      return;
+    }
+    const framing = computeObjectFramingInfo(opts.bodyMeta, {
+      viewportWidth: opts.viewportWidth,
+      viewportHeight: opts.viewportHeight,
+      fov_deg: renderer.camera.state.fov_deg,
+      scaleMode: renderer.camera.state.scaleMode,
+      maxMoonOrbit_AU: opts.maxMoonOrbit_AU,
+    });
+    const stCam = renderer.camera.state;
+    const isFarFromSelected =
+      stCam.focusId !== selectedId ||
+      stCam.scaleMode !== 'local' ||
+      stCam.distance > framing.distances.approach * 1.45;
+    if (isFarFromSelected) {
+      followSelected = true;
+      focusCameraSmoothly('closeup-selected', { focusId: selectedId, zoomLevel: 'closeup' });
+      toast(`Zooming to ${opts.bodyMeta?.name ?? selectedId}`);
+    } else {
+      renderer.camera.setLimits({ minDistance: framing.minDistAU, maxDistance: framing.maxDistAU });
+      renderer.camera.zoomByFactor(0.72);
+      renderSnapshot(false);
+    }
   }
 
   function recomputePredictedArcs() {
@@ -627,6 +768,28 @@ export function mountTimeflowView(
   }
 
   let textureRedrawQueued = false;
+  let contextMenu = null;
+
+  function selectBodyId(id, { render = true } = {}) {
+    if (!id) return;
+    selectedId = id;
+    if (followSelected) {
+      const opts = computeFocusFramingOpts(id);
+      const framing = computeObjectFramingInfo(opts.bodyMeta, {
+        viewportWidth: opts.viewportWidth,
+        viewportHeight: opts.viewportHeight,
+        fov_deg: renderer.camera.state.fov_deg,
+        scaleMode,
+        maxMoonOrbit_AU: opts.maxMoonOrbit_AU,
+      });
+      renderer.camera.setState({ focusId: id, minDistance: framing.minDistAU }, { preserveTransition: true });
+    }
+    renderer.setOptions({ select: id });
+    engine.bus.publish({ tfBodyId: id });
+    populateSelectors();
+    if (render) renderSnapshot(false);
+  }
+
   const renderer = createTimeflowHybridRenderer(
     { glCanvas: glCanvasEl, overlayCanvas: canvasEl },
     engine,
@@ -635,26 +798,486 @@ export function mountTimeflowView(
       constellations: showConstellations,
       onRendererStatus: updateRendererBadges,
       onSelectBody(id) {
-        selectedId = id;
-        if (followSelected && !['iss', 'hubble', 'jwst'].includes(id)) {
-          renderer.camera.setState({ focusId: id });
-        }
-        renderer.setOptions({ select: id });
-        engine.bus.publish({ tfBodyId: id });
-        populateSelectors();
-        renderSnapshot(false);
+        contextMenu?.close({ restoreFocus: false });
+        selectBodyId(id, { render: true });
       },
       onDoubleTapBody(id) {
+        contextMenu?.close({ restoreFocus: false });
         selectedId = id;
         followSelected = true;
-        focusCameraSmoothly('closeup-selected', { focusId: id });
+        focusCameraSmoothly('closeup-selected', { focusId: id, zoomLevel: 'closeup' });
         engine.bus.publish({ tfBodyId: id });
         populateSelectors();
         renderSnapshot(false);
-        toast(`Close-up & Follow Lock: ${getBodyMetaSafe(id, latestNBodyRes?.value).name}`);
+        toast(`Close-up & Track: ${getBodyMetaSafe(id, latestNBodyRes?.value).name}`);
+      },
+      onLongPressBody(payload) {
+        if (!payload?.bodyId) return;
+        selectBodyId(payload.bodyId, { render: true });
+        contextMenu?.open({
+          bodyId: payload.bodyId,
+          candidates: payload.candidates,
+          x: payload.x,
+          y: payload.y,
+          stageWidth: payload.width,
+          stageHeight: payload.height,
+          trigger: payload.triggerType,
+        });
+        if (contextBtnEl) contextBtnEl.setAttribute('aria-expanded', String(Boolean(contextMenu?.isOpen())));
+      },
+      onCanvasGestureStart() {
+        contextMenu?.close({ restoreFocus: false });
       },
     },
   );
+  renderer.camera.setSensitivity(camSensitivity);
+
+  function buildInfoCenterProfile(bodyId, mainResOverride = null) {
+    const ep = accumulator.getEpoch();
+    const { mainRes } = mainResOverride ? { mainRes: mainResOverride } : evaluateActiveGeometry(ep);
+    const snap = mainRes.value;
+    const meta = getBodyMetaSafe(bodyId, snap);
+    const projSel = renderer.getProjectedBodies?.()?.find((p) => p.body.id === bodyId);
+    const resCheck = textureManager.evaluateTextureResolution?.(bodyId, (projSel?.drawR ?? 0) * 2, venusRadar);
+    const textureNote = resCheck && resCheck.status !== 'native'
+      ? { exceedsNative: true, message: resCheck.note }
+      : resCheck
+        ? { exceedsNative: false, message: resCheck.note }
+        : null;
+
+    if (engine.timeflowProfiles?.buildObjectProfile) {
+      const profileRes = engine.timeflowProfiles.buildObjectProfile(bodyId, {
+        snapshot: snap,
+        refId: referenceId,
+        tdbSplit: ep,
+        simMode,
+        customMeta: ephemeris.getBody(bodyId) ? null : meta,
+      });
+      return { profileRes, textureNote };
+    }
+    return { profileRes: null, textureNote };
+  }
+
+  let infoDialog = null;
+  let compareDialog = null;
+  let discoveryCtrl = null;
+
+  function pickDefaultComparePartner(idA) {
+    if (referenceId && referenceId !== idA && getBodyMetaSafe(referenceId)) return referenceId;
+    if (idA === 'earth') return 'mars';
+    if (idA === 'sun') return 'jupiter';
+    if (idA === 'saturn') return 'titan';
+    if (idA === 'jupiter') return 'saturn';
+    if (idA === 'halley') return 'oumuamua';
+    if (idA === 'iss') return 'bennu';
+    return 'earth';
+  }
+
+  function buildComparisonResult(idA, idB, mainResOverride = null) {
+    const ep = accumulator.getEpoch();
+    const { mainRes } = mainResOverride ? { mainRes: mainResOverride } : evaluateActiveGeometry(ep);
+    const snap = mainRes.value;
+    const metaA = getBodyMetaSafe(idA, snap);
+    const metaB = getBodyMetaSafe(idB, snap);
+    if (!engine.timeflowProfiles?.compareObjectProfiles) return null;
+    return engine.timeflowProfiles.compareObjectProfiles(idA, idB, {
+      snapshot: snap,
+      tdbSplit: ep,
+      simMode,
+      customMetaA: ephemeris.getBody(idA) ? null : metaA,
+      customMetaB: ephemeris.getBody(idB) ? null : metaB,
+    });
+  }
+
+  function openObjectComparisonLab(idA = selectedId, idB = null) {
+    const partnerB = idB ?? pickDefaultComparePartner(idA);
+    const cmpRes = buildComparisonResult(idA, partnerB);
+    if (cmpRes && compareDialog) {
+      compareDialog.open(cmpRes);
+    }
+  }
+
+  function openContextMenuSummaryModal(bodyId, tabHint = 'overview') {
+    const { profileRes, textureNote } = buildInfoCenterProfile(bodyId);
+    const tabMap = { overview: 'overview', mission: 'structure', orbital: 'orbit' };
+    const targetTab = tabMap[tabHint] ?? tabHint;
+    if (profileRes && infoDialog) {
+      const meta = getBodyMetaSafe(bodyId, latestNBodyRes?.value ?? latestSnapshotValue);
+      infoDialog.open(profileRes, {
+        tab: targetTab,
+        uiState: {
+          tracking: followSelected && selectedId === bodyId,
+          isFavourite: favouriteIds.has(bodyId),
+          hasParent: Boolean(meta.parentId && meta.parentId !== 'sun'),
+          textureNote,
+        },
+      });
+      return;
+    }
+    inspector.openScienceResult(`${bodyId} — Overview`, profileRes);
+  }
+
+  function handleContextAction(actId, bodyId, bodyMeta) {
+    if (bodyId && bodyId !== selectedId) selectBodyId(bodyId, { render: false });
+    const snap = latestNBodyRes?.value ?? latestSnapshotValue;
+    const meta = bodyMeta ?? getBodyMetaSafe(bodyId, snap);
+
+    if (actId === 'zoom-in') {
+      zoomInToSelected();
+      return { keepOpen: false };
+    }
+    if (actId === 'zoom-out') {
+      renderer.camera.zoomByFactor(1.65);
+      renderer.draw();
+      updateButtonStates();
+      return { keepOpen: false };
+    }
+    if (actId === 'track') {
+      followSelected = !followSelected;
+      if (followSelected && !renderer.camera.isAnimating()) {
+        const opts = computeFocusFramingOpts(bodyId);
+        const fr = computeObjectFramingInfo(opts.bodyMeta, { scaleMode, fov_deg: renderer.camera.state.fov_deg, maxMoonOrbit_AU: opts.maxMoonOrbit_AU });
+        renderer.camera.setState({ focusId: bodyId, minDistance: fr.minDistAU }, { preserveTransition: true });
+      }
+      renderSnapshot(false);
+      toast(followSelected ? `Tracking active: ${meta.name}` : 'Object tracking released');
+      return { keepOpen: true };
+    }
+    if (actId === 'view-orbit') {
+      isolateOrbit = !(isolateOrbit && selectedId === bodyId);
+      if (isolateOrbit) showOrbits = true;
+      renderSnapshot(false);
+      toast(isolateOrbit ? `Isolated orbit path around ${meta.name}` : 'Showing all catalog orbits');
+      return { keepOpen: true };
+    }
+    if (actId === 'show-moons') {
+      activeFilter = 'moon';
+      showOrbits = true;
+      followSelected = true;
+      focusCameraSmoothly('zoom-regional', { focusId: bodyId, zoomLevel: 'regional' });
+      populateSelectors();
+      renderSnapshot(false);
+      toast(`Showing moons orbiting ${meta.name}`);
+      return { keepOpen: false };
+    }
+    if (actId === 'follow-parent' && meta?.parentId && meta.parentId !== 'sun') {
+      const parentMeta = getBodyMetaSafe(meta.parentId, snap);
+      selectedId = meta.parentId;
+      followSelected = true;
+      focusCameraSmoothly('zoom-regional', { focusId: meta.parentId, zoomLevel: 'regional' });
+      engine.bus.publish({ tfBodyId: meta.parentId });
+      populateSelectors();
+      renderSnapshot(false);
+      toast(`Following parent ${parentMeta.name}`);
+      return { keepOpen: false };
+    }
+    if (actId === 'inspect-rings') {
+      followSelected = true;
+      focusCameraSmoothly(bodyId === 'saturn' ? 'saturn-rings' : 'closeup-selected', { focusId: bodyId, zoomLevel: 'closeup' });
+      toast(`Ring Plane View: ${meta.name}`);
+      return { keepOpen: false };
+    }
+    if (actId === 'tail-view') {
+      followSelected = true;
+      focusCameraSmoothly('zoom-approach', { focusId: bodyId, zoomLevel: 'approach' });
+      toast(`Comet Tail View: ${meta.name}`);
+      return { keepOpen: false };
+    }
+    if (actId === 'info' || actId === 'mission-info' || actId === 'orbital-info') {
+      applyDrawerUi('telemetry', true);
+      const tabHint = actId === 'mission-info' ? 'mission' : actId === 'orbital-info' ? 'orbital' : 'overview';
+      openContextMenuSummaryModal(bodyId, tabHint);
+      return { keepOpen: false };
+    }
+    if (actId === 'compare') {
+      applyDrawerUi('telemetry', true);
+      openObjectComparisonLab(bodyId, pickDefaultComparePartner(bodyId));
+      return { keepOpen: false };
+    }
+    if (actId === 'measure-distance') {
+      if (referenceId === bodyId) {
+        referenceId = bodyId === 'sun' ? 'earth' : 'sun';
+        engine.bus.publish({ tfReferenceId: referenceId });
+        populateSelectors();
+      }
+      showRefBeam = true;
+      applyDrawerUi('telemetry', true);
+      renderSnapshot(false);
+      discoveryCtrl?.open({ tab: 'distance', idA: bodyId, idB: referenceId, simMode });
+      return { keepOpen: false };
+    }
+    if (actId === 'toggle-favourite') {
+      if (favouriteIds.has(bodyId)) favouriteIds.delete(bodyId);
+      else favouriteIds.add(bodyId);
+      persistFavourites();
+      populateSelectors();
+      renderSnapshot(false);
+      toast(favouriteIds.has(bodyId) ? `Saved ${meta.name} to Favourites ★` : `Removed ${meta.name} from Favourites`);
+      return { keepOpen: true };
+    }
+    if (actId === 'share-object') {
+      container.querySelector('#tf-card-btn')?.click();
+      return { keepOpen: false };
+    }
+    return { keepOpen: false };
+  }
+
+  contextMenu = createTimeflowContextMenu({
+    stageEl,
+    hostDocument: container.ownerDocument ?? (typeof document !== 'undefined' ? document : null),
+    getCatalog: () => ephemeris.listBodies(),
+    getBodyMeta: (id) => getBodyMetaSafe(id, latestNBodyRes?.value ?? latestSnapshotValue),
+    getStateForBody: (id) => ({
+      tracking: followSelected && selectedId === id,
+      isolateOrbit: isolateOrbit && selectedId === id,
+      isFavourite: favouriteIds.has(id),
+      isSameAsRef: referenceId === id,
+    }),
+    onSelectCandidate: (candId) => {
+      selectBodyId(candId, { render: true });
+    },
+    onAction: handleContextAction,
+    onClose: ({ restoreFocus } = {}) => {
+      if (contextBtnEl) contextBtnEl.setAttribute('aria-expanded', 'false');
+      if (restoreFocus) (contextBtnEl ?? canvasEl)?.focus?.();
+    },
+  });
+
+  function openContextMenuForSelected({ expandMore = false } = {}) {
+    if (!contextMenu) return false;
+    const projected = renderer.getProjectedBodies?.() ?? [];
+    const vp = renderer.getViewportSize?.() ?? { width: stageEl?.clientWidth || 360, height: stageEl?.clientHeight || 420 };
+    const selProj = projected.find((p) => p.body?.id === selectedId && p.proj?.visible);
+    const ax = selProj ? selProj.proj.x : (vp.width || 360) * 0.5;
+    const ay = selProj ? selProj.proj.y : (vp.height || 420) * 0.45;
+    const rect = canvasEl?.getBoundingClientRect?.() ?? { left: 0, top: 0 };
+    const nearby = renderer.getHitCandidatesAt?.(rect.left + ax, rect.top + ay, { radiusPx: 46, maxCandidates: 6 }) ?? [];
+    const candidates = nearby.some((c) => c.id === selectedId)
+      ? nearby
+      : [{ id: selectedId, name: getBodyMetaSafe(selectedId, latestNBodyRes?.value ?? latestSnapshotValue).name }, ...nearby].slice(0, 6);
+    const opened = contextMenu.open({
+      bodyId: selectedId,
+      candidates,
+      x: ax,
+      y: ay,
+      stageWidth: vp.width || 360,
+      stageHeight: vp.height || 420,
+      trigger: 'button',
+      expandMore,
+    });
+    if (contextBtnEl) contextBtnEl.setAttribute('aria-expanded', String(Boolean(opened)));
+    return opened;
+  }
+
+  infoDialog = createTimeflowInfoDialog({
+    hostDocument: container.ownerDocument ?? (typeof document !== 'undefined' ? document : null),
+    inspector,
+    formatDuration: (s) => engine.units.formatDuration(s),
+    onAction: (actId, bId) => {
+      const meta = getBodyMetaSafe(bId, latestNBodyRes?.value ?? latestSnapshotValue);
+      handleContextAction(actId, bId, meta);
+      if (actId === 'zoom-in' || actId === 'follow-parent' || actId === 'compare') {
+        infoDialog?.close();
+      } else if (infoDialog?.isOpen()) {
+        const { profileRes, textureNote } = buildInfoCenterProfile(selectedId);
+        if (profileRes) {
+          infoDialog.update(profileRes, {
+            tracking: followSelected && bId === selectedId,
+            isFavourite: favouriteIds.has(selectedId),
+            textureNote,
+          });
+        }
+      }
+    },
+    onJumpToBody: (nextId) => {
+      if (!ephemeris.getBody(nextId)) return;
+      selectBodyId(nextId, { render: true });
+      openContextMenuSummaryModal(nextId, infoDialog?.getActiveTab() ?? 'overview');
+    },
+    onBridge: (targetWs) => {
+      if (targetWs === 'transit') container.querySelector('#tf-transit-btn')?.click();
+      else if (targetWs === 'gravity') container.querySelector('#tf-gravity-btn')?.click();
+    },
+  });
+
+  compareDialog = createTimeflowCompareDialog({
+    hostDocument: container.ownerDocument ?? (typeof document !== 'undefined' ? document : null),
+    inspector,
+    formatDuration: (s) => engine.units.formatDuration(s),
+    getCatalog: () => {
+      const snap = latestNBodyRes?.value ?? latestSnapshotValue;
+      const list = [...ephemeris.listBodies()];
+      if (snap?.bodies) {
+        const seen = new Set(list.map((b) => b.id));
+        for (const id of Object.keys(snap.bodies)) {
+          if (!seen.has(id)) list.push(getBodyMetaSafe(id, snap));
+        }
+      }
+      return list;
+    },
+    onPairChange: (nextA, nextB) => {
+      const cmpRes = buildComparisonResult(nextA, nextB);
+      if (cmpRes) compareDialog.update(cmpRes);
+    },
+    onLinkPair3D: (nextA, nextB) => {
+      selectedId = nextA;
+      referenceId = nextB;
+      showRefBeam = true;
+      followSelected = false;
+      focusCameraSmoothly('solar-overview', { focusId: 'sun', zoomLevel: 'overview' });
+      engine.bus.publish({ tfBodyId: selectedId, tfReferenceId: referenceId });
+      populateSelectors();
+      renderSnapshot(false);
+      toast(`Linked ${getBodyMetaSafe(nextA).name} ↔ ${getBodyMetaSafe(nextB).name} in 3D`);
+    },
+    onOpenInfo: (targetId) => {
+      selectBodyId(targetId, { render: true });
+      openContextMenuSummaryModal(targetId, 'overview');
+    },
+    onBridgeTransit: (cmpVal) => {
+      if (!cmpVal?.liveGeometry?.separation_AU) return;
+      engine.bus.publish({
+        distance_m: Math.max(1000, cmpVal.liveGeometry.separation_AU * auM),
+        destLabel: `${cmpVal.profileA.name} ↔ ${cmpVal.profileB.name}`,
+        activeWorkspace: 'transit',
+      });
+      toast(`Loaded ${cmpVal.profileA.name} ↔ ${cmpVal.profileB.name} into Transit`);
+    },
+  });
+
+  function runWhatIfScenario(sc) {
+    if (!sc) return;
+    stopLoop();
+    pendingRestoreSession = null;
+    nbodyPresetId = sc.presetId || 'inner-solar-1pn';
+    simMode = 'sandbox';
+    initNBodySystem(nbodyPresetId, { applyHints: false });
+    if (sc.targetId && activeSim) selectedId = sc.targetId;
+    if (sc.mutation?.spawnRogue) {
+      rogueCounter += 1;
+      const rDist = 1.65 * auM;
+      const vCirc = Math.sqrt(constants.GM_sun.value / rDist) * 0.92;
+      const rogue = {
+        id: `rogue-${rogueCounter}`,
+        name: `Rogue Brown Dwarf #${rogueCounter}`,
+        kind: 'planet',
+        radius_m: 7.2e7,
+        gm_m3s2: 15 * (constants.GM_jupiter?.value ?? 1.266865e17),
+        colorHex: '#F43F5E',
+        rVec: [rDist * Math.cos(1.1), rDist * Math.sin(1.1), 0.12 * rDist],
+        vVec: [-vCirc * Math.sin(1.1), vCirc * Math.cos(1.1), -1200],
+      };
+      if (worker && workerReady) {
+        worker.postMessage({ type: 'SPAWN', reqId: ++workerReqId, generation: simGeneration, body: rogue, frameOrigin });
+      } else {
+        nbody.addHypotheticalBody(activeSim, rogue);
+      }
+      selectedId = rogue.id;
+    } else if (activeSim && (sc.mutation?.massMult || sc.mutation?.speedMult)) {
+      if (worker && workerReady) {
+        worker.postMessage({
+          type: 'MUTATE',
+          reqId: ++workerReqId,
+          generation: simGeneration,
+          bodyId: selectedId,
+          massMult: sc.mutation.massMult,
+          speedMult: sc.mutation.speedMult,
+          frameOrigin,
+        });
+      } else {
+        nbody.mutateBodyState(activeSim, selectedId, {
+          massMult: sc.mutation.massMult ?? null,
+          speedMult: sc.mutation.speedMult ?? null,
+        });
+      }
+    }
+    if (activeSim) {
+      activeSim.isHypothetical = true;
+      latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
+      showPredictedArc = true;
+      recomputePredictedArcs();
+    }
+    followSelected = false;
+    focusCameraSmoothly('solar-overview', { focusId: 'sun', zoomLevel: 'overview' });
+    clock.setSpeed(sc.recommendedSpeed || 2629800, { autoPlay: true });
+    if (isVisible) startLoop();
+    populateSelectors();
+    renderSnapshot(true);
+    toast(sc.warning);
+  }
+
+  discoveryCtrl = createTimeflowDiscoveryController({
+    hostDocument: container.ownerDocument ?? (typeof document !== 'undefined' ? document : null),
+    stageEl,
+    inspector,
+    formatDuration: (s) => engine.units.formatDuration(s),
+    getCatalog: () => {
+      const snap = latestNBodyRes?.value ?? latestSnapshotValue;
+      const list = [...ephemeris.listBodies()];
+      if (snap?.bodies) {
+        const seen = new Set(list.map((b) => b.id));
+        for (const id of Object.keys(snap.bodies)) {
+          if (!seen.has(id)) list.push(getBodyMetaSafe(id, snap));
+        }
+      }
+      return list;
+    },
+    getTours: () => engine.timeflowDiscovery?.listTours?.() ?? [],
+    getWhatIfScenarios: () => engine.timeflowDiscovery?.listWhatIfScenarios?.() ?? [],
+    measureDistance: (idA, idB) => {
+      const ep = accumulator.getEpoch();
+      const { mainRes } = evaluateActiveGeometry(ep);
+      return engine.timeflowDiscovery?.measurePairwiseDistance({ idA, idB, snapshot: mainRes.value, simMode }) ?? null;
+    },
+    onVisitTourStop: (stop) => {
+      if (!stop) return;
+      if (stop.jdTdb) {
+        stopLoop();
+        pendingRestoreSession = null;
+        trailBuffer.clear();
+        clock.jumpToEpoch(stop.jdTdb, { setAsStartEpoch: false, keepPlayState: false });
+        scrubAnchorJD = stop.jdTdb;
+      }
+      if (simMode !== 'ephemeris') switchSimMode('ephemeris');
+      selectedId = stop.bodyId;
+      if (stop.refId) referenceId = stop.refId;
+      followSelected = true;
+      if (stop.camPreset) {
+        focusCameraSmoothly(stop.camPreset, { focusId: stop.bodyId, zoomLevel: stop.zoomLevel || 'closeup' });
+      } else {
+        focusCameraSmoothly(`zoom-${stop.zoomLevel || 'closeup'}`, { focusId: stop.bodyId, zoomLevel: stop.zoomLevel || 'closeup' });
+      }
+      engine.bus.publish({ tfBodyId: selectedId, tfReferenceId: referenceId, tfScaleMode: scaleMode });
+      populateSelectors();
+      renderSnapshot(false);
+    },
+    onOpenInfo: (targetId) => openContextMenuSummaryModal(targetId, 'overview'),
+    onDrawBeam: (nextA, nextB) => {
+      selectedId = nextA;
+      referenceId = nextB;
+      showRefBeam = true;
+      followSelected = false;
+      focusCameraSmoothly('solar-overview', { focusId: 'sun', zoomLevel: 'overview' });
+      engine.bus.publish({ tfBodyId: selectedId, tfReferenceId: referenceId });
+      populateSelectors();
+      renderSnapshot(false);
+    },
+    onBridgeTransit: (distData) => {
+      engine.bus.publish({
+        distance_m: Math.max(1000, distData.distance_m),
+        destLabel: `${distData.nameA} ↔ ${distData.nameB}`,
+        activeWorkspace: 'transit',
+      });
+      toast(`Loaded ${distData.nameA} ↔ ${distData.nameB} (${distData.distance_AU.toFixed(3)} AU) into Transit`);
+    },
+    onLaunchWhatIf: runWhatIfScenario,
+    onRestoreReal: () => {
+      switchSimMode('ephemeris');
+      clock.setSpeed(1, { autoPlay: true });
+      syncToNow({ resetNBody: true, reason: 'restore-from-whatif' });
+      toast('Restored real 36-body Solar System Ephemeris');
+    },
+  });
   const textureManager = createTextureManager({
     initialTier: gfxTier,
     onStatusChange: () => {
@@ -953,16 +1576,13 @@ export function mountTimeflowView(
       (c) => `<button type="button" class="pill-btn" data-tfcam="${c.id}">${escapeHtml(c.label)}</button>`,
     ).join('');
 
-    const filters = [
-      { id: 'all', label: 'All Objects' },
-      { id: 'planet', label: 'Planets' },
-      { id: 'moon', label: 'Moons' },
-      { id: 'dwarf-planet', label: 'Dwarfs' },
-      { id: 'asteroid', label: 'Asteroids' },
-      { id: 'comet', label: 'Comets' },
-      { id: 'spacecraft', label: 'Spacecraft' },
-    ];
-    filterPillsEl.innerHTML = filters.map(
+    if (zoomLevelsEl) {
+      zoomLevelsEl.innerHTML = ZOOM_LEVELS.map(
+        (z) => `<button type="button" class="pill-btn" data-tfzoom="${z.id}">${escapeHtml(z.label)}</button>`,
+      ).join('');
+    }
+
+    filterPillsEl.innerHTML = EXPLORER_FILTERS.map(
       (f) => `<button type="button" class="pill-btn" data-tffilter="${f.id}">${escapeHtml(f.label)}</button>`,
     ).join('');
 
@@ -976,16 +1596,52 @@ export function mountTimeflowView(
       ? ephemeris.listBodies()
       : Object.values(latestNBodyRes.value.bodies).map((st) => getBodyMetaSafe(st.id, latestNBodyRes.value));
 
-    const filtered = activeFilter === 'all'
-      ? activeList
-      : activeList.filter((b) => b.kind === activeFilter || b.id === selectedId);
-    countLblEl.textContent = String(filtered.length);
-    bodySelectEl.innerHTML = filtered
-      .map((b) => `<option value="${b.id}" ${b.id === selectedId ? 'selected' : ''}>${escapeHtml(b.name)} (${escapeHtml(b.kind)})</option>`)
+    const byIdMap = new Map(activeList.map((b) => [b.id, b]));
+    const matched = filterCatalogBodies(activeList, {
+      query: searchQuery,
+      filter: activeFilter,
+      favouriteIds,
+      byIdMap,
+      getSearchBlob: (id) => {
+        if (!engine.timeflowProfiles?.hasProfile?.(id)) return '';
+        const pr = engine.timeflowProfiles.buildObjectProfile(id, { simMode }).value;
+        return `${pr.overview.classification} ${pr.overview.summary} ${pr.discoveryExploration.explorationMissions.join(' ')}`;
+      },
+    });
+    const dropdownList = matched.some((b) => b.id === selectedId)
+      ? matched
+      : [...matched, ...(byIdMap.get(selectedId) ? [byIdMap.get(selectedId)] : [])];
+
+    const countVal = searchQuery.trim() || activeFilter === 'fav' ? matched.length : dropdownList.length;
+    countLblEl.textContent = String(countVal);
+    bodySelectEl.innerHTML = dropdownList
+      .map((b) => `<option value="${b.id}" ${b.id === selectedId ? 'selected' : ''}>${favouriteIds.has(b.id) ? '★ ' : ''}${escapeHtml(b.name)} (${escapeHtml(b.kind)})</option>`)
       .join('');
     refSelectEl.innerHTML = activeList
       .map((b) => `<option value="${b.id}" ${b.id === referenceId ? 'selected' : ''}>${escapeHtml(b.name)}</option>`)
       .join('');
+
+    renderExplorerStrip({
+      resultsEl: searchResultsEl,
+      hierarchyEl: hierarchyBarEl,
+      selectedId,
+      allBodies: activeList,
+      filteredBodies: matched,
+      query: searchQuery,
+      filter: activeFilter,
+      favouriteIds,
+      onPickBody: (nextId) => {
+        selectBodyId(nextId, { render: true });
+      },
+      onFocusBody: (nextId) => {
+        selectedId = nextId;
+        followSelected = true;
+        focusCameraSmoothly('closeup-selected', { focusId: nextId, zoomLevel: 'closeup' });
+        engine.bus.publish({ tfBodyId: nextId });
+        populateSelectors();
+        renderSnapshot(false);
+      },
+    });
   }
 
   function updateButtonStates(statusSummary = null) {
@@ -1024,6 +1680,18 @@ export function mountTimeflowView(
     }
     for (const btn of filterPillsEl.querySelectorAll('[data-tffilter]')) {
       btn.className = `pill-btn ${btn.dataset.tffilter === activeFilter ? 'active' : ''}`;
+      if (btn.dataset.tffilter === 'fav') {
+        btn.textContent = `★ Favourites (${favouriteIds.size})`;
+      }
+    }
+    if (favCurBtnEl) {
+      const isFav = favouriteIds.has(selectedId);
+      favCurBtnEl.className = `btn btn-sm ${isFav ? 'btn-sr' : ''}`;
+      favCurBtnEl.setAttribute('aria-pressed', String(isFav));
+      favCurBtnEl.textContent = isFav ? '★ Favourited' : '☆ Fav';
+    }
+    if (searchClearEl) {
+      searchClearEl.style.display = searchQuery.trim() ? '' : 'none';
     }
     container.querySelector('#tf-origin-helio').className = `pill-btn ${frameOrigin === 'helio' ? 'active' : ''}`;
     container.querySelector('#tf-origin-ssb').className = `pill-btn ${frameOrigin === 'ssb' ? 'active active-sr' : ''}`;
@@ -1034,6 +1702,21 @@ export function mountTimeflowView(
     if (togFollowBtn) {
       togFollowBtn.className = `pill-btn ${followSelected ? 'active active-sr' : ''}`;
       togFollowBtn.setAttribute('aria-pressed', String(followSelected));
+      togFollowBtn.textContent = followSelected ? 'Tracking ✓' : 'Track Object';
+    }
+    if (overlayTrackEl) {
+      overlayTrackEl.style.display = followSelected ? '' : 'none';
+      if (followSelected) {
+        const trackMeta = getBodyMetaSafe(selectedId, latestNBodyRes?.value ?? latestSnapshotValue);
+        overlayTrackEl.textContent = `TRACKING · ${trackMeta.name.toUpperCase()}`;
+      }
+    }
+    contextMenu?.refresh?.();
+    if (zoomLevelsEl) {
+      const curZoom = renderer.camera.state.zoomLevel;
+      for (const btn of zoomLevelsEl.querySelectorAll('[data-tfzoom]')) {
+        btn.className = `pill-btn ${btn.dataset.tfzoom === curZoom ? 'active active-sr' : ''}`;
+      }
     }
     for (const btn of container.querySelectorAll('[data-tffocusbar]')) {
       const f = btn.dataset.tffocusbar;
@@ -1096,6 +1779,7 @@ export function mountTimeflowView(
   }
 
   function resetCameraOnly() {
+    followSelected = false;
     renderer.camera.applyPreset('solar-overview');
     scaleMode = renderer.camera.state.scaleMode;
     engine.bus.publish({ tfScaleMode: scaleMode });
@@ -1617,15 +2301,17 @@ export function mountTimeflowView(
       latestRetardedOverlay = null;
     }
 
+    latestSnapshotValue = mainRes.value;
     textureManager.setEpoch({ jdTdb: conv.tdb.jd, splitEpoch: tdbSplit, snapshot: mainRes.value });
     if (followSelected && !renderer.camera.isAnimating()) {
-      const trackedId = (selectedId === 'iss' || selectedId === 'hubble' || selectedId === 'jwst') ? 'earth' : selectedId;
-      renderer.camera.setState({ focusId: trackedId });
+      const metaF = getBodyMetaSafe(selectedId, mainRes.value);
+      const fr = computeObjectFramingInfo(metaF, { scaleMode, fov_deg: renderer.camera.state.fov_deg });
+      renderer.camera.setState({ focusId: selectedId, minDistance: fr.minDistAU }, { preserveTransition: true });
     }
     if (simMode !== 'ephemeris' && showPredictedArc && !latestPredictedPaths) {
       recomputePredictedArcs();
     }
-    renderer.camera.setState({ scaleMode });
+    renderer.camera.setState({ scaleMode }, { preserveTransition: true });
     renderer.setOptions({
       orbits: showOrbits,
       trails: showTrails,
@@ -1636,6 +2322,7 @@ export function mountTimeflowView(
       predictedPaths: latestPredictedPaths,
       constellations: showConstellations,
       filter: activeFilter,
+      favourites: Array.from(favouriteIds),
       select: selectedId,
       ref: referenceId,
       simMode,
@@ -1856,10 +2543,33 @@ export function mountTimeflowView(
     caveatBoxEl.className = `callout ${isWarn ? 'warn' : 'exact'}`;
     const texMetaKey = selectedId === 'venus' && venusRadar ? 'venus-radar' : selectedId;
     const texInfo = TEXTURE_CATALOG[texMetaKey];
-    const texProvHtml = texInfo
-      ? `<br/><strong>Surface Map Provenance:</strong> ${escapeHtml(texInfo.note)} (${escapeHtml(texInfo.attribution)}, ${escapeHtml(texInfo.license)}).`
+    const projSel = renderer.getProjectedBodies?.()?.find((p) => p.body.id === selectedId);
+    const resCheck = textureManager.evaluateTextureResolution?.(selectedId, (projSel?.drawR ?? 0) * 2, venusRadar);
+    const resLimitHtml = resCheck && resCheck.status !== 'native'
+      ? `<br/><strong>Close-Up Detail Disclosure:</strong> ${escapeHtml(resCheck.note)}`
       : '';
+    const texProvHtml = texInfo
+      ? `<br/><strong>Surface Map Provenance:</strong> ${escapeHtml(texInfo.note)} (${escapeHtml(texInfo.attribution)}, ${escapeHtml(texInfo.license)}).${resLimitHtml}`
+      : resLimitHtml;
     caveatBoxEl.innerHTML = `<strong>Model &amp; Uncertainty Note:</strong> ${escapeHtml(selState.validityNote || selMeta.perturbationWarning || activeScaleMeta.summary)}${texProvHtml}`;
+
+    if (infoDialog?.isOpen()) {
+      const activeInfoId = infoDialog.getActiveBodyId() ?? selectedId;
+      const { profileRes, textureNote } = buildInfoCenterProfile(activeInfoId, mainRes);
+      if (profileRes) {
+        infoDialog.update(profileRes, {
+          tracking: followSelected && selectedId === activeInfoId,
+          isFavourite: favouriteIds.has(activeInfoId),
+          textureNote,
+        });
+      }
+    }
+    if (compareDialog?.isOpen()) {
+      const { idA, idB } = compareDialog.getPair();
+      const cmpRes = buildComparisonResult(idA, idB, mainRes);
+      if (cmpRes) compareDialog.update(cmpRes);
+    }
+    discoveryCtrl?.refresh({ simMode });
 
     renderAnalysisPanel(tdbSplit, yrDelta);
 
@@ -2289,7 +2999,7 @@ export function mountTimeflowView(
     btn.addEventListener('click', () => {
       scaleMode = btn.dataset.tfscale;
       renderer.camera.setState({ scaleMode });
-      if (scaleMode === 'local') renderer.camera.applyPreset('focus-selected', { focusId: selectedId });
+      if (scaleMode === 'local') renderer.camera.applyPreset('focus-selected', computeFocusFramingOpts(selectedId));
       else if (scaleMode === 'log') renderer.camera.setState({ distance: 14 });
       else if (scaleMode === 'schematic') renderer.camera.setState({ distance: 18 });
       else if (renderer.camera.state.distance < 0.1 || renderer.camera.state.distance > 12) renderer.camera.applyPreset('solar-overview');
@@ -2300,8 +3010,24 @@ export function mountTimeflowView(
 
   for (const btn of camPillsEl.querySelectorAll('[data-tfcam]')) {
     btn.addEventListener('click', () => {
+      if (btn.dataset.tfcam === 'solar-overview' || btn.dataset.tfcam === 'outer-system') followSelected = false;
       focusCameraSmoothly(btn.dataset.tfcam, { focusId: selectedId });
     });
+  }
+
+  if (zoomLevelsEl) {
+    for (const btn of zoomLevelsEl.querySelectorAll('[data-tfzoom]')) {
+      btn.addEventListener('click', () => {
+        const zId = btn.dataset.tfzoom;
+        if (zId === 'overview') {
+          followSelected = false;
+          focusCameraSmoothly('solar-overview', { focusId: 'sun', zoomLevel: 'overview' });
+        } else {
+          followSelected = true;
+          focusCameraSmoothly(`zoom-${zId}`, { focusId: selectedId, zoomLevel: zId });
+        }
+      });
+    }
   }
 
   for (const btn of container.querySelectorAll('[data-tffocusbar]')) {
@@ -2330,8 +3056,21 @@ export function mountTimeflowView(
 
   togFollowBtn?.addEventListener('click', () => {
     followSelected = !followSelected;
+    if (followSelected && !renderer.camera.isAnimating()) {
+      const opts = computeFocusFramingOpts(selectedId);
+      const fr = computeObjectFramingInfo(opts.bodyMeta, { scaleMode, fov_deg: renderer.camera.state.fov_deg });
+      renderer.camera.setState({ focusId: selectedId, minDistance: fr.minDistAU }, { preserveTransition: true });
+    }
     renderSnapshot(false);
-    toast(followSelected ? `Follow Lock active on ${getBodyMetaSafe(selectedId, latestNBodyRes?.value).name}` : 'Follow Lock released');
+    toast(followSelected ? `Tracking active: ${getBodyMetaSafe(selectedId, latestNBodyRes?.value ?? latestSnapshotValue).name}` : 'Object tracking released');
+  });
+
+  contextBtnEl?.addEventListener('click', () => {
+    if (contextMenu?.isOpen()) {
+      contextMenu.close({ restoreFocus: false });
+      return;
+    }
+    openContextMenuForSelected();
   });
 
   const applyDrawerUi = (key, open) => {
@@ -2369,10 +3108,32 @@ export function mountTimeflowView(
     });
   }
 
-  bodySelectEl.addEventListener('change', () => {
-    selectedId = bodySelectEl.value;
-    engine.bus.publish({ tfBodyId: selectedId });
+  searchInputEl?.addEventListener('input', () => {
+    searchQuery = String(searchInputEl.value ?? '');
+    populateSelectors();
+    updateButtonStates();
+  });
+
+  searchClearEl?.addEventListener('click', () => {
+    searchQuery = '';
+    if (searchInputEl) searchInputEl.value = '';
+    populateSelectors();
+    updateButtonStates();
+  });
+
+  favCurBtnEl?.addEventListener('click', () => {
+    const meta = getBodyMetaSafe(selectedId, latestNBodyRes?.value ?? latestSnapshotValue);
+    if (favouriteIds.has(selectedId)) favouriteIds.delete(selectedId);
+    else favouriteIds.add(selectedId);
+    persistFavourites();
+    populateSelectors();
     renderSnapshot(false);
+    toast(favouriteIds.has(selectedId) ? `Saved ${meta.name} to Favourites ★` : `Removed ${meta.name} from Favourites`);
+  });
+
+  bodySelectEl.addEventListener('change', () => {
+    selectBodyId(bodySelectEl.value, { render: true });
+    if (contextMenu?.isOpen()) contextMenu.setBodyId(selectedId);
   });
 
   refSelectEl.addEventListener('change', () => {
@@ -2435,8 +3196,35 @@ export function mountTimeflowView(
     renderSnapshot(false);
   });
 
-  container.querySelector('#tf-zoom-in').addEventListener('click', () => { renderer.camera.zoomByFactor(0.75); renderer.draw(); });
-  container.querySelector('#tf-zoom-out').addEventListener('click', () => { renderer.camera.zoomByFactor(1.33); renderer.draw(); });
+  camSensSliderEl?.addEventListener('input', () => {
+    camSensitivity = Math.max(0.4, Math.min(2.2, Number(camSensSliderEl.value) || 1.0));
+    renderer.camera.setSensitivity(camSensitivity);
+    if (camSensValEl) camSensValEl.textContent = `${camSensitivity.toFixed(2)}×`;
+    persistGfxPrefs();
+  });
+
+  container.querySelector('#tf-zoom-in').addEventListener('click', () => zoomInToSelected());
+  container.querySelector('#tf-zoom-out').addEventListener('click', () => {
+    renderer.camera.zoomByFactor(1.42);
+    renderer.draw();
+    updateButtonStates();
+  });
+
+  container.querySelector('#tf-open-info-btn')?.addEventListener('click', () => {
+    openContextMenuSummaryModal(selectedId, 'overview');
+  });
+
+  container.querySelector('#tf-open-compare-btn')?.addEventListener('click', () => {
+    openObjectComparisonLab(selectedId, referenceId !== selectedId ? referenceId : pickDefaultComparePartner(selectedId));
+  });
+
+  container.querySelector('#tf-open-distance-btn')?.addEventListener('click', () => {
+    discoveryCtrl?.open({ tab: 'distance', idA: selectedId, idB: referenceId, simMode });
+  });
+
+  container.querySelector('#tf-open-tours-btn')?.addEventListener('click', () => {
+    discoveryCtrl?.open({ tab: 'tours', idA: selectedId, idB: referenceId, simMode });
+  });
 
   container.querySelector('#tf-focus-sel-btn').addEventListener('click', () => {
     followSelected = true;
@@ -2679,12 +3467,78 @@ export function mountTimeflowView(
     getRendererDiagnostics: () => renderer.getDiagnostics(),
     getLoopStats: () => ({ ...loopStats }),
     getCameraState: () => ({ ...renderer.camera.state }),
+    zoomInToSelected,
+    focusZoomLevel: (levelId, { focusId = selectedId, instant = false } = {}) => {
+      if (levelId === 'overview') {
+        followSelected = false;
+        focusCameraSmoothly('solar-overview', { focusId: 'sun', instant, zoomLevel: 'overview' });
+      } else {
+        followSelected = true;
+        focusCameraSmoothly(`zoom-${levelId}`, { focusId, instant, zoomLevel: levelId });
+      }
+    },
+    setCameraSensitivity: (val) => {
+      camSensitivity = Math.max(0.4, Math.min(2.2, Number(val) || 1.0));
+      renderer.camera.setSensitivity(camSensitivity);
+      if (camSensSliderEl) camSensSliderEl.value = camSensitivity.toFixed(1);
+      if (camSensValEl) camSensValEl.textContent = `${camSensitivity.toFixed(2)}×`;
+      persistGfxPrefs();
+    },
+    isTrackingObject: () => followSelected,
+    getFavourites: () => Array.from(favouriteIds),
+    toggleFavourite: (id = selectedId) => {
+      if (!id) return false;
+      if (favouriteIds.has(id)) favouriteIds.delete(id);
+      else favouriteIds.add(id);
+      persistFavourites();
+      populateSelectors();
+      renderSnapshot(false);
+      return favouriteIds.has(id);
+    },
+    setSearchQuery: (q) => {
+      searchQuery = String(q ?? '');
+      if (searchInputEl) searchInputEl.value = searchQuery;
+      populateSelectors();
+      updateButtonStates();
+    },
+    getSearchQuery: () => searchQuery,
+    openObjectMenu: (opts) => (opts ? contextMenu?.open(opts) : openContextMenuForSelected()),
+    closeObjectMenu: () => contextMenu?.close({ restoreFocus: false }),
+    getContextMenuState: () => ({
+      isOpen: Boolean(contextMenu?.isOpen()),
+      activeBodyId: contextMenu?.getActiveBodyId() ?? null,
+      candidates: contextMenu?.getCandidates() ?? [],
+    }),
+    openObjectInfo: (id = selectedId, tab = 'overview') => openContextMenuSummaryModal(id, tab),
+    closeObjectInfo: () => infoDialog?.close(),
+    getInfoDialogState: () => ({
+      isOpen: Boolean(infoDialog?.isOpen()),
+      activeBodyId: infoDialog?.getActiveBodyId() ?? null,
+      activeTab: infoDialog?.getActiveTab() ?? 'overview',
+    }),
+    openObjectComparison: (idA = selectedId, idB = null) => openObjectComparisonLab(idA, idB),
+    closeObjectComparison: () => compareDialog?.close(),
+    getCompareDialogState: () => ({
+      isOpen: Boolean(compareDialog?.isOpen()),
+      ...(compareDialog?.getPair?.() ?? { idA: null, idB: null }),
+      graphicScale: compareDialog?.getGraphicScale?.() ?? 'linear',
+    }),
+    openDiscoveryLabs: (opts) => discoveryCtrl?.open({ idA: selectedId, idB: referenceId, simMode, ...(opts || {}) }),
+    startGuidedTour: (tourId, opts) => discoveryCtrl?.startTour(tourId, opts),
+    stepGuidedTour: (delta = 1) => discoveryCtrl?.stepTour(delta),
+    stopGuidedTour: () => discoveryCtrl?.stopTour(),
+    runWhatIfScenario: (id) => runWhatIfScenario(engine.timeflowDiscovery?.getWhatIfScenario(id)),
+    getDiscoveryState: () => discoveryCtrl?.getState?.() ?? null,
     getPredictedPaths: () => latestPredictedPaths,
     getDrawerStates: () => ({ ...drawerStates }),
     destroy() {
       isVisible = false;
       stopLoop();
       cancelCameraGlideLoop();
+      contextMenu?.destroy();
+      infoDialog?.destroy();
+      compareDialog?.destroy();
+      discoveryCtrl?.destroy();
       stopWorker();
       hostDoc?.removeEventListener?.('visibilitychange', onVisibility);
       renderer.destroy();
