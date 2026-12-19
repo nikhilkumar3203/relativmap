@@ -182,9 +182,9 @@ test('Stage 5.2-6 canvas sub-pixel reticle, favourites filter & UI explorer inte
       chip67p.click();
       assert.equal(view.getCameraState().focusId, 'comet-67p', 'Tapping search chip focuses object in 3D');
 
-      // Clear search -> restore 36 objects & test Favourite button + fav filter
+      // Clear search -> restore 47 objects & test Favourite button + fav filter
       tfEl.querySelector('#tf-search-clear').click();
-      assert.equal(tfEl.querySelector('#tf-count-lbl').textContent, '36');
+      assert.equal(tfEl.querySelector('#tf-count-lbl').textContent, '47');
       tfEl.querySelector('#tf-fav-cur-btn').click();
       assert.ok(view.getFavourites().includes('comet-67p'));
       assert.ok(tfEl.querySelector('[data-tffilter="fav"]').textContent.includes('(1)'));

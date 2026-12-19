@@ -7,6 +7,7 @@
 
 import { createTimeflowHybridRenderer, GRAPHICS_TIERS } from '../render/timeflow-webgl.js';
 import { createTextureManager, TEXTURE_CATALOG } from '../render/texture-manager.js';
+import { createPerfMonitor } from '../render/perf-monitor.js';
 import { TIMEFLOW_SCALE_MODES, ZOOM_LEVELS, computeObjectFramingInfo } from '../render/camera3d.js';
 import { exportVerticalCardPng } from '../render/card-exporter.js';
 import { escapeHtml } from './badges.js';
@@ -15,6 +16,16 @@ import { createTimeflowInfoDialog } from './timeflow-info-dialog.js';
 import { createTimeflowCompareDialog } from './timeflow-compare-dialog.js';
 import { EXPLORER_FILTERS, filterCatalogBodies, renderExplorerStrip } from './timeflow-explorer.js';
 import { createTimeflowDiscoveryController } from './timeflow-discovery-dialog.js';
+import { createTimeflowWorkerBridge } from './tf-worker-bridge.js';
+import { attachTimeflowKeyboardShortcuts } from './tf-keyboard.js';
+import { createTimeflowClockBar } from './tf-clock-bar.js';
+import { createTimeflowHudDock } from './tf-hud-dock.js';
+import { createTimeflowSandboxController } from './tf-sandbox-tools.js';
+import { createTimeflowPilotController } from './tf-pilot-controls.js';
+import { createTimeflowOrbitalFlightController } from './tf-orbital-flight.js';
+import { createTimeflowDiscoveryRadarController } from './tf-discovery-radar.js';
+import { createTimeflowRelativityLabController } from './tf-relativity-lab.js';
+import { createTimeflowExoWorldsController } from './tf-exo-worlds.js';
 
 const SESSION_STORAGE_KEY = 'relativmap.timeflow.session.v1';
 const GFX_STORAGE_KEY = 'relativmap.timeflow.gfx.v1';
@@ -37,7 +48,11 @@ const QUICK_EPOCHS = [
   { id: 'j2000', label: 'J2000.0', jd: 2451545.0, body: 'earth', preset: 'solar-overview' },
   { id: 'conj-2020', label: '2020 Jup-Sat', jd: 2459205.263889, body: 'jupiter', ref: 'saturn', preset: 'outer-system' },
   { id: 'ecl-2024', label: '2024 Eclipse', jd: 2460409.261806, body: 'moon', ref: 'sun', preset: 'earth-moon' },
+  { id: 'lun-2025', label: '2025 Lunar Eclipse', jd: 2460748.791079, body: 'moon', ref: 'earth', preset: 'focus-selected' },
   { id: 'iss-tle', label: '2024 ISS LEO', jd: 2460402.0, body: 'iss', ref: 'earth', preset: 'focus-selected' },
+  { id: 'cas-2009', label: '2009 Cassini Saturn', jd: 2455017.000801, body: 'cassini', ref: 'saturn', preset: 'focus-selected' },
+  { id: 'nh-2015', label: '2015 NH Pluto', jd: 2457217.993162, body: 'new-horizons', ref: 'pluto', preset: 'focus-selected' },
+  { id: 'psp-2024', label: '2024 Parker Sun Dive', jd: 2460668.99594, body: 'parker-solar-probe', ref: 'sun', preset: 'focus-selected' },
   { id: 'apo-2029', label: '2029 Apophis', jd: 2462240.406944, body: 'apophis', ref: 'earth', preset: 'earth-moon' },
   { id: 'hal-1986', label: '1986 Halley', jd: 2446470.5, body: 'halley', ref: 'sun', preset: 'solar-overview' },
   { id: 'oum-2017', label: "2017 'Oumuamua", jd: 2458006.007, body: 'oumuamua', ref: 'sun', preset: 'solar-overview' },
@@ -142,6 +157,11 @@ export function mountTimeflowView(
   let latestChaosProfile = null;
   let showRetarded = false;
   let latestRetardedOverlay = null;
+  let latestTransferOverlay = null;
+  let orbitalCtrl = null;
+  let radarCtrl = null;
+  let relativityCtrl = null;
+  let exoWorldsCtrl = null;
   let savedBookmarks = [];
   let savedPacks = [];
   let lastStaticAnalysisKey = '';
@@ -156,6 +176,9 @@ export function mountTimeflowView(
   let showTrails = true;
   let showLabels = true;
   let showRefBeam = true;
+  let showWayfinder = true;
+  let showGravityWell = false;
+  let showPerfHud = false;
   let isolateOrbit = false;
   let showPredictedArc = true;
   let followSelected = false;
@@ -167,14 +190,9 @@ export function mountTimeflowView(
   let predictedStepTick = 0;
   let camRafId = null;
   const drawerStates = { controls: true, telemetry: true, analysis: true };
+  const perfMonitor = createPerfMonitor();
 
   const trailBuffer = trails.createTrailBuffer(400);
-  let worker = null;
-  let workerReady = false;
-  let workerBusy = false;
-  let workerReqId = 0;
-  let minExpectedWorkerReqId = 0;
-  let simGeneration = 0;
   const searchBlobCache = new Map();
   let lastStepStats = { substepsUsed: 0, requestedDeltaSim_s: 0, actualAdvanced_s: 0, achievedRatio: 1, throttled: false };
   let lastWorkerStepThrottled = false;
@@ -228,315 +246,462 @@ export function mountTimeflowView(
   }
 
   container.innerHTML = `
-    <ul class="guide-points">
-      <li><strong>Select Simulation Mode:</strong> <em>Ephemeris</em> (36-body analytical Standish/ELP2000/SGP4 positions), <em>Symplectic N-Body</em> (live mutual gravity + 1PN GR precession), or <em>Hypothetical Sandbox</em> (edit masses, velocities &amp; spawn rogue perturbers).</li>
-    </ul>
+    <div class="tf-spatial-shell" id="tf-spatial-shell">
+      <div class="tf-viewport-wrap" id="tf-stage-card">
+        <div class="canvas-stage globe-stage tf-full-stage" id="tf-canvas-stage">
+          <canvas id="tf-gl-canvas" class="tf-layer-gl" aria-hidden="true"></canvas>
+          <canvas id="tf-canvas" class="tf-layer-hud" aria-label="Interactive 3D TIMEFLOW astronomical simulator"></canvas>
 
-    <div class="subtab-row wrap-5" id="tf-mode-row" role="tablist" aria-label="TIMEFLOW Simulation Modes">
-      <button type="button" class="subtab-btn active" data-tfmode="ephemeris">Ephemeris / Kepler</button>
-      <button type="button" class="subtab-btn" data-tfmode="nbody">Symplectic N-Body</button>
-      <button type="button" class="subtab-btn" data-tfmode="sandbox">Experimental Sandbox</button>
-    </div>
-
-    <div class="card" id="tf-stage-card" style="padding:10px;">
-      <div class="card-header" style="margin-bottom:6px;">
-        <div>
-          <h2 class="card-title">3D Space Environment</h2>
-          <div id="tf-scale-label" class="muted-note mono" style="font-size:10.5px;">ENHANCED · Distances 1:1 AU · Planet disks scaled for legibility</div>
-        </div>
-        <div class="btn-row">
-          <button id="tf-zoom-in" class="btn btn-sm" type="button" aria-label="Zoom in 3D view">+</button>
-          <button id="tf-zoom-out" class="btn btn-sm" type="button" aria-label="Zoom out 3D view">&minus;</button>
-          <button id="tf-reset-cam-btn" class="btn btn-sm" type="button" aria-label="Reset 3D camera overview">Reset Cam</button>
-          <button id="tf-fullscreen-btn" class="btn btn-sm" type="button" aria-pressed="false">Fullscreen</button>
-          <button id="tf-compact-ui-btn" class="btn btn-sm" type="button" aria-pressed="false">Fold Panels</button>
-          <span id="tf-main-badge"></span>
-        </div>
-      </div>
-
-      <div class="canvas-stage globe-stage" id="tf-canvas-stage" style="height:clamp(310px, 46dvh, 520px);">
-        <canvas id="tf-gl-canvas" class="tf-layer-gl" aria-hidden="true"></canvas>
-        <canvas id="tf-canvas" class="tf-layer-hud" aria-label="Interactive 3D TIMEFLOW astronomical simulator"></canvas>
-        <div class="canvas-overlay-tl">
-          <span id="tf-overlay-epoch" class="overlay-chip">UTC Synced</span>
-          <span id="tf-overlay-speed" class="overlay-chip live">LIVE · 1x</span>
-          <span id="tf-renderer-pill" class="overlay-chip">CANVAS2D</span>
-          <span id="tf-overlay-track" class="overlay-chip live" style="display:none;">TRACKING</span>
-        </div>
-      </div>
-
-      <ul class="guide-points" style="margin-top:8px;">
-        <li><strong>Quick Focus, Zoom, Track &amp; Object Actions:</strong> tap any object pill or double-tap any 3D body for an adaptive Close-Up; <strong>long-press (450 ms)</strong>, right-click any 3D object, or tap <em>Actions &#8943;</em> to disambiguate overlapping objects and open category-filtered inspection tools; toggle <em>Track Object</em> to stay centered across playback and date jumps.</li>
-      </ul>
-      <div class="tf-quickbar" id="tf-stage-quickbar">
-        <button type="button" class="pill-btn" data-tffocusbar="solar-overview">Overview</button>
-        <button type="button" class="pill-btn" data-tffocusbar="sun">Sun</button>
-        <button type="button" class="pill-btn" data-tffocusbar="earth">Earth</button>
-        <button type="button" class="pill-btn" data-tffocusbar="moon">Moon</button>
-        <button type="button" class="pill-btn" data-tffocusbar="mars">Mars</button>
-        <button type="button" class="pill-btn" data-tffocusbar="jupiter">Jupiter</button>
-        <button type="button" class="pill-btn" data-tffocusbar="saturn">Saturn</button>
-        <button type="button" class="pill-btn" data-tffocusbar="iss">ISS</button>
-        <button type="button" class="pill-btn active-sr" id="tf-closeup-btn">Close-Up</button>
-        <button type="button" class="pill-btn" id="tf-tog-follow" aria-pressed="false">Track Object</button>
-        <button type="button" class="pill-btn" id="tf-context-btn" aria-haspopup="dialog" aria-expanded="false">Actions &#8943;</button>
-        <button type="button" class="pill-btn active-exact" id="tf-open-tours-btn">Tours &amp; Labs &#10022;</button>
-      </div>
-      <ul class="guide-points" style="margin-top:6px;">
-        <li><strong>Category-Adapted Zoom Tiers:</strong> step smoothly from <em>Overview</em> through <em>Regional</em>, <em>Approach</em>, <em>Close-Up</em>, and <em>Extreme</em> — auto-framed to viewport aspect and full ring/comet/spacecraft bounds.</li>
-      </ul>
-      <div class="pill-row" id="tf-zoom-levels" style="margin-top:4px;"></div>
-      <div id="tf-scale-explainer" class="tf-scale-explainer">
-        <strong>Scale Mode (Enhanced):</strong> 1:1 AU orbital distances with magnified planetary disks so globes remain legible; switch to <em>True 1:1</em> for zero radius inflation (sub-pixel reticles).
-      </div>
-    </div>
-
-    <div id="tf-session-banner" class="tf-session-banner" style="display:none;" role="region" aria-label="Saved Session Restoration">
-      <ul class="guide-points" style="margin-bottom:4px;">
-        <li><strong>Saved Session Preserved:</strong> choose <em>Restore Saved</em> to resume your previous historical/custom run without losing your epoch, or <em>Stay Live Now</em> to keep today&rsquo;s real-time sky.</li>
-      </ul>
-      <div class="bench-top">
-        <span id="tf-session-summary" class="bench-title">Saved historical simulation found</span>
-        <div class="btn-row">
-          <button id="tf-restore-session-btn" class="btn btn-sm btn-primary" type="button">Restore Saved</button>
-          <button id="tf-dismiss-restore-btn" class="btn btn-sm" type="button">Stay Live Now</button>
-        </div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-header">
-        <h2 class="card-title">Time Control &amp; Synchronization Console</h2>
-        <div class="btn-row">
-          <span id="tf-sync-pill" class="overlay-chip live">LIVE · 1x SYNCED</span>
-          <span id="tf-regime-pill" class="overlay-chip">Real-Time</span>
-        </div>
-      </div>
-      <ul class="guide-points">
-        <li><strong>Live Real-Time vs. Simulation Playback:</strong> opens synced to your device&rsquo;s real UTC clock at <span class="mono">1&times;</span> converted through <span class="mono">UTC &rarr; TAI &rarr; TT &rarr; TDB</span>. Changing speed, reversing, or jumping dates transitions cleanly into independent <em>Playback</em>.</li>
-        <li><strong>Sync, Return &amp; Reset Controls:</strong> tap <em>Sync to Now</em> or <em>Return to Live</em> anytime to lock back to current UTC, pick a <em>Reset Sim</em> target epoch (Live Now vs. Sim Start), or use <em>Reset Cam</em> without disturbing time.</li>
-      </ul>
-
-      <div id="tf-sync-anomaly-box" class="callout warn" style="display:none;margin-bottom:8px;"></div>
-
-      <div class="metric-grid cols-3" id="tf-clock-grid" style="margin-bottom:10px;"></div>
-
-      <div class="btn-row" style="margin-bottom:8px;">
-        <button id="tf-sync-now-btn" class="btn btn-sm btn-exact" type="button">&#9679; Sync to Now</button>
-        <button id="tf-return-live-btn" class="btn btn-sm btn-primary" type="button" style="display:none;">&#8635; Return to Live</button>
-        <button id="tf-play-btn" class="btn btn-sm btn-primary" type="button">&#10074;&#10074; Pause</button>
-        <button id="tf-rev-btn" class="btn btn-sm" type="button" aria-pressed="false">&#9664; Rev</button>
-        <button id="tf-slower-btn" class="btn btn-sm" type="button">&laquo; Slower</button>
-        <button id="tf-faster-btn" class="btn btn-sm" type="button">Faster &raquo;</button>
-      </div>
-
-      <ul class="guide-points">
-        <li><strong>Deliberate Simulation &amp; Camera Reset:</strong> choose whether <em>Reset Sim</em> returns to real-world UTC (<em>Live 1&times;</em>) or your current simulation&rsquo;s starting anchor; <em>Reset Cam</em> leaves simulation time running untouched.</li>
-      </ul>
-      <div class="tf-reset-row">
-        <select id="tf-reset-target" aria-label="Select Reset Simulation Target Epoch">
-          <option value="live" selected>Reset Target: Current Real-World UTC (Live 1x)</option>
-          <option value="start">Reset Target: Simulation Starting Epoch</option>
-        </select>
-        <button id="tf-reset-btn" class="btn btn-sm" type="button">&#8634; Reset Sim</button>
-        <button id="tf-cam-reset-bar-btn" class="btn btn-sm" type="button">&#8982; Reset Cam</button>
-      </div>
-
-      <div class="field" style="margin-bottom:8px;">
-        <label for="tf-scrub">Timeline Scrubber (&plusmn;50 yr around anchor): <span id="tf-scrub-lbl" class="mono" style="color:var(--color-exact);">+0.00 yr</span></label>
-        <input id="tf-scrub" type="range" min="-18262" max="18262" step="0.5" value="0" />
-      </div>
-
-      <div class="pill-row" id="tf-speed-pills" style="margin-bottom:8px;"></div>
-
-      <div class="field-grid">
-        <div class="field">
-          <label for="tf-custom-speed">Custom Multiplier (e.g. 50000x, 2 d/s, 5 yr/s, 1 Myr/s)</label>
-          <div class="btn-row" style="flex-wrap:nowrap;">
-            <input id="tf-custom-speed" type="text" value="1x" aria-label="Custom simulation speed" />
-            <button id="tf-apply-speed" class="btn btn-sm btn-sr" type="button">Apply</button>
-          </div>
-        </div>
-        <div class="field">
-          <label for="tf-date-jump">Jump to Date (YYYY-MM-DD HH:MM, Astro Years ok) or JD</label>
-          <div class="btn-row" style="flex-wrap:nowrap;">
-            <input id="tf-date-jump" type="text" value="" aria-label="Jump to UTC/TT date or Julian Date" />
-            <button id="tf-apply-date" class="btn btn-sm btn-exact" type="button">Go</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="pill-row" id="tf-event-pills" style="margin-top:8px;"></div>
-    </div>
-
-    <div class="split-layout">
-      <div class="card">
-        <div class="card-header">
-          <h2 class="card-title">Scale Mode, Camera &amp; Object Filter</h2>
-          <div class="btn-row">
-            <span id="tf-frame-pill" class="overlay-chip">HEJ2000 Helio</span>
-            <button type="button" class="btn btn-sm tf-drawer-toggle" data-tfdrawer="controls" aria-expanded="true">Collapse</button>
-          </div>
-        </div>
-        <div id="tf-drawer-controls" class="tf-drawer-body">
-        <ul class="guide-points">
-          <li><strong>5 Scale Modes:</strong> switch between <em>True 1:1</em> (calibrated sub-pixel reticles proving true emptiness), <em>Enhanced</em>, <em>Log Radial</em>, <em>Local Focus</em> (km-scale moons/ISS), and <em>Schematic</em> (non-metric phase rings).</li>
-          <li><strong>Frame, Viewpoints &amp; Path Focus:</strong> toggle <em>Solar System Barycenter (SSB)</em>, use <em>Isolate Orbit</em> to declutter overlapping ellipses down to the active body, or toggle <em>Predicted Arc</em> to preview future N-body/Sandbox trajectories.</li>
-        </ul>
-
-        <div class="pill-row" id="tf-scale-pills" style="margin-bottom:8px;"></div>
-        <div class="pill-row" id="tf-cam-pills" style="margin-bottom:8px;"></div>
-
-        <div class="btn-row" style="margin-bottom:8px;">
-          <button id="tf-origin-helio" class="pill-btn active" type="button">Heliocentric</button>
-          <button id="tf-origin-ssb" class="pill-btn" type="button">Solar Barycenter (SSB)</button>
-          <button id="tf-tog-orbits" class="pill-btn active" type="button">Orbits</button>
-          <button id="tf-tog-trails" class="pill-btn active" type="button">Ring Trails</button>
-          <button id="tf-clear-trails" class="btn btn-sm" type="button">Clear Trails</button>
-          <button id="tf-tog-isolate" class="pill-btn" type="button">Isolate Orbit</button>
-          <button id="tf-tog-predict" class="pill-btn active" type="button">Predicted Arc</button>
-          <button id="tf-tog-labels" class="pill-btn active" type="button">Labels</button>
-          <button id="tf-tog-beam" class="pill-btn active" type="button">Light Beam</button>
-        </div>
-
-        <ul class="guide-points" style="margin-top:4px;">
-          <li><strong>Graphics Tier, Planetary Maps &amp; Deep-Sky Field:</strong> switch between <em>Performance (2D)</em> (zero GPU textures), <em>Balanced (WebGL2/1)</em> (2,636 spectral stars &amp; lazy-cached offline WebP globes with procedural fallback), and <em>High Quality</em> (full cloud/night/ring layers). <em>Constellations</em> draws J2000 asterisms; <em>Venus Radar Surface</em> swaps Venus&rsquo;s opaque cloud deck for false-color Magellan SAR terrain.</li>
-        </ul>
-        <div class="tf-reset-row" id="tf-gfx-controls">
-          <select id="tf-gfx-tier" aria-label="Select 3D Graphics Quality Tier">
-            <option value="performance">Performance (Canvas 2D)</option>
-            <option value="balanced" selected>Balanced (WebGL2/1)</option>
-            <option value="high">High Quality (Rich 3D)</option>
-          </select>
-          <button id="tf-tog-constellations" class="pill-btn" type="button">Constellations</button>
-          <button id="tf-tog-venus-radar" class="pill-btn" type="button">Venus Radar Surface</button>
-          <span id="tf-renderer-status" class="overlay-chip">CANVAS2D · 2,636 stars</span>
-        </div>
-
-        <div class="field" style="margin-top:8px;">
-          <label for="tf-cam-sens">Camera Drag / Pinch Sensitivity: <span id="tf-cam-sens-val" class="mono" style="color:var(--color-sr);">${camSensitivity.toFixed(2)}&times;</span></label>
-          <input id="tf-cam-sens" type="range" min="0.4" max="2.2" step="0.1" value="${camSensitivity.toFixed(1)}" />
-        </div>
-
-        <div id="tf-nbody-card" style="display:none;margin-top:8px;padding-top:8px;border-top:1px solid var(--border-subtle);">
-          <ul class="guide-points">
-            <li><strong>Gravitational N-Body &amp; Sandbox:</strong> integrates mutual Newtonian forces on typed arrays (Web Worker when available). Toggle <em>1PN Solar GR</em> to watch Mercury precess dynamically, inspect energy drift (<span class="mono">&Delta;E/E<sub>0</sub></span>), or inject rogue planets in Sandbox mode.</li>
-          </ul>
-          <div class="field-grid">
-            <div class="field">
-              <label for="tf-nbody-preset">N-Body System Preset</label>
-              <select id="tf-nbody-preset"></select>
+          <div class="tf-top-microbar" id="tf-top-microbar">
+            <div class="tf-top-micro-left">
+              <button type="button" class="pill-btn active" id="tf-hud-target-btn" aria-label="Current target and epoch">Earth &middot; UTC</button>
+              <span id="tf-overlay-epoch" class="overlay-chip">UTC Synced</span>
+              <span id="tf-overlay-speed" class="overlay-chip live">LIVE &middot; 1x</span>
+              <span id="tf-renderer-pill" class="overlay-chip">CANVAS2D</span>
+              <span id="tf-overlay-track" class="overlay-chip live" style="display:none;">TRACKING</span>
+              <span id="tf-scale-label" class="muted-note mono" style="font-size:10px;">ENHANCED &middot; 1:1 AU</span>
+              <span id="tf-main-badge"></span>
+              <button type="button" class="pill-btn active-warn" id="tf-hypothetical-pill" style="display:none;">HYPOTHETICAL &middot; Exit to Real Sky</button>
             </div>
-            <div class="field">
-              <label for="tf-nbody-integrator">Integrator Method</label>
-              <select id="tf-nbody-integrator">
-                <option value="yoshida4" selected>Yoshida 4th Symplectic (Default)</option>
-                <option value="verlet">Velocity Verlet 2nd Symplectic</option>
-                <option value="rk45">Dormand-Prince RK45 Adaptive</option>
-                <option value="rk4">Classical RK4 (Drift Contrast)</option>
-              </select>
+            <div class="tf-top-micro-right">
+              <button id="tf-hud-scale-btn" class="btn btn-sm" type="button" aria-label="Open scale and camera controls">Scale</button>
+              <button id="tf-zoom-in" class="btn btn-sm" type="button" aria-label="Zoom in 3D view">+</button>
+              <button id="tf-zoom-out" class="btn btn-sm" type="button" aria-label="Zoom out 3D view">&minus;</button>
+              <button id="tf-reset-cam-btn" class="btn btn-sm" type="button" aria-label="Reset 3D camera overview">Reset Cam</button>
+              <button id="tf-fullscreen-btn" class="btn btn-sm" type="button" aria-pressed="false">Fullscreen</button>
+              <button id="tf-compact-ui-btn" class="btn btn-sm" type="button" aria-pressed="false">Fold Panels</button>
             </div>
           </div>
-          <div class="btn-row" style="margin-top:8px;">
-            <button id="tf-nbody-1pn" class="pill-btn active active-sr" type="button">+ 1PN Solar GR</button>
-            <button id="tf-nbody-reset" class="btn btn-sm btn-exact" type="button">Reset N-Body</button>
-          </div>
-          <div class="metric-grid" id="tf-nbody-metrics" style="margin-top:8px;"></div>
 
-          <div id="tf-sandbox-tools" style="display:none;margin-top:8px;padding-top:8px;border-top:1px dashed var(--color-warn);">
-            <ul class="guide-points">
-              <li><strong>Hypothetical Mutator:</strong> scale the selected body&rsquo;s mass (<span class="mono">0.1&times;&ndash;50&times;</span>) or orbital velocity (<span class="mono">0.5&times;&ndash;1.5&times;</span>), or spawn a rogue brown dwarf perturber. Marked strictly <span class="mono">HYPOTHETICAL</span>.</li>
+          <div class="tf-placement-pill" id="tf-placement-pill" style="display:none;" role="status" aria-label="Slingshot Body Placement Active">
+            <span id="tf-placement-label">Touch &amp; drag orbital plane to fling body</span>
+            <button id="tf-placement-cancel" class="btn btn-sm" type="button">Cancel</button>
+          </div>
+
+          <div class="tf-throttle-pill" id="tf-pilot-throttle-wrap" style="display:none;" role="region" aria-label="Guided Pilot Logarithmic Throttle">
+            <span class="mono" style="font-size:9px;color:#2dd4bf;">THRUST</span>
+            <input id="tf-pilot-throttle" type="range" min="-1" max="1" step="0.02" value="0" aria-label="Pilot forward and reverse logarithmic throttle" />
+            <span id="tf-pilot-vmax" class="mono" style="font-size:9px;color:var(--text-secondary);">Max 0 km/s</span>
+            <button id="tf-pilot-brake" class="btn btn-sm" type="button" style="font-size:9px;padding:2px 6px;">Brake</button>
+          </div>
+
+          <div class="tf-surface-prompt" id="tf-pilot-surface-pill" style="display:none;" role="status" aria-label="Surface Approach Detected">
+            <button id="tf-pilot-enter-sky-btn" class="pill-btn active-exact" type="button">Land / Sky-Dome</button>
+          </div>
+
+          <div class="tf-micro-hint" id="tf-micro-hint" role="note">
+            <span>Drag to orbit &middot; Pinch to zoom &middot; Tap body for Quick Pill &middot; Long-press for Context Menu</span>
+            <button id="tf-micro-hint-dismiss" class="btn btn-sm" type="button" aria-label="Dismiss navigation hint">&times;</button>
+          </div>
+
+          <div class="tf-quick-pill" id="tf-quick-pill" style="display:none;" role="region" aria-label="Selected Object Quick Actions">
+            <ul class="guide-points" style="width:100%;margin-bottom:2px;">
+              <li><strong>1-Tap Object Quick Pill:</strong> Cruise directly to optimal visual bounds, lock/release tracking, reveal orbiting moons/craft (<span class="mono">+N</span>), or inspect physical telemetry.</li>
             </ul>
-            <div class="btn-row">
-              <button id="tf-sb-mass-up" class="btn btn-sm btn-warn" type="button">Mass &times;5</button>
-              <button id="tf-sb-mass-down" class="btn btn-sm" type="button">Mass &times;0.2</button>
-              <button id="tf-sb-vel-up" class="btn btn-sm btn-sr" type="button">Speed &times;1.2</button>
-              <button id="tf-sb-vel-down" class="btn btn-sm" type="button">Speed &times;0.8</button>
-              <button id="tf-sb-spawn" class="btn btn-sm btn-primary" type="button">+ Spawn Rogue Planet</button>
+            <div class="tf-quick-pill-head">
+              <span id="tf-qp-name" class="tf-qp-name">Earth</span>
+              <span id="tf-qp-meta" class="overlay-chip">PLANET</span>
+              <button type="button" class="pill-btn active-sr" id="tf-proximity-btn" style="display:none;">+3 Orbiters</button>
+            </div>
+            <div class="tf-quick-pill-actions">
+              <button type="button" class="pill-btn active-exact" id="tf-qp-cruise">Cruise</button>
+              <button type="button" class="pill-btn" id="tf-qp-track" aria-pressed="false">Track</button>
+              <button type="button" class="pill-btn" id="tf-qp-info">Info</button>
+              <button type="button" class="pill-btn" id="tf-qp-more" aria-label="Open object context actions">Actions &#8943;</button>
+              <button type="button" class="btn btn-sm" id="tf-qp-close" aria-label="Dismiss quick actions">&times;</button>
             </div>
           </div>
         </div>
 
-        <ul class="guide-points" style="margin-top:8px;">
-          <li><strong>Search, Filter, Favourites &amp; Hierarchy:</strong> search across all 36 Solar System bodies, moons, comets, missions (e.g. <em>Saturn</em>, <em>67P</em>, <em>L2</em>), star favourites (<span class="mono">☆ Fav</span>), or tap the Parent &harr; Moon breadcrumb below to jump across satellite families.</li>
-        </ul>
-        <div class="tf-search-row" id="tf-search-row">
-          <input id="tf-search-input" type="search" placeholder="Search object, host, or mission..." aria-label="Search Solar System objects" autocomplete="off" />
-          <button id="tf-search-clear" class="btn btn-sm" type="button" style="display:none;">Clear</button>
-          <button id="tf-fav-cur-btn" class="btn btn-sm" type="button" aria-pressed="false">&#9734; Fav</button>
-        </div>
+        <div class="tf-bottom-chrome" id="tf-bottom-chrome">
+          <section class="tf-half-sheet" id="tf-half-sheet" data-open="false" aria-label="TIMEFLOW Control Sheet" aria-hidden="true">
+            <div class="tf-sheet-handle-row" id="tf-sheet-handle" role="slider" aria-label="Swipe down to close control sheet" tabindex="0">
+              <div class="tf-sheet-grabber"></div>
+            </div>
+            <div class="tf-sheet-header">
+              <ul class="guide-points" style="margin-bottom:4px;">
+                <li><strong>Swipeable Control Sheet:</strong> drag the grabber down or tap <em>Close</em> anytime to reclaim the full 3D universe; centered targets shift upward automatically so they stay unobstructed.</li>
+              </ul>
+              <div class="tf-sheet-tabs-row">
+                <div class="subtab-row wrap-5" id="tf-sheet-tabs" role="tablist" aria-label="Half-Sheet Sections">
+                  <button type="button" class="subtab-btn active" data-tfsheettab="observe">Observe &amp; Filter</button>
+                  <button type="button" class="subtab-btn" data-tfsheettab="time">Time &amp; Sync</button>
+                  <button type="button" class="subtab-btn" data-tfsheettab="experiment">N-Body &amp; Chaos</button>
+                  <button type="button" class="subtab-btn" data-tfsheettab="journeys">Tours &amp; Compare</button>
+                  <button type="button" class="subtab-btn" data-tfsheettab="pilot">Pilot View</button>
+                </div>
+                <button id="tf-sheet-close-btn" class="btn btn-sm" type="button" aria-label="Close control sheet">Close &darr;</button>
+              </div>
+            </div>
 
-        <div class="pill-row" id="tf-filter-pills" style="margin-bottom:6px;"></div>
-        <div class="pill-row" id="tf-search-results" style="display:none;margin-bottom:8px;"></div>
-        <div class="tf-hierarchy-bar" id="tf-hierarchy-bar" aria-label="Parent and Satellite Hierarchy Navigation"></div>
+            <div class="tf-half-sheet-body" id="tf-half-sheet-body">
+              <div class="tf-sheet-pane" data-tfsheetpane="observe">
+                <ul class="guide-points">
+                  <li><strong>Quick Focus, Zoom, Track &amp; Object Actions:</strong> tap any object pill or double-tap any 3D body for an adaptive Close-Up; <strong>long-press (450 ms)</strong>, right-click any 3D object, or tap <em>Actions &#8943;</em> to disambiguate overlapping objects and open category-filtered inspection tools; toggle <em>Track Object</em> to stay centered across playback and date jumps.</li>
+                </ul>
+                <div class="tf-quickbar" id="tf-stage-quickbar">
+                  <button type="button" class="pill-btn" data-tffocusbar="solar-overview">Overview</button>
+                  <button type="button" class="pill-btn" data-tffocusbar="sun">Sun</button>
+                  <button type="button" class="pill-btn" data-tffocusbar="earth">Earth</button>
+                  <button type="button" class="pill-btn" data-tffocusbar="moon">Moon</button>
+                  <button type="button" class="pill-btn" data-tffocusbar="mars">Mars</button>
+                  <button type="button" class="pill-btn" data-tffocusbar="jupiter">Jupiter</button>
+                  <button type="button" class="pill-btn" data-tffocusbar="saturn">Saturn</button>
+                  <button type="button" class="pill-btn" data-tffocusbar="iss">ISS</button>
+                  <button type="button" class="pill-btn active-sr" id="tf-closeup-btn">Close-Up</button>
+                  <button type="button" class="pill-btn" id="tf-tog-follow" aria-pressed="false">Track Object</button>
+                  <button type="button" class="pill-btn" id="tf-context-btn" aria-haspopup="dialog" aria-expanded="false">Actions &#8943;</button>
+                  <button type="button" class="pill-btn active-exact" id="tf-open-tours-btn">Tours &amp; Labs &#10022;</button>
+                </div>
+                <ul class="guide-points" style="margin-top:6px;">
+                  <li><strong>Category-Adapted Zoom Tiers:</strong> step smoothly from <em>Overview</em> through <em>Regional</em>, <em>Approach</em>, <em>Close-Up</em>, and <em>Extreme</em> &mdash; auto-framed to viewport aspect and full ring/comet/spacecraft bounds.</li>
+                </ul>
+                <div class="pill-row" id="tf-zoom-levels" style="margin-top:4px;"></div>
+                <div id="tf-scale-explainer" class="tf-scale-explainer">
+                  <strong>Scale Mode (Enhanced):</strong> 1:1 AU orbital distances with magnified planetary disks so globes remain legible; switch to <em>True 1:1</em> for zero radius inflation (sub-pixel reticles).
+                </div>
 
-        <div class="field-grid">
-          <div class="field">
-            <label for="tf-body-select">Inspect Object (<span id="tf-count-lbl" class="mono">36</span>)</label>
-            <select id="tf-body-select"></select>
+                <div class="card" style="margin-top:8px;">
+                  <div class="card-header">
+                    <h2 class="card-title">Scale Mode, Camera &amp; Object Filter</h2>
+                    <div class="btn-row">
+                      <span id="tf-frame-pill" class="overlay-chip">HEJ2000 Helio</span>
+                      <button type="button" class="btn btn-sm tf-drawer-toggle" data-tfdrawer="controls" aria-expanded="true">Collapse</button>
+                    </div>
+                  </div>
+                  <div id="tf-drawer-controls" class="tf-drawer-body">
+                    <ul class="guide-points">
+                      <li><strong>5 Scale Modes:</strong> switch between <em>True 1:1</em> (calibrated sub-pixel reticles proving true emptiness), <em>Enhanced</em>, <em>Log Radial</em>, <em>Local Focus</em> (km-scale moons/ISS), and <em>Schematic</em> (non-metric phase rings).</li>
+                      <li><strong>Frame, Viewpoints &amp; Path Focus:</strong> toggle <em>Solar System Barycenter (SSB)</em>, use <em>Isolate Orbit</em> to declutter overlapping ellipses down to the active body, or toggle <em>Predicted Arc</em> to preview future N-body/Sandbox trajectories.</li>
+                    </ul>
+                    <div class="pill-row" id="tf-scale-pills" style="margin-bottom:8px;"></div>
+                    <div class="pill-row" id="tf-cam-pills" style="margin-bottom:8px;"></div>
+
+                    <div class="btn-row" style="margin-bottom:8px;">
+                      <button id="tf-origin-helio" class="pill-btn active" type="button">Heliocentric</button>
+                      <button id="tf-origin-ssb" class="pill-btn" type="button">Solar Barycenter (SSB)</button>
+                      <button id="tf-tog-orbits" class="pill-btn active" type="button">Orbits</button>
+                      <button id="tf-tog-trails" class="pill-btn active" type="button">Ring Trails</button>
+                      <button id="tf-clear-trails" class="btn btn-sm" type="button">Clear Trails</button>
+                      <button id="tf-tog-isolate" class="pill-btn" type="button">Isolate Orbit</button>
+                      <button id="tf-tog-predict" class="pill-btn active" type="button">Predicted Arc</button>
+                      <button id="tf-tog-labels" class="pill-btn active" type="button">Labels</button>
+                      <button id="tf-tog-beam" class="pill-btn active" type="button">Light Beam</button>
+                      <button id="tf-tog-wayfinder" class="pill-btn active" type="button">Wayfinder</button>
+                    </div>
+
+                    <ul class="guide-points" style="margin-top:4px;">
+                      <li><strong>Graphics Tier, Telemetry, Wayfinder &amp; Keyboard Shortcuts:</strong> <em>WebGL2/1</em> draws depth-tested 3D orbits/trails occluded behind planets plus 2,636 spectral stars; toggle <em>Perf HUD</em> for live FPS/DPR thermal diagnostics; toggle <em>Wayfinder</em> for edge compass arrows to off-screen targets (tap any arrow to cruise there). External keyboards support <span class="mono">Space</span> (Play/Pause), <span class="mono">WASD</span>/Arrows (Orbit), <span class="mono">+</span>/<span class="mono">-</span> (Zoom), <span class="mono">[</span>/<span class="mono">]</span> (Speed), <span class="mono">F</span> (Cruise), <span class="mono">N</span>/<span class="mono">P</span> (Next/Prev), <span class="mono">R</span> (Reset).</li>
+                    </ul>
+                    <div class="tf-reset-row" id="tf-gfx-controls">
+                      <select id="tf-gfx-tier" aria-label="Select 3D Graphics Quality Tier">
+                        <option value="performance">Performance (Canvas 2D)</option>
+                        <option value="balanced" selected>Balanced (WebGL2/1)</option>
+                        <option value="high">High Quality (Rich 3D)</option>
+                      </select>
+                      <button id="tf-tog-constellations" class="pill-btn" type="button">Constellations</button>
+                      <button id="tf-tog-venus-radar" class="pill-btn" type="button">Venus Radar Surface</button>
+                      <button id="tf-tog-gwell" class="pill-btn" type="button" aria-pressed="false">Gravity Well</button>
+                      <button id="tf-tog-perf" class="pill-btn" type="button" aria-pressed="false">Perf HUD</button>
+                      <span id="tf-renderer-status" class="overlay-chip">CANVAS2D &middot; 2,636 stars</span>
+                    </div>
+
+                    <div class="field" style="margin-top:8px;">
+                      <label for="tf-cam-sens">Camera Drag / Pinch Sensitivity: <span id="tf-cam-sens-val" class="mono" style="color:var(--color-sr);">${camSensitivity.toFixed(2)}&times;</span></label>
+                      <input id="tf-cam-sens" type="range" min="0.4" max="2.2" step="0.1" value="${camSensitivity.toFixed(1)}" />
+                    </div>
+
+                    <ul class="guide-points" style="margin-top:8px;">
+                      <li><strong>Search, Filter, Favourites &amp; Hierarchy:</strong> search across all 47 Solar System bodies, moons, comets, missions (e.g. <em>Saturn</em>, <em>67P</em>, <em>JWST</em>, <em>Parker</em>), star favourites (<span class="mono">&#9734; Fav</span>), or tap the Parent &harr; Moon breadcrumb below to jump across satellite families.</li>
+                    </ul>
+                    <div class="tf-search-row" id="tf-search-row">
+                      <input id="tf-search-input" type="search" placeholder="Search object, host, or mission..." aria-label="Search Solar System objects" autocomplete="off" />
+                      <button id="tf-search-clear" class="btn btn-sm" type="button" style="display:none;">Clear</button>
+                      <button id="tf-fav-cur-btn" class="btn btn-sm" type="button" aria-pressed="false">&#9734; Fav</button>
+                    </div>
+
+                    <div class="pill-row" id="tf-filter-pills" style="margin-bottom:6px;"></div>
+                    <div class="pill-row" id="tf-search-results" style="display:none;margin-bottom:8px;"></div>
+                    <div class="tf-hierarchy-bar" id="tf-hierarchy-bar" aria-label="Parent and Satellite Hierarchy Navigation"></div>
+
+                    <div class="field-grid">
+                      <div class="field">
+                        <label for="tf-body-select">Inspect Object (<span id="tf-count-lbl" class="mono">47</span>)</label>
+                        <select id="tf-body-select"></select>
+                      </div>
+                      <div class="field">
+                        <label for="tf-ref-select">Reference Target (Distance &amp; Light Lag)</label>
+                        <select id="tf-ref-select"></select>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="card" style="margin-top:8px;">
+                  <div class="card-header">
+                    <h2 class="card-title">Live Astronomical Object Telemetry</h2>
+                    <div class="btn-row">
+                      <button id="tf-open-info-btn" class="btn btn-sm btn-exact" type="button">Object Info &#9432;</button>
+                      <button id="tf-open-compare-btn" class="btn btn-sm" type="button">Compare &#8644;</button>
+                      <button id="tf-open-distance-btn" class="btn btn-sm" type="button">Distance &harr;</button>
+                      <button id="tf-focus-sel-btn" class="btn btn-sm btn-sr" type="button">Focus 3D</button>
+                      <button id="tf-card-btn" class="btn btn-sm btn-primary" type="button">1080&times;1920 Card</button>
+                      <button type="button" class="btn btn-sm tf-drawer-toggle" data-tfdrawer="telemetry" aria-expanded="true">Collapse</button>
+                    </div>
+                  </div>
+                  <div id="tf-drawer-telemetry" class="tf-drawer-body">
+                    <ul class="guide-points">
+                      <li><strong>Dynamic Properties:</strong> updates live position, speed, parent-relative velocity (for moons/LEO craft), separation &amp; 1-way light lag to your chosen reference target, osculating conic parameters, and TLE/perturbation validity warnings.</li>
+                    </ul>
+                    <div id="tf-inspector-head" class="bench-row" style="margin-bottom:8px;"></div>
+                    <div class="metric-grid" id="tf-inspector-grid"></div>
+                    <div id="tf-caveat-box" class="callout" style="margin-top:8px;"></div>
+                    <div class="btn-row" style="margin-top:10px;">
+                      <button id="tf-transit-btn" class="btn btn-sm" type="button">&rarr; Light Lag in Transit</button>
+                      <button id="tf-gravity-btn" class="btn btn-sm" type="button">&rarr; Speed / Orbit in Gravity</button>
+                      <button id="tf-obs-btn" class="btn btn-sm" type="button">&rarr; Sun / Star in Observatory</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="tf-sheet-pane" data-tfsheetpane="time" style="display:none;">
+                <div id="tf-session-banner" class="tf-session-banner" style="display:none;" role="region" aria-label="Saved Session Restoration">
+                  <ul class="guide-points" style="margin-bottom:4px;">
+                    <li><strong>Saved Session Preserved:</strong> choose <em>Restore Saved</em> to resume your previous historical/custom run without losing your epoch, or <em>Stay Live Now</em> to keep today&rsquo;s real-time sky.</li>
+                  </ul>
+                  <div class="bench-top">
+                    <span id="tf-session-summary" class="bench-title">Saved historical simulation found</span>
+                    <div class="btn-row">
+                      <button id="tf-restore-session-btn" class="btn btn-sm btn-primary" type="button">Restore Saved</button>
+                      <button id="tf-dismiss-restore-btn" class="btn btn-sm" type="button">Stay Live Now</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="card">
+                  <div class="card-header">
+                    <h2 class="card-title">Time Control &amp; Synchronization Console</h2>
+                    <div class="btn-row">
+                      <span id="tf-sync-pill" class="overlay-chip live">LIVE &middot; 1x SYNCED</span>
+                      <span id="tf-regime-pill" class="overlay-chip">Real-Time</span>
+                    </div>
+                  </div>
+                  <ul class="guide-points">
+                    <li><strong>Live Real-Time vs. Simulation Playback:</strong> opens synced to your device&rsquo;s real UTC clock at <span class="mono">1&times;</span> converted through <span class="mono">UTC &rarr; TAI &rarr; TT &rarr; TDB</span>. Changing speed, reversing, or jumping dates transitions cleanly into independent <em>Playback</em>.</li>
+                    <li><strong>Sync, Return &amp; Reset Controls:</strong> tap <em>Sync to Now</em> or <em>Return to Live</em> anytime to lock back to current UTC, pick a <em>Reset Sim</em> target epoch (Live Now vs. Sim Start), or use <em>Reset Cam</em> without disturbing time.</li>
+                  </ul>
+                  <div id="tf-sync-anomaly-box" class="callout warn" style="display:none;margin-bottom:8px;"></div>
+                  <div class="metric-grid cols-3" id="tf-clock-grid" style="margin-bottom:10px;"></div>
+                  <div class="btn-row" style="margin-bottom:8px;">
+                    <button id="tf-sync-now-btn" class="btn btn-sm btn-exact" type="button">&#9679; Sync to Now</button>
+                    <button id="tf-return-live-btn" class="btn btn-sm btn-primary" type="button" style="display:none;">&#8635; Return to Live</button>
+                    <button id="tf-play-btn" class="btn btn-sm btn-primary" type="button">&#10074;&#10074; Pause</button>
+                    <button id="tf-rev-btn" class="btn btn-sm" type="button" aria-pressed="false">&#9664; Rev</button>
+                    <button id="tf-slower-btn" class="btn btn-sm" type="button">&laquo; Slower</button>
+                    <button id="tf-faster-btn" class="btn btn-sm" type="button">Faster &raquo;</button>
+                  </div>
+                  <ul class="guide-points">
+                    <li><strong>Deliberate Simulation &amp; Camera Reset:</strong> choose whether <em>Reset Sim</em> returns to real-world UTC (<em>Live 1&times;</em>) or your current simulation&rsquo;s starting anchor; <em>Reset Cam</em> leaves simulation time running untouched.</li>
+                  </ul>
+                  <div class="tf-reset-row">
+                    <select id="tf-reset-target" aria-label="Select Reset Simulation Target Epoch">
+                      <option value="live" selected>Reset Target: Current Real-World UTC (Live 1x)</option>
+                      <option value="start">Reset Target: Simulation Starting Epoch</option>
+                    </select>
+                    <button id="tf-reset-btn" class="btn btn-sm" type="button">&#8634; Reset Sim</button>
+                    <button id="tf-cam-reset-bar-btn" class="btn btn-sm" type="button">&#8982; Reset Cam</button>
+                  </div>
+                  <div class="field" style="margin-bottom:8px;">
+                    <label for="tf-scrub">Timeline Scrubber (&plusmn;50 yr around anchor): <span id="tf-scrub-lbl" class="mono" style="color:var(--color-exact);">+0.00 yr</span></label>
+                    <input id="tf-scrub" type="range" min="-18262" max="18262" step="0.5" value="0" />
+                  </div>
+                  <div class="pill-row" id="tf-speed-pills" style="margin-bottom:8px;"></div>
+                  <div class="field-grid">
+                    <div class="field">
+                      <label for="tf-custom-speed">Custom Multiplier (e.g. 50000x, 2 d/s, 5 yr/s, 1 Myr/s)</label>
+                      <div class="btn-row" style="flex-wrap:nowrap;">
+                        <input id="tf-custom-speed" type="text" value="1x" aria-label="Custom simulation speed" />
+                        <button id="tf-apply-speed" class="btn btn-sm btn-sr" type="button">Apply</button>
+                      </div>
+                    </div>
+                    <div class="field">
+                      <label for="tf-date-jump">Jump to Date (YYYY-MM-DD HH:MM, Astro Years ok) or JD</label>
+                      <div class="btn-row" style="flex-wrap:nowrap;">
+                        <input id="tf-date-jump" type="text" value="" aria-label="Jump to UTC/TT date or Julian Date" />
+                        <button id="tf-apply-date" class="btn btn-sm btn-exact" type="button">Go</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="pill-row" id="tf-event-pills" style="margin-top:8px;"></div>
+                </div>
+              </div>
+
+              <div class="tf-sheet-pane" data-tfsheetpane="experiment" style="display:none;">
+                <ul class="guide-points">
+                  <li><strong>Select Simulation Mode:</strong> <em>Ephemeris</em> (47-body analytical Standish/ELP2000/SGP4 positions), <em>Symplectic N-Body</em> (live mutual gravity + 1PN GR precession), or <em>Hypothetical Sandbox</em> (edit masses, velocities &amp; spawn rogue perturbers).</li>
+                </ul>
+                <div class="subtab-row wrap-5" id="tf-mode-row" role="tablist" aria-label="TIMEFLOW Simulation Modes">
+                  <button type="button" class="subtab-btn active" data-tfmode="ephemeris">Ephemeris / Kepler</button>
+                  <button type="button" class="subtab-btn" data-tfmode="nbody">Symplectic N-Body</button>
+                  <button type="button" class="subtab-btn" data-tfmode="sandbox">Experimental Sandbox</button>
+                </div>
+
+                <div class="card" id="tf-nbody-card" style="display:none;margin-top:8px;">
+                  <ul class="guide-points">
+                    <li><strong>Gravitational N-Body &amp; Sandbox:</strong> integrates mutual Newtonian forces on typed arrays (Web Worker when available). Toggle <em>1PN Solar GR</em> to watch Mercury precess dynamically, inspect energy drift (<span class="mono">&Delta;E/E<sub>0</sub></span>), or inject rogue planets in Sandbox mode.</li>
+                  </ul>
+                  <div class="field-grid">
+                    <div class="field">
+                      <label for="tf-nbody-preset">N-Body System Preset</label>
+                      <select id="tf-nbody-preset"></select>
+                    </div>
+                    <div class="field">
+                      <label for="tf-nbody-integrator">Integrator Method</label>
+                      <select id="tf-nbody-integrator">
+                        <option value="yoshida4" selected>Yoshida 4th Symplectic (Default)</option>
+                        <option value="verlet">Velocity Verlet 2nd Symplectic</option>
+                        <option value="rk45">Dormand-Prince RK45 Adaptive</option>
+                        <option value="rk4">Classical RK4 (Drift Contrast)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="btn-row" style="margin-top:8px;">
+                    <button id="tf-nbody-1pn" class="pill-btn active active-sr" type="button">+ 1PN Solar GR</button>
+                    <button id="tf-nbody-reset" class="btn btn-sm btn-exact" type="button">Reset N-Body</button>
+                  </div>
+                  <div class="metric-grid" id="tf-nbody-metrics" style="margin-top:8px;"></div>
+                  <div id="tf-sandbox-tools" style="display:none;margin-top:8px;padding-top:8px;border-top:1px dashed var(--color-warn);">
+                    <ul class="guide-points">
+                      <li><strong>Tap-and-Drag Slingshot Spawner:</strong> pick a body template below, tap <em>Place via Slingshot</em>, then drag across the orbital plane in 3D sky to bend the preview conic before launch; toggle <em>Gravity Well</em> to visualize $\Phi = -\sum GM_i/r_i$.</li>
+                    </ul>
+                    <div class="pill-row" id="tf-sb-templates" style="margin-bottom:6px;"></div>
+                    <div class="btn-row" style="margin-bottom:8px;">
+                      <button id="tf-sb-place-btn" class="btn btn-sm btn-primary" type="button" aria-pressed="false">Place Earth-Like (Slingshot)</button>
+                      <button id="tf-sb-spawn" class="btn btn-sm" type="button">+ Spawn Rogue Planet</button>
+                    </div>
+                    <div class="tf-sandbox-sculptor">
+                      <ul class="guide-points">
+                        <li><strong>Hypothetical Mass &amp; Speed Sculptor:</strong> nudge selected mass (<span class="mono">0.1&times;&ndash;10&times;</span>) or velocity (<span class="mono">0.5&times;&ndash;1.8&times;</span>) with instant 1-tap buttons or continuous sliders. Marked strictly <span class="mono">HYPOTHETICAL</span>.</li>
+                      </ul>
+                      <div class="field-grid">
+                        <div class="field">
+                          <label for="tf-sb-mass-slider">Mass Factor: <span id="tf-sb-mass-val" class="mono">1.00&times;</span></label>
+                          <input id="tf-sb-mass-slider" type="range" min="0.1" max="10" step="0.1" value="1.0" />
+                        </div>
+                        <div class="field">
+                          <label for="tf-sb-vel-slider">Orbital Speed Factor: <span id="tf-sb-vel-val" class="mono">1.00&times;</span></label>
+                          <input id="tf-sb-vel-slider" type="range" min="0.5" max="1.8" step="0.05" value="1.0" />
+                        </div>
+                      </div>
+                      <div class="btn-row" style="margin-top:6px;">
+                        <button id="tf-sb-sculpt-apply" class="btn btn-sm btn-warn" type="button">Apply Sliders</button>
+                        <button id="tf-sb-sculpt-reset" class="btn btn-sm" type="button">Reset Sliders</button>
+                        <button id="tf-sb-mass-up" class="btn btn-sm btn-warn" type="button">Mass &times;5</button>
+                        <button id="tf-sb-mass-down" class="btn btn-sm" type="button">Mass &times;0.2</button>
+                        <button id="tf-sb-vel-up" class="btn btn-sm btn-sr" type="button">Speed &times;1.2</button>
+                        <button id="tf-sb-vel-down" class="btn btn-sm" type="button">Speed &times;0.8</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="tf-apophis-lab" id="tf-apophis-lab">
+                    <ul class="guide-points">
+                      <li><strong>Apophis 2029 Deflection Lab:</strong> load <em>Sun + Earth + Moon + (99942) Apophis</em> across its April 2029 close flyby, compare 4-day vs. <em>1 Yr Early (2028)</em> timing leverage, and fire <span class="mono">1 cm/s</span> or <span class="mono">1 m/s</span> prograde nudges to watch miss-distance <span class="mono">&Delta; km</span> diverge.</li>
+                    </ul>
+                    <div class="btn-row" style="margin-bottom:6px;">
+                      <button id="tf-apo-start-btn" class="btn btn-sm btn-exact" type="button">Load Apophis 2029 Flyby</button>
+                      <button id="tf-apo-early-btn" class="btn btn-sm btn-sr" type="button">Jump 1 Yr Early (2028)</button>
+                      <button id="tf-apo-dv-m1" class="btn btn-sm" type="button">&minus;1 m/s</button>
+                      <button id="tf-apo-dv-mcm" class="btn btn-sm" type="button">&minus;1 cm/s</button>
+                      <button id="tf-apo-dv-pcm" class="btn btn-sm btn-primary" type="button">+1 cm/s</button>
+                      <button id="tf-apo-dv-p1" class="btn btn-sm btn-warn" type="button">+1 m/s</button>
+                    </div>
+                    <div class="metric-grid" id="tf-apo-metrics"></div>
+                  </div>
+                </div>
+
+                <div class="card" id="tf-analysis-card" style="margin-top:8px;">
+                  <div class="card-header">
+                    <h2 class="card-title">Events, Alignments, Resonances, Chaos &amp; Relativistic Clocks</h2>
+                    <div class="btn-row">
+                      <span id="tf-analysis-badge"></span>
+                      <button type="button" class="btn btn-sm tf-drawer-toggle" data-tfdrawer="analysis" aria-expanded="true">Collapse</button>
+                    </div>
+                  </div>
+                  <div id="tf-drawer-analysis" class="tf-drawer-body">
+                    <ul class="guide-points">
+                      <li><strong>Scientific Time Explorers:</strong> jump to documented events, scan planetary oppositions &amp; conjunctions, inspect <strong>4:2:1 / 3:2 / 5:2</strong> resonances, cross the <strong>5 Myr</strong> Lyapunov chaos horizon, toggle retarded <strong>OPTICAL</strong> emission rings (<span class="mono">t_emit = t_sim &minus; r/c</span>), or save offline bookmarks &amp; ephemeris packs.</li>
+                    </ul>
+                    <div class="subtab-row wrap-5" id="tf-analysis-tabs" role="tablist" aria-label="TIMEFLOW Analysis Explorers" style="margin-bottom:10px;">
+                      <button type="button" class="subtab-btn active" data-tfanalysistab="events">Events (10)</button>
+                      <button type="button" class="subtab-btn" data-tfanalysistab="alignments">Alignments</button>
+                      <button type="button" class="subtab-btn" data-tfanalysistab="resonances">Resonances</button>
+                      <button type="button" class="subtab-btn" data-tfanalysistab="chaos">Secular Chaos (&gt;5 Myr)</button>
+                      <button type="button" class="subtab-btn" data-tfanalysistab="relativity">Light-Time &amp; Packs</button>
+                    </div>
+                    <input id="tf-pack-file" type="file" accept=".json,application/json" style="display:none;" aria-label="Import Ephemeris JSON Pack" />
+                    <div id="tf-analysis-body"></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="tf-sheet-pane" data-tfsheetpane="journeys" style="display:none;">
+                <div class="card">
+                  <ul class="guide-points">
+                    <li><strong>Guided Cosmic Journeys &amp; Comparisons:</strong> launch choreographed Tours across the Solar System, test orbital What-If presets, draw live 3D light-delay distance beams, or compare worlds side-by-side.</li>
+                  </ul>
+                  <div class="btn-row">
+                    <button id="tf-jr-tours-btn" class="btn btn-sm btn-exact" type="button">Guided Tours &#10022;</button>
+                    <button id="tf-jr-whatif-btn" class="btn btn-sm btn-warn" type="button">What-If Labs</button>
+                    <button id="tf-jr-distance-btn" class="btn btn-sm btn-sr" type="button">Distance &amp; Light Ruler</button>
+                    <button id="tf-jr-compare-btn" class="btn btn-sm" type="button">Compare Worlds &#8644;</button>
+                    <button id="tf-jr-info-btn" class="btn btn-sm" type="button">Object Info &#9432;</button>
+                    <button id="tf-jr-radar-btn" class="btn btn-sm btn-primary" type="button">Radar &amp; Transfers</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="tf-sheet-pane" data-tfsheetpane="pilot" style="display:none;">
+                <div class="card" id="tf-pilot-host"></div>
+                <div class="tf-spark-strip" id="tf-spark-strip"></div>
+                <div class="card" id="tf-orbital-flight-host"></div>
+                <div class="card" id="tf-radar-hub-host"></div>
+                <div class="card" id="tf-relativity-lab-host"></div>
+                <div class="card" id="tf-exo-worlds-host"></div>
+              </div>
+            </div>
+          </section>
+
+          <div class="tf-chrome-bars">
+            <ul class="guide-points tf-chrome-guide">
+              <li><strong>Time Ribbon &amp; 4-Mode Dock:</strong> pause, reverse, or step speed directly from the floating ribbon; tap <em>Observe</em>, <em>Pilot</em>, <em>Experiment</em>, or <em>Journeys</em> to open focused controls without covering the upper sky.</li>
+            </ul>
+            <div class="tf-clock-ribbon" id="tf-clock-ribbon" role="region" aria-label="Compact Simulation Clock">
+              <div class="tf-clock-ribbon-left">
+                <button id="tf-rib-rev" class="btn btn-sm" type="button" aria-pressed="false" aria-label="Reverse time direction">&#9664;&#9664;</button>
+                <button id="tf-rib-play" class="btn btn-sm btn-primary" type="button" aria-pressed="false" aria-label="Pause simulation">&#10074;&#10074;</button>
+                <button id="tf-rib-slower" class="btn btn-sm" type="button" aria-label="Slower simulation speed">&minus;</button>
+                <button id="tf-rib-fwd" class="btn btn-sm" type="button" aria-label="Faster simulation speed">&#9654;&#9654;</button>
+                <button id="tf-rib-speed-btn" class="pill-btn active-exact tf-rib-speed" type="button">LIVE &middot; 1x</button>
+              </div>
+              <div class="tf-clock-ribbon-right">
+                <button id="tf-rib-now" class="btn btn-sm btn-primary" type="button" style="display:none;">&#8635; Live</button>
+                <button id="tf-rib-time-btn" class="btn btn-sm" type="button" aria-label="Open time and epoch controls">UTC Synced</button>
+              </div>
+            </div>
+            <nav class="tf-mode-dock" id="tf-mode-dock" aria-label="TIMEFLOW Spatial Modes">
+              <button type="button" class="tf-dock-btn active" id="tf-dock-observe" data-tfdock="observe" aria-pressed="false">Observe</button>
+              <button type="button" class="tf-dock-btn" id="tf-dock-pilot" data-tfdock="pilot" aria-pressed="false">Pilot</button>
+              <button type="button" class="tf-dock-btn" id="tf-dock-experiment" data-tfdock="experiment" aria-pressed="false">Experiment</button>
+              <button type="button" class="tf-dock-btn" id="tf-dock-journeys" data-tfdock="journeys" aria-pressed="false">Journeys</button>
+            </nav>
           </div>
-          <div class="field">
-            <label for="tf-ref-select">Reference Target (Distance &amp; Light Lag)</label>
-            <select id="tf-ref-select"></select>
-          </div>
         </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-header">
-          <h2 class="card-title">Live Astronomical Object Telemetry</h2>
-          <div class="btn-row">
-            <button id="tf-open-info-btn" class="btn btn-sm btn-exact" type="button">Object Info &#9432;</button>
-            <button id="tf-open-compare-btn" class="btn btn-sm" type="button">Compare &#8644;</button>
-            <button id="tf-open-distance-btn" class="btn btn-sm" type="button">Distance &harr;</button>
-            <button id="tf-focus-sel-btn" class="btn btn-sm btn-sr" type="button">Focus 3D</button>
-            <button id="tf-card-btn" class="btn btn-sm btn-primary" type="button">1080&times;1920 Card</button>
-            <button type="button" class="btn btn-sm tf-drawer-toggle" data-tfdrawer="telemetry" aria-expanded="true">Collapse</button>
-          </div>
-        </div>
-        <div id="tf-drawer-telemetry" class="tf-drawer-body">
-        <ul class="guide-points">
-          <li><strong>Dynamic Properties:</strong> updates live position, speed, parent-relative velocity (for moons/LEO craft), separation &amp; 1-way light lag to your chosen reference target, osculating conic parameters, and TLE/perturbation validity warnings.</li>
-        </ul>
-
-        <div id="tf-inspector-head" class="bench-row" style="margin-bottom:8px;"></div>
-        <div class="metric-grid" id="tf-inspector-grid"></div>
-        <div id="tf-caveat-box" class="callout" style="margin-top:8px;"></div>
-
-        <div class="btn-row" style="margin-top:10px;">
-          <button id="tf-transit-btn" class="btn btn-sm" type="button">&rarr; Light Lag in Transit</button>
-          <button id="tf-gravity-btn" class="btn btn-sm" type="button">&rarr; Speed / Orbit in Gravity</button>
-          <button id="tf-obs-btn" class="btn btn-sm" type="button">&rarr; Sun / Star in Observatory</button>
-        </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="card" id="tf-analysis-card" style="margin-top:12px;">
-      <div class="card-header">
-        <h2 class="card-title">Events, Alignments, Resonances, Chaos &amp; Relativistic Clocks</h2>
-        <div class="btn-row">
-          <span id="tf-analysis-badge"></span>
-          <button type="button" class="btn btn-sm tf-drawer-toggle" data-tfdrawer="analysis" aria-expanded="true">Collapse</button>
-        </div>
-      </div>
-      <div id="tf-drawer-analysis" class="tf-drawer-body">
-      <ul class="guide-points">
-        <li><strong>Scientific Time Explorers:</strong> jump to documented events, scan planetary oppositions &amp; conjunctions, inspect <strong>4:2:1 / 3:2 / 5:2</strong> resonances, cross the <strong>5 Myr</strong> Lyapunov chaos horizon, toggle retarded <strong>OPTICAL</strong> emission rings (<span class="mono">t_emit = t_sim &minus; r/c</span>), or save offline bookmarks &amp; ephemeris packs.</li>
-      </ul>
-      <div class="subtab-row wrap-5" id="tf-analysis-tabs" role="tablist" aria-label="TIMEFLOW Analysis Explorers" style="margin-bottom:10px;">
-        <button type="button" class="subtab-btn active" data-tfanalysistab="events">Events (10)</button>
-        <button type="button" class="subtab-btn" data-tfanalysistab="alignments">Alignments</button>
-        <button type="button" class="subtab-btn" data-tfanalysistab="resonances">Resonances</button>
-        <button type="button" class="subtab-btn" data-tfanalysistab="chaos">Secular Chaos (&gt;5 Myr)</button>
-        <button type="button" class="subtab-btn" data-tfanalysistab="relativity">Light-Time &amp; Packs</button>
-      </div>
-      <input id="tf-pack-file" type="file" accept=".json,application/json" style="display:none;" aria-label="Import Ephemeris JSON Pack" />
-      <div id="tf-analysis-body"></div>
       </div>
     </div>
   `;
+
+  const shellEl = container.querySelector('#tf-spatial-shell');
 
   const glCanvasEl = container.querySelector('#tf-gl-canvas');
   const canvasEl = container.querySelector('#tf-canvas');
@@ -559,6 +724,9 @@ export function mountTimeflowView(
   const gfxTierEl = container.querySelector('#tf-gfx-tier');
   const togConstellationsBtn = container.querySelector('#tf-tog-constellations');
   const togVenusRadarBtn = container.querySelector('#tf-tog-venus-radar');
+  const togWayfinderBtn = container.querySelector('#tf-tog-wayfinder');
+  const togGwellBtn = container.querySelector('#tf-tog-gwell');
+  const togPerfBtn = container.querySelector('#tf-tog-perf');
   const rendererStatusEl = container.querySelector('#tf-renderer-status');
   const sessionBannerEl = container.querySelector('#tf-session-banner');
   const sessionSummaryEl = container.querySelector('#tf-session-summary');
@@ -629,7 +797,9 @@ export function mountTimeflowView(
       } else if (status.api === 'canvas2d') {
         texSummary = ' · Procedural 2D';
       }
-      rendererStatusEl.textContent = `${apiTag} · ${status.starCount?.toLocaleString?.() ?? status.starCount} stars${texSummary}`;
+      const pSn = perfMonitor.getSnapshot();
+      const fpsPart = pSn.fps > 0 && showPerfHud ? ` · ${pSn.fps} fps` : '';
+      rendererStatusEl.textContent = `${apiTag} · ${status.starCount?.toLocaleString?.() ?? status.starCount} stars${texSummary}${fpsPart}`;
       rendererStatusEl.className = `overlay-chip ${tSt?.fallbackCount > 0 ? 'warn' : pillClass}`;
     }
   }
@@ -643,15 +813,22 @@ export function mountTimeflowView(
 
   function ensureCameraGlideLoop() {
     if (prefersReducedMotion || typeof requestAnimationFrame !== 'function') {
+      while (renderer.rig?.isCruising?.()) renderer.rig.stepCruise(Infinity, latestSnapshotValue);
       while (renderer.camera.isAnimating()) renderer.camera.stepTransition(Infinity);
       renderer.draw();
       return;
     }
     if (camRafId !== null) return;
+    let lastGlideMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const stepGlide = (nowMs) => {
-      const active = renderer.camera.stepTransition(nowMs);
+      const dt_s = Math.max(0.001, Math.min(0.05, ((nowMs ?? lastGlideMs) - lastGlideMs) / 1000));
+      lastGlideMs = nowMs ?? lastGlideMs;
+      const cruiseActive = renderer.rig?.isCruising?.() ? renderer.rig.stepCruise(nowMs, latestSnapshotValue) : false;
+      const animActive = renderer.camera.isAnimating() ? renderer.camera.stepTransition(nowMs) : false;
+      const pilotMoving = pilotCtrl?.step?.(dt_s) ?? false;
       renderer.draw();
-      if (active && renderer.camera.isAnimating() && isVisible) {
+      const stillRunning = Boolean(renderer.rig?.isCruising?.() || renderer.camera.isAnimating() || pilotMoving);
+      if ((cruiseActive || animActive || pilotMoving) && stillRunning && isVisible) {
         camRafId = requestAnimationFrame(stepGlide);
       } else {
         camRafId = null;
@@ -701,6 +878,7 @@ export function mountTimeflowView(
   function focusCameraSmoothly(presetId, { focusId = selectedId, instant = false, zoomLevel = null } = {}) {
     const opts = computeFocusFramingOpts(focusId);
     if (instant || prefersReducedMotion) {
+      renderer.rig?.cancelCruise?.();
       if (zoomLevel) renderer.camera.applyZoomLevel(zoomLevel, opts);
       else renderer.camera.applyPreset(presetId, opts);
       scaleMode = renderer.camera.state.scaleMode;
@@ -708,8 +886,14 @@ export function mountTimeflowView(
       renderSnapshot(false);
       return;
     }
-    if (zoomLevel) renderer.camera.flyToZoomLevel(zoomLevel, { ...opts, durationMs: 360 });
-    else renderer.camera.flyToPreset(presetId, { ...opts, durationMs: 360 });
+    if (renderer.rig?.startCruise) {
+      renderer.camera.cancelTransition();
+      renderer.rig.startCruise({ presetId, zoomLevel, opts, snapshot: latestSnapshotValue });
+    } else if (zoomLevel) {
+      renderer.camera.flyToZoomLevel(zoomLevel, { ...opts, durationMs: 360 });
+    } else {
+      renderer.camera.flyToPreset(presetId, { ...opts, durationMs: 360 });
+    }
     scaleMode = renderer.camera.state.scaleMode;
     engine.bus.publish({ tfScaleMode: scaleMode });
     ensureCameraGlideLoop();
@@ -759,6 +943,7 @@ export function mountTimeflowView(
     const dir = accumulator.getState().direction < 0 ? -1 : 1;
     let baseHor = 1.2 * 365.25 * 86400;
     if (nbodyPresetId === 'galilean-resonance' || nbodyPresetId === 'earth-moon' || nbodyPresetId === 'galilean-124') baseHor = 28 * 86400;
+    else if (nbodyPresetId === 'apophis-2029') baseHor = 8 * 86400;
     else if (nbodyPresetId === 'giant-planets-5-2' || nbodyPresetId === 'jupiter-saturn-52' || nbodyPresetId === 'trojans-l4l5') baseHor = 12 * 365.25 * 86400;
     const res = nbody.predictTrajectories(activeSim, {
       horizon_s: dir * baseHor,
@@ -771,8 +956,24 @@ export function mountTimeflowView(
 
   let textureRedrawQueued = false;
   let contextMenu = null;
+  let hudDock = null;
+  let clockBar = null;
+  let sandboxCtrl = null;
+  let pilotCtrl = null;
 
-  function selectBodyId(id, { render = true } = {}) {
+  function getCombinedCatalog() {
+    const snap = latestNBodyRes?.value ?? latestSnapshotValue;
+    const list = [...ephemeris.listBodies()];
+    if (snap?.bodies) {
+      const seen = new Set(list.map((b) => b.id));
+      for (const id of Object.keys(snap.bodies)) {
+        if (!seen.has(id)) list.push(getBodyMetaSafe(id, snap));
+      }
+    }
+    return list;
+  }
+
+  function selectBodyId(id, { render = true, showPill = false } = {}) {
     if (!id) return;
     selectedId = id;
     if (followSelected) {
@@ -790,6 +991,15 @@ export function mountTimeflowView(
     engine.bus.publish({ tfBodyId: id });
     populateSelectors();
     if (render) renderSnapshot(false);
+    if (showPill) {
+      const snap = latestNBodyRes?.value ?? latestSnapshotValue;
+      hudDock?.showQuickPill({
+        bodyMeta: getBodyMetaSafe(id, snap),
+        catalog: getCombinedCatalog(),
+        snapshot: snap,
+        tracking: followSelected,
+      });
+    }
   }
 
   const renderer = createTimeflowHybridRenderer(
@@ -798,10 +1008,26 @@ export function mountTimeflowView(
     {
       initialTier: gfxTier,
       constellations: showConstellations,
+      perfMonitor,
       onRendererStatus: updateRendererBadges,
       onSelectBody(id) {
         contextMenu?.close({ restoreFocus: false });
-        selectBodyId(id, { render: true });
+        selectBodyId(id, { render: true, showPill: true });
+      },
+      onEmptyTap() {
+        contextMenu?.close({ restoreFocus: false });
+        hudDock?.hideQuickPill();
+      },
+      onWayfinderTap(targetId) {
+        contextMenu?.close({ restoreFocus: false });
+        if (!targetId) return;
+        selectedId = targetId;
+        followSelected = true;
+        focusCameraSmoothly('approach', { focusId: targetId, zoomLevel: 'approach' });
+        engine.bus.publish({ tfBodyId: targetId });
+        populateSelectors();
+        renderSnapshot(false);
+        toast(`Cruising toward ${getBodyMetaSafe(targetId, latestNBodyRes?.value ?? latestSnapshotValue).name}`);
       },
       onDoubleTapBody(id) {
         contextMenu?.close({ restoreFocus: false });
@@ -1106,17 +1332,7 @@ export function mountTimeflowView(
     hostDocument: container.ownerDocument ?? (typeof document !== 'undefined' ? document : null),
     inspector,
     formatDuration: (s) => engine.units.formatDuration(s),
-    getCatalog: () => {
-      const snap = latestNBodyRes?.value ?? latestSnapshotValue;
-      const list = [...ephemeris.listBodies()];
-      if (snap?.bodies) {
-        const seen = new Set(list.map((b) => b.id));
-        for (const id of Object.keys(snap.bodies)) {
-          if (!seen.has(id)) list.push(getBodyMetaSafe(id, snap));
-        }
-      }
-      return list;
-    },
+    getCatalog: () => getCombinedCatalog(),
     onPairChange: (nextA, nextB) => {
       const cmpRes = buildComparisonResult(nextA, nextB);
       if (cmpRes) compareDialog.update(cmpRes);
@@ -1199,17 +1415,7 @@ export function mountTimeflowView(
     stageEl,
     inspector,
     formatDuration: (s) => engine.units.formatDuration(s),
-    getCatalog: () => {
-      const snap = latestNBodyRes?.value ?? latestSnapshotValue;
-      const list = [...ephemeris.listBodies()];
-      if (snap?.bodies) {
-        const seen = new Set(list.map((b) => b.id));
-        for (const id of Object.keys(snap.bodies)) {
-          if (!seen.has(id)) list.push(getBodyMetaSafe(id, snap));
-        }
-      }
-      return list;
-    },
+    getCatalog: () => getCombinedCatalog(),
     getTours: () => engine.timeflowDiscovery?.listTours?.() ?? [],
     getWhatIfScenarios: () => engine.timeflowDiscovery?.listWhatIfScenarios?.() ?? [],
     measureDistance: (idA, idB) => {
@@ -1263,7 +1469,7 @@ export function mountTimeflowView(
       switchSimMode('ephemeris');
       clock.setSpeed(1, { autoPlay: true });
       syncToNow({ resetNBody: true, reason: 'restore-from-whatif' });
-      toast('Restored real 36-body Solar System Ephemeris');
+      toast('Restored real 47-body Solar System Ephemeris');
     },
   });
   const textureManager = createTextureManager({
@@ -1323,6 +1529,7 @@ export function mountTimeflowView(
     if (!showTrails || !snapVal?.bodies) return;
     trailBuffer.ensureContext({
       frameOrigin,
+      frameMode: renderer.rig?.getFrameMode?.() ?? 'inertial',
       simMode,
       presetId: simMode === 'ephemeris' ? null : nbodyPresetId,
     });
@@ -1333,112 +1540,59 @@ export function mountTimeflowView(
     }
   }
 
-  function stopWorker({ invalidateGeneration = false } = {}) {
-    if (invalidateGeneration) simGeneration += 1;
-    if (worker) {
-      try {
-        worker.terminate();
-      } catch {
-        // Ignore mock worker errors
+  const workerBridge = createTimeflowWorkerBridge({
+    nbody,
+    constants,
+    getFrameOrigin: () => frameOrigin,
+    onFallbackToast: toast,
+    onSnapshot: ({ snap, simMirror, stepInfo, stepDurationMs }) => {
+      latestNBodyRes = snap;
+      if (simMirror) {
+        activeSim = nbody.importStateMirror(simMirror);
+        activeSim.presetId = nbodyPresetId;
       }
-    }
-    worker = null;
-    workerReady = false;
-    workerBusy = false;
+      if (Number.isFinite(stepDurationMs)) perfMonitor.setWorkerStepMs(stepDurationMs);
+      lastStepStats = stepInfo ?? lastStepStats;
+      lastWorkerStepThrottled = Boolean(stepInfo?.throttled);
+      const splitSrc = snap.value.splitEpoch ?? snap.value.jdTdb;
+      if (clock.getSnapshot().mode === CLOCK_MODES.PLAYBACK) {
+        clock.syncEpochRaw(splitSrc);
+      }
+      const curClk = clock.getSnapshot();
+      textureManager.setEpoch({ jdTdb: curClk.jdTdb, splitEpoch: curClk.tdbSplit, snapshot: snap.value });
+      if (stepInfo?.actualAdvanced_s === 0 || (++predictedStepTick % 12 === 0)) {
+        recomputePredictedArcs();
+        renderer.setPredictedPaths(latestPredictedPaths);
+      }
+      recordTrailsFromSnapshot(snap.value);
+      renderer.setSnapshot(snap.value);
+      const wConv = clock.getSnapshot().utcConversion;
+      overlayEpochEl.textContent = `${wConv.utcOrUt1.scaleLabel} ${wConv.utcOrUt1.iso.slice(0, 19)}`;
+      const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (nowMs - lastUiRefreshMs >= 90 || clock.getSnapshot().paused) {
+        lastUiRefreshMs = nowMs;
+        populateSelectors();
+        renderSnapshot(false);
+      }
+    },
+  });
+
+  function stopWorker(opts) {
+    workerBridge.stop(opts);
   }
 
   function startOrSyncWorker() {
-    if (typeof Worker !== 'function' || !activeSim) {
-      workerReady = false;
-      return;
-    }
-    try {
-      if (!worker) {
-        worker = new Worker('./workers/timeflow-worker.js', { type: 'module' });
-        worker.onmessage = (event) => {
-          const msg = event.data ?? {};
-          if (msg.generation !== undefined && msg.generation !== simGeneration) {
-            return; // Drop stale packet from prior reset/mode generation
-          }
-          if (typeof msg.reqId === 'number' && msg.reqId < minExpectedWorkerReqId) {
-            return; // Drop superseded in-flight step packet from before an explicit mutation/spawn
-          }
-          if (msg.type === 'SNAPSHOT' && msg.snap?.value) {
-            workerBusy = false;
-            workerReady = true;
-            latestNBodyRes = msg.snap;
-            if (msg.simMirror) {
-              activeSim = nbody.importStateMirror(msg.simMirror);
-              activeSim.presetId = nbodyPresetId;
-            }
-            lastStepStats = msg.stepInfo ?? lastStepStats;
-            lastWorkerStepThrottled = Boolean(msg.stepInfo?.throttled);
-            const splitSrc = msg.snap.value.splitEpoch ?? msg.snap.value.jdTdb;
-            if (clock.getSnapshot().mode === CLOCK_MODES.PLAYBACK) {
-              clock.syncEpochRaw(splitSrc);
-            }
-            const curClk = clock.getSnapshot();
-            textureManager.setEpoch({ jdTdb: curClk.jdTdb, splitEpoch: curClk.tdbSplit, snapshot: msg.snap.value });
-            if (msg.stepInfo?.actualAdvanced_s === 0 || (++predictedStepTick % 12 === 0)) {
-              recomputePredictedArcs();
-              renderer.setPredictedPaths(latestPredictedPaths);
-            }
-            recordTrailsFromSnapshot(msg.snap.value);
-            renderer.setSnapshot(msg.snap.value);
-            const wConv = clock.getSnapshot().utcConversion;
-            overlayEpochEl.textContent = `${wConv.utcOrUt1.scaleLabel} ${wConv.utcOrUt1.iso.slice(0, 19)}`;
-            const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-            if (nowMs - lastUiRefreshMs >= 90 || clock.getSnapshot().paused) {
-              lastUiRefreshMs = nowMs;
-              populateSelectors();
-              renderSnapshot(false);
-            }
-          } else if (msg.type === 'ERROR') {
-            workerBusy = false;
-            workerReady = false;
-            toast(`N-Body Worker fallback: ${msg.message || 'using synchronized main thread'}`);
-          }
-        };
-        worker.onerror = () => {
-          // Keeps the last mirrored activeSim seamlessly instead of resetting to stale INIT
-          stopWorker();
-        };
-      }
-      simGeneration += 1;
-      const initReqId = ++workerReqId;
-      minExpectedWorkerReqId = initReqId;
-      const mirror = nbody.exportStateMirror(activeSim);
-      worker.postMessage({
-        type: 'INIT',
-        reqId: initReqId,
-        generation: simGeneration,
-        constants: {
-          G: { value: constants.G.value },
-          c: { value: constants.c.value },
-          AU: { value: constants.AU.value },
-          day_s: { value: constants.day_s.value },
-          R_sun: { value: constants.R_sun?.value ?? 695700000 },
-        },
-        simMirror: mirror,
-        splitEpoch: mirror.splitEpoch,
-        jdTdb: mirror.jdTdb,
-        integrator: activeSim.integrator,
-        dt_s: activeSim.dt_s,
-        include1PN: activeSim.include1PN,
-        isHypothetical: activeSim.isHypothetical,
-        presetId: activeSim.presetId,
-        presetName: activeSim.presetName,
-        frameOrigin,
-      });
-      workerReady = true;
-    } catch {
-      stopWorker();
-    }
+    workerBridge.startOrSync(activeSim);
   }
 
-  function initNBodySystem(presetId = nbodyPresetId, { applyHints = false, syncWorker = true } = {}) {
+  function initNBodySystem(presetId = nbodyPresetId, { applyHints = false, syncWorker = true, epochOverrideJD = null } = {}) {
     nbodyPresetId = presetId;
     const presetMeta = nbody.presets.find((p) => p.id === presetId) ?? nbody.presets[0];
+    if (epochOverrideJD || (applyHints && presetMeta.defaultEpochJD)) {
+      const targetJD = epochOverrideJD ?? presetMeta.defaultEpochJD;
+      clock.jumpToEpoch(targetJD, { setAsStartEpoch: false, keepPlayState: true });
+      scrubAnchorJD = targetJD;
+    }
     const splitEp = clock.getSnapshot().tdbSplit;
     if (applyHints && typeof presetMeta.default1PN === 'boolean') {
       include1PN = presetMeta.default1PN;
@@ -1465,23 +1619,33 @@ export function mountTimeflowView(
       referenceId = latestNBodyRes.value.bodies.sun ? 'sun' : (activeIds[0] ?? 'sun');
     }
     if (applyHints && presetMeta.viewPresetHint) {
-      renderer.camera.applyPreset(presetMeta.viewPresetHint, { focusId: selectedId });
-      scaleMode = renderer.camera.state.scaleMode;
+      if (presetId === 'apophis-2029') {
+        selectedId = 'earth';
+        renderer.camera.applyZoomLevel('regional', computeFocusFramingOpts('earth'));
+        selectedId = 'apophis';
+        scaleMode = 'local';
+      } else {
+        renderer.camera.applyPreset(presetMeta.viewPresetHint, computeFocusFramingOpts(selectedId));
+        scaleMode = renderer.camera.state.scaleMode;
+      }
     }
     nbodyPresetEl.value = nbodyPresetId;
     nbodyIntegratorEl.value = integrator;
     recomputePredictedArcs();
     if (syncWorker) startOrSyncWorker();
     populateSelectors();
+    sandboxCtrl?.resetDeltaV?.();
+    sandboxCtrl?.refreshApophisMetrics?.();
   }
 
   function stepNBody(deltaSim_s) {
     if (!activeSim) initNBodySystem(nbodyPresetId);
-    if (worker && workerReady) {
-      worker.postMessage({ type: 'STEP', reqId: ++workerReqId, generation: simGeneration, deltaSim_s, maxSubsteps: 240, frameOrigin });
+    if (workerBridge.postStep(deltaSim_s, { maxSubsteps: 240 })) {
       return lastStepStats;
     }
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const stepInfo = nbody.stepSimulation(activeSim, deltaSim_s, { maxSubsteps: 240 });
+    perfMonitor.setWorkerStepMs((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0);
     lastStepStats = stepInfo;
     lastWorkerStepThrottled = Boolean(stepInfo?.throttled);
     latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
@@ -1517,9 +1681,7 @@ export function mountTimeflowView(
       trailBuffer.ensureContext({ frameOrigin, simMode: 'sandbox', presetId: nbodyPresetId });
       activeSim.isHypothetical = true;
       latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
-      if (worker && workerReady) {
-        worker.postMessage({ type: 'CONFIG', reqId: ++workerReqId, generation: simGeneration, isHypothetical: true, frameOrigin });
-      }
+      workerBridge.postConfig({ isHypothetical: true });
     }
     renderSnapshot(true);
   }
@@ -1723,13 +1885,31 @@ export function mountTimeflowView(
     }
     container.querySelector('#tf-tog-labels').className = `pill-btn ${showLabels ? 'active' : ''}`;
     container.querySelector('#tf-tog-beam').className = `pill-btn ${showRefBeam ? 'active' : ''}`;
+    if (togWayfinderBtn) togWayfinderBtn.className = `pill-btn ${showWayfinder ? 'active' : ''}`;
+    if (togPerfBtn) {
+      togPerfBtn.className = `pill-btn ${showPerfHud ? 'active active-sr' : ''}`;
+      togPerfBtn.setAttribute('aria-pressed', String(showPerfHud));
+    }
     if (togConstellationsBtn) {
       togConstellationsBtn.className = `pill-btn ${showConstellations ? 'active active-sr' : ''}`;
+    }
+    if (togGwellBtn) {
+      togGwellBtn.className = `pill-btn ${showGravityWell ? 'active active-sr' : ''}`;
+      togGwellBtn.setAttribute('aria-pressed', String(showGravityWell));
     }
     if (togVenusRadarBtn) {
       togVenusRadarBtn.className = `pill-btn ${venusRadar ? 'active active-warn' : ''}`;
     }
     if (gfxTierEl) gfxTierEl.value = gfxTier;
+    const plTrackBtn = container.querySelector('#tf-pl-track-btn');
+    if (plTrackBtn) {
+      plTrackBtn.className = `btn btn-sm ${followSelected ? 'btn-sr' : ''}`;
+      plTrackBtn.setAttribute('aria-pressed', String(followSelected));
+      plTrackBtn.textContent = followSelected ? 'Tracking Lock ✓' : 'Track Object';
+    }
+    container.querySelector('#tf-pl-scale-enh')?.classList.toggle('active', scaleMode === 'enhanced');
+    container.querySelector('#tf-pl-scale-loc')?.classList.toggle('active', scaleMode === 'local');
+    container.querySelector('#tf-pl-scale-phys')?.classList.toggle('active', scaleMode === 'physical');
     for (const btn of analysisTabsEl.querySelectorAll('[data-tfanalysistab]')) {
       btn.className = `subtab-btn ${btn.dataset.tfanalysistab === activeAnalysisTab ? 'active' : ''}`;
     }
@@ -1776,10 +1956,16 @@ export function mountTimeflowView(
 
   function resetCameraOnly() {
     followSelected = false;
+    renderer.rig?.cancelCruise?.();
+    renderer.rig?.setFrameMode?.('inertial', { snapshot: latestSnapshotValue, catalog: ephemeris.listBodies(), selectedId });
     renderer.camera.applyPreset('solar-overview');
     scaleMode = renderer.camera.state.scaleMode;
     engine.bus.publish({ tfScaleMode: scaleMode });
     renderSnapshot(false);
+    pilotCtrl?.refresh?.();
+    orbitalCtrl?.refresh?.();
+    radarCtrl?.refreshSpark?.();
+    relativityCtrl?.refresh?.();
     toast('Camera restored to Solar Overview (clock unchanged)');
   }
 
@@ -1797,6 +1983,7 @@ export function mountTimeflowView(
     referenceId = 'sun';
     frameOrigin = 'helio';
     activeFilter = 'all';
+    renderer.rig?.setFrameMode?.('inertial', { snapshot: latestSnapshotValue, catalog: ephemeris.listBodies(), selectedId });
     renderer.camera.applyPreset('solar-overview');
     scaleMode = renderer.camera.state.scaleMode;
 
@@ -2146,7 +2333,7 @@ export function mountTimeflowView(
               </div>
               <div class="metric-sub mono">${pk.bodyCount} bodies &middot; ${escapeHtml(pk.sourceOrg)}</div>
             </div>
-          `).join('') : '<div class="muted-note">No custom ephemeris packs loaded (36 built-in bodies active).</div>'}
+          `).join('') : '<div class="muted-note">No custom ephemeris packs loaded (47 built-in bodies active).</div>'}
         </div>
       </div>
     `;
@@ -2298,8 +2485,9 @@ export function mountTimeflowView(
     }
 
     latestSnapshotValue = mainRes.value;
+    renderer.setEpochState?.({ jdTdb: conv.tdb.jd, splitEpoch: tdbSplit });
     textureManager.setEpoch({ jdTdb: conv.tdb.jd, splitEpoch: tdbSplit, snapshot: mainRes.value });
-    if (followSelected && !renderer.camera.isAnimating()) {
+    if (followSelected && !renderer.camera.isAnimating() && !renderer.rig?.isCruising?.()) {
       const metaF = getBodyMetaSafe(selectedId, mainRes.value);
       const fr = computeObjectFramingInfo(metaF, { scaleMode, fov_deg: renderer.camera.state.fov_deg });
       renderer.camera.setState({ focusId: selectedId, minDistance: fr.minDistAU }, { preserveTransition: true });
@@ -2307,12 +2495,19 @@ export function mountTimeflowView(
     if (simMode !== 'ephemeris' && showPredictedArc && !latestPredictedPaths) {
       recomputePredictedArcs();
     }
-    renderer.camera.setState({ scaleMode }, { preserveTransition: true });
+    if (!renderer.rig?.isCruising?.()) {
+      renderer.camera.setState({ scaleMode }, { preserveTransition: true });
+    }
+    const isClean = Boolean((container.ownerDocument ?? (typeof document !== 'undefined' ? document : null))?.body?.classList?.contains?.('clean-ui'));
     renderer.setOptions({
       orbits: showOrbits,
       trails: showTrails,
       labels: showLabels,
       refBeam: showRefBeam,
+      wayfinder: showWayfinder,
+      gravityWell: showGravityWell,
+      cleanMode: isClean,
+      activePlayback: !stAcc.paused && (statusSummary.mode === CLOCK_MODES.PLAYBACK || stAcc.speed > 1),
       isolateOrbit,
       predicted: showPredictedArc,
       predictedPaths: latestPredictedPaths,
@@ -2326,6 +2521,8 @@ export function mountTimeflowView(
       retardedOverlay: latestRetardedOverlay,
     });
     renderer.setSnapshot(mainRes.value);
+    orbitalCtrl?.updateMarkers?.();
+    radarCtrl?.refreshSpark?.();
     updateRendererBadges(renderer.getDiagnostics());
 
     const parsedRegime = time.parseSpeedExpression(stAcc.speed).value;
@@ -2497,15 +2694,17 @@ export function mountTimeflowView(
       <div class="metric-sub">Propagator: <span class="mono">${escapeHtml(selMeta.propagator)}</span>${selMeta.isArtificial ? ' · <strong>Artificial Spacecraft</strong>' : ''} · ${escapeHtml(selMeta.sourceRef)}</div>
     `;
 
-    const elText = selState.elements
-      ? `a=${Number(selState.elements.a_AU).toFixed(3)} AU · e=${Number(selState.elements.e).toFixed(4)} · i=${Number(selState.elements.i_deg).toFixed(2)}°`
-      : selMeta.kind === 'star'
-        ? `Spectral G2V · Radius ${(selMeta.radius_m / 1000).toFixed(0)} km`
-        : selState.geocentricDist_km
-          ? `Geocentric ${(selState.geocentricDist_km).toFixed(0)} km · λ=${selState.geocentricLon_deg.toFixed(1)}°`
-          : selState.altitude_km !== undefined
-            ? `Alt ${selState.altitude_km.toFixed(1)} km`
-            : `N-Body ${mainRes.value.bodyCount ?? '-'} bodies · d=${relVal.distance_AU.toFixed(3)} AU`;
+    const elText = selState.referenceOrbitLabel
+      ? `${selState.referenceOrbitLabel}${selState.altitude_km !== undefined ? ` · Alt ${selState.altitude_km.toFixed(1)} km` : ''}`
+      : selState.elements
+        ? `a=${Number(selState.elements.a_AU).toFixed(3)} AU · e=${Number(selState.elements.e).toFixed(4)} · i=${Number(selState.elements.i_deg).toFixed(2)}°`
+        : selMeta.kind === 'star'
+          ? `Spectral G2V · Radius ${(selMeta.radius_m / 1000).toFixed(0)} km`
+          : selState.geocentricDist_km
+            ? `Geocentric ${(selState.geocentricDist_km).toFixed(0)} km · λ=${selState.geocentricLon_deg.toFixed(1)}°`
+            : selState.altitude_km !== undefined
+              ? `Alt ${selState.altitude_km.toFixed(1)} km`
+              : `N-Body ${mainRes.value.bodyCount ?? '-'} bodies · d=${relVal.distance_AU.toFixed(3)} AU`;
 
     const speedSub = selState.relSpeed_kms !== undefined
       ? `Parent-rel ${selState.relSpeed_kms.toFixed(3)} km/s · β=${beta.toExponential(2)}`
@@ -2541,8 +2740,11 @@ export function mountTimeflowView(
     const texInfo = TEXTURE_CATALOG[texMetaKey];
     const projSel = renderer.getProjectedBodies?.()?.find((p) => p.body.id === selectedId);
     const resCheck = textureManager.evaluateTextureResolution?.(selectedId, (projSel?.drawR ?? 0) * 2, venusRadar);
+    const procNote = gfxTier !== 'performance'
+      ? ' Synthetic procedural micro-detail shader is blended aesthetically at close range so amplified zooms stay crisp without claiming unmeasured surface topography.'
+      : '';
     const resLimitHtml = resCheck && resCheck.status !== 'native'
-      ? `<br/><strong>Close-Up Detail Disclosure:</strong> ${escapeHtml(resCheck.note)}`
+      ? `<br/><strong>Close-Up Detail Disclosure:</strong> ${escapeHtml(resCheck.note + procNote)}`
       : '';
     const texProvHtml = texInfo
       ? `<br/><strong>Surface Map Provenance:</strong> ${escapeHtml(texInfo.note)} (${escapeHtml(texInfo.attribution)}, ${escapeHtml(texInfo.license)}).${resLimitHtml}`
@@ -2578,7 +2780,25 @@ export function mountTimeflowView(
         tfSpeed: stAcc.speed,
       });
     }
+    clockBar?.update({
+      clockSnap: fullStatus,
+      accState: stAcc,
+      syncStatus: fullStatus.syncStatus,
+      isHypothetical: Boolean(mainRes.value.isHypothetical),
+    });
+    hudDock?.updateHudStatus({
+      bodyMeta: selMeta,
+      dateLabel: overlayEpochEl?.textContent ?? '',
+      isHypothetical: Boolean(mainRes.value.isHypothetical),
+      tracking: followSelected,
+      catalog: getCombinedCatalog(),
+      snapshot: mainRes.value,
+    });
     updateButtonStates(fullStatus);
+    pilotCtrl?.refresh?.();
+    orbitalCtrl?.refresh?.();
+    radarCtrl?.refreshSpark?.();
+    relativityCtrl?.refresh?.();
   }
 
   function stopLoop() {
@@ -2612,8 +2832,11 @@ export function mountTimeflowView(
 
     if (simMode === 'ephemeris') {
       const ephemRes = ephemeris.getAllStatesAtEpoch(snapClock.tdbSplit, { frameOrigin });
+      renderer.setEpochState?.({ jdTdb: conv.tdb.jd, splitEpoch: snapClock.tdbSplit });
       textureManager.setEpoch({ jdTdb: conv.tdb.jd, splitEpoch: snapClock.tdbSplit, snapshot: ephemRes.value });
       recordTrailsFromSnapshot(ephemRes.value);
+      pilotCtrl?.step?.(Math.max(0.001, Math.min(0.05, Math.abs(tickRes.deltaReal_s || 0.016))));
+      relativityCtrl?.step?.(Math.max(0.001, Math.min(0.05, Math.abs(tickRes.deltaReal_s || 0.016))), accumulator.getState().speed);
       renderer.setSnapshot(ephemRes.value);
       overlayEpochEl.textContent = `${conv.utcOrUt1.scaleLabel} ${calYearTag}${conv.utcOrUt1.iso.slice(0, 19)}`;
       const nowPerf = explicitPerfMs ?? (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -2623,14 +2846,16 @@ export function mountTimeflowView(
         renderSnapshot(snapClock.mode === CLOCK_MODES.LIVE);
       }
     } else if (tickRes.deltaSim_s !== 0) {
-      if (worker && workerReady) {
-        if (!workerBusy) {
-          workerBusy = true;
-          worker.postMessage({ type: 'STEP', reqId: ++workerReqId, generation: simGeneration, deltaSim_s: tickRes.deltaSim_s, maxSubsteps: 240, frameOrigin });
+      const wState = workerBridge.getState(activeSim);
+      if (wState.workerReady) {
+        if (!wState.workerBusy) {
+          workerBridge.postStep(tickRes.deltaSim_s, { maxSubsteps: 240 });
         }
       } else {
         if (!activeSim) initNBodySystem(nbodyPresetId);
+        const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
         const stepInfo = nbody.stepSimulation(activeSim, tickRes.deltaSim_s, { maxSubsteps: 240 });
+        perfMonitor.setWorkerStepMs((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0);
         lastStepStats = stepInfo;
         lastWorkerStepThrottled = Boolean(stepInfo?.throttled);
         latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
@@ -2638,9 +2863,14 @@ export function mountTimeflowView(
           clock.syncEpochRaw(latestNBodyRes.value.splitEpoch ?? latestNBodyRes.value.jdTdb);
         }
         const nbStNow = clock.getSnapshot();
+        renderer.setEpochState?.({ jdTdb: nbStNow.jdTdb, splitEpoch: nbStNow.tdbSplit });
         textureManager.setEpoch({ jdTdb: nbStNow.jdTdb, splitEpoch: nbStNow.tdbSplit, snapshot: latestNBodyRes.value });
         recordTrailsFromSnapshot(latestNBodyRes.value);
+        pilotCtrl?.step?.(Math.max(0.001, Math.min(0.05, Math.abs(tickRes.deltaReal_s || 0.016))));
+      relativityCtrl?.step?.(Math.max(0.001, Math.min(0.05, Math.abs(tickRes.deltaReal_s || 0.016))), accumulator.getState().speed);
         renderer.setSnapshot(latestNBodyRes.value);
+        orbitalCtrl?.updateMarkers?.();
+        exoWorldsCtrl?.refreshRocheMonitor?.({ pushRenderer: true });
         const nbConv = clock.getSnapshot().utcConversion;
         const nbYr = nbConv.utcOrUt1.calendar.year < 1 ? `${nbConv.utcOrUt1.calendar.astronomicalYearLabel} ` : '';
         overlayEpochEl.textContent = `${nbConv.utcOrUt1.scaleLabel} ${nbYr}${nbConv.utcOrUt1.iso.slice(0, 19)}`;
@@ -2714,7 +2944,7 @@ export function mountTimeflowView(
   container.querySelector('#tf-reset-cam-btn').addEventListener('click', resetCameraOnly);
   container.querySelector('#tf-cam-reset-bar-btn').addEventListener('click', resetCameraOnly);
 
-  container.querySelector('#tf-play-btn').addEventListener('click', () => {
+  function togglePlayPause() {
     const st = accumulator.getState();
     if (st.paused) {
       clock.resume();
@@ -2728,9 +2958,9 @@ export function mountTimeflowView(
       persistSessionSnapshot();
       renderSnapshot(true);
     }
-  });
+  }
 
-  container.querySelector('#tf-rev-btn').addEventListener('click', () => {
+  function toggleDirection() {
     const nextDir = accumulator.getState().direction < 0 ? 1 : -1;
     pendingRestoreSession = null;
     clock.setDirection(nextDir);
@@ -2738,27 +2968,41 @@ export function mountTimeflowView(
     persistSessionSnapshot(CLOCK_MODES.PLAYBACK);
     renderSnapshot(true);
     toast(nextDir < 0 ? 'Simulation running backward in time' : 'Simulation running forward in time');
-  });
+  }
 
-  container.querySelector('#tf-slower-btn').addEventListener('click', () => {
+  function adjustSpeedByFactor(factor) {
     const cur = accumulator.getState().speed || 1;
-    const next = Math.max(0.01, cur / 4);
+    const next = Math.max(0.01, Math.min(3.15576e15, cur * factor));
     pendingRestoreSession = null;
     clock.setSpeed(next, { autoPlay: !accumulator.getState().paused });
-    customSpeedInputEl.value = `${next}x`;
+    customSpeedInputEl.value = next >= 1e5 ? `${next.toExponential(2)}x` : `${next}x`;
     persistSessionSnapshot(CLOCK_MODES.PLAYBACK);
     renderSnapshot(true);
-  });
+  }
 
-  container.querySelector('#tf-faster-btn').addEventListener('click', () => {
-    const cur = accumulator.getState().speed || 1;
-    const next = Math.min(3.15576e15, cur * 4);
-    pendingRestoreSession = null;
-    clock.setSpeed(next, { autoPlay: !accumulator.getState().paused });
-    customSpeedInputEl.value = `${next.toExponential(2)}x`;
-    persistSessionSnapshot(CLOCK_MODES.PLAYBACK);
-    renderSnapshot(true);
-  });
+  function toggleTrackSelected() {
+    followSelected = !followSelected;
+    if (followSelected && !renderer.camera.isAnimating()) {
+      const opts = computeFocusFramingOpts(selectedId);
+      const fr = computeObjectFramingInfo(opts.bodyMeta, { scaleMode, fov_deg: renderer.camera.state.fov_deg, maxMoonOrbit_AU: opts.maxMoonOrbit_AU });
+      renderer.camera.setState({ focusId: selectedId, minDistance: fr.minDistAU }, { preserveTransition: true });
+    }
+    renderSnapshot(false);
+    const meta = getBodyMetaSafe(selectedId, latestNBodyRes?.value ?? latestSnapshotValue);
+    toast(followSelected ? `Locked tracking on ${meta.name}` : 'Tracking unlocked (free drift)');
+  }
+
+  function applyScaleModeChoice(nextMode) {
+    scaleMode = nextMode;
+    renderer.camera.setState({ scaleMode: nextMode }, { preserveTransition: true });
+    engine.bus.publish({ tfScaleMode: nextMode });
+    renderSnapshot(false);
+  }
+
+  container.querySelector('#tf-play-btn').addEventListener('click', togglePlayPause);
+  container.querySelector('#tf-rev-btn').addEventListener('click', toggleDirection);
+  container.querySelector('#tf-slower-btn').addEventListener('click', () => adjustSpeedByFactor(0.25));
+  container.querySelector('#tf-faster-btn').addEventListener('click', () => adjustSpeedByFactor(4));
 
   container.querySelector('#tf-reset-btn').addEventListener('click', () => {
     const chosen = resetTargetEl?.value ?? 'live';
@@ -2781,8 +3025,8 @@ export function mountTimeflowView(
 
   nbodyIntegratorEl.addEventListener('change', () => {
     integrator = nbodyIntegratorEl.value;
-    if (worker && workerReady) {
-      worker.postMessage({ type: 'CONFIG', reqId: ++workerReqId, generation: simGeneration, integrator, include1PN, frameOrigin });
+    if (workerBridge.postConfig({ integrator, include1PN })) {
+      // Sent cleanly via workerBridge
     } else if (activeSim) {
       activeSim.integrator = integrator;
       latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
@@ -2793,8 +3037,8 @@ export function mountTimeflowView(
 
   nbody1pnBtn.addEventListener('click', () => {
     include1PN = !include1PN;
-    if (worker && workerReady) {
-      worker.postMessage({ type: 'CONFIG', reqId: ++workerReqId, generation: simGeneration, include1PN, frameOrigin });
+    if (workerBridge.postConfig({ include1PN })) {
+      // Sent cleanly via workerBridge
     } else if (activeSim) {
       activeSim.include1PN = include1PN;
       latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
@@ -2810,25 +3054,52 @@ export function mountTimeflowView(
     toast('Reset N-Body initial state & trails');
   });
 
-  const applySandboxMutation = (label, { massMult = null, speedMult = null } = {}) => {
+  const applySandboxMutation = (label, { bodyId = selectedId, massMult = null, speedMult = null, deltaV_ms = null, deltaVPrograde_ms = null } = {}) => {
     if (!activeSim) initNBodySystem(nbodyPresetId);
     try {
       trailBuffer.clear();
       // Keep main-thread activeSim synchronized immediately so UI, predictions & selection never lag Worker packets
-      nbody.mutateBodyState(activeSim, selectedId, { massMult, speedMult });
+      nbody.mutateBodyState(activeSim, bodyId, { massMult, speedMult, deltaV_ms, deltaVPrograde_ms });
+      if (bodyId && latestNBodyRes?.value?.bodies?.[bodyId]) selectedId = bodyId;
       latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
       recomputePredictedArcs();
-      if (worker && workerReady) {
-        const mutReqId = ++workerReqId;
-        minExpectedWorkerReqId = mutReqId;
-        worker.postMessage({ type: 'MUTATE', reqId: mutReqId, generation: simGeneration, bodyId: selectedId, massMult, speedMult, frameOrigin });
-      }
+      workerBridge.postMutate({ bodyId, massMult, speedMult, deltaV_ms, deltaVPrograde_ms });
       renderSnapshot(true);
-      toast(`Sandbox (${selectedId}): ${label}`);
+      toast(`Sandbox (${bodyId}): ${label}`);
     } catch (err) {
       toast(err.message);
     }
   };
+
+  function spawnCustomSandboxBody({ name, kind = 'planet', radius_m = 6.371e6, gm_m3s2 = 3.986e14, colorHex = '#F43F5E', rVec, vVec, note = '' } = {}) {
+    if (!activeSim) initNBodySystem(nbodyPresetId);
+    try {
+      rogueCounter += 1;
+      const bodyObj = {
+        id: `rogue-${rogueCounter}`,
+        name: `${name || 'Custom Body'} #${rogueCounter}`,
+        kind,
+        radius_m,
+        gm_m3s2,
+        colorHex,
+        rVec,
+        vVec,
+      };
+      trailBuffer.clear();
+      nbody.addHypotheticalBody(activeSim, bodyObj);
+      selectedId = bodyObj.id;
+      latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
+      recomputePredictedArcs();
+      workerBridge.postSpawn({ body: bodyObj });
+      populateSelectors();
+      renderSnapshot(true);
+      toast(`Launched ${bodyObj.name}${note ? ` (${note})` : ''}`);
+      return bodyObj;
+    } catch (err) {
+      toast(err.message);
+      return null;
+    }
+  }
 
   container.querySelector('#tf-sb-mass-up').addEventListener('click', () => applySandboxMutation('Mass ×5', { massMult: 5 }));
   container.querySelector('#tf-sb-mass-down').addEventListener('click', () => applySandboxMutation('Mass ×0.2', { massMult: 0.2 }));
@@ -2836,38 +3107,388 @@ export function mountTimeflowView(
   container.querySelector('#tf-sb-vel-down').addEventListener('click', () => applySandboxMutation('Speed ×0.8', { speedMult: 0.8 }));
 
   container.querySelector('#tf-sb-spawn').addEventListener('click', () => {
-    if (!activeSim) initNBodySystem(nbodyPresetId);
-    try {
-      rogueCounter += 1;
-      const angle = (rogueCounter * 1.1) % (Math.PI * 2);
-      const rDist = 1.65 * auM;
-      const vCirc = Math.sqrt(constants.GM_sun.value / rDist) * 0.92;
-      const rogueBody = {
-        id: `rogue-${rogueCounter}`,
-        name: `Rogue Brown Dwarf #${rogueCounter}`,
-        kind: 'planet',
-        radius_m: 7.2e7,
-        gm_m3s2: 15 * (constants.GM_jupiter?.value ?? 1.266865e17),
-        colorHex: '#F43F5E',
-        rVec: [rDist * Math.cos(angle), rDist * Math.sin(angle), 0.12 * rDist],
-        vVec: [-vCirc * Math.sin(angle), vCirc * Math.cos(angle), -1200],
-      };
-      trailBuffer.clear();
-      nbody.addHypotheticalBody(activeSim, rogueBody);
-      selectedId = rogueBody.id;
-      latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
-      recomputePredictedArcs();
-      if (worker && workerReady) {
-        const spawnReqId = ++workerReqId;
-        minExpectedWorkerReqId = spawnReqId;
-        worker.postMessage({ type: 'SPAWN', reqId: spawnReqId, generation: simGeneration, body: rogueBody, frameOrigin });
+    const angle = ((rogueCounter + 1) * 1.1) % (Math.PI * 2);
+    const rDist = 1.65 * auM;
+    const vCirc = Math.sqrt(constants.GM_sun.value / rDist) * 0.92;
+    spawnCustomSandboxBody({
+      name: 'Rogue Brown Dwarf',
+      kind: 'planet',
+      radius_m: 7.2e7,
+      gm_m3s2: 15 * (constants.GM_jupiter?.value ?? 1.266865e17),
+      colorHex: '#F43F5E',
+      rVec: [rDist * Math.cos(angle), rDist * Math.sin(angle), 0.12 * rDist],
+      vVec: [-vCirc * Math.sin(angle), vCirc * Math.cos(angle), -1200],
+      note: '15 M_Jup at 1.65 AU',
+    });
+  });
+
+  sandboxCtrl = createTimeflowSandboxController({
+    toolsContainerEl: container.querySelector('#tf-sandbox-tools'),
+    apophisContainerEl: container.querySelector('#tf-apophis-lab'),
+    placementPillEl: container.querySelector('#tf-placement-pill'),
+    gwellBtnEl: togGwellBtn,
+    engine,
+    renderer,
+    toast,
+    getSimMode: () => simMode,
+    getNBodyPresetId: () => nbodyPresetId,
+    getActiveSim: () => activeSim,
+    getSelectedId: () => selectedId,
+    getLatestSnapshot: () => latestNBodyRes?.value ?? latestSnapshotValue,
+    onMutateBody: applySandboxMutation,
+    onSpawnCustomBody: ({ template, rVec, vVec, conic }) => {
+      if (simMode === 'ephemeris') switchSimMode('sandbox');
+      spawnCustomSandboxBody({
+        name: template.label,
+        kind: template.kind,
+        radius_m: template.radius_m,
+        gm_m3s2: template.gm_m3s2,
+        colorHex: template.colorHex,
+        rVec,
+        vVec,
+        note: `${conic.speed_kms.toFixed(1)} km/s ${conic.regime}`,
+      });
+    },
+    onLoadApophisPreset: (earlyMode) => {
+      const targetMeta = nbody.presets.find((p) => p.id === 'apophis-2029');
+      const jdOverride = earlyMode ? targetMeta?.earlyEpochJD : targetMeta?.defaultEpochJD;
+      simMode = 'nbody';
+      initNBodySystem('apophis-2029', { applyHints: true, epochOverrideJD: jdOverride });
+      selectedId = 'apophis';
+      referenceId = 'earth';
+      followSelected = true;
+      showRefBeam = true;
+      renderSnapshot(true);
+      toast(earlyMode ? 'Apophis 1 Yr Early (2028) Deflection Window loaded' : 'Apophis April 2029 Earth Flyby loaded');
+    },
+    onJumpEarlyApophis: () => {
+      const targetMeta = nbody.presets.find((p) => p.id === 'apophis-2029');
+      simMode = 'nbody';
+      initNBodySystem('apophis-2029', { applyHints: true, epochOverrideJD: targetMeta?.earlyEpochJD ?? 2461875.5 });
+      selectedId = 'apophis';
+      referenceId = 'earth';
+      followSelected = true;
+      renderSnapshot(true);
+      toast('Jumped 1 Yr Early (2028-04-14) — tiny cm/s nudges amplify cleanly!');
+    },
+    onToggleGravityWell: () => {
+      showGravityWell = !showGravityWell;
+      renderSnapshot(false);
+      toast(showGravityWell ? '3D Gravitational Potential Well enabled' : '3D Gravitational Potential Well hidden');
+    },
+  });
+
+  pilotCtrl = createTimeflowPilotController({
+    pilotHostEl: container.querySelector('#tf-pilot-host'),
+    throttleWrapEl: container.querySelector('#tf-pilot-throttle-wrap'),
+    surfacePromptEl: container.querySelector('#tf-pilot-surface-pill'),
+    engine,
+    renderer,
+    toast,
+    getSelectedId: () => selectedId,
+    getReferenceId: () => referenceId,
+    getScaleMode: () => scaleMode,
+    setScaleMode: (nextMode, { quiet = false } = {}) => {
+      if (!nextMode) return;
+      if (quiet) {
+        scaleMode = nextMode;
+        renderer.camera.setState({ scaleMode: nextMode }, { preserveTransition: true });
+        engine.bus.publish({ tfScaleMode: scaleMode });
+        populateSelectors();
+        renderSnapshot(false);
+      } else {
+        applyScaleModeChoice(nextMode);
       }
+    },
+    getLatestSnapshot: () => latestNBodyRes?.value ?? latestSnapshotValue,
+    getClockState: () => accumulator.getState(),
+    onCapClockForPilot: (capMult) => {
+      const st = accumulator.getState();
+      if (st.speed > capMult) {
+        clock.setSpeed(capMult, { autoPlay: !st.paused });
+        if (customSpeedInputEl) customSpeedInputEl.value = '1 hr/s';
+        persistSessionSnapshot(CLOCK_MODES.PLAYBACK);
+        renderSnapshot(false);
+      }
+    },
+    onRequestCruiseLoop: () => ensureCameraGlideLoop(),
+    onFrameModeChanged: () => {
+      trailBuffer.clear();
+      renderSnapshot(false);
+    },
+    onToggleTrack: toggleTrackSelected,
+    onCruiseSelected: () => zoomInToSelected(),
+  });
+
+  orbitalCtrl = createTimeflowOrbitalFlightController({
+    hostEl: container.querySelector('#tf-orbital-flight-host'),
+    engine,
+    renderer,
+    toast,
+    getCatalog: () => getCombinedCatalog(),
+    getSelectedId: () => selectedId,
+    getReferenceId: () => referenceId,
+    getScaleMode: () => scaleMode,
+    setScaleMode: (nextMode, { quiet = false } = {}) => {
+      if (!nextMode) return;
+      scaleMode = nextMode;
+      renderer.camera.setState({ scaleMode: nextMode }, { preserveTransition: true });
+      engine.bus.publish({ tfScaleMode: scaleMode });
+      populateSelectors();
+      if (!quiet) renderSnapshot(false);
+    },
+    getSimMode: () => simMode,
+    ensureNBodyMode: () => {
+      if (simMode === 'ephemeris') switchSimMode('nbody');
+    },
+    getActiveSim: () => activeSim,
+    getWorkerBridge: () => workerBridge,
+    getClockState: () => accumulator.getState(),
+    onSelectCraft: (craftId, trackIt = true) => {
+      selectedId = craftId;
+      followSelected = Boolean(trackIt);
+      populateSelectors();
+      focusCameraSmoothly('closeup-selected', { focusId: craftId, zoomLevel: 'closeup' });
+      renderSnapshot(false);
+    },
+    onSyncSnapshot: (forcePanel = true) => {
+      if (activeSim) latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
+      if (simMode !== 'ephemeris' && showPredictedArc) recomputePredictedArcs();
+      renderSnapshot(forcePanel);
+    },
+    onAfterBurn: () => {
+      if (simMode !== 'ephemeris' && showPredictedArc) recomputePredictedArcs();
+    },
+  });
+
+  radarCtrl = createTimeflowDiscoveryRadarController({
+    hostEl: container.querySelector('#tf-radar-hub-host'),
+    sparkEl: container.querySelector('#tf-spark-strip'),
+    engine,
+    runsStore,
+    inspector,
+    toast,
+    formatDuration: (s) => engine.units.formatDuration(s),
+    getCatalog: () => getCombinedCatalog(),
+    getEpochSplit: () => accumulator.getEpoch(),
+    getSnapshot: () => latestNBodyRes?.value ?? latestSnapshotValue,
+    getSelectedId: () => selectedId,
+    getScaleMode: () => scaleMode,
+    getFrameMode: () => renderer.rig?.getFrameMode?.() ?? 'inertial',
+    onJumpToEvent: (ev) => {
+      if (!ev) return;
+      if (Number.isFinite(ev.jdTdb)) {
+        stopLoop();
+        pendingRestoreSession = null;
+        trailBuffer.clear();
+        clock.jumpToEpoch(ev.splitEpoch ?? ev.jdTdb, { setAsStartEpoch: false, keepPlayState: false });
+        scrubAnchorJD = ev.splitEpoch ?? ev.jdTdb;
+      }
+      if (simMode !== 'ephemeris') switchSimMode('ephemeris');
+      if (ev.focusId) selectedId = ev.focusId;
+      if (ev.refId) referenceId = ev.refId;
+      followSelected = true;
+      populateSelectors();
+      focusCameraSmoothly(ev.viewPresetHint || 'zoom-closeup', { focusId: selectedId, zoomLevel: 'closeup' });
+      renderSnapshot(true);
+      toast?.(`Jumped to ${ev.title}`);
+    },
+    onPreviewTransfer: (txPlan) => {
+      latestTransferOverlay = txPlan ?? null;
+      renderer.setTransferOverlay?.(latestTransferOverlay);
+      focusCameraSmoothly('solar-overview', { focusId: 'sun', zoomLevel: 'overview' });
+      renderer.draw();
+    },
+    onAutoExecuteTransfer: ({ originId, targetId, mode, plan }) => {
+      latestTransferOverlay = plan ?? null;
+      renderer.setTransferOverlay?.(latestTransferOverlay);
+      if (mode === 'torchship') {
+        if (simMode === 'ephemeris') switchSimMode('nbody');
+        if (activeSim) {
+          const v0 = [
+            plan.dirUnit[0] * (plan.peakSpeed_kms * 500),
+            plan.dirUnit[1] * (plan.peakSpeed_kms * 500),
+            plan.dirUnit[2] * (plan.peakSpeed_kms * 500),
+          ];
+          orbitalCtrl?.launchCraft({
+            id: 'craft-torch-1',
+            name: `1g Torch (${originId}→${targetId})`,
+            rVec: plan.originVec_m,
+            vVec: v0,
+            colorHex: '#FB923C',
+            isTorchship: true,
+          });
+          clock.setSpeed(3600, { autoPlay: true });
+          if (isVisible) startLoop();
+        }
+        return;
+      }
+      // Ballistic Lambert / Hohmann launch in N-Body
+      if (simMode === 'ephemeris') switchSimMode('nbody');
+      const snap = latestNBodyRes?.value ?? ephemeris.getAllStatesAtEpoch(accumulator.getEpoch(), { frameOrigin: 'helio' }).value;
+      const oState = snap.bodies?.[originId];
+      if (activeSim && oState && plan?.v1Vec_ms) {
+        const rm = Math.max(2.5 * (oState.radius_m || 6.37e6), 4e8);
+        const rMag = Math.hypot(...oState.rVec) || 1;
+        const launchR = [
+          oState.rVec[0] + (oState.rVec[0] / rMag) * rm,
+          oState.rVec[1] + (oState.rVec[1] / rMag) * rm,
+          oState.rVec[2] + (oState.rVec[2] / rMag) * rm,
+        ];
+        orbitalCtrl?.launchCraft({
+          id: 'craft-1',
+          name: `Transfer-${originId}→${targetId}`,
+          rVec: launchR,
+          vVec: plan.v1Vec_ms,
+          colorHex: '#22D3EE',
+          burnLock: 'prograde',
+        });
+        clock.setSpeed(86400, { autoPlay: true });
+        if (isVisible) startLoop();
+      } else if (activeSim && oState && mode === 'hohmann') {
+        orbitalCtrl?.launchCraft({
+          id: 'craft-1',
+          name: `Hohmann-${originId}→${targetId}`,
+          rVec: oState.rVec,
+          vVec: oState.vVec,
+          colorHex: '#2DD4BF',
+          burnLock: 'prograde',
+        });
+        orbitalCtrl?.applyBurn('prograde', plan.dvDeparture_ms);
+        clock.setSpeed(86400, { autoPlay: true });
+        if (isVisible) startLoop();
+      }
+    },
+    onBridgeTorchship: (plan, oId, tId) => {
+      const oName = getBodyMetaSafe(oId, latestSnapshotValue).name;
+      const tName = getBodyMetaSafe(tId, latestSnapshotValue).name;
+      engine.bus.publish({
+        distance_m: Math.max(1000, plan.distance_m),
+        destLabel: `1g Torchship: ${oName} → ${tName}`,
+        activeWorkspace: 'transit',
+      });
+      toast?.(`Opened 1g Torchship (${plan.distance_AU.toFixed(3)} AU, τ=${plan.properTime_days.toFixed(2)} d) in Transit`);
+    },
+    onOpenBody: (bodyId) => {
+      if (!bodyId) return;
+      selectedId = bodyId;
+      followSelected = true;
+      populateSelectors();
+      focusCameraSmoothly('closeup-selected', { focusId: bodyId, zoomLevel: 'closeup' });
+      renderSnapshot(true);
+    },
+  });
+
+  relativityCtrl = createTimeflowRelativityLabController({
+    hostEl: container.querySelector('#tf-relativity-lab-host'),
+    engine,
+    renderer,
+    inspector,
+    toast,
+    formatDuration: (s) => engine.units.formatDuration(s),
+    getCatalog: () => getCombinedCatalog(),
+    getSnapshot: () => latestNBodyRes?.value ?? latestSnapshotValue,
+    getSimMode: () => simMode,
+    ensureNBodyMode: () => {
+      if (simMode === 'ephemeris') switchSimMode('nbody');
+    },
+    getActiveSim: () => activeSim,
+    onLaunchOrbitalCraft: (spec) => orbitalCtrl?.launchCraft(spec),
+    onSetSpeedAndPlay: (mult, play) => {
+      clock.setSpeed(mult, { autoPlay: Boolean(play) });
+      if (play && isVisible) startLoop();
+    },
+    onSyncSnapshot: (forcePanel) => renderSnapshot(forcePanel),
+    onFocusBody: (bodyId) => {
+      if (!bodyId) return;
+      selectedId = bodyId;
+      followSelected = true;
+      populateSelectors();
+      focusCameraSmoothly('closeup-selected', { focusId: bodyId, zoomLevel: 'closeup' });
+      renderSnapshot(false);
+    },
+  });
+
+  exoWorldsCtrl = createTimeflowExoWorldsController({
+    hostEl: container.querySelector('#tf-exo-worlds-host'),
+    engine,
+    renderer,
+    inspector,
+    toast,
+    getExportDialog: () => exportDialog,
+    getEpochJD: () => {
+      const ep = accumulator.getEpoch();
+      return (ep?.jdInt ?? 2451545) + (ep?.dayFrac ?? 0);
+    },
+    getSimMode: () => simMode,
+    getScaleMode: () => scaleMode,
+    getFrameMode: () => renderer.rig?.getFrameMode?.() ?? 'inertial',
+    getActiveSim: () => activeSim,
+    getSnapshot: () => latestNBodyRes?.value ?? latestSnapshotValue,
+    onLoadCustomNBodySystem: (sysVal) => {
+      if (!sysVal?.bodies?.length) return;
+      stopLoop();
+      trailBuffer.clear();
+      const isHyp = sysVal.templateId === 'circumbinary-twin' || sysVal.templateId === 'star-builder';
+      simMode = isHyp ? 'sandbox' : 'nbody';
+      activeSim = nbody.createSimulation({
+        bodies: sysVal.bodies,
+        jdTdb: accumulator.getEpoch(),
+        integrator: 'yoshida4',
+        dt_s: sysVal.defaultDt_s || 3600,
+        include1PN: false,
+        isHypothetical: isHyp,
+        centerBarycenter: sysVal.templateId === 'circumbinary-twin',
+        centralIndex: 0,
+      });
+      activeSim.presetId = sysVal.templateId;
+      activeSim.presetName = sysVal.name;
+      trailBuffer.ensureContext({ frameOrigin, simMode, presetId: sysVal.templateId });
+      latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
+      workerBridge.startOrSync(activeSim);
+      selectedId = sysVal.defaultFocusId || 'sun';
+      referenceId = 'sun';
+      followSelected = true;
+      clock.setSpeed(sysVal.recommendedSpeed || 3600, { autoPlay: true });
+      populateSelectors();
+      if (showPredictedArc) recomputePredictedArcs();
+      focusCameraSmoothly('solar-overview', { focusId: 'sun', zoomLevel: 'overview' });
+      renderSnapshot(true);
+      if (isVisible) startLoop();
+    },
+    onRestoreSolarSystem: () => {
+      switchSimMode('ephemeris');
+      clock.setSpeed(1, { autoPlay: true });
+      syncToNow({ resetNBody: true, reason: 'restore-from-exo' });
+      toast('Restored Solar System real 47-body Ephemeris');
+    },
+    onApplyCapsule: (cap) => {
+      if (!cap) return;
+      stopLoop();
+      trailBuffer.clear();
+      clock.jumpToEpoch(cap.epochJD, { setAsStartEpoch: false, keepPlayState: false });
+      scrubAnchorJD = cap.epochJD;
+      if (Array.isArray(cap.bodies) && cap.bodies.length >= 2) {
+        simMode = cap.simMode === 'sandbox' ? 'sandbox' : 'nbody';
+        activeSim = nbody.createSimulation({
+          bodies: cap.bodies,
+          jdTdb: cap.epochJD,
+          integrator: 'yoshida4',
+          dt_s: 3600,
+          isHypothetical: simMode === 'sandbox',
+          centerBarycenter: false,
+          centralIndex: 0,
+        });
+        latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
+        workerBridge.startOrSync(activeSim);
+      } else {
+        switchSimMode('ephemeris');
+      }
+      if (cap.scaleMode) applyScaleModeChoice(cap.scaleMode);
+      if (cap.beta > 0) relativityCtrl?.setCockpitBeta?.(cap.beta);
       populateSelectors();
       renderSnapshot(true);
-      toast(`Spawned ${rogueBody.name} (15 M_Jup) at 1.65 AU`);
-    } catch (err) {
-      toast(err.message);
-    }
+    },
   });
 
   for (const btn of speedPillsEl.querySelectorAll('[data-tfspeed]')) {
@@ -2996,6 +3617,7 @@ export function mountTimeflowView(
 
   for (const btn of scalePillsEl.querySelectorAll('[data-tfscale]')) {
     btn.addEventListener('click', () => {
+      renderer.rig?.cancelCruise?.();
       scaleMode = btn.dataset.tfscale;
       renderer.camera.setState({ scaleMode });
       if (scaleMode === 'local') renderer.camera.applyPreset('focus-selected', computeFocusFramingOpts(selectedId));
@@ -3147,8 +3769,8 @@ export function mountTimeflowView(
     trailBuffer.clear();
     trailBuffer.ensureContext({ frameOrigin, simMode, presetId: simMode === 'ephemeris' ? null : nbodyPresetId });
     if (simMode !== 'ephemeris') {
-      if (worker && workerReady) {
-        worker.postMessage({ type: 'CONFIG', reqId: ++workerReqId, generation: simGeneration, frameOrigin });
+      if (workerBridge.postConfig({})) {
+        // Updated off-thread Worker origin cleanly
       } else if (activeSim) {
         latestNBodyRes = nbody.getSnapshot(activeSim, { frameOrigin });
         recomputePredictedArcs();
@@ -3176,6 +3798,17 @@ export function mountTimeflowView(
   });
   container.querySelector('#tf-tog-labels').addEventListener('click', () => { showLabels = !showLabels; renderSnapshot(false); });
   container.querySelector('#tf-tog-beam').addEventListener('click', () => { showRefBeam = !showRefBeam; renderSnapshot(false); });
+  togWayfinderBtn?.addEventListener('click', () => {
+    showWayfinder = !showWayfinder;
+    renderSnapshot(false);
+    toast(showWayfinder ? 'Off-screen Wayfinder compass enabled' : 'Off-screen Wayfinder hidden');
+  });
+  togPerfBtn?.addEventListener('click', () => {
+    showPerfHud = !showPerfHud;
+    perfMonitor.setEnabled(showPerfHud);
+    renderSnapshot(false);
+    toast(showPerfHud ? 'Performance telemetry HUD enabled' : 'Performance telemetry HUD hidden');
+  });
   togConstellationsBtn?.addEventListener('click', () => {
     showConstellations = !showConstellations;
     persistGfxPrefs();
@@ -3235,8 +3868,74 @@ export function mountTimeflowView(
     const btn = container.querySelector('#tf-fullscreen-btn');
     btn.setAttribute('aria-pressed', String(isFullscreen));
     btn.textContent = isFullscreen ? 'Exit Full' : 'Fullscreen';
-    stageEl.style.height = isFullscreen ? 'clamp(420px, 72dvh, 760px)' : 'clamp(310px, 46dvh, 520px)';
+    shellEl?.classList.toggle('is-fullscreen', isFullscreen);
+    if (isFullscreen) hudDock?.closeSheet();
     renderer.resize();
+    hudDock?.syncCameraOffset?.();
+  });
+
+  clockBar = createTimeflowClockBar({
+    ribbonEl: container.querySelector('#tf-clock-ribbon'),
+    formatSpeedTag,
+    clockModes: CLOCK_MODES,
+    syncStatuses: CLOCK_SYNC_STATUS,
+    onTogglePlay: togglePlayPause,
+    onReverse: toggleDirection,
+    onFaster: () => adjustSpeedByFactor(4),
+    onSlower: () => adjustSpeedByFactor(0.25),
+    onReturnLive: () => {
+      returnToLive();
+      toast('Returned to live UTC synchronization (1x)');
+    },
+    onOpenTimeSheet: () => hudDock?.openSheet('time'),
+  });
+
+  hudDock = createTimeflowHudDock({
+    shellEl,
+    stageEl,
+    renderer,
+    storageAdapter: safeStorage,
+    onCruise: () => zoomInToSelected(),
+    onToggleTrack: toggleTrackSelected,
+    onOpenInfo: (id) => openContextMenuSummaryModal(id || selectedId, 'overview'),
+    onOpenActions: () => openContextMenuForSelected(),
+    onRevealOrbiters: (hostId) => {
+      if (!hostId) return;
+      selectedId = hostId;
+      followSelected = true;
+      activeFilter = 'all';
+      showOrbits = true;
+      focusCameraSmoothly('zoom-regional', { focusId: hostId, zoomLevel: 'regional' });
+      hudDock?.openSheet('observe');
+      populateSelectors();
+      renderSnapshot(false);
+      toast(`Showing ${getBodyMetaSafe(hostId, latestNBodyRes?.value ?? latestSnapshotValue).name} local orbiters`);
+    },
+    onDockModeSelect: (mode) => {
+      if (mode === 'experiment') {
+        if (simMode === 'ephemeris') switchSimMode('nbody');
+        hudDock?.openSheet('experiment', { dockMode: 'experiment' });
+      } else {
+        hudDock?.openSheet(mode, { dockMode: mode });
+      }
+    },
+    onExitHypothetical: () => {
+      switchSimMode('ephemeris');
+      toast('Returned to validated Ephemeris real sky');
+    },
+    onOpenTargetPicker: () => hudDock?.openSheet('observe'),
+    onOpenScaleSheet: () => hudDock?.openSheet('observe'),
+  });
+
+  container.querySelector('#tf-jr-tours-btn')?.addEventListener('click', () => discoveryCtrl?.open({ tab: 'tours', idA: selectedId, idB: referenceId, simMode }));
+  container.querySelector('#tf-jr-whatif-btn')?.addEventListener('click', () => discoveryCtrl?.open({ tab: 'whatif', idA: selectedId, idB: referenceId, simMode }));
+  container.querySelector('#tf-jr-distance-btn')?.addEventListener('click', () => discoveryCtrl?.open({ tab: 'distance', idA: selectedId, idB: referenceId, simMode }));
+  container.querySelector('#tf-jr-compare-btn')?.addEventListener('click', () => openObjectComparisonLab(selectedId, pickDefaultComparePartner(selectedId)));
+  container.querySelector('#tf-jr-info-btn')?.addEventListener('click', () => openContextMenuSummaryModal(selectedId, 'overview'));
+  container.querySelector('#tf-jr-radar-btn')?.addEventListener('click', () => {
+    hudDock?.openSheet('observe', { dockMode: 'observe' });
+    radarCtrl?.setTab('radar');
+    radarCtrl?.runRadarScan({ force: true });
   });
 
   container.querySelector('#tf-transit-btn').addEventListener('click', () => {
@@ -3387,6 +4086,76 @@ export function mountTimeflowView(
   renderSnapshot(false);
 
   const hostDoc = container.ownerDocument ?? (typeof document !== 'undefined' ? document : null);
+  const keyboardCtrl = attachTimeflowKeyboardShortcuts({
+    hostDoc,
+    isActiveView: () => isVisible,
+    onTogglePlay: () => container.querySelector('#tf-play-btn')?.click(),
+    onOrbit: (dYaw, dPitch) => {
+      const fm = renderer.rig?.getFrameMode?.();
+      renderer.rig?.cancelCruise?.();
+      if (fm === 'sky-dome') {
+        renderer.rig.orbitSkyLook(-dYaw * 24, dPitch * 24);
+        pilotCtrl?.refresh?.();
+    orbitalCtrl?.refresh?.();
+    radarCtrl?.refreshSpark?.();
+    relativityCtrl?.refresh?.();
+      } else if (fm === 'pilot') {
+        renderer.rig.flightController.steer(dYaw * 0.7, dPitch * 0.7, 0);
+        pilotCtrl?.refresh?.();
+    orbitalCtrl?.refresh?.();
+    radarCtrl?.refreshSpark?.();
+    relativityCtrl?.refresh?.();
+      } else {
+        renderer.camera.orbit(dYaw, dPitch);
+      }
+      renderer.draw();
+    },
+    onRoll: (dRoll) => {
+      if (renderer.rig?.getFrameMode?.() === 'pilot') {
+        renderer.rig.flightController.steer(0, 0, dRoll);
+        renderer.draw();
+        pilotCtrl?.refresh?.();
+    orbitalCtrl?.refresh?.();
+    radarCtrl?.refreshSpark?.();
+    relativityCtrl?.refresh?.();
+      }
+    },
+    onZoomFactor: (fac) => {
+      renderer.rig?.cancelCruise?.();
+      if (renderer.rig?.getFrameMode?.() === 'sky-dome') {
+        renderer.camera.setFovDeg?.((renderer.camera.state.fov_deg || 46) * fac);
+        pilotCtrl?.refresh?.();
+    orbitalCtrl?.refresh?.();
+    radarCtrl?.refreshSpark?.();
+    relativityCtrl?.refresh?.();
+      } else {
+        renderer.camera.zoomByFactor(fac);
+      }
+      renderer.draw();
+    },
+    onSpeedScale: (factor) => {
+      if (factor < 1) container.querySelector('#tf-slower-btn')?.click();
+      else container.querySelector('#tf-faster-btn')?.click();
+    },
+    onResetCamera: () => resetCameraOnly(),
+    onCruiseToSelected: () => {
+      followSelected = true;
+      focusCameraSmoothly('closeup-selected', { focusId: selectedId });
+    },
+    onCycleBody: (delta) => {
+      const list = ephemeris.listBodies();
+      if (!list.length) return;
+      const curIdx = Math.max(0, list.findIndex((b) => b.id === selectedId));
+      const next = list[(curIdx + delta + list.length) % list.length];
+      if (next?.id) {
+        selectedId = next.id;
+        followSelected = true;
+        focusCameraSmoothly('approach', { focusId: next.id, zoomLevel: 'approach' });
+        populateSelectors();
+        renderSnapshot(false);
+      }
+    },
+  });
   const onVisibility = () => {
     if (hostDoc && hostDoc.visibilityState === 'hidden') {
       clock.notifyHidden();
@@ -3407,7 +4176,9 @@ export function mountTimeflowView(
   return {
     onShow() {
       isVisible = true;
+      container.parentElement?.classList?.add('tf-viewport-active');
       renderer.resize();
+      hudDock?.syncCameraOffset?.();
       if (!hasOpenedInSession) {
         hasOpenedInSession = true;
         const st = clock.getSnapshot();
@@ -3428,6 +4199,7 @@ export function mountTimeflowView(
     },
     onHide() {
       isVisible = false;
+      container.parentElement?.classList?.remove('tf-viewport-active');
       clock.notifyHidden();
       stopLoop();
       cancelCameraGlideLoop();
@@ -3449,8 +4221,9 @@ export function mountTimeflowView(
     stepNBody,
     getNBodyState: () => latestNBodyRes?.value ?? null,
     getLastStepStats: () => lastStepStats,
-    getWorkerState: () => ({ workerReady, workerBusy, simGeneration, activeSim }),
+    getWorkerState: () => workerBridge.getState(activeSim),
     getTrailStats: () => trailBuffer.stats(),
+    getPerfSnapshot: () => perfMonitor.getSnapshot(),
     getActiveAnalysisTab: () => activeAnalysisTab,
     setChaosYearOffset: applyChaosOffset,
     getChaosProfile: () => latestChaosProfile,
@@ -3551,14 +4324,45 @@ export function mountTimeflowView(
     getDiscoveryState: () => discoveryCtrl?.getState?.() ?? null,
     getPredictedPaths: () => latestPredictedPaths,
     getDrawerStates: () => ({ ...drawerStates }),
+    openSheet: (tabId = 'observe') => hudDock?.openSheet(tabId),
+    closeSheet: () => hudDock?.closeSheet(),
+    openQuickPillForSelected: () => {
+      const snap = latestNBodyRes?.value ?? latestSnapshotValue;
+      hudDock?.showQuickPill({
+        bodyMeta: getBodyMetaSafe(selectedId, snap),
+        catalog: getCombinedCatalog(),
+        snapshot: snap,
+        tracking: followSelected,
+      });
+    },
+    getHudState: () => hudDock?.getState?.() ?? null,
+    getSandboxState: () => sandboxCtrl?.getState?.() ?? null,
+    getFrameMode: () => renderer.rig?.getFrameMode?.() ?? 'inertial',
+    getPilotController: () => pilotCtrl,
+    getOrbitalFlightController: () => orbitalCtrl,
+    getDiscoveryRadarController: () => radarCtrl,
+    getRelativityLabController: () => relativityCtrl,
+    getExoWorldsController: () => exoWorldsCtrl,
+    startSlingshotPlacement: () => sandboxCtrl?.startPlacement?.(),
+    setGravityWellVisible: (v) => { showGravityWell = Boolean(v); renderSnapshot(false); },
     destroy() {
       isVisible = false;
+      container.parentElement?.classList?.remove('tf-viewport-active');
       stopLoop();
       cancelCameraGlideLoop();
+      pilotCtrl?.destroy();
+      orbitalCtrl?.destroy();
+      radarCtrl?.destroy();
+      relativityCtrl?.destroy();
+      exoWorldsCtrl?.destroy();
+      sandboxCtrl?.destroy();
+      clockBar?.destroy();
+      hudDock?.destroy();
       contextMenu?.destroy();
       infoDialog?.destroy();
       compareDialog?.destroy();
       discoveryCtrl?.destroy();
+      keyboardCtrl?.destroy();
       stopWorker();
       hostDoc?.removeEventListener?.('visibilitychange', onVisibility);
       renderer.destroy();

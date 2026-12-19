@@ -72,7 +72,7 @@ async function boot() {
   const toast = createToastController(document.getElementById('toast'));
 
   try {
-    const [constantsData, gazetteerData, benchmarksData, cosmicBodiesData, cosmologyPresetsData, observatoryCatalogData, timeflowCatalogData, timeflowProfilesData, countriesTopo] = await Promise.all([
+    const [constantsData, gazetteerData, benchmarksData, cosmicBodiesData, cosmologyPresetsData, observatoryCatalogData, timeflowCatalogData, timeflowMissionsData, timeflowProfilesData, countriesTopo] = await Promise.all([
       fetchJson('./data/constants.json'),
       fetchJson('./data/gazetteer.json'),
       fetchJson('./data/benchmarks.json'),
@@ -80,13 +80,14 @@ async function boot() {
       fetchJson('./data/cosmology-presets.json'),
       fetchJson('./data/observatory-catalog.json'),
       fetchJson('./data/timeflow-catalog.json'),
+      fetchJson('./data/timeflow-missions.json'),
       fetchJson('./data/timeflow-profiles.json'),
       fetchJson('./data/countries-110m.json'),
     ]);
 
     const storageAdapter = createSafeLocalStorageAdapter();
     const engine = createRelativEngine(
-      { constantsData, gazetteerData, benchmarksData, cosmicBodiesData, cosmologyPresetsData, observatoryCatalogData, timeflowCatalogData, timeflowProfilesData },
+      { constantsData, gazetteerData, benchmarksData, cosmicBodiesData, cosmologyPresetsData, observatoryCatalogData, timeflowCatalogData, timeflowMissionsData, timeflowProfilesData },
       { storageAdapter },
     );
 

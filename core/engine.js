@@ -37,6 +37,10 @@ import * as trails from './physics/trails.js';
 import { createTimeflowAnalysisModule } from './physics/timeflow-analysis.js';
 import { createTimeflowProfilesModule } from './physics/timeflow-profiles.js';
 import { createTimeflowDiscoveryModule } from './physics/timeflow-discovery.js';
+import { createTransferModule } from './physics/transfer.js';
+import { createEventRadarModule } from './physics/event-radar.js';
+import { createRelativitySimModule } from './physics/relativity-sim.js';
+import { createExoWorldsModule } from './physics/exo-worlds.js';
 import { createChallengesModule } from './physics/challenges.js';
 import { createFormulasModule } from './physics/formulas.js';
 import { createGeodesicsModule } from './geo/geodesics.js';
@@ -66,21 +70,27 @@ export function createRelativEngine(dataBundle, options = {}) {
       },
     ),
   );
+  const baseCatalog = dataBundle.timeflowCatalogData ?? { schemaVersion: '1.0.0', bodies: [] };
+  const missionsBundle = dataBundle.timeflowMissionsData ?? null;
+  const mergedBodies = Array.isArray(missionsBundle?.bodies) && !dataBundle.excludeMissions
+    ? [...(baseCatalog.bodies ?? []), ...missionsBundle.bodies]
+    : [...(baseCatalog.bodies ?? [])];
   const timeflowCatalog = deepFreeze(
-    structuredClone(
-      dataBundle.timeflowCatalogData ?? {
-        schemaVersion: '1.0.0',
-        bodies: [],
-      },
-    ),
+    structuredClone({
+      ...baseCatalog,
+      bodies: mergedBodies,
+    }),
   );
+
+  const baseProfiles = dataBundle.timeflowProfilesData ?? { schemaVersion: '1.0.0', profiles: {} };
+  const mergedProfileMap = Array.isArray(missionsBundle?.bodies) && missionsBundle?.profiles && !dataBundle.excludeMissions
+    ? { ...(baseProfiles.profiles ?? {}), ...missionsBundle.profiles }
+    : { ...(baseProfiles.profiles ?? {}) };
   const timeflowProfilesData = deepFreeze(
-    structuredClone(
-      dataBundle.timeflowProfilesData ?? {
-        schemaVersion: '1.0.0',
-        profiles: {},
-      },
-    ),
+    structuredClone({
+      ...baseProfiles,
+      profiles: mergedProfileMap,
+    }),
   );
   const benchmarksData = deepFreeze(structuredClone(dataBundle.benchmarksData ?? { benchmarks: [] }));
   const rawGazetteer = dataBundle.gazetteerData ?? { schemaVersion: '1.0.0', defaultHomeCityId: null, entries: [] };
@@ -102,6 +112,10 @@ export function createRelativEngine(dataBundle, options = {}) {
   const timeflowAnalysis = createTimeflowAnalysisModule(constants, timeflowCatalog, { time, ephemeris, astrophysics, gr });
   const timeflowProfiles = createTimeflowProfilesModule(constants, timeflowCatalog, timeflowProfilesData, { time, ephemeris, gr });
   const timeflowDiscovery = createTimeflowDiscoveryModule(constants, { ephemeris, units });
+  const transfer = createTransferModule(constants, kepler, journeys);
+  const eventRadar = createEventRadarModule(constants, ephemeris, timeflowAnalysis);
+  const relativitySim = createRelativitySimModule(constants, { sr, gr, lensing, astrophysics });
+  const exoWorlds = createExoWorldsModule(constants, { astrophysics, nbody });
   const geo = createGeodesicsModule(constants);
   const gazetteer = createGazetteerStore(rawGazetteer, options.storageAdapter ?? null);
 
@@ -148,6 +162,10 @@ export function createRelativEngine(dataBundle, options = {}) {
     timeflowAnalysis,
     timeflowProfiles,
     timeflowDiscovery,
+    transfer,
+    eventRadar,
+    relativitySim,
+    exoWorlds,
     trails: Object.freeze({ ...trails }),
     challenges,
     formulas,

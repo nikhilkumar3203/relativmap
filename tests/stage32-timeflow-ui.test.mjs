@@ -84,9 +84,9 @@ test('Stage TF-3 Workspace UI mounts cleanly in mock-dom: time controls, 5 scale
     assert.equal(engine.bus.getSnapshot().tfBodyId, 'apophis');
     assert.ok(tfEl.querySelector('#tf-caveat-box').textContent.includes('2029'));
 
-    // Category filter isolates Spacecraft (4)
+    // Category filter isolates Spacecraft (8 built-in craft)
     tfEl.querySelector('[data-tffilter="spacecraft"]').click();
-    assert.equal(tfEl.querySelector('#tf-count-lbl').textContent, '5'); // 4 craft + active apophis kept selectable
+    assert.equal(tfEl.querySelector('#tf-count-lbl').textContent, '9'); // 8 craft + active apophis kept selectable
 
     // Projected screen bodies populated cleanly by Canvas 2D 3D renderer
     assert.ok(view.getRenderer().getProjectedBodies().length >= 2);

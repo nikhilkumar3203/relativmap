@@ -50,7 +50,7 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
 
-      - name: Verify Capacitor plugins and TIMEFLOW 5.2 offline assets in Debug APK
+      - name: Verify Capacitor plugins and TIMEFLOW v6.0.0 offline assets in Debug APK
         run: |
           PLUGINS_JSON=$(unzip -p android/app/build/outputs/apk/debug/app-debug.apk assets/capacitor.plugins.json)
           echo "APK capacitor.plugins.json: $PLUGINS_JSON"
@@ -61,11 +61,16 @@ jobs:
           echo "$APK_FILES" | grep -q 'assets/public/TEXTURE_ATTRIBUTION.md'
           echo "$APK_FILES" | grep -q 'assets/public/workers/timeflow-worker.js'
           echo "$APK_FILES" | grep -q 'assets/public/data/timeflow-profiles.json'
-          echo "$APK_FILES" | grep -q 'assets/public/ui/timeflow-context-menu.js'
-          echo "$APK_FILES" | grep -q 'assets/public/ui/timeflow-info-dialog.js'
-          echo "$APK_FILES" | grep -q 'assets/public/ui/timeflow-compare-dialog.js'
-          echo "$APK_FILES" | grep -q 'assets/public/ui/timeflow-explorer.js'
-          echo "$APK_FILES" | grep -q 'assets/public/ui/timeflow-discovery-dialog.js'
+          echo "$APK_FILES" | grep -q 'assets/public/data/timeflow-missions.json'
+          echo "$APK_FILES" | grep -q 'assets/public/core/physics/transfer.js'
+          echo "$APK_FILES" | grep -q 'assets/public/core/physics/event-radar.js'
+          echo "$APK_FILES" | grep -q 'assets/public/core/physics/relativity-sim.js'
+          echo "$APK_FILES" | grep -q 'assets/public/core/physics/exo-worlds.js'
+          echo "$APK_FILES" | grep -q 'assets/public/render/shaders/blackhole-lens.js'
+          echo "$APK_FILES" | grep -q 'assets/public/ui/tf-orbital-flight.js'
+          echo "$APK_FILES" | grep -q 'assets/public/ui/tf-discovery-radar.js'
+          echo "$APK_FILES" | grep -q 'assets/public/ui/tf-relativity-lab.js'
+          echo "$APK_FILES" | grep -q 'assets/public/ui/tf-exo-worlds.js'
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v7
@@ -130,11 +135,16 @@ jobs:
           echo "$REL_FILES" | grep -q 'assets/public/TEXTURE_ATTRIBUTION.md'
           echo "$REL_FILES" | grep -q 'assets/public/workers/timeflow-worker.js'
           echo "$REL_FILES" | grep -q 'assets/public/data/timeflow-profiles.json'
-          echo "$REL_FILES" | grep -q 'assets/public/ui/timeflow-context-menu.js'
-          echo "$REL_FILES" | grep -q 'assets/public/ui/timeflow-info-dialog.js'
-          echo "$REL_FILES" | grep -q 'assets/public/ui/timeflow-compare-dialog.js'
-          echo "$REL_FILES" | grep -q 'assets/public/ui/timeflow-explorer.js'
-          echo "$REL_FILES" | grep -q 'assets/public/ui/timeflow-discovery-dialog.js'
+          echo "$REL_FILES" | grep -q 'assets/public/data/timeflow-missions.json'
+          echo "$REL_FILES" | grep -q 'assets/public/core/physics/transfer.js'
+          echo "$REL_FILES" | grep -q 'assets/public/core/physics/event-radar.js'
+          echo "$REL_FILES" | grep -q 'assets/public/core/physics/relativity-sim.js'
+          echo "$REL_FILES" | grep -q 'assets/public/core/physics/exo-worlds.js'
+          echo "$REL_FILES" | grep -q 'assets/public/render/shaders/blackhole-lens.js'
+          echo "$REL_FILES" | grep -q 'assets/public/ui/tf-orbital-flight.js'
+          echo "$REL_FILES" | grep -q 'assets/public/ui/tf-discovery-radar.js'
+          echo "$REL_FILES" | grep -q 'assets/public/ui/tf-relativity-lab.js'
+          echo "$REL_FILES" | grep -q 'assets/public/ui/tf-exo-worlds.js'
 
       - name: Upload Signed Release APK artifact
         if: steps.signing_check.outputs.enabled == 'true'

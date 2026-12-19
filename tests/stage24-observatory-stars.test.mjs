@@ -101,5 +101,5 @@ test('Stage Obs-2 (v3.2.0) 7-tab layout, precache, manual, and README parity', (
   assert.ok(manualText.includes('Hertzsprung') && manualText.includes('Brown Dwarfs'));
 
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(/v[345]\./.test(readme) && readme.includes('Observatory') && /(Seven|Eight) Workspaces/.test(readme));
+  assert.ok(/v[3-9]\./.test(readme) && readme.includes('Observatory') && /(Seven|Eight) Workspaces/.test(readme));
 });

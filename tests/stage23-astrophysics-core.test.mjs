@@ -151,6 +151,6 @@ test('IndexedDB v2 fallback dataset store & 40+ scientific benchmarks pass with 
   assert.ok(sw.includes("'./data/observatory-catalog.json'") && sw.includes("'./core/physics/astrophysics.js'"));
 
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(/v[345]\./.test(readme) && /\b[456]\d\b/.test(readme));
+  assert.ok(/v[3-9]\./.test(readme) && /\b[456]\d\b/.test(readme));
   assert.ok(/\b[456]\d\s+Checks/.test(JSON.stringify(MANUAL_CHAPTERS)));
 });

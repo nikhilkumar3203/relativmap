@@ -12,12 +12,12 @@ import { withMockDom, MockElement } from './helpers/mock-dom.mjs';
 
 const ROOT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-test('Stage 5.2-4 pure profiles: all 36 catalog objects valid, zero external URLs & physical accuracy checkpoints', () => {
+test('Stage 5.2-4 pure profiles: all 47 catalog objects valid, zero external URLs & physical accuracy checkpoints', () => {
   const bundle = loadDataBundleFromDisk();
   const engine = createRelativEngine(bundle);
   const catalog = engine.ephemeris.listBodies();
 
-  assert.equal(catalog.length, 36);
+  assert.equal(catalog.length, 47);
   const rawProfText = readFileSync(join(ROOT_DIR, 'data', 'timeflow-profiles.json'), 'utf8');
   assert.ok(!/https?:\/\//i.test(rawProfText), 'Curated profile JSON must stay strictly offline with zero external URLs');
 

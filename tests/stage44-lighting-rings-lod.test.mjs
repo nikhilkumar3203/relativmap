@@ -438,14 +438,15 @@ test('Stage 5.2-2 Adaptive LOD, 3D Spacecraft/Comet/Asteroid geometry & close-up
       const comaDraw = gl._stats.drawCalls.find((d) => d.isCometTail === 1);
       assert.ok(comaDraw, 'Active Halley comet near perihelion emits 3D coma draw call');
 
-      // ISS Close-Up draws articulated 3D spacecraft mesh!
+      // ISS Close-Up draws bespoke articulated 3D ISS spacecraft mesh!
       gl._stats.drawCalls.length = 0;
       const issMeta = engine.ephemeris.getBody('iss');
+      const issCraft = buildSpacecraftMesh('iss');
       renderer.camera.applyZoomLevel('closeup', { focusId: 'iss', bodyMeta: issMeta, viewportWidth: 360, viewportHeight: 520 });
       renderer.setOptions({ select: 'iss' });
       renderer.setSnapshot(snapshot);
-      const issDraw = gl._stats.drawCalls.find((d) => d.count === craft.indexCount);
-      assert.ok(issDraw, `ISS Close-Up renders 3D spacecraft mesh (${craft.indexCount} indices)`);
+      const issDraw = gl._stats.drawCalls.find((d) => d.count === issCraft.indexCount);
+      assert.ok(issDraw, `ISS Close-Up renders 3D spacecraft mesh (${issCraft.indexCount} indices)`);
 
       // Texture resolution honesty evaluator
       const texMgr = createTextureManager({ initialTier: GRAPHICS_TIERS.BALANCED });

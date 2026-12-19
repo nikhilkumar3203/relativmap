@@ -5,11 +5,35 @@
  */
 
 const DB_NAME = 'relativmap-runs-db';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 const STORE_NAME = 'runs';
 const DATASETS_STORE = 'datasets';
 const TIMEFLOW_PACKS_STORE = 'timeflow_packs';
 const TIMEFLOW_BOOKMARKS_STORE = 'timeflow_bookmarks';
+const TIMEFLOW_FIELD_LOG_STORE = 'timeflow_field_log';
+const TIMEFLOW_SCENARIOS_STORE = 'timeflow_scenarios';
+
+export function applyIdbSchemaUpgrade(db) {
+  if (!db) return;
+  if (!db.objectStoreNames.contains(STORE_NAME)) {
+    db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+  }
+  if (!db.objectStoreNames.contains(DATASETS_STORE)) {
+    db.createObjectStore(DATASETS_STORE, { keyPath: 'datasetId' });
+  }
+  if (!db.objectStoreNames.contains(TIMEFLOW_PACKS_STORE)) {
+    db.createObjectStore(TIMEFLOW_PACKS_STORE, { keyPath: 'packId' });
+  }
+  if (!db.objectStoreNames.contains(TIMEFLOW_BOOKMARKS_STORE)) {
+    db.createObjectStore(TIMEFLOW_BOOKMARKS_STORE, { keyPath: 'id' });
+  }
+  if (!db.objectStoreNames.contains(TIMEFLOW_FIELD_LOG_STORE)) {
+    db.createObjectStore(TIMEFLOW_FIELD_LOG_STORE, { keyPath: 'id' });
+  }
+  if (!db.objectStoreNames.contains(TIMEFLOW_SCENARIOS_STORE)) {
+    db.createObjectStore(TIMEFLOW_SCENARIOS_STORE, { keyPath: 'id' });
+  }
+}
 
 function openDb() {
   return new Promise((resolve, reject) => {
@@ -19,19 +43,7 @@ function openDb() {
     }
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: 'id' });
-      }
-      if (!db.objectStoreNames.contains(DATASETS_STORE)) {
-        db.createObjectStore(DATASETS_STORE, { keyPath: 'datasetId' });
-      }
-      if (!db.objectStoreNames.contains(TIMEFLOW_PACKS_STORE)) {
-        db.createObjectStore(TIMEFLOW_PACKS_STORE, { keyPath: 'packId' });
-      }
-      if (!db.objectStoreNames.contains(TIMEFLOW_BOOKMARKS_STORE)) {
-        db.createObjectStore(TIMEFLOW_BOOKMARKS_STORE, { keyPath: 'id' });
-      }
+      applyIdbSchemaUpgrade(req.result);
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error ?? new Error('IndexedDB open failed'));
@@ -44,6 +56,8 @@ export async function createRunsStore() {
   let memoryDatasets = [];
   let memoryTimeflowPacks = [];
   let memoryTimeflowBookmarks = [];
+  let memoryFieldLog = [];
+  let memoryScenarios = [];
   let backend = 'memory';
 
   try {
@@ -230,6 +244,79 @@ export async function createRunsStore() {
     }
   }
 
+  async function listFieldLogEntries() {
+    if (backend === 'indexeddb') {
+      const rows = await runTx('readonly', (s) => s.getAll(), TIMEFLOW_FIELD_LOG_STORE);
+      return rows.sort((a, b) => (b.savedAt ?? '').localeCompare(a.savedAt ?? ''));
+    }
+    return [...memoryFieldLog].sort((a, b) => (b.savedAt ?? '').localeCompare(a.savedAt ?? ''));
+  }
+
+  async function saveFieldLogEntry(entry) {
+    if (!entry || typeof entry !== 'object') throw new Error('Field log entry must be an object');
+    const clean = {
+      id: String(entry.id ?? `log-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`).trim(),
+      title: String(entry.title ?? 'Cosmic Observation').trim().slice(0, 120),
+      category: String(entry.category ?? 'observation').trim().slice(0, 40),
+      focusId: String(entry.focusId ?? 'earth').trim().slice(0, 64),
+      epochJD: Number.isFinite(entry.epochJD) ? entry.epochJD : 2451545.0,
+      isoUtc: String(entry.isoUtc ?? '').slice(0, 40),
+      summary: String(entry.summary ?? '').trim().slice(0, 400),
+      challengeId: entry.challengeId ? String(entry.challengeId).slice(0, 64) : null,
+      savedAt: entry.savedAt ?? new Date().toISOString(),
+    };
+    if (backend === 'indexeddb') {
+      await runTx('readwrite', (s) => s.put(clean), TIMEFLOW_FIELD_LOG_STORE);
+    } else {
+      memoryFieldLog = [clean, ...memoryFieldLog.filter((x) => x.id !== clean.id)];
+    }
+    return clean;
+  }
+
+  async function removeFieldLogEntry(id) {
+    if (backend === 'indexeddb') {
+      await runTx('readwrite', (s) => s.delete(id), TIMEFLOW_FIELD_LOG_STORE);
+    } else {
+      memoryFieldLog = memoryFieldLog.filter((x) => x.id !== id);
+    }
+  }
+
+  async function listTimeflowScenarios() {
+    if (backend === 'indexeddb') {
+      const rows = await runTx('readonly', (s) => s.getAll(), TIMEFLOW_SCENARIOS_STORE);
+      return rows.sort((a, b) => (b.savedAt ?? '').localeCompare(a.savedAt ?? ''));
+    }
+    return [...memoryScenarios].sort((a, b) => (b.savedAt ?? '').localeCompare(a.savedAt ?? ''));
+  }
+
+  async function saveTimeflowScenario(scenario) {
+    if (!scenario || typeof scenario !== 'object') throw new Error('Scenario must be an object');
+    const clean = {
+      id: String(scenario.id ?? `scen-${Date.now().toString(36)}`).trim(),
+      title: String(scenario.title ?? 'Saved Orbital Plan').trim().slice(0, 120),
+      mode: String(scenario.mode ?? 'lambert').slice(0, 40),
+      originId: String(scenario.originId ?? 'earth').slice(0, 64),
+      targetId: String(scenario.targetId ?? 'mars').slice(0, 64),
+      epochJD: Number.isFinite(scenario.epochJD) ? scenario.epochJD : 2451545.0,
+      payload: scenario.payload ?? {},
+      savedAt: scenario.savedAt ?? new Date().toISOString(),
+    };
+    if (backend === 'indexeddb') {
+      await runTx('readwrite', (s) => s.put(clean), TIMEFLOW_SCENARIOS_STORE);
+    } else {
+      memoryScenarios = [clean, ...memoryScenarios.filter((x) => x.id !== clean.id)];
+    }
+    return clean;
+  }
+
+  async function removeTimeflowScenario(id) {
+    if (backend === 'indexeddb') {
+      await runTx('readwrite', (s) => s.delete(id), TIMEFLOW_SCENARIOS_STORE);
+    } else {
+      memoryScenarios = memoryScenarios.filter((x) => x.id !== id);
+    }
+  }
+
   return Object.freeze({
     dbVersion: DB_VERSION,
     backend,
@@ -247,5 +334,11 @@ export async function createRunsStore() {
     listTimeflowBookmarks,
     saveTimeflowBookmark,
     removeTimeflowBookmark,
+    listFieldLogEntries,
+    saveFieldLogEntry,
+    removeFieldLogEntry,
+    listTimeflowScenarios,
+    saveTimeflowScenario,
+    removeTimeflowScenario,
   });
 }

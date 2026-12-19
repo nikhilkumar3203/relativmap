@@ -56,9 +56,39 @@ export const SCHEMATIC_ORDER = [
 export function computeDistanceForFill(radiusAU, fillFraction = 0.56, fovDeg = 46) {
   const r = Math.max(1e-13, Number(radiusAU) || 1e-13);
   const f = Math.max(0.02, Math.min(0.95, Number(fillFraction) || 0.56));
-  const halfFov = ((Math.max(15, Math.min(100, fovDeg)) * 0.5) * Math.PI) / 180;
+  const halfFov = ((Math.max(3.5, Math.min(100, fovDeg)) * 0.5) * Math.PI) / 180;
   const denom = f * Math.tan(halfFov);
   return r * Math.sqrt(1 + 1 / Math.max(1e-9, denom * denom));
+}
+
+/**
+ * Dual-body smart framing: encloses both selectedId and referenceId simultaneously inside FOV.
+ */
+export function computeDualBodyFraming(
+  metaA,
+  stateA,
+  metaB,
+  stateB,
+  { fov_deg = 46, auM = AU_M_DEFAULT } = {},
+) {
+  if (!stateA?.rVec || !stateB?.rVec) return null;
+  const aAU = [stateA.rVec[0] / auM, stateA.rVec[1] / auM, stateA.rVec[2] / auM];
+  const bAU = [stateB.rVec[0] / auM, stateB.rVec[1] / auM, stateB.rVec[2] / auM];
+  const sepAU = Math.hypot(bAU[0] - aAU[0], bAU[1] - aAU[1], bAU[2] - aAU[2]);
+  const rA = (Number(metaA?.radius_m) || 1e6) / auM;
+  const rB = (Number(metaB?.radius_m) || 1e6) / auM;
+  const boundAU = Math.max(rA * 2.5, rB * 2.5, sepAU * 0.62 + Math.max(rA, rB));
+  const dx = bAU[0] - aAU[0];
+  const dy = bAU[1] - aAU[1];
+  const sepYaw = Math.atan2(dy, dx);
+  const midAU = [0.5 * (aAU[0] + bAU[0]), 0.5 * (aAU[1] + bAU[1]), 0.5 * (aAU[2] + bAU[2])];
+  return {
+    midpointAU: midAU,
+    separationAU: sepAU,
+    distanceAU: computeDistanceForFill(boundAU, 0.72, fov_deg),
+    yaw_rad: sepYaw + Math.PI * 0.35,
+    pitch_rad: 0.38,
+  };
 }
 
 /**
@@ -154,12 +184,14 @@ export function createCamera3D(initial = {}) {
     maxDistance: 1200,
     panRight: 0,
     panUp: 0,
+    viewportOffsetY_px: 0,
     fov_deg: 46,
     sensitivity: 1.0,
     scaleMode: 'enhanced',
     focusId: 'sun',
     viewPreset: 'solar-overview',
     zoomLevel: 'overview',
+    customBasis: null,
     ...initial,
   };
 
@@ -455,11 +487,30 @@ export function createCamera3D(initial = {}) {
     return true;
   }
 
+  function setFovDeg(fov) {
+    if (!Number.isFinite(fov)) return;
+    state.fov_deg = Math.max(3.5, Math.min(100, Number(fov)));
+  }
+
   /**
    * Build 3D camera orthonormal basis [Right, Up, Forward] looking toward origin (shifted focus).
    * In Ecliptic coordinates: +X = vernal equinox, +Y = +90 deg ecliptic lon, +Z = North Ecliptic Pole.
+   * Honors optional quaternion/reference-frame `state.customBasis` override cleanly.
    */
   function getBasis() {
+    if (
+      state.customBasis
+      && Array.isArray(state.customBasis.right)
+      && Array.isArray(state.customBasis.up)
+      && Array.isArray(state.customBasis.forward)
+    ) {
+      return {
+        eye: state.customBasis.eye ? [...state.customBasis.eye] : [0, 0, 0],
+        right: [...state.customBasis.right],
+        up: [...state.customBasis.up],
+        forward: [...state.customBasis.forward],
+      };
+    }
     const cy = Math.cos(state.yaw_rad);
     const sy = Math.sin(state.yaw_rad);
     const cp = Math.cos(state.pitch_rad);
@@ -538,16 +589,18 @@ export function createCamera3D(initial = {}) {
     const yCam = ox * b.up[0] + oy * b.up[1] + oz * b.up[2];
     const zCam = ox * b.forward[0] + oy * b.forward[1] + oz * b.forward[2];
 
-    const near = Math.max(1e-12, Math.min(state.distance * 0.015, 0.05));
+    const isEyeOrigin = b.eye[0] === 0 && b.eye[1] === 0 && b.eye[2] === 0;
+    const near = isEyeOrigin ? 1e-10 : Math.max(1e-12, Math.min(state.distance * 0.015, 0.05));
     if (zCam <= near) {
       return { x: 0, y: 0, depth: zCam, scale: 0, visible: false };
     }
 
     const focalPx = (0.5 * Math.min(width, height)) / Math.tan((state.fov_deg * 0.5 * Math.PI) / 180);
     const persp = focalPx / zCam;
+    const cy = height * 0.5 + (Number(state.viewportOffsetY_px) || 0);
     return {
       x: width * 0.5 + xCam * persp,
-      y: height * 0.5 - yCam * persp,
+      y: cy - yCam * persp,
       depth: zCam,
       scale: persp,
       visible: true,
@@ -569,15 +622,17 @@ export function createCamera3D(initial = {}) {
     const yCam = ox * b.up[0] + oy * b.up[1] + oz * b.up[2];
     const zCam = ox * b.forward[0] + oy * b.forward[1] + oz * b.forward[2];
 
-    const near = Math.max(1e-12, Math.min(state.distance * 0.015, 0.05));
+    const isEyeOrigin = b.eye[0] === 0 && b.eye[1] === 0 && b.eye[2] === 0;
+    const near = isEyeOrigin ? 1e-10 : Math.max(1e-12, Math.min(state.distance * 0.015, 0.05));
     const focalPx = (0.5 * Math.min(width, height)) / Math.tan((state.fov_deg * 0.5 * Math.PI) / 180);
     const rBound = Math.max(0, Number(boundRadiusScene) || 0);
+    const cy = height * 0.5 + (Number(state.viewportOffsetY_px) || 0);
 
     if (zCam > near) {
       const persp = focalPx / zCam;
       return {
         x: width * 0.5 + xCam * persp,
-        y: height * 0.5 - yCam * persp,
+        y: cy - yCam * persp,
         depth: zCam,
         scale: persp,
         visible: true,
@@ -591,7 +646,7 @@ export function createCamera3D(initial = {}) {
       const persp = focalPx / effDepth;
       return {
         x: width * 0.5 + xCam * persp,
-        y: height * 0.5 - yCam * persp,
+        y: cy - yCam * persp,
         depth: zCam,
         scale: persp,
         visible: false,
@@ -611,9 +666,49 @@ export function createCamera3D(initial = {}) {
     };
   }
 
+  /**
+   * Intersect screen pixel (px, py) with a horizontal scene-space plane z = planeZ_scene.
+   * Honors current viewportOffsetY_px, panRight, panUp, and fov_deg exactly as projectPoint().
+   */
+  function unprojectScreenToPlane(px, py, width = 360, height = 520, planeZ_scene = 0, basis = null) {
+    const b = basis ?? getBasis();
+    const focalPx = (0.5 * Math.min(width, height)) / Math.tan((state.fov_deg * 0.5 * Math.PI) / 180);
+    const cy = height * 0.5 + (Number(state.viewportOffsetY_px) || 0);
+    const xCam = (px - width * 0.5) / focalPx;
+    const yCam = -(py - cy) / focalPx;
+
+    // World ray in scene space: dir = xCam * right + yCam * up + 1 * forward
+    const dx = xCam * b.right[0] + yCam * b.up[0] + b.forward[0];
+    const dy = xCam * b.right[1] + yCam * b.up[1] + b.forward[1];
+    const dz = xCam * b.right[2] + yCam * b.up[2] + b.forward[2];
+    const dLen = Math.hypot(dx, dy, dz) || 1;
+    const rdx = dx / dLen;
+    const rdy = dy / dLen;
+    const rdz = dz / dLen;
+
+    const ex = b.eye[0] + b.right[0] * state.panRight + b.up[0] * state.panUp;
+    const ey = b.eye[1] + b.right[1] * state.panRight + b.up[1] * state.panUp;
+    const ez = b.eye[2] + b.right[2] * state.panRight + b.up[2] * state.panUp;
+
+    // Guard against grazing rays nearly parallel to the orbital plane
+    if (Math.abs(rdz) < 0.035) {
+      return { valid: false, reason: 'grazing-angle', scenePos: null };
+    }
+    const t = (planeZ_scene - ez) / rdz;
+    if (!Number.isFinite(t) || t <= 0 || t > state.distance * 12) {
+      return { valid: false, reason: 'behind-or-far', scenePos: null };
+    }
+    return {
+      valid: true,
+      t,
+      scenePos: [ex + rdx * t, ey + rdy * t, planeZ_scene],
+    };
+  }
+
   return {
     state,
     setState,
+    setFovDeg,
     setSensitivity,
     setLimits,
     orbit,
@@ -630,6 +725,7 @@ export function createCamera3D(initial = {}) {
     mapBodyScenePos,
     projectPoint,
     projectSphereBounds,
+    unprojectScreenToPlane,
     getViewportFraming: (bodyMeta, viewportOpts = {}) => computeObjectFramingInfo(bodyMeta, { ...viewportOpts, fov_deg: state.fov_deg, scaleMode: state.scaleMode }),
   };
 }
