@@ -9,6 +9,7 @@ const PRECACHE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
+  './TEXTURE_ATTRIBUTION.md',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',

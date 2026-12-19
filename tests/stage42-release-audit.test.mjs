@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -43,6 +43,8 @@ test('Stage 5.1-6 Android WebView hardening, safe-area CSS, Capacitor CI checks 
   const manual = readFileSync(join(ROOT_DIR, 'ui', 'manual-content.js'), 'utf8');
 
   assert.ok(sw.includes('relativmap-v5.1.0-release'), 'sw.js CACHE_VERSION synced to v5.1.0');
+  assert.ok(sw.includes('TEXTURE_ATTRIBUTION.md'), 'sw.js stages & precaches CC BY 4.0 TEXTURE_ATTRIBUTION.md');
+  assert.ok(existsSync(join(ROOT_DIR, 'TEXTURE_ATTRIBUTION.md')), 'TEXTURE_ATTRIBUTION.md exists at root');
   assert.ok(idx.includes('v5.1.0'), 'index.html badge synced to v5.1.0');
   assert.ok(readme.includes('v5.1.0'), 'README.md synced to v5.1.0');
   assert.ok(release.includes('v5.1.0'), 'RELEASE.md documents v5.1.0');
