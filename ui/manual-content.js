@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '5.2.1';
+export const MANUAL_VERSION = '5.2.2';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -743,8 +743,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Every body reports an honest 5-level validityStatus (validated, approximate, extrapolated, educational, unavailable). Standish planetary fits enforce 3000 BCE–3000 CE (1800–2050 CE inner band) and tag dates outside range as extrapolated. ISS and HST TLEs flag epoch age (FRESH/AGING/STALE and educational far-epoch schematic rings past >90 days) because atmospheric drag degrades LEO predictions after ~1–2 weeks; Apophis warns that its 2029 Earth encounter scatters its post-flyby orbit.',
           },
           {
-            term: '1080×1920 PNG Cards & Transit / Gravity Links',
-            detail: 'Send any live planet/spacecraft distance & 1-way light lag directly to Transit or orbital radius to Gravity, and export dark-mode 1080×1920 infographic cards.',
+            term: '1080×1920 PNG Cards & Transit / Gravity / Observatory Links',
+            detail: 'Send any Solar System, Moon, or LEO spacecraft distance & 1-way light lag directly to Transit (across cislunar through deep-space scales), jump orbital altitudes (ISS/HST/Moon) into Gravity’s Vertical Clock Ladder or compact gravitational wells into Spacetime, open Solar Astrophysics directly in Observatory’s Stars tab, and export dark-mode 1080×1920 infographic cards.',
           },
         ],
       },
@@ -938,7 +938,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Updates & Signed Release APKs',
-            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v5.2.1, versionCode 50201, upgrading seamlessly in place over v5.1.0–v5.2.0 versionCode 50100–50200), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
+            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v5.2.2, versionCode 50202, upgrading seamlessly in place over v5.1.0–v5.2.1 versionCode 50100–50201), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
           },
         ],
       },

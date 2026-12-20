@@ -56,6 +56,100 @@ export function createTimeflowRenderer(
 
   // Static orbital wireframe curves cache in heliocentric AU
   const helioCurveCache = new Map();
+  const planetocentricCurveCache = new Map();
+
+  function getLocalChildOrbitCurveAU(body, st, focusState, focusPosAU, focusMeta) {
+    if (body.elements?.a_km) {
+      const cacheKey = `${body.id}:${focusMeta?.id ?? ''}:${focusMeta?.axialTilt_deg ?? 0}:${focusMeta?.tiltNodeLon_deg ?? 0}`;
+      let relPtsAU = planetocentricCurveCache.get(cacheKey);
+      if (!relPtsAU) {
+        const el = body.elements;
+        const ptsM = engine.kepler.sampleOrbitCurve({
+          semiMajorAxis_m: el.a_km * 1000,
+          eccentricity: el.e ?? 0,
+          inclination_deg: el.i_deg ?? 0,
+          raan_deg: el.Omega_deg ?? 0,
+          argPeriapsis_deg: el.omega_deg ?? 0,
+          steps: 64,
+        }).points;
+        const inc = (focusMeta?.axialTilt_deg ?? 0) * DEG2RAD;
+        const node = (focusMeta?.tiltNodeLon_deg ?? 0) * DEG2RAD;
+        const ci = Math.cos(inc);
+        const si = Math.sin(inc);
+        const cn = Math.cos(node);
+        const sn = Math.sin(node);
+        relPtsAU = ptsM.map((v) => {
+          const x1 = v[0];
+          const y1 = ci * v[1] - si * v[2];
+          const z1 = si * v[1] + ci * v[2];
+          return [(cn * x1 - sn * y1) / auM, (sn * x1 + cn * y1) / auM, z1 / auM];
+        });
+        planetocentricCurveCache.set(cacheKey, relPtsAU);
+      }
+      return relPtsAU.map((p) => [focusPosAU[0] + p[0], focusPosAU[1] + p[1], focusPosAU[2] + p[2]]);
+    }
+
+    // Osculating orbital plane for ELP2000 Moon & SGP4 LEO satellites (ISS, Hubble)
+    if (!st?.rVec) return null;
+    const rx = st.rRel_m ? st.rRel_m[0] : (focusState ? st.rVec[0] - focusState.rVec[0] : 0);
+    const ry = st.rRel_m ? st.rRel_m[1] : (focusState ? st.rVec[1] - focusState.rVec[1] : 0);
+    const rz = st.rRel_m ? st.rRel_m[2] : (focusState ? st.rVec[2] - focusState.rVec[2] : 0);
+    const vx = st.vRel_ms ? st.vRel_ms[0] : (focusState ? st.vVec[0] - focusState.vVec[0] : 0);
+    const vy = st.vRel_ms ? st.vRel_ms[1] : (focusState ? st.vVec[1] - focusState.vVec[1] : 0);
+    const vz = st.vRel_ms ? st.vRel_ms[2] : (focusState ? st.vVec[2] - focusState.vVec[2] : 0);
+    const rMag = Math.hypot(rx, ry, rz);
+    if (!(rMag > 1)) return null;
+    const ux = rx / rMag;
+    const uy = ry / rMag;
+    const uz = rz / rMag;
+    const hx = ry * vz - rz * vy;
+    const hy = rz * vx - rx * vz;
+    const hz = rx * vy - ry * vx;
+    const hMag = Math.hypot(hx, hy, hz);
+    if (!(hMag > 1)) return null;
+    const hnx = hx / hMag;
+    const hny = hy / hMag;
+    const hnz = hz / hMag;
+    const wx = hny * uz - hnz * uy;
+    const wy = hnz * ux - hnx * uz;
+    const wz = hnx * uy - hny * ux;
+
+    const mu = focusMeta?.gm_m3s2 ?? 0;
+    let useConic = false;
+    let eu = 0;
+    let ew = 0;
+    let pAU = rMag / auM;
+    if (mu > 0) {
+      const rv = rx * vx + ry * vy + rz * vz;
+      const v2 = vx * vx + vy * vy + vz * vz;
+      const c1 = v2 - mu / rMag;
+      const ex = (c1 * rx - rv * vx) / mu;
+      const ey = (c1 * ry - rv * vy) / mu;
+      const ez = (c1 * rz - rv * vz) / mu;
+      if (Math.hypot(ex, ey, ez) < 0.85) {
+        eu = ex * ux + ey * uy + ez * uz;
+        ew = ex * wx + ey * wy + ez * wz;
+        pAU = ((hMag * hMag) / mu) / auM;
+        useConic = pAU > 0;
+      }
+    }
+
+    const rFallbackAU = rMag / auM;
+    const pts = [];
+    for (let k = 0; k <= 64; k += 1) {
+      const ang = (k / 64) * Math.PI * 2;
+      const ca = Math.cos(ang);
+      const sa = Math.sin(ang);
+      const denom = useConic ? (1 + eu * ca + ew * sa) : 1;
+      const rLoopAU = useConic && denom > 0.1 ? pAU / denom : rFallbackAU;
+      pts.push([
+        focusPosAU[0] + rLoopAU * (ca * ux + sa * wx),
+        focusPosAU[1] + rLoopAU * (ca * uy + sa * wy),
+        focusPosAU[2] + rLoopAU * (ca * uz + sa * wz),
+      ]);
+    }
+    return pts;
+  }
 
   function getHelioOrbitCurveAU(body) {
     if (helioCurveCache.has(body.id)) return helioCurveCache.get(body.id);
@@ -334,16 +428,13 @@ export function createTimeflowRenderer(
           const isSel = body.id === selectedId;
           const stroke = nbodyFade ? `${body.colorHex}26` : isSel ? body.colorHex : `${body.colorHex}55`;
           drawRingPolyline3D(ptsAU, body, focusPosAU, focusMeta, basis, stroke, isSel && !nbodyFade ? 1.8 : 1.0, body.kind === 'comet' || nbodyFade);
-        } else if (camera.state.scaleMode === 'local' && body.parentId === camera.state.focusId && body.elements?.a_km) {
-          // Draw circularized / local moon orbit ring around focused host planet
-          const pts = [];
-          const rAU = (body.elements.a_km * 1000) / auM;
-          for (let k = 0; k <= 48; k += 1) {
-            const ang = (k / 48) * Math.PI * 2;
-            pts.push([focusPosAU[0] + rAU * Math.cos(ang), focusPosAU[1] + rAU * Math.sin(ang), focusPosAU[2]]);
-          }
+        } else if (camera.state.scaleMode === 'local' && body.parentId === camera.state.focusId) {
+          // Draw true inclined Keplerian or osculating orbital path around focused host body
+          const focusState = snapshot.bodies[camera.state.focusId];
+          const pts = getLocalChildOrbitCurveAU(body, snapshot.bodies[body.id], focusState, focusPosAU, focusMeta);
+          if (!pts || pts.length < 2) continue;
           const isSel = body.id === selectedId;
-          drawRingPolyline3D(pts, body, focusPosAU, focusMeta, basis, isSel && !nbodyFade ? body.colorHex : 'rgba(148,163,184,0.22)', isSel && !nbodyFade ? 1.5 : 0.9, nbodyFade);
+          drawRingPolyline3D(pts, body, focusPosAU, focusMeta, basis, isSel && !nbodyFade ? body.colorHex : 'rgba(148,163,184,0.28)', isSel && !nbodyFade ? 1.5 : 0.9, nbodyFade);
         }
       }
     }
@@ -485,7 +576,19 @@ export function createTimeflowRenderer(
     renderItems.sort((a, b) => b.proj.depth - a.proj.depth);
     lastProjected = renderItems;
     const sunItem = renderItems.find((x) => x.body.id === 'sun');
-    lastSceneProjection = { width, height, basis, focalPx, focusPosAU, sunWorldAU, renderItems, sunItem, chaosProfile };
+    lastSceneProjection = {
+      width,
+      height,
+      basis,
+      focalPx,
+      focusPosAU,
+      sunWorldAU,
+      renderItems,
+      sunItem,
+      chaosProfile,
+      focusId: camera.state.focusId,
+      selectedId,
+    };
     onRenderFrame?.(lastSceneProjection);
 
     // Optional reference light-time comparison beam between referenceId and selectedId
@@ -760,7 +863,8 @@ export function createTimeflowRenderer(
       labelCandidates.sort((a, b) => b.prio - a.prio || b.proj.depth - a.proj.depth);
 
       // Reserve top-left floating overlay chip strip so labels never collide with epoch HUD pills
-      const placedBoxes = [{ x0: 4, y0: 4, x1: Math.min(260, width * 0.7), y1: 38 }];
+      const hudReserveBottom = width < 480 ? 58 : 38;
+      const placedBoxes = [{ x0: 4, y0: 4, x1: Math.min(272, width * 0.72), y1: hudReserveBottom }];
       const overlaps = (b) =>
         b.x0 < 4 ||
         b.x1 > width - 4 ||
@@ -777,19 +881,31 @@ export function createTimeflowRenderer(
           { tx: c.proj.x, ty: c.proj.y - c.drawR - 6, align: 'center', bx: c.proj.x - w * 0.5, by: c.proj.y - c.drawR - 17 },
           { tx: c.proj.x, ty: c.proj.y + c.drawR + 14, align: 'center', bx: c.proj.x - w * 0.5, by: c.proj.y + c.drawR + 3 },
         ];
+        let chosenSlot = null;
+        let chosenBox = null;
         for (const s of slots) {
           const box = { x0: s.bx, y0: s.by, x1: s.bx + w, y1: s.by + h };
-          if (!overlaps(box) || c.isSel) {
-            placedBoxes.push(box);
-            lastPlacedLabels.push({ id: c.body.id, text: c.tag, ...box });
-            ctx.font = c.isSel ? '700 10.5px ui-monospace, monospace' : '500 9.5px ui-monospace, monospace';
-            ctx.textAlign = s.align;
-            ctx.fillStyle = 'rgba(8, 11, 16, 0.85)';
-            ctx.fillText(c.tag, s.tx + 1, s.ty + 1);
-            ctx.fillStyle = c.isSel ? '#2DD4BF' : '#E6EDF5';
-            ctx.fillText(c.tag, s.tx, s.ty);
+          if (!overlaps(box)) {
+            chosenSlot = s;
+            chosenBox = box;
             break;
           }
+        }
+        if (!chosenSlot && c.isSel) {
+          const cx0 = Math.max(4, Math.min(width - w - 4, slots[1].bx));
+          const cy0 = Math.max(hudReserveBottom + 2, Math.min(height - h - 4, slots[1].by));
+          chosenBox = { x0: cx0, y0: cy0, x1: cx0 + w, y1: cy0 + h };
+          chosenSlot = { tx: cx0 + w * 0.5, ty: cy0 + 11, align: 'center' };
+        }
+        if (chosenSlot && chosenBox) {
+          placedBoxes.push(chosenBox);
+          lastPlacedLabels.push({ id: c.body.id, text: c.tag, ...chosenBox });
+          ctx.font = c.isSel ? '700 10.5px ui-monospace, monospace' : '500 9.5px ui-monospace, monospace';
+          ctx.textAlign = chosenSlot.align;
+          ctx.fillStyle = 'rgba(8, 11, 16, 0.85)';
+          ctx.fillText(c.tag, chosenSlot.tx + 1, chosenSlot.ty + 1);
+          ctx.fillStyle = c.isSel ? '#2DD4BF' : '#E6EDF5';
+          ctx.fillText(c.tag, chosenSlot.tx, chosenSlot.ty);
         }
       }
     }
@@ -805,6 +921,7 @@ export function createTimeflowRenderer(
   let lastTapId = null;
   let longPressTimer = null;
   let longPressFired = false;
+  let lastLongPressMs = 0;
   const LONG_PRESS_MS = 450;
 
   function cancelLongPress() {
@@ -863,7 +980,10 @@ export function createTimeflowRenderer(
       rect,
       triggerType,
     };
-    if (triggerType === 'longpress') longPressFired = true;
+    if (triggerType === 'longpress') {
+      longPressFired = true;
+      lastLongPressMs = Date.now();
+    }
     onLongPressBody?.(payload);
     return payload;
   }
@@ -969,6 +1089,7 @@ export function createTimeflowRenderer(
   const onContextMenu = (e) => {
     e.preventDefault?.();
     cancelLongPress();
+    if (longPressFired || Date.now() - lastLongPressMs < 900) return;
     emitInspectMenuAt(e.clientX ?? tapStartX, e.clientY ?? tapStartY, 'contextmenu');
   };
   canvas.addEventListener('contextmenu', onContextMenu);

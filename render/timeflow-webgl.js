@@ -1041,7 +1041,16 @@ export function createTimeflowHybridRenderer(
               return ld > 1e-12 ? [lx / ld, ly / ld, lz / ld] : [1, 0, 0];
             })();
 
-        const texInfo = body.isArtificial ? null : (textureProvider?.getSphereMaterial?.(gl, body, item.st, tier) ?? null);
+        const skipDistantMoonTex =
+          tier === GRAPHICS_TIERS.BALANCED &&
+          body.kind === 'moon' &&
+          drawR < 4.5 &&
+          body.id !== scene.focusId &&
+          body.id !== scene.selectedId &&
+          body.parentId !== scene.focusId;
+        const texInfo = (body.isArtificial || skipDistantMoonTex)
+          ? null
+          : (textureProvider?.getSphereMaterial?.(gl, body, item.st, tier) ?? null);
         const rotMat = texInfo?.rotMatrix ?? buildBodyRotationMatrix(body.axialTilt_deg ?? 0, texInfo?.spinRad ?? 0);
         const shape = getTriaxialAsteroidShape(body);
 

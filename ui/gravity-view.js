@@ -1385,6 +1385,29 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     btn.addEventListener('click', () => switchSub(btn.dataset.gsub));
   });
 
+  engine.bus.subscribe((snap, patch) => {
+    if (patch.activeWorkspace !== 'gravity') return;
+    if ('bodyId' in patch && patch.bodyId === 'earth' && Number.isFinite(patch.radius_m)) {
+      const alt_m = Math.max(0.001, patch.radius_m - engine.constants.R_earth_mean.value);
+      ladderHeight_m = alt_m;
+      ladderMode = alt_m >= 100000 ? 'orbital' : 'static';
+      glSlider.value = String(Math.max(0, Math.min(1000, glSliderFromH(ladderHeight_m))));
+      switchSub('ladder');
+      return;
+    }
+    if ('bodyId' in patch && patch.bodyId) {
+      const matched = patch.bodyId === 'custom-bh' || engine.cosmicBodies.bodies.some((b) => b.id === patch.bodyId);
+      if (matched) {
+        selectedBodyId = patch.bodyId;
+        if (selectedBodyId === 'custom-bh' && Number.isFinite(patch.mass_kg) && patch.mass_kg > 0) {
+          customBhMassSolar = Math.max(3, Math.min(1e11, patch.mass_kg / engine.constants.M_sun.value));
+          stCustomSlider.value = String(Math.round(Math.log10(Math.max(1, customBhMassSolar)) * 100));
+        }
+        switchSub('spacetime');
+      }
+    }
+  });
+
   renderLadder();
 
   return {

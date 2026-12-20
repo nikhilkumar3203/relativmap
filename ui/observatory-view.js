@@ -1504,7 +1504,16 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     }
   });
 
-  engine.bus.subscribe((_, patch) => {
+  engine.bus.subscribe((snap, patch) => {
+    if ('obsStarId' in patch && patch.activeWorkspace === 'observatory') {
+      if (snap.obsStarId && Array.from(starASel.options ?? starASel.children ?? []).some((o) => o.value === snap.obsStarId)) {
+        starASel.value = snap.obsStarId;
+      }
+      if (activeSub !== 'stars') {
+        switchSub('stars');
+        return;
+      }
+    }
     if ('obsStarId' in patch || 'obsCompareStarId' in patch || 'obsPlanetId' in patch || 'obsGalaxyId' in patch || 'obsExtremeId' in patch || 'obsEventId' in patch || 'cosmoModelId' in patch) {
       update();
     }

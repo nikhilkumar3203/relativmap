@@ -919,13 +919,20 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   });
 
   engine.bus.subscribe((snap, patch) => {
-    if (('destLabel' in patch || 'distance_m' in patch) && snap.destLabel && Number.isFinite(snap.distance_m) && snap.distance_m >= 1e12) {
+    const bridgedPath =
+      'destLabel' in patch &&
+      'distance_m' in patch &&
+      (patch.activeWorkspace === 'transit' || snap.distance_m >= 1e12);
+    if ((bridgedPath || (('destLabel' in patch || 'distance_m' in patch) && snap.distance_m >= 1e12)) && snap.destLabel && Number.isFinite(snap.distance_m) && snap.distance_m > 0) {
+      const isCosmicScale = snap.distance_m >= 1e15;
       customBridgeDest = {
         id: 'obs-bridge',
         name: snap.destLabel,
         distance_m: snap.distance_m,
-        category: 'observatory',
-        note: 'Direct interstellar transfer distance bridged from RelativMap Observatory catalog.',
+        category: isCosmicScale ? 'observatory' : 'timeflow',
+        note: isCosmicScale
+          ? 'Direct interstellar transfer distance bridged from RelativMap Observatory catalog.'
+          : 'Direct Solar System or cislunar light path bridged from RelativMap TIMEFLOW.',
       };
       let opt = tvDestSel.querySelector('option[value="obs-bridge"]');
       if (!opt) {
@@ -936,7 +943,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       opt.textContent = `★ ${snap.destLabel}`;
       selectedDestId = 'obs-bridge';
       tvDestSel.value = 'obs-bridge';
-      renderVoyages();
+      switchSub('voyages');
     }
     if ('tfMarsPhaseDeg' in patch && Number.isFinite(snap.tfMarsPhaseDeg)) {
       pingMode = 'mars';

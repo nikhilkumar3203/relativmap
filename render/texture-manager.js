@@ -199,8 +199,8 @@ export function createTextureManager({
         // Ignore GL teardown race
       }
       ent.glTex = null;
-      ent.img = null;
-      ent.status = 'idle';
+      ent.glRef = null;
+      ent.status = ent.img ? 'evicted' : 'idle';
     }
   }
 
@@ -271,6 +271,13 @@ export function createTextureManager({
       if (ent.img && gl) return uploadToGL(gl, texId, ent);
       return null;
     }
+    if (ent.status === 'evicted' && ent.img) {
+      if (gl) {
+        ent.status = 'ready';
+        return uploadToGL(gl, texId, ent);
+      }
+      return null;
+    }
     if (ent.status === 'loading' || ent.status === 'fallback') {
       return null;
     }
@@ -326,7 +333,11 @@ export function createTextureManager({
       state,
       parentState,
     });
-    const rotMatrix = buildTiltedRotationMatrix3(body?.axialTilt_deg ?? 0, body?.tiltNodeLon_deg ?? 0, spinRad);
+    const hasPoleAz = Number.isFinite(body?.tiltPoleAzimuth_deg);
+    const poleAz = hasPoleAz
+      ? body.tiltPoleAzimuth_deg
+      : (body?.id === 'earth' ? (body?.tiltNodeLon_deg ?? 90) : (Number.isFinite(body?.tiltNodeLon_deg) ? body.tiltNodeLon_deg - 90 : 0));
+    const rotMatrix = buildTiltedRotationMatrix3(body?.axialTilt_deg ?? 0, poleAz, spinRad);
 
     const baseKey = resolveBaseKeyForBody(body?.id);
     const baseTex = baseKey ? ensureTexture(gl, baseKey) : null;
@@ -376,7 +387,7 @@ export function createTextureManager({
       ent.glTex = null;
       ent.glRef = null;
       ent.img = null;
-      if (ent.status === 'ready' || ent.status === 'loading') {
+      if (ent.status === 'ready' || ent.status === 'loading' || ent.status === 'evicted') {
         ent.status = 'idle';
       }
     }

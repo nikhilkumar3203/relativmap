@@ -194,6 +194,19 @@ export function mountTimeflowView(
   let lastLiveDrawPerfMs = -Infinity;
   const loopStats = { liveTargetFps: 30, liveThrottledFrames: 0, renderedFrames: 0 };
 
+  function formatIsoStamp(isoStr, { includeSeconds = true, dateOnly = false } = {}) {
+    const s = String(isoStr ?? '').replace('T', ' ').replace(/\.\d+Z?$/, '').replace(/Z$/, '');
+    if (dateOnly) return s.replace(/\s+\d{2}:\d{2}(:\d{2})?$/, '');
+    if (includeSeconds) return s;
+    return s.replace(/:\d{2}$/, '');
+  }
+
+  function syncDateJumpInput(conv = null) {
+    if (!dateJumpInputEl) return;
+    const targetConv = conv ?? clock.getSnapshot().utcConversion;
+    dateJumpInputEl.value = formatIsoStamp(targetConv.utcOrUt1.iso, { includeSeconds: false });
+  }
+
   function persistSessionSnapshot(overrideMode = null) {
     // Never overwrite a preserved playback session before the user confirms Restore or Stay Live
     if (pendingRestoreSession && !overrideMode) return;
@@ -210,7 +223,7 @@ export function mountTimeflowView(
           speed: snap.speed,
           direction: snap.direction,
           paused: snap.paused,
-          dateLabel: `${snap.utcConversion.utcOrUt1.scaleLabel} ${snap.utcConversion.utcOrUt1.iso.slice(0, 16)}`,
+          dateLabel: `${snap.utcConversion.utcOrUt1.scaleLabel} ${formatIsoStamp(snap.utcConversion.utcOrUt1.iso, { includeSeconds: false })}`,
           simMode,
           nbodyPresetId,
           bodyId: selectedId,
@@ -784,7 +797,14 @@ export function mountTimeflowView(
         scaleMode,
         maxMoonOrbit_AU: opts.maxMoonOrbit_AU,
       });
-      renderer.camera.setState({ focusId: id, minDistance: framing.minDistAU }, { preserveTransition: true });
+      const camPatch = { focusId: id, minDistance: framing.minDistAU, maxDistance: framing.maxDistAU };
+      if (scaleMode === 'local' && framing?.distances) {
+        const curDist = renderer.camera.state.distance;
+        if (curDist < framing.minDistAU * 1.05 || curDist > framing.distances.regional * 3.5) {
+          camPatch.distance = framing.distances.approach;
+        }
+      }
+      renderer.camera.setState(camPatch, { preserveTransition: true });
     }
     renderer.setOptions({ select: id });
     engine.bus.publish({ tfBodyId: id });
@@ -1049,11 +1069,14 @@ export function mountTimeflowView(
     if (!contextMenu) return false;
     const projected = renderer.getProjectedBodies?.() ?? [];
     const vp = renderer.getViewportSize?.() ?? { width: stageEl?.clientWidth || 360, height: stageEl?.clientHeight || 420 };
+    const w = vp.width || 360;
+    const h = vp.height || 420;
     const selProj = projected.find((p) => p.body?.id === selectedId && p.proj?.visible);
-    const ax = selProj ? selProj.proj.x : (vp.width || 360) * 0.5;
-    const ay = selProj ? selProj.proj.y : (vp.height || 420) * 0.45;
+    const onScreen = Boolean(selProj && selProj.proj.x >= 0 && selProj.proj.x <= w && selProj.proj.y >= 0 && selProj.proj.y <= h);
+    const ax = onScreen ? Math.max(16, Math.min(w - 16, selProj.proj.x)) : w * 0.5;
+    const ay = onScreen ? Math.max(16, Math.min(h - 16, selProj.proj.y)) : h * 0.45;
     const rect = canvasEl?.getBoundingClientRect?.() ?? { left: 0, top: 0 };
-    const nearby = renderer.getHitCandidatesAt?.(rect.left + ax, rect.top + ay, { radiusPx: 46, maxCandidates: 6 }) ?? [];
+    const nearby = onScreen ? (renderer.getHitCandidatesAt?.(rect.left + ax, rect.top + ay, { radiusPx: 46, maxCandidates: 6 }) ?? []) : [];
     const candidates = nearby.some((c) => c.id === selectedId)
       ? nearby
       : [{ id: selectedId, name: getBodyMetaSafe(selectedId, latestNBodyRes?.value ?? latestSnapshotValue).name }, ...nearby].slice(0, 6);
@@ -1062,8 +1085,8 @@ export function mountTimeflowView(
       candidates,
       x: ax,
       y: ay,
-      stageWidth: vp.width || 360,
-      stageHeight: vp.height || 420,
+      stageWidth: w,
+      stageHeight: h,
       trigger: 'button',
       expandMore,
     });
@@ -1225,6 +1248,7 @@ export function mountTimeflowView(
         trailBuffer.clear();
         clock.jumpToEpoch(stop.jdTdb, { setAsStartEpoch: false, keepPlayState: false });
         scrubAnchorJD = stop.jdTdb;
+        syncDateJumpInput();
       }
       if (simMode !== 'ephemeris') switchSimMode('ephemeris');
       selectedId = stop.bodyId;
@@ -1386,7 +1410,8 @@ export function mountTimeflowView(
             recordTrailsFromSnapshot(msg.snap.value);
             renderer.setSnapshot(msg.snap.value);
             const wConv = clock.getSnapshot().utcConversion;
-            overlayEpochEl.textContent = `${wConv.utcOrUt1.scaleLabel} ${wConv.utcOrUt1.iso.slice(0, 19)}`;
+            const wYrTag = wConv.utcOrUt1.calendar.year < 1 ? `${wConv.utcOrUt1.calendar.astronomicalYearLabel} ` : '';
+            overlayEpochEl.textContent = `${wConv.utcOrUt1.scaleLabel} ${wYrTag}${formatIsoStamp(wConv.utcOrUt1.iso, { includeSeconds: true })}`;
             const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
             if (nowMs - lastUiRefreshMs >= 90 || clock.getSnapshot().paused) {
               lastUiRefreshMs = nowMs;
@@ -1465,6 +1490,11 @@ export function mountTimeflowView(
       referenceId = latestNBodyRes.value.bodies.sun ? 'sun' : (activeIds[0] ?? 'sun');
     }
     if (applyHints && presetMeta.viewPresetHint) {
+      if (presetMeta.viewPresetHint === 'solar-overview' || presetMeta.viewPresetHint === 'outer-system') {
+        followSelected = false;
+      } else {
+        followSelected = true;
+      }
       renderer.camera.applyPreset(presetMeta.viewPresetHint, { focusId: selectedId });
       scaleMode = renderer.camera.state.scaleMode;
     }
@@ -1512,7 +1542,7 @@ export function mountTimeflowView(
       prevMode === 'ephemeris' ||
       (prevMode === 'sandbox' && nextMode === 'nbody');
     if (needFreshInit) {
-      initNBodySystem(nbodyPresetId, { applyHints: prevMode === 'ephemeris' });
+      initNBodySystem(nbodyPresetId, { applyHints: prevMode === 'ephemeris' && !followSelected });
     } else if (simMode === 'sandbox' && activeSim) {
       trailBuffer.ensureContext({ frameOrigin, simMode: 'sandbox', presetId: nbodyPresetId });
       activeSim.isHypothetical = true;
@@ -1759,7 +1789,7 @@ export function mountTimeflowView(
     scrubSliderEl.value = '0';
     scrubLblEl.textContent = '+0.00 yr';
     customSpeedInputEl.value = '1x';
-    dateJumpInputEl.value = snap.utcConversion.utcOrUt1.iso.slice(0, 16);
+    syncDateJumpInput(snap.utcConversion);
     if (res.jumped) trailBuffer.clear();
     if (simMode !== 'ephemeris' && resetNBody) {
       initNBodySystem(nbodyPresetId, { applyHints: false });
@@ -1797,6 +1827,7 @@ export function mountTimeflowView(
     referenceId = 'sun';
     frameOrigin = 'helio';
     activeFilter = 'all';
+    followSelected = false;
     renderer.camera.applyPreset('solar-overview');
     scaleMode = renderer.camera.state.scaleMode;
 
@@ -1806,7 +1837,7 @@ export function mountTimeflowView(
     scrubSliderEl.value = '0';
     scrubLblEl.textContent = '+0.00 yr';
     customSpeedInputEl.value = '1x';
-    dateJumpInputEl.value = snap.utcConversion.utcOrUt1.iso.slice(0, 16);
+    syncDateJumpInput(snap.utcConversion);
 
     populateSelectors();
     engine.bus.publish({
@@ -1830,6 +1861,7 @@ export function mountTimeflowView(
     referenceId = saved.refId || referenceId;
     frameOrigin = saved.frameOrigin === 'ssb' ? 'ssb' : 'helio';
     scaleMode = saved.scaleMode || scaleMode;
+    followSelected = scaleMode === 'local';
     renderer.camera.setState({ scaleMode });
     if (saved.simMode && saved.simMode !== simMode) {
       if (saved.nbodyPresetId) nbodyPresetId = saved.nbodyPresetId;
@@ -1840,11 +1872,11 @@ export function mountTimeflowView(
     scrubSliderEl.value = '0';
     scrubLblEl.textContent = '+0.00 yr';
     customSpeedInputEl.value = `${snap.speed}x`;
-    dateJumpInputEl.value = snap.utcConversion.utcOrUt1.iso.slice(0, 16);
+    syncDateJumpInput(snap.utcConversion);
     populateSelectors();
     renderSnapshot(true);
     if (isVisible && !snap.paused) startLoop();
-    toast(`Restored saved simulation (${snap.utcConversion.utcOrUt1.iso.slice(0, 16)})`);
+    toast(`Restored saved simulation (${formatIsoStamp(snap.utcConversion.utcOrUt1.iso, { includeSeconds: false })})`);
     return snap;
   }
 
@@ -1869,8 +1901,12 @@ export function mountTimeflowView(
     scrubLblEl.textContent = '+0.00 yr';
     if (ev.bodyId) selectedId = ev.bodyId;
     if (ev.refId) referenceId = ev.refId;
-    if (ev.camPreset) renderer.camera.applyPreset(ev.camPreset, { focusId: selectedId });
+    if (ev.camPreset) {
+      followSelected = ev.camPreset !== 'solar-overview' && ev.camPreset !== 'outer-system';
+      renderer.camera.applyPreset(ev.camPreset, { focusId: selectedId });
+    }
     scaleMode = renderer.camera.state.scaleMode;
+    syncDateJumpInput();
     engine.bus.publish({ tfBodyId: selectedId, tfReferenceId: referenceId, tfScaleMode: scaleMode });
     if (simMode !== 'ephemeris') initNBodySystem(nbodyPresetId);
     persistSessionSnapshot(CLOCK_MODES.PLAYBACK);
@@ -2019,6 +2055,7 @@ export function mountTimeflowView(
           if (!item) return;
           selectedId = item.focusId;
           if (item.camPreset) {
+            followSelected = item.camPreset !== 'solar-overview' && item.camPreset !== 'outer-system';
             renderer.camera.applyPreset(item.camPreset, { focusId: selectedId });
             scaleMode = renderer.camera.state.scaleMode;
           }
@@ -2183,8 +2220,10 @@ export function mountTimeflowView(
         selectedId = bm.bodyId || selectedId;
         referenceId = bm.refId || referenceId;
         scaleMode = bm.scaleMode || scaleMode;
+        followSelected = scaleMode === 'local';
         frameOrigin = bm.frameOrigin || frameOrigin;
         if (bm.simMode && bm.simMode !== simMode) switchSimMode(bm.simMode);
+        syncDateJumpInput();
         persistSessionSnapshot(CLOCK_MODES.PLAYBACK);
         populateSelectors();
         renderSnapshot(true);
@@ -2235,9 +2274,27 @@ export function mountTimeflowView(
     for (const btn of analysisBodyEl.querySelectorAll('[data-tfpackdel]')) {
       btn.addEventListener('click', async () => {
         const pkId = btn.dataset.tfpackdel;
+        const removed = savedPacks.find((x) => x.packId === pkId);
         await runsStore?.removeTimeflowPack?.(pkId);
         savedPacks = savedPacks.filter((x) => x.packId !== pkId);
-        renderSnapshot(false);
+        const remainingIds = new Set();
+        for (const pk of savedPacks) {
+          for (const b of pk.bodies ?? []) remainingIds.add(b.id);
+        }
+        const deletedIds = new Set();
+        for (const b of removed?.bodies ?? []) {
+          if (!remainingIds.has(b.id)) {
+            ephemeris.unregisterCustomBody?.(b.id);
+            deletedIds.add(b.id);
+          }
+        }
+        if (deletedIds.has(selectedId)) selectedId = 'earth';
+        if (deletedIds.has(referenceId)) referenceId = 'sun';
+        if (simMode !== 'ephemeris') initNBodySystem(nbodyPresetId, { applyHints: false });
+        populateSelectors();
+        engine.bus.publish({ tfBodyId: selectedId, tfReferenceId: referenceId });
+        renderSnapshot(true);
+        toast(`Removed pack: ${removed?.name ?? pkId}`);
       });
     }
   }
@@ -2357,7 +2414,7 @@ export function mountTimeflowView(
       scaleExplainerEl.innerHTML = explainMap[scaleMode] ?? scaleExplainerEl.innerHTML;
     }
     const overlayYearTag = conv.utcOrUt1.calendar.year < 1 ? `${conv.utcOrUt1.calendar.astronomicalYearLabel} ` : '';
-    overlayEpochEl.textContent = `${conv.utcOrUt1.scaleLabel} ${overlayYearTag}${conv.utcOrUt1.iso.slice(0, 19)}`;
+    overlayEpochEl.textContent = `${conv.utcOrUt1.scaleLabel} ${overlayYearTag}${formatIsoStamp(conv.utcOrUt1.iso, { includeSeconds: true })}`;
     const throttleNote = simMode !== 'ephemeris' && lastStepStats?.throttled
       ? ` · CAPPED (${Math.round((lastStepStats.achievedRatio ?? 1) * 100)}%)`
       : '';
@@ -2615,7 +2672,7 @@ export function mountTimeflowView(
       textureManager.setEpoch({ jdTdb: conv.tdb.jd, splitEpoch: snapClock.tdbSplit, snapshot: ephemRes.value });
       recordTrailsFromSnapshot(ephemRes.value);
       renderer.setSnapshot(ephemRes.value);
-      overlayEpochEl.textContent = `${conv.utcOrUt1.scaleLabel} ${calYearTag}${conv.utcOrUt1.iso.slice(0, 19)}`;
+      overlayEpochEl.textContent = `${conv.utcOrUt1.scaleLabel} ${calYearTag}${formatIsoStamp(conv.utcOrUt1.iso, { includeSeconds: true })}`;
       const nowPerf = explicitPerfMs ?? (typeof performance !== 'undefined' ? performance.now() : Date.now());
       const uiCadenceMs = prefersReducedMotion ? 1000 : snapClock.mode === CLOCK_MODES.LIVE ? 250 : 90;
       if (nowPerf - lastUiRefreshMs >= uiCadenceMs) {
@@ -2643,7 +2700,7 @@ export function mountTimeflowView(
         renderer.setSnapshot(latestNBodyRes.value);
         const nbConv = clock.getSnapshot().utcConversion;
         const nbYr = nbConv.utcOrUt1.calendar.year < 1 ? `${nbConv.utcOrUt1.calendar.astronomicalYearLabel} ` : '';
-        overlayEpochEl.textContent = `${nbConv.utcOrUt1.scaleLabel} ${nbYr}${nbConv.utcOrUt1.iso.slice(0, 19)}`;
+        overlayEpochEl.textContent = `${nbConv.utcOrUt1.scaleLabel} ${nbYr}${formatIsoStamp(nbConv.utcOrUt1.iso, { includeSeconds: true })}`;
         const nowPerf = explicitPerfMs ?? (typeof performance !== 'undefined' ? performance.now() : Date.now());
         if (nowPerf - lastUiRefreshMs >= (prefersReducedMotion ? 1000 : 90)) {
           lastUiRefreshMs = nowPerf;
@@ -2695,7 +2752,7 @@ export function mountTimeflowView(
 
   populateStaticControls();
   populateSelectors();
-  dateJumpInputEl.value = clock.getSnapshot().utcConversion.utcOrUt1.iso.slice(0, 16);
+  syncDateJumpInput();
 
   // Sync, Reset & Playback Event Bindings
   container.querySelector('#tf-sync-now-btn').addEventListener('click', () => {
@@ -2717,7 +2774,9 @@ export function mountTimeflowView(
   container.querySelector('#tf-play-btn').addEventListener('click', () => {
     const st = accumulator.getState();
     if (st.paused) {
+      const wasZeroSpeed = st.speed === 0;
       clock.resume();
+      if (wasZeroSpeed) customSpeedInputEl.value = '1x';
       pendingRestoreSession = null;
       persistSessionSnapshot();
       renderSnapshot(true);
@@ -2892,6 +2951,7 @@ export function mountTimeflowView(
       pendingRestoreSession = null;
       clock.setDirection(parsed.multiplier < 0 ? -1 : 1);
       clock.setSpeed(Math.abs(parsed.multiplier), { autoPlay: Math.abs(parsed.multiplier) > 0 });
+      if (simMode !== 'ephemeris') recomputePredictedArcs();
       if (Math.abs(parsed.multiplier) > 0) startLoop();
       else stopLoop();
       persistSessionSnapshot(CLOCK_MODES.PLAYBACK);
@@ -2911,7 +2971,7 @@ export function mountTimeflowView(
       if (/^[+-]?\d+(\.\d+)?$/.test(raw) && Number(raw) > 100000) {
         targetSplit = time.createSplitEpoch(Number(raw));
       } else {
-        const m = raw.match(/^([+-]?\d{1,5})-(\d{1,2})-(\d{1,2})(?:[\sT](\d{1,2}):(\d{1,2})(?::(\d{1,2}(?:\.\d+)?))?)?$/);
+        const m = raw.match(/^([+-]?\d{1,10})-(\d{1,2})-(\d{1,2})(?:[\sT](\d{1,2}):(\d{1,2})(?::(\d{1,2}(?:\.\d+)?))?)?$/);
         if (!m) throw new Error('Enter YYYY-MM-DD HH:MM or JD > 100000');
         targetSplit = time.calendarToSplitJD({
           year: Number(m[1]),
@@ -2929,6 +2989,7 @@ export function mountTimeflowView(
       scrubAnchorJD = time.splitEpochToJD(targetSplit);
       scrubSliderEl.value = '0';
       scrubLblEl.textContent = '+0.00 yr';
+      syncDateJumpInput();
       if (simMode !== 'ephemeris') initNBodySystem(nbodyPresetId);
       persistSessionSnapshot(CLOCK_MODES.PLAYBACK);
       renderSnapshot(true);
@@ -2947,6 +3008,7 @@ export function mountTimeflowView(
       trailBuffer.clear();
     }
     clock.jumpToEpoch(targetSplit, { setAsStartEpoch: false, keepPlayState: false });
+    syncDateJumpInput();
     if (simMode !== 'ephemeris') initNBodySystem(nbodyPresetId);
     persistSessionSnapshot(CLOCK_MODES.PLAYBACK);
     renderSnapshot(true);
@@ -2959,6 +3021,8 @@ export function mountTimeflowView(
       if (ev.liveNow) {
         if (ev.body) selectedId = ev.body;
         if (ev.ref) referenceId = ev.ref;
+        if (ev.preset === 'solar-overview' || ev.preset === 'outer-system') followSelected = false;
+        else if (ev.body && ev.preset) followSelected = true;
         if (ev.preset) renderer.camera.applyPreset(ev.preset, { focusId: selectedId });
         scaleMode = renderer.camera.state.scaleMode;
         syncToNow({ resetNBody: true, reason: 'quick-live-target' });
@@ -2976,8 +3040,11 @@ export function mountTimeflowView(
       scrubLblEl.textContent = '+0.00 yr';
       if (ev.body) selectedId = ev.body;
       if (ev.ref) referenceId = ev.ref;
+      if (ev.preset === 'solar-overview' || ev.preset === 'outer-system') followSelected = false;
+      else if (ev.body && ev.preset) followSelected = true;
       if (ev.preset) renderer.camera.applyPreset(ev.preset, { focusId: selectedId });
       scaleMode = renderer.camera.state.scaleMode;
+      syncDateJumpInput();
       engine.bus.publish({ tfBodyId: selectedId, tfReferenceId: referenceId, tfScaleMode: scaleMode });
       if (simMode !== 'ephemeris') initNBodySystem(nbodyPresetId);
       persistSessionSnapshot(CLOCK_MODES.PLAYBACK);
@@ -2996,12 +3063,22 @@ export function mountTimeflowView(
 
   for (const btn of scalePillsEl.querySelectorAll('[data-tfscale]')) {
     btn.addEventListener('click', () => {
+      const prevDistance = renderer.camera.state.distance;
       scaleMode = btn.dataset.tfscale;
       renderer.camera.setState({ scaleMode });
-      if (scaleMode === 'local') renderer.camera.applyPreset('focus-selected', computeFocusFramingOpts(selectedId));
-      else if (scaleMode === 'log') renderer.camera.setState({ distance: 14 });
-      else if (scaleMode === 'schematic') renderer.camera.setState({ distance: 18 });
-      else if (renderer.camera.state.distance < 0.1 || renderer.camera.state.distance > 12) renderer.camera.applyPreset('solar-overview');
+      if (scaleMode === 'local') {
+        followSelected = true;
+        renderer.camera.applyPreset('focus-selected', computeFocusFramingOpts(selectedId));
+      } else if (scaleMode === 'log') {
+        followSelected = false;
+        renderer.camera.setState({ focusId: 'sun', distance: 14 });
+      } else if (scaleMode === 'schematic') {
+        followSelected = false;
+        renderer.camera.setState({ focusId: 'sun', distance: 18 });
+      } else if (prevDistance < 0.1 || prevDistance > 12) {
+        followSelected = false;
+        renderer.camera.applyPreset('solar-overview');
+      }
       engine.bus.publish({ tfScaleMode: scaleMode });
       renderSnapshot(false);
     });
@@ -3009,8 +3086,24 @@ export function mountTimeflowView(
 
   for (const btn of camPillsEl.querySelectorAll('[data-tfcam]')) {
     btn.addEventListener('click', () => {
-      if (btn.dataset.tfcam === 'solar-overview' || btn.dataset.tfcam === 'outer-system') followSelected = false;
-      focusCameraSmoothly(btn.dataset.tfcam, { focusId: selectedId });
+      const camId = btn.dataset.tfcam;
+      const presetTargetBody =
+        camId === 'saturn-rings'
+          ? 'saturn'
+          : camId === 'earth-moon'
+            ? 'earth'
+            : camId === 'jovian-system'
+              ? 'jupiter'
+              : null;
+      if (camId === 'solar-overview' || camId === 'outer-system') {
+        followSelected = false;
+      } else if (presetTargetBody) {
+        selectedId = presetTargetBody;
+        followSelected = true;
+        engine.bus.publish({ tfBodyId: selectedId });
+        populateSelectors();
+      }
+      focusCameraSmoothly(camId, { focusId: selectedId });
     });
   }
 
@@ -3218,7 +3311,8 @@ export function mountTimeflowView(
   });
 
   container.querySelector('#tf-open-distance-btn')?.addEventListener('click', () => {
-    discoveryCtrl?.open({ tab: 'distance', idA: selectedId, idB: referenceId, simMode });
+    const targetRef = selectedId === referenceId ? (selectedId === 'sun' ? 'earth' : 'sun') : referenceId;
+    discoveryCtrl?.open({ tab: 'distance', idA: selectedId, idB: targetRef, simMode });
   });
 
   container.querySelector('#tf-open-tours-btn')?.addEventListener('click', () => {
@@ -3241,9 +3335,21 @@ export function mountTimeflowView(
 
   container.querySelector('#tf-transit-btn').addEventListener('click', () => {
     const tdbSplit = accumulator.getEpoch();
-    const { relVal } = evaluateActiveGeometry(tdbSplit);
+    const targetRef = selectedId === referenceId ? (selectedId === 'sun' ? 'earth' : 'sun') : referenceId;
+    const { mainRes, relVal: baseRel } = evaluateActiveGeometry(tdbSplit);
+    let relVal = baseRel;
+    if (targetRef !== referenceId) {
+      if (simMode === 'ephemeris') {
+        relVal = ephemeris.evaluateRelativeGeometry(selectedId, targetRef, tdbSplit, { observerId: 'earth', frameOrigin }).value;
+      } else {
+        const s = mainRes.value.bodies[selectedId];
+        const r = mainRes.value.bodies[targetRef];
+        const distM = s && r ? Math.hypot(s.rVec[0] - r.rVec[0], s.rVec[1] - r.rVec[1], s.rVec[2] - r.rVec[2]) : baseRel.distance_m;
+        relVal = { distance_m: distM, distance_AU: distM / auM };
+      }
+    }
     const selName = getBodyMetaSafe(selectedId, latestNBodyRes?.value).name;
-    const refName = getBodyMetaSafe(referenceId, latestNBodyRes?.value).name;
+    const refName = getBodyMetaSafe(targetRef, latestNBodyRes?.value).name;
     engine.bus.publish({
       distance_m: Math.max(1000, relVal.distance_m),
       destLabel: `${selName} ↔ ${refName}`,
@@ -3258,7 +3364,7 @@ export function mountTimeflowView(
     const sel = getBodyMetaSafe(selectedId, mainRes.value);
     const parentBody = sel?.parentId ? getBodyMetaSafe(sel.parentId, mainRes.value) : null;
     const st = mainRes.value.bodies[selectedId];
-    if (selectedId === 'earth' || sel?.parentId === 'sun') {
+    if (selectedId === 'sun' || selectedId === 'earth' || sel?.parentId === 'sun') {
       engine.bus.publish({ bodyId: 'sun', activeWorkspace: 'gravity' });
     } else if (parentBody?.id === 'earth' && st?.rRel_m) {
       engine.bus.publish({ bodyId: 'earth', radius_m: Math.hypot(...st.rRel_m), activeWorkspace: 'gravity' });
@@ -3279,9 +3385,9 @@ export function mountTimeflowView(
     const jdTdb = time.splitEpochToJD(ep);
     const conv = time.convertFromTdb(ep);
     const rec = {
-      title: String(titleStr || `${getBodyMetaSafe(selectedId).name} @ ${conv.utcOrUt1.iso.slice(0, 10)}`),
+      title: String(titleStr || `${getBodyMetaSafe(selectedId).name} @ ${formatIsoStamp(conv.utcOrUt1.iso, { dateOnly: true })}`),
       jdTdb,
-      dateLabel: conv.utcOrUt1.iso.slice(0, 16),
+      dateLabel: formatIsoStamp(conv.utcOrUt1.iso, { includeSeconds: false }),
       bodyId: selectedId,
       refId: referenceId,
       scaleMode,
@@ -3357,7 +3463,7 @@ export function mountTimeflowView(
     try {
       const blob = await exportVerticalCardPng({
         title: `TIMEFLOW: ${selMeta.name}`,
-        subtitle: `${conv.utcOrUt1.scaleLabel} ${conv.utcOrUt1.iso.slice(0, 16)} · ${simMode.toUpperCase()} · ${scaleMode.toUpperCase()}`,
+        subtitle: `${conv.utcOrUt1.scaleLabel} ${formatIsoStamp(conv.utcOrUt1.iso, { includeSeconds: false })} · ${simMode.toUpperCase()} · ${scaleMode.toUpperCase()}`,
         badgeLabel: simMode === 'sandbox' ? 'HYPOTHETICAL' : simMode === 'nbody' ? 'N-BODY' : scaleMode === 'physical' ? 'EXACT' : 'WEAK-FIELD',
         badgeHex: simMode === 'sandbox' ? '#FB7185' : scaleMode === 'physical' ? '#2DD4BF' : '#F59E0B',
         accentHex: selMeta.colorHex || '#38BDF8',
@@ -3414,7 +3520,7 @@ export function mountTimeflowView(
         if (st.mode === CLOCK_MODES.LIVE && !st.paused && !pendingRestoreSession) {
           clock.syncToNow({ reason: 'first-open-tab' });
           scrubAnchorJD = clock.getSnapshot().jdTdb;
-          dateJumpInputEl.value = clock.getSnapshot().utcConversion.utcOrUt1.iso.slice(0, 16);
+          syncDateJumpInput();
         }
       } else {
         const res = clock.notifyVisible();

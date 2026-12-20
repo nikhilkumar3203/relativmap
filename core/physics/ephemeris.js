@@ -131,7 +131,14 @@ export function createEphemerisModule(constants = {}, rawCatalog = {}, { time, k
     return customBodies.get(bodyDef.id);
   }
 
+  function unregisterCustomBody(bodyId) {
+    if (!bodyId) return false;
+    sgp4Cache.delete(bodyId);
+    return customBodies.delete(bodyId);
+  }
+
   function clearCustomBodies() {
+    for (const id of customBodies.keys()) sgp4Cache.delete(id);
     customBodies.clear();
   }
 
@@ -710,6 +717,7 @@ export function createEphemerisModule(constants = {}, rawCatalog = {}, { time, k
     listBodies,
     getBody,
     registerCustomBody,
+    unregisterCustomBody,
     clearCustomBodies,
     evalLunarGeocentricPos,
     getAllStatesAtEpoch,

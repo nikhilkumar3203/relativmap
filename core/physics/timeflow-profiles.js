@@ -129,9 +129,11 @@ export function createTimeflowProfilesModule(
     const hostMeta = hostId ? getCatalogBody(hostId) : null;
     const refMeta = getCatalogBody(refId) ?? (refId === 'sun' ? getCatalogBody('sun') : null);
 
-    // Child moons/satellites in catalog
-    const childBodies = catalogBodies
-      .filter((b) => b.parentId === bodyId)
+    // Child moons/satellites in catalog (filtered to active simulation bodies when a live snapshot exists)
+    const hasActiveBodyFilter = Boolean(snapshot?.bodies && Object.keys(bodiesMap).length > 0);
+    const allMetaBodies = ephemeris?.listBodies?.() ?? catalogBodies;
+    const childBodies = allMetaBodies
+      .filter((b) => b.parentId === bodyId && (!hasActiveBodyFilter || Boolean(bodiesMap[b.id])))
       .map((b) => ({ id: b.id, name: b.name, kind: b.kind, colorHex: b.colorHex ?? '#94A3B8' }));
 
     // 1. Physical properties (strict Float64 derived + curated where observed; explicit null never overridden by placeholder GM)
