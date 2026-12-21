@@ -16,7 +16,9 @@ import { createTimeflowCompareDialog } from './timeflow-compare-dialog.js';
 import { EXPLORER_FILTERS, filterCatalogBodies, renderExplorerStrip } from './timeflow-explorer.js';
 import { createTimeflowDiscoveryController } from './timeflow-discovery-dialog.js';
 import { createExplorationCamera } from '../render/exploration-camera.js';
+import { createExplorationNavigation } from '../render/exploration-navigation.js';
 import { createExplorationControls } from './exploration-controls.js';
+import { createExplorationHud } from './exploration-hud.js';
 
 const SESSION_STORAGE_KEY = 'relativmap.timeflow.session.v1';
 const GFX_STORAGE_KEY = 'relativmap.timeflow.gfx.v1';
@@ -171,7 +173,9 @@ export function mountTimeflowView(
   let expRafId = null;
   let lastExpPerfMs = null;
   let explorationCamera = null;
+  let explorationNavigation = null;
   let explorationControls = null;
+  let explorationHud = null;
   const drawerStates = { controls: true, telemetry: true, analysis: true };
 
   const trailBuffer = trails.createTrailBuffer(400);
@@ -512,6 +516,7 @@ export function mountTimeflowView(
             <button id="tf-open-info-btn" class="btn btn-sm btn-exact" type="button">Object Info &#9432;</button>
             <button id="tf-open-compare-btn" class="btn btn-sm" type="button">Compare &#8644;</button>
             <button id="tf-open-distance-btn" class="btn btn-sm" type="button">Distance &harr;</button>
+            <button id="tf-travel-sel-btn" class="btn btn-sm btn-exact" type="button">Travel &#9656;</button>
             <button id="tf-focus-sel-btn" class="btn btn-sm btn-sr" type="button">Focus 3D</button>
             <button id="tf-card-btn" class="btn btn-sm btn-primary" type="button">1080&times;1920 Card</button>
             <button type="button" class="btn btn-sm tf-drawer-toggle" data-tfdrawer="telemetry" aria-expanded="true">Collapse</button>
@@ -891,11 +896,25 @@ export function mountTimeflowView(
   function stepExplorationFrame(dt_s) {
     if (!explorationCamera) return false;
     const snap = latestNBodyRes?.value ?? latestSnapshotValue;
-    const moved = explorationCamera.stepMove(dt_s, { snapshot: snap });
+    let moved = false;
+    if (explorationNavigation?.getState().isTraveling) {
+      const tId = explorationNavigation.getState().targetId;
+      const tMeta = getBodyMetaSafe(tId, snap);
+      const vp = renderer.getViewportSize?.() ?? { width: 360, height: 520 };
+      moved = explorationNavigation.step(dt_s, {
+        snapshot: snap,
+        targetMeta: tMeta,
+        viewportWidth: vp.width || 360,
+        viewportHeight: vp.height || 520,
+      }) || moved;
+    } else {
+      moved = explorationCamera.stepMove(dt_s, { snapshot: snap });
+    }
     if (moved) {
       renderer.draw();
     }
     explorationControls?.syncUI();
+    explorationHud?.update(explorationNavigation?.getState(), { hasSavedView: explorationCamera.getState().hasSavedView });
     return moved;
   }
 
@@ -903,10 +922,12 @@ export function mountTimeflowView(
     if (expRafId !== null || !isVisible || typeof requestAnimationFrame !== 'function') return;
     lastExpPerfMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const loopExp = (nowMs) => {
-      if (!isVisible || !explorationCamera?.isActive()) {
+      const traveling = Boolean(explorationNavigation?.getState().isTraveling);
+      if (!isVisible || (!explorationCamera?.isActive() && !traveling)) {
         expRafId = null;
         lastExpPerfMs = null;
         explorationControls?.syncUI();
+        explorationHud?.update(explorationNavigation?.getState(), { hasSavedView: explorationCamera.getState().hasSavedView });
         return;
       }
       const perfNow = typeof nowMs === 'number' && Number.isFinite(nowMs)
@@ -920,8 +941,49 @@ export function mountTimeflowView(
     expRafId = requestAnimationFrame(loopExp);
   }
 
+  function travelToBody(targetId) {
+    if (!explorationNavigation || !targetId) return false;
+    const ep = accumulator.getEpoch();
+    const snap = latestNBodyRes?.value ?? latestSnapshotValue ?? evaluateActiveGeometry(ep).mainRes.value;
+    if (!snap?.bodies?.[targetId]) {
+      toast(`Destination "${targetId}" is not active in the current simulation mode.`);
+      return false;
+    }
+    const targetMeta = getBodyMetaSafe(targetId, snap);
+    const vp = renderer.getViewportSize?.() ?? { width: 360, height: 520 };
+    const isAlreadyTraveling = explorationNavigation.getState().isTraveling || explorationNavigation.getState().status === 'paused';
+    const started = isAlreadyTraveling
+      ? explorationNavigation.retarget(targetId, {
+          snapshot: snap,
+          targetMeta,
+          viewportWidth: vp.width || 360,
+          viewportHeight: vp.height || 520,
+        })
+      : explorationNavigation.startTravel(targetId, {
+          snapshot: snap,
+          targetMeta,
+          viewportWidth: vp.width || 360,
+          viewportHeight: vp.height || 520,
+          selectedIdForSave: selectedId,
+        });
+    if (started) {
+      selectedId = targetId;
+      followSelected = false;
+      explorationControls?.setDestinationValue?.(targetId);
+      engine.bus.publish({ tfBodyId: targetId });
+      populateSelectors();
+      ensureExplorationLoop();
+      renderSnapshot(false);
+      toast(`Traveling continuously to ${targetMeta.name} (visual camera)`);
+    }
+    return started;
+  }
+
   function setExplorationMode(nextMode, { targetId = selectedId } = {}) {
     if (!explorationCamera) return;
+    if (nextMode !== 'free-flight' && explorationNavigation?.getState().isTraveling) {
+      explorationNavigation.cancelTravel();
+    }
     const snap = latestNBodyRes?.value ?? latestSnapshotValue;
     const targetMeta = getBodyMetaSafe(targetId, snap);
     if (nextMode === 'free-flight') {
@@ -930,6 +992,7 @@ export function mountTimeflowView(
       explorationCamera.setMode('free-flight', { snapshot: snap, targetId, targetMeta });
       renderer.draw();
       explorationControls?.syncUI();
+      explorationHud?.update(explorationNavigation?.getState(), { hasSavedView: explorationCamera.getState().hasSavedView });
       updateButtonStates();
       toast('Free Flight active — drag sky to look, use MOVE joystick or WASD');
       return;
@@ -939,6 +1002,7 @@ export function mountTimeflowView(
       explorationCamera.setMode('focus', { snapshot: snap, targetId, targetMeta });
       focusCameraSmoothly('closeup-selected', { focusId: targetId, zoomLevel: 'closeup' });
       explorationControls?.syncUI();
+      explorationHud?.update(explorationNavigation?.getState(), { hasSavedView: explorationCamera.getState().hasSavedView });
       return;
     }
     followSelected = nextMode === 'follow';
@@ -946,6 +1010,7 @@ export function mountTimeflowView(
     cancelExplorationLoop();
     renderer.draw();
     explorationControls?.syncUI();
+    explorationHud?.update(explorationNavigation?.getState(), { hasSavedView: explorationCamera.getState().hasSavedView });
     updateButtonStates();
   }
 
@@ -958,23 +1023,88 @@ export function mountTimeflowView(
     },
   });
 
+  explorationNavigation = createExplorationNavigation({
+    camera: renderer.camera,
+    explorationCamera,
+    auM,
+    onStateChange: (navSt) => {
+      explorationHud?.update(navSt, { hasSavedView: explorationCamera.getState().hasSavedView });
+    },
+    onArrive: ({ targetName }) => {
+      toast(`Arrived near ${targetName} — switch to Orbit/Follow or keep flying`);
+    },
+  });
+
+  explorationHud = createExplorationHud({
+    stageEl,
+    onPauseResume: () => {
+      const st = explorationNavigation.getState();
+      if (st.status === 'traveling') {
+        explorationNavigation.pauseTravel();
+        cancelExplorationLoop();
+      } else if (st.status === 'paused') {
+        explorationNavigation.resumeTravel();
+        ensureExplorationLoop();
+      }
+    },
+    onCancel: () => {
+      explorationNavigation.cancelTravel();
+      cancelExplorationLoop();
+      renderer.draw();
+      toast('Travel cancelled — holding current Free Flight position');
+    },
+    onReturnPrev: () => {
+      explorationNavigation.clearStatus();
+      if (explorationCamera.restoreSavedView()) {
+        followSelected = explorationCamera.getMode() === 'follow';
+        scaleMode = renderer.camera.state.scaleMode;
+        engine.bus.publish({ tfScaleMode: scaleMode });
+        renderSnapshot(false);
+        toast('Returned to previous camera view');
+      }
+    },
+    onOrbitArrived: () => {
+      const tId = explorationNavigation.getState().targetId ?? selectedId;
+      explorationNavigation.clearStatus();
+      setExplorationMode('orbit', { targetId: tId });
+    },
+    onFollowArrived: () => {
+      const tId = explorationNavigation.getState().targetId ?? selectedId;
+      explorationNavigation.clearStatus();
+      setExplorationMode('follow', { targetId: tId });
+    },
+    onKeepFlying: () => {
+      explorationNavigation.clearStatus();
+      setExplorationMode('free-flight');
+    },
+    onDismiss: () => {
+      explorationNavigation.clearStatus();
+    },
+  });
+
   explorationControls = createExplorationControls({
     stageEl,
     panelHostEl: explorationPanelEl,
     explorationCamera,
     isVisibleFn: () => isVisible,
     onModeRequest: (m) => setExplorationMode(m),
-    onInputActive: () => ensureExplorationLoop(),
+    onInputActive: () => {
+      if (explorationNavigation?.getState().isTraveling) explorationNavigation.cancelTravel();
+      ensureExplorationLoop();
+    },
     onStopMovement: () => {
+      explorationNavigation?.cancelTravel();
       cancelExplorationLoop();
       renderer.draw();
     },
     onResetCamera: () => resetCameraOnly(),
     onStepMove: (dir) => {
+      explorationNavigation?.cancelTravel();
       explorationCamera.nudgeStep(dir, 0.25, { snapshot: latestNBodyRes?.value ?? latestSnapshotValue });
       renderer.draw();
     },
     onReturnView: () => {
+      explorationNavigation?.clearStatus();
       if (explorationCamera.restoreSavedView()) {
         followSelected = explorationCamera.getMode() === 'follow';
         scaleMode = renderer.camera.state.scaleMode;
@@ -984,6 +1114,8 @@ export function mountTimeflowView(
       }
     },
     onContextOpen: () => openContextMenuForSelected(),
+    onTravelTo: (destId) => travelToBody(destId),
+    onTravelSpeedChange: (mult) => explorationNavigation.setTravelSpeedMult(mult),
   });
 
   function buildInfoCenterProfile(bodyId, mainResOverride = null) {
@@ -1076,6 +1208,10 @@ export function mountTimeflowView(
     const snap = latestNBodyRes?.value ?? latestSnapshotValue;
     const meta = bodyMeta ?? getBodyMetaSafe(bodyId, snap);
 
+    if (actId === 'travel-to') {
+      travelToBody(bodyId);
+      return { keepOpen: false };
+    }
     if (actId === 'zoom-in') {
       zoomInToSelected();
       return { keepOpen: false };
@@ -1868,6 +2004,11 @@ export function mountTimeflowView(
       freeFlightBtn.setAttribute('aria-pressed', String(isFree));
       freeFlightBtn.textContent = isFree ? 'Free Flight ✓' : 'Free Flight';
     }
+    const catalogList = ephemeris.listBodies();
+    const activeBodyKeys = latestNBodyRes?.value?.bodies && simMode !== 'ephemeris'
+      ? catalogList.filter((b) => latestNBodyRes.value.bodies[b.id])
+      : catalogList;
+    explorationControls?.setDestinations?.(activeBodyKeys, selectedId);
     explorationControls?.syncUI();
     if (overlayTrackEl) {
       overlayTrackEl.style.display = followSelected ? '' : 'none';
@@ -1945,6 +2086,7 @@ export function mountTimeflowView(
 
   function resetCameraOnly() {
     cancelExplorationLoop();
+    explorationNavigation?.clearStatus();
     explorationCamera?.stopMovement();
     followSelected = false;
     explorationCamera?.setMode('orbit', { snapshot: latestNBodyRes?.value ?? latestSnapshotValue, preservePose: false });
@@ -3472,6 +3614,10 @@ export function mountTimeflowView(
     discoveryCtrl?.open({ tab: 'tours', idA: selectedId, idB: referenceId, simMode });
   });
 
+  container.querySelector('#tf-travel-sel-btn')?.addEventListener('click', () => {
+    travelToBody(selectedId);
+  });
+
   container.querySelector('#tf-focus-sel-btn').addEventListener('click', () => {
     followSelected = true;
     focusCameraSmoothly('focus-selected', { focusId: selectedId });
@@ -3815,13 +3961,17 @@ export function mountTimeflowView(
     getCameraMode: () => explorationCamera?.getMode() ?? 'orbit',
     setCameraMode: (m, opts) => setExplorationMode(m, opts),
     getExplorationCamera: () => explorationCamera,
+    getExplorationNavigation: () => explorationNavigation,
     getExplorationState: () => explorationCamera?.getState() ?? null,
+    getNavigationState: () => explorationNavigation?.getState() ?? null,
+    travelToBody,
     stepExploration: (dt_s) => stepExplorationFrame(dt_s),
     destroy() {
       isVisible = false;
       stopLoop();
       cancelCameraGlideLoop();
       cancelExplorationLoop();
+      explorationHud?.destroy();
       explorationControls?.destroy();
       contextMenu?.destroy();
       infoDialog?.destroy();

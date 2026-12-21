@@ -50,6 +50,14 @@ export function getContextMenuActions(
 
   const secondaryActions = [];
 
+  if (meta.id) {
+    secondaryActions.push({
+      id: 'travel-to',
+      label: 'Travel To',
+      icon: '➤',
+    });
+  }
+
   if (meta.id !== 'sun') {
     secondaryActions.push({
       id: 'view-orbit',

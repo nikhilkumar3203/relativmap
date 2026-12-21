@@ -34,6 +34,8 @@ export function createExplorationControls({
   onStepMove = null,
   onReturnView = null,
   onContextOpen = null,
+  onTravelTo = null,
+  onTravelSpeedChange = null,
 } = {}) {
   const hostDoc = (stageEl ?? panelHostEl)?.ownerDocument ?? (typeof document !== 'undefined' ? document : null);
   const cleanupFns = [];
@@ -83,6 +85,10 @@ export function createExplorationControls({
   let precisionRowEl = null;
   let precisionToggleBtn = null;
   let returnPrevBtn = null;
+  let travelDestEl = null;
+  let travelGoBtn = null;
+  let travelSpeedSliderEl = null;
+  let travelSpeedLblEl = null;
 
   if (panelHostEl) {
     panelHostEl.innerHTML = `
@@ -116,6 +122,12 @@ export function createExplorationControls({
           <button type="button" class="btn btn-sm" data-ffnudge="down">&#9660; Down</button>
           <button type="button" class="btn btn-sm" id="tf-exp-reset-btn">Reset Cam</button>
         </div>
+        <div class="tf-exp-travel-row" id="tf-exp-travel-row">
+          <select id="tf-nav-dest-select" aria-label="Select destination for continuous camera travel"></select>
+          <button type="button" class="btn btn-sm btn-exact" id="tf-nav-go-btn">Travel &#9656;</button>
+          <label class="tf-nav-speed-lbl" for="tf-nav-speed-slider">Cruise <span id="tf-nav-speed-mult" class="mono">1.0&times;</span></label>
+          <input id="tf-nav-speed-slider" type="range" min="0.2" max="5.0" step="0.1" value="1.0" aria-label="Continuous travel speed multiplier" />
+        </div>
       </div>
     `;
 
@@ -127,6 +139,10 @@ export function createExplorationControls({
     precisionRowEl = panelHostEl.querySelector('#tf-exp-precision-pad');
     precisionToggleBtn = panelHostEl.querySelector('#tf-exp-precision-btn');
     returnPrevBtn = panelHostEl.querySelector('#tf-exp-return-btn');
+    travelDestEl = panelHostEl.querySelector('#tf-nav-dest-select');
+    travelGoBtn = panelHostEl.querySelector('#tf-nav-go-btn');
+    travelSpeedSliderEl = panelHostEl.querySelector('#tf-nav-speed-slider');
+    travelSpeedLblEl = panelHostEl.querySelector('#tf-nav-speed-mult');
 
     for (const btn of modeBtns) {
       const onClick = () => {
@@ -214,6 +230,49 @@ export function createExplorationControls({
       resetBtn.addEventListener('click', onClick);
       cleanupFns.push(() => resetBtn.removeEventListener('click', onClick));
     }
+
+    if (travelGoBtn) {
+      const onClick = () => {
+        const destId = travelDestEl?.value;
+        if (destId) onTravelTo?.(destId);
+      };
+      travelGoBtn.addEventListener('click', onClick);
+      cleanupFns.push(() => travelGoBtn.removeEventListener('click', onClick));
+    }
+
+    if (travelSpeedSliderEl) {
+      const onInput = () => {
+        const v = Math.max(0.1, Math.min(10, Number(travelSpeedSliderEl.value) || 1.0));
+        if (travelSpeedLblEl) travelSpeedLblEl.textContent = `${v.toFixed(1)}×`;
+        onTravelSpeedChange?.(v);
+      };
+      travelSpeedSliderEl.addEventListener('input', onInput);
+      cleanupFns.push(() => travelSpeedSliderEl.removeEventListener('input', onInput));
+    }
+  }
+
+  let lastDestSig = '';
+  function setDestinations(bodies = [], selectedId = 'earth') {
+    if (!travelDestEl) return;
+    const sig = bodies.map((b) => b.id).join(',');
+    if (sig !== lastDestSig) {
+      lastDestSig = sig;
+      const curVal = travelDestEl.value;
+      travelDestEl.innerHTML = bodies
+        .map((b) => `<option value="${b.id}">${b.name}</option>`)
+        .join('');
+      if (curVal && bodies.some((b) => b.id === curVal)) {
+        travelDestEl.value = curVal;
+      } else if (selectedId && bodies.some((b) => b.id === selectedId)) {
+        travelDestEl.value = selectedId;
+      }
+    } else if (selectedId && !travelDestEl.value && bodies.some((b) => b.id === selectedId)) {
+      travelDestEl.value = selectedId;
+    }
+  }
+
+  function setDestinationValue(id) {
+    if (travelDestEl && id) travelDestEl.value = id;
   }
 
   function resetKnobVisual() {
@@ -443,6 +502,8 @@ export function createExplorationControls({
 
   return {
     syncUI,
+    setDestinations,
+    setDestinationValue,
     clearInputs: onBlur,
     destroy() {
       onBlur();
