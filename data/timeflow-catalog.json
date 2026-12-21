@@ -242,6 +242,50 @@
       "sourceRef": "Meeus Ch. 47 / ELP2000-82 Truncated Principal Series"
     },
     {
+      "id": "phobos",
+      "name": "Phobos",
+      "kind": "moon",
+      "parentId": "mars",
+      "gm_m3s2": 7.0748e5,
+      "mass_kg": 1.06e16,
+      "radius_m": 11100,
+      "axialTilt_deg": 25.19,
+      "tiltNodeLon_deg": 82.9,
+      "tiltPoleAzimuth_deg": 352.9,
+      "rotationPeriod_hr": 7.6538,
+      "colorHex": "#A89B8C",
+      "propagator": "planetocentric-kepler",
+      "perturbationWarning": "JPL SSD MAR099 mean Laplace-plane ellipse (J2000 fit): useful for orientation visualization; does not model secular tidal decay (~1.8 cm/yr).",
+      "elements": {
+        "epochJD": 2451545.0, "a_km": 9375, "e": 0.015, "i_deg": 1.1,
+        "Omega_deg": 169.2, "omega_deg": 216.3, "M0_deg": 189.7, "period_days": 0.31891
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "JPL SSD MAR099 Mean Elements / NASA NSSDC Martian Satellite Fact Sheet"
+    },
+    {
+      "id": "deimos",
+      "name": "Deimos",
+      "kind": "moon",
+      "parentId": "mars",
+      "gm_m3s2": 1.6018e5,
+      "mass_kg": 2.4e15,
+      "radius_m": 6200,
+      "axialTilt_deg": 25.19,
+      "tiltNodeLon_deg": 82.9,
+      "tiltPoleAzimuth_deg": 352.9,
+      "rotationPeriod_hr": 30.299,
+      "colorHex": "#B8ADA0",
+      "propagator": "planetocentric-kepler",
+      "perturbationWarning": "JPL SSD MAR099 mean Laplace-plane ellipse (J2000 fit); GM derived from NSSDC mass (2.4e15 kg) carry observational uncertainty across flyby solutions.",
+      "elements": {
+        "epochJD": 2451545.0, "a_km": 23457, "e": 0.0, "i_deg": 1.8,
+        "Omega_deg": 54.3, "omega_deg": 0.0, "M0_deg": 205.0, "period_days": 1.26244
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "JPL SSD MAR099 Mean Elements / NASA NSSDC Martian Satellite Fact Sheet"
+    },
+    {
       "id": "io",
       "name": "Io",
       "kind": "moon",
@@ -369,6 +413,51 @@
       },
       "qualityTag": "CATALOG_REPORTED",
       "sourceRef": "JPL Planetary Satellite Mean Elements"
+    },
+    {
+      "id": "rhea",
+      "name": "Rhea",
+      "kind": "moon",
+      "parentId": "saturn",
+      "gm_m3s2": 1.5418e11,
+      "mass_kg": 2.31e21,
+      "radius_m": 763300,
+      "axialTilt_deg": 26.73,
+      "tiltNodeLon_deg": 169.5,
+      "tiltPoleAzimuth_deg": 79.5,
+      "rotationPeriod_hr": 108.42,
+      "colorHex": "#E2E8F0",
+      "propagator": "planetocentric-kepler",
+      "perturbationWarning": "JPL SSD SAT441 mean Laplace-plane ellipse (J2000 fit) for orientation visualization; excludes mutual satellite perturbations.",
+      "elements": {
+        "epochJD": 2451545.0, "a_km": 527200, "e": 0.001, "i_deg": 0.3,
+        "Omega_deg": 133.7, "omega_deg": 44.3, "M0_deg": 31.5, "period_days": 4.517503
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "JPL SSD SAT441 Mean Elements / NASA NSSDC Saturnian Satellite Fact Sheet"
+    },
+    {
+      "id": "iapetus",
+      "name": "Iapetus",
+      "kind": "moon",
+      "parentId": "saturn",
+      "gm_m3s2": 1.2081e11,
+      "mass_kg": 1.81e21,
+      "radius_m": 734000,
+      "axialTilt_deg": 26.73,
+      "tiltNodeLon_deg": 169.5,
+      "tiltPoleAzimuth_deg": 79.5,
+      "rotationPeriod_hr": 1903.94,
+      "colorHex": "#9CA3AF",
+      "propagator": "planetocentric-kepler",
+      "resonanceLabel": "Inclined outer moon (i=7.6° Laplace plane)",
+      "perturbationWarning": "JPL SSD SAT441 mean Laplace-plane ellipse (J2000 fit): Iapetus orbits in a tilted plane intermediate between Saturn's equator and orbital plane.",
+      "elements": {
+        "epochJD": 2451545.0, "a_km": 3561700, "e": 0.028, "i_deg": 7.6,
+        "Omega_deg": 86.5, "omega_deg": 254.5, "M0_deg": 74.8, "period_days": 79.331002
+      },
+      "qualityTag": "CATALOG_REPORTED",
+      "sourceRef": "JPL SSD SAT441 Mean Elements / NASA NSSDC Saturnian Satellite Fact Sheet"
     },
     {
       "id": "triton",

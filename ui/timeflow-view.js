@@ -19,6 +19,7 @@ import { createExplorationCamera } from '../render/exploration-camera.js';
 import { createExplorationNavigation } from '../render/exploration-navigation.js';
 import { createExplorationControls } from './exploration-controls.js';
 import { createExplorationHud } from './exploration-hud.js';
+import { createMoonSystemExplorer } from './moon-system-explorer.js';
 
 const SESSION_STORAGE_KEY = 'relativmap.timeflow.session.v1';
 const GFX_STORAGE_KEY = 'relativmap.timeflow.gfx.v1';
@@ -176,6 +177,7 @@ export function mountTimeflowView(
   let explorationNavigation = null;
   let explorationControls = null;
   let explorationHud = null;
+  let moonExplorer = null;
   const drawerStates = { controls: true, telemetry: true, analysis: true };
 
   const trailBuffer = trails.createTrailBuffer(400);
@@ -252,7 +254,7 @@ export function mountTimeflowView(
 
   container.innerHTML = `
     <ul class="guide-points">
-      <li><strong>Select Simulation Mode:</strong> <em>Ephemeris</em> (36-body analytical Standish/ELP2000/SGP4 positions), <em>Symplectic N-Body</em> (live mutual gravity + 1PN GR precession), or <em>Hypothetical Sandbox</em> (edit masses, velocities &amp; spawn rogue perturbers).</li>
+      <li><strong>Select Simulation Mode:</strong> <em>Ephemeris</em> (40-body analytical Standish/ELP2000/JPL SSD/SGP4 positions), <em>Symplectic N-Body</em> (live mutual gravity + 1PN GR precession), or <em>Hypothetical Sandbox</em> (edit masses, velocities &amp; spawn rogue perturbers).</li>
     </ul>
 
     <div class="subtab-row wrap-5" id="tf-mode-row" role="tablist" aria-label="TIMEFLOW Simulation Modes">
@@ -315,6 +317,7 @@ export function mountTimeflowView(
         <strong>Scale Mode (Enhanced):</strong> 1:1 AU orbital distances with magnified planetary disks so globes remain legible; switch to <em>True 1:1</em> for zero radius inflation (sub-pixel reticles).
       </div>
       <div id="tf-exploration-panel"></div>
+      <div id="tf-moon-explorer-panel" class="tf-moon-panel"></div>
     </div>
 
     <div id="tf-session-banner" class="tf-session-banner" style="display:none;" role="region" aria-label="Saved Session Restoration">
@@ -484,7 +487,7 @@ export function mountTimeflowView(
         </div>
 
         <ul class="guide-points" style="margin-top:8px;">
-          <li><strong>Search, Filter, Favourites &amp; Hierarchy:</strong> search across all 36 Solar System bodies, moons, comets, missions (e.g. <em>Saturn</em>, <em>67P</em>, <em>L2</em>), star favourites (<span class="mono">☆ Fav</span>), or tap the Parent &harr; Moon breadcrumb below to jump across satellite families.</li>
+          <li><strong>Search, Filter, Favourites &amp; Hierarchy:</strong> search across all 40 Solar System bodies, moons, comets, missions (e.g. <em>Saturn</em>, <em>Phobos</em>, <em>67P</em>, <em>L2</em>), star favourites (<span class="mono">☆ Fav</span>), or tap the Parent &harr; Moon breadcrumb below to jump across satellite families.</li>
         </ul>
         <div class="tf-search-row" id="tf-search-row">
           <input id="tf-search-input" type="search" placeholder="Search object, host, or mission..." aria-label="Search Solar System objects" autocomplete="off" />
@@ -498,7 +501,7 @@ export function mountTimeflowView(
 
         <div class="field-grid">
           <div class="field">
-            <label for="tf-body-select">Inspect Object (<span id="tf-count-lbl" class="mono">36</span>)</label>
+            <label for="tf-body-select">Inspect Object (<span id="tf-count-lbl" class="mono">40</span>)</label>
             <select id="tf-body-select"></select>
           </div>
           <div class="field">
@@ -579,6 +582,7 @@ export function mountTimeflowView(
   const togFollowBtn = container.querySelector('#tf-tog-follow');
   const freeFlightBtn = container.querySelector('#tf-freeflight-btn');
   const explorationPanelEl = container.querySelector('#tf-exploration-panel');
+  const moonExplorerPanelEl = container.querySelector('#tf-moon-explorer-panel');
   const contextBtnEl = container.querySelector('#tf-context-btn');
   const zoomLevelsEl = container.querySelector('#tf-zoom-levels');
   const camSensSliderEl = container.querySelector('#tf-cam-sens');
@@ -834,6 +838,7 @@ export function mountTimeflowView(
       renderer.camera.setState(camPatch, { preserveTransition: true });
     }
     renderer.setOptions({ select: id });
+    moonExplorer?.syncWithSelected?.(id);
     engine.bus.publish({ tfBodyId: id });
     populateSelectors();
     if (render) renderSnapshot(false);
@@ -1118,6 +1123,62 @@ export function mountTimeflowView(
     onTravelSpeedChange: (mult) => explorationNavigation.setTravelSpeedMult(mult),
   });
 
+  moonExplorer = createMoonSystemExplorer({
+    hostEl: moonExplorerPanelEl,
+    getCatalog: () => ephemeris.listBodies(),
+    getSnapshot: () => latestNBodyRes?.value ?? latestSnapshotValue,
+    getSelectedId: () => selectedId,
+    getProfileSummary: (id) => engine.timeflowProfiles?.getRawProfile?.(id)?.summary ?? '',
+    onEnterPlanetSystem: (planetId) => {
+      selectedId = planetId;
+      followSelected = true;
+      showOrbits = true;
+      focusCameraSmoothly('zoom-regional', { focusId: planetId, zoomLevel: 'regional' });
+      engine.bus.publish({ tfBodyId: planetId });
+      populateSelectors();
+      renderSnapshot(false);
+      toast(`Entered ${getBodyMetaSafe(planetId).name} moon system`);
+    },
+    onSelectMoon: (moonId) => {
+      selectBodyId(moonId, { render: true });
+    },
+    onTravelMoon: (moonId) => {
+      travelToBody(moonId);
+    },
+    onTrackMoon: (moonId) => {
+      selectedId = moonId;
+      followSelected = true;
+      setExplorationMode('follow', { targetId: moonId });
+      focusCameraSmoothly('closeup-selected', { focusId: moonId, zoomLevel: 'closeup' });
+      engine.bus.publish({ tfBodyId: moonId });
+      populateSelectors();
+      renderSnapshot(false);
+    },
+    onToggleOrbit: (moonId) => {
+      selectedId = moonId;
+      isolateOrbit = true;
+      showOrbits = true;
+      selectBodyId(moonId, { render: true });
+      toast(`Isolated orbit path for ${getBodyMetaSafe(moonId).name}`);
+    },
+    onCompareMoon: (moonId, planetId) => {
+      openObjectComparisonLab(moonId, planetId || pickDefaultComparePartner(moonId));
+    },
+    onOpenInfo: (moonId) => {
+      selectBodyId(moonId, { render: false });
+      openContextMenuSummaryModal(moonId, 'overview');
+    },
+    onReturnParent: (parentId) => {
+      selectedId = parentId;
+      followSelected = true;
+      focusCameraSmoothly('zoom-regional', { focusId: parentId, zoomLevel: 'regional' });
+      engine.bus.publish({ tfBodyId: parentId });
+      populateSelectors();
+      renderSnapshot(false);
+      toast(`Returned to ${getBodyMetaSafe(parentId).name} system`);
+    },
+  });
+
   function buildInfoCenterProfile(bodyId, mainResOverride = null) {
     const ep = accumulator.getEpoch();
     const { mainRes } = mainResOverride ? { mainRes: mainResOverride } : evaluateActiveGeometry(ep);
@@ -1244,6 +1305,7 @@ export function mountTimeflowView(
       activeFilter = 'moon';
       showOrbits = true;
       followSelected = true;
+      moonExplorer?.setActivePlanet?.(bodyId, { open: true });
       focusCameraSmoothly('zoom-regional', { focusId: bodyId, zoomLevel: 'regional' });
       populateSelectors();
       renderSnapshot(false);
@@ -2010,6 +2072,7 @@ export function mountTimeflowView(
       : catalogList;
     explorationControls?.setDestinations?.(activeBodyKeys, selectedId);
     explorationControls?.syncUI();
+    moonExplorer?.render?.({ force: false });
     if (overlayTrackEl) {
       overlayTrackEl.style.display = followSelected ? '' : 'none';
       if (followSelected) {
@@ -3962,6 +4025,7 @@ export function mountTimeflowView(
     setCameraMode: (m, opts) => setExplorationMode(m, opts),
     getExplorationCamera: () => explorationCamera,
     getExplorationNavigation: () => explorationNavigation,
+    getMoonExplorer: () => moonExplorer,
     getExplorationState: () => explorationCamera?.getState() ?? null,
     getNavigationState: () => explorationNavigation?.getState() ?? null,
     travelToBody,
@@ -3973,6 +4037,7 @@ export function mountTimeflowView(
       cancelExplorationLoop();
       explorationHud?.destroy();
       explorationControls?.destroy();
+      moonExplorer?.destroy();
       contextMenu?.destroy();
       infoDialog?.destroy();
       compareDialog?.destroy();

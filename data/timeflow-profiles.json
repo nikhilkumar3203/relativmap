@@ -272,6 +272,50 @@
       "explorationMissions": ["Luna", "Apollo 11–17", "Chandrayaan 1/2/3", "LRO", "Artemis"],
       "sources": ["NASA Moon Fact Sheet", "Meeus/Chapront ELP2000"]
     },
+    "phobos": {
+      "category": "moon",
+      "classification": "Inner Martian Moon (Below Synchronous Orbit)",
+      "summary": "Larger, closer moon of Mars (triaxial 13.0 x 11.4 x 9.1 km) orbiting faster than Mars rotates, rising in the west and setting in the east while slowly decaying inward.",
+      "scientificHighlight": "Massive 9 km Stickney impact crater dominates the leading hemisphere; tidal deceleration lowers its orbit below the Martian Roche limit over tens of millions of years.",
+      "visualCue": "Dark brownish-gray irregular asteroid-like moon hugging close above Mars's equatorial plane.",
+      "mass_kg": 1.06e16,
+      "meanDensity_kgm3": 1850,
+      "rotationPeriod_hr": 7.6538,
+      "axialTilt_deg": 25.19,
+      "albedo": 0.071,
+      "temperatureK": { "min": 112, "mean": 233, "max": 269, "note": "Low-albedo regolith surface extremes" },
+      "atmosphere": [],
+      "interiorLayers": [
+        ["Porous Carbonaceous Rubble-Pile Interior", "#78716C", 0.90],
+        ["Dusty Impact Regolith", "#A89B8C", 1.00]
+      ],
+      "tidalLocking": "Synchronous 1:1 (0.319 d)",
+      "discovery": "Discovered by Asaph Hall at USNO (1877).",
+      "explorationMissions": ["Viking Orbiters", "Mars Reconnaissance Orbiter", "Mars Express", "JAXA MMX (planned)"],
+      "sources": ["JPL SSD MAR099 Mean Elements", "NASA NSSDC Martian Satellite Fact Sheet"]
+    },
+    "deimos": {
+      "category": "moon",
+      "classification": "Outer Martian Moon",
+      "summary": "Smaller, smoother outer moon of Mars (triaxial 7.8 x 6.0 x 5.1 km) in a nearly circular 30.3-hour orbit slowly spiraling away from Mars.",
+      "scientificHighlight": "Blanketed by deep fine regolith that softens crater rims compared with Phobos; appears nearly star-like from the Martian surface.",
+      "visualCue": "Small pale dusty-gray irregular body orbiting smoothly outside Phobos.",
+      "mass_kg": 2.4e15,
+      "meanDensity_kgm3": 1471,
+      "rotationPeriod_hr": 30.299,
+      "axialTilt_deg": 25.19,
+      "albedo": 0.068,
+      "temperatureK": { "min": 110, "mean": 233, "max": 270, "note": "Low-albedo rocky regolith" },
+      "atmosphere": [],
+      "interiorLayers": [
+        ["Porous Silicate/Carbonaceous Core", "#78716C", 0.88],
+        ["Thick Fine Regolith Blanket", "#B8ADA0", 1.00]
+      ],
+      "tidalLocking": "Synchronous 1:1 (1.262 d)",
+      "discovery": "Discovered by Asaph Hall at USNO (1877).",
+      "explorationMissions": ["Viking 2 Orbiter", "Mars Reconnaissance Orbiter", "Hope Probe"],
+      "sources": ["JPL SSD MAR099 Mean Elements", "NASA NSSDC Martian Satellite Fact Sheet"]
+    },
     "io": {
       "category": "moon",
       "classification": "Volcanic Galilean Moon (4:2:1 Laplace Anchor)",
@@ -421,6 +465,50 @@
       "discovery": "Discovered by Christiaan Huygens (1655); surface landed on by ESA Huygens probe (2005).",
       "explorationMissions": ["Voyager 1/2", "Cassini & Huygens Lander (2005)", "NASA Dragonfly (planned)"],
       "sources": ["NASA Titan Fact Sheet", "ESA Huygens Atmospheric Structure Instrument"]
+    },
+    "rhea": {
+      "category": "moon",
+      "classification": "Mid-Sized Icy Moon (Saturn's Second Largest)",
+      "summary": "Heavily cratered, bright water-ice satellite (~763 km mean radius) orbiting between Dione and Titan in Saturn's equatorial plane.",
+      "scientificHighlight": "Low bulk density (~1.23 g/cm3) indicates a largely homogeneous mixture of ~75% water ice and ~25% rocky core with bright wispy tectonic fracture cliffs.",
+      "visualCue": "Crisp pale ice-gray globe outside Enceladus and well inside Titan's orbit.",
+      "mass_kg": 2.31e21,
+      "meanDensity_kgm3": 1236,
+      "rotationPeriod_hr": 108.42,
+      "axialTilt_deg": 26.73,
+      "albedo": 0.949,
+      "temperatureK": { "min": 53, "mean": 76, "max": 99, "note": "Sunlit equator vs shaded crater floors" },
+      "atmosphere": [{ "gas": "Tenuous O2 / CO2 exosphere", "sharePct": 100 }],
+      "interiorLayers": [
+        ["Ice-Rock Mixed Interior", "#94A3B8", 0.78],
+        ["Cratered Water-Ice Crust", "#E2E8F0", 1.00]
+      ],
+      "tidalLocking": "Synchronous 1:1 (4.518 d)",
+      "discovery": "Discovered by Giovanni Domenico Cassini (1672).",
+      "explorationMissions": ["Voyager 1/2", "Cassini (close flybys)"],
+      "sources": ["JPL SSD SAT441 Mean Elements", "NASA NSSDC Saturnian Satellite Fact Sheet"]
+    },
+    "iapetus": {
+      "category": "moon",
+      "classification": "Two-Tone Outer Moon with Equatorial Ridge",
+      "summary": "Saturn's third-largest moon (~734 km mean radius), famous for its stark dark-leading vs bright-trailing hemispheres and a ~13–20 km tall equatorial ridge.",
+      "scientificHighlight": "Thermal segregation of dark dust swept from Phoebe creates a dramatic albedo contrast; its inclined 7.6° Laplace-plane orbit grants clear polar views of Saturn's rings.",
+      "visualCue": "Distant outer moon tracing a visibly tilted 79.3-day ellipse well beyond Titan.",
+      "mass_kg": 1.81e21,
+      "meanDensity_kgm3": 1088,
+      "rotationPeriod_hr": 1903.94,
+      "axialTilt_deg": 26.73,
+      "albedo": 0.3,
+      "temperatureK": { "min": 80, "mean": 110, "max": 130, "note": "Dark Cassini Regio absorbs more sunlight than icy Roncevaux Terra" },
+      "atmosphere": [],
+      "interiorLayers": [
+        ["Silicate Core (~20% mass)", "#64748B", 0.45],
+        ["Low-Density Water-Ice Interior & Ridge", "#CBD5E1", 1.00]
+      ],
+      "tidalLocking": "Synchronous 1:1 (79.331 d)",
+      "discovery": "Discovered by Giovanni Domenico Cassini (1671).",
+      "explorationMissions": ["Voyager 1/2", "Cassini (2007 close flyby)"],
+      "sources": ["JPL SSD SAT441 Mean Elements", "NASA NSSDC Saturnian Satellite Fact Sheet"]
     },
     "triton": {
       "category": "moon",
