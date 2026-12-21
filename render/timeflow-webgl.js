@@ -572,6 +572,7 @@ export function createTimeflowHybridRenderer(
     onLongPressBody = null,
     onCanvasGestureStart = null,
     onCameraChange = null,
+    onFreeFlightPinchThrust = null,
     onRendererStatus = null,
     initialTier = GRAPHICS_TIERS.BALANCED,
     constellations = false,
@@ -1235,6 +1236,7 @@ export function createTimeflowHybridRenderer(
     onLongPressBody,
     onCanvasGestureStart,
     onCameraChange,
+    onFreeFlightPinchThrust,
     starfield,
     hudOnly: webglAvailable && tier !== GRAPHICS_TIERS.PERFORMANCE,
     onRenderFrame: (scene) => {

@@ -19,6 +19,7 @@ export function createTimeflowRenderer(
     onLongPressBody = null,
     onCanvasGestureStart = null,
     onCameraChange = null,
+    onFreeFlightPinchThrust = null,
     onRenderFrame = null,
     hudOnly = false,
     starfield = null,
@@ -198,6 +199,18 @@ export function createTimeflowRenderer(
   function isBodyVisibleByFilter(body) {
     if (body.id === 'sun' || body.id === selectedId || body.id === referenceId || body.id === camera.state.focusId) {
       return true;
+    }
+    // In Free Flight show planets, nearby moons, and spacecraft relative to free camera distance
+    if (camera.state.freeFlight) {
+      if (activeFilter === 'fav') return favouriteIds.has(body.id);
+      if (body.kind === 'moon' && activeFilter !== 'moon') {
+        if (camera.state.distance > 0.25) return false;
+      }
+      if ((body.id === 'iss' || body.id === 'hubble') && activeFilter !== 'spacecraft' && camera.state.distance > 0.015) {
+        return false;
+      }
+      if (activeFilter === 'all') return true;
+      return body.kind === activeFilter;
     }
     // In Local Focus mode show moons/craft of focused parent, hide distant unrelated belt asteroids unless selected
     if (camera.state.scaleMode === 'local' && camera.state.focusId !== 'sun') {
@@ -379,20 +392,22 @@ export function createTimeflowRenderer(
         catalog.push(dynMeta);
       }
     }
-    const focusMeta = metaById.get(camera.state.focusId) ?? metaById.get('sun');
+    const focusMeta = camera.state.freeFlight ? null : (metaById.get(camera.state.focusId) ?? metaById.get('sun'));
     const focusState = snapshot.bodies[camera.state.focusId] ?? snapshot.bodies.sun;
-    const focusPosAU = [focusState.rVec[0] / auM, focusState.rVec[1] / auM, focusState.rVec[2] / auM];
+    const focusPosAU = camera.state.freeFlight && Array.isArray(camera.state.freeOriginPos)
+      ? [camera.state.freeOriginPos[0], camera.state.freeOriginPos[1], camera.state.freeOriginPos[2]]
+      : [focusState.rVec[0] / auM, focusState.rVec[1] / auM, focusState.rVec[2] / auM];
 
-    // Reference ecliptic scale grid rings (centered at focus or Sun)
-    const gridRadiiAU =
-      camera.state.scaleMode === 'local' && camera.state.focusId !== 'sun'
-        ? [0.00257] // Moon mean distance 384,400 km ~ 0.00257 AU
-        : [1, 5.2, 30];
+    // Reference ecliptic scale grid rings (centered at focus or Sun; fixed at Sun in Free Flight)
+    const isLocalFocusRing = camera.state.scaleMode === 'local' && !camera.state.freeFlight && camera.state.focusId !== 'sun';
+    const gridRadiiAU = isLocalFocusRing
+      ? [0.00257] // Moon mean distance 384,400 km ~ 0.00257 AU
+      : [1, 5.2, 30];
     for (const rRing of gridRadiiAU) {
       const ringPts = [];
       for (let k = 0; k <= 64; k += 1) {
         const a = (k / 64) * Math.PI * 2;
-        const base = camera.state.scaleMode === 'local' ? focusPosAU : [0, 0, 0];
+        const base = isLocalFocusRing ? focusPosAU : [0, 0, 0];
         ringPts.push([base[0] + rRing * Math.cos(a), base[1] + rRing * Math.sin(a), base[2]]);
       }
       drawRingPolyline3D(ringPts, null, focusPosAU, focusMeta, basis, 'rgba(122, 140, 163, 0.16)', 1, true);
@@ -1047,7 +1062,10 @@ export function createTimeflowRenderer(
       if (movedPx >= 9) cancelLongPress();
       gesture.prevX = e.clientX;
       gesture.prevY = e.clientY;
-      if (e.shiftKey) {
+      if (camera.state.freeFlight) {
+        // Free-Flight look: dragging right turns right (-yaw), dragging up looks up (-pitch)
+        camera.look(-dx * 0.0055 * sens, dy * 0.0055 * sens);
+      } else if (e.shiftKey) {
         const span = camera.state.distance * 0.0025 * sens;
         camera.pan(-dx * span, dy * span);
       } else {
@@ -1062,9 +1080,13 @@ export function createTimeflowRenderer(
       const midX = 0.5 * (pts[0].x + pts[1].x);
       const midY = 0.5 * (pts[0].y + pts[1].y);
       const zoomRatio = Math.pow(gesture.prevDist / dist, sens);
-      camera.zoomByFactor(zoomRatio);
-      const span = camera.state.distance * 0.0022 * sens;
-      camera.pan(-(midX - gesture.prevMidX) * span, (midY - gesture.prevMidY) * span);
+      if (camera.state.freeFlight && typeof onFreeFlightPinchThrust === 'function') {
+        onFreeFlightPinchThrust(zoomRatio);
+      } else {
+        camera.zoomByFactor(zoomRatio);
+        const span = camera.state.distance * 0.0022 * sens;
+        camera.pan(-(midX - gesture.prevMidX) * span, (midY - gesture.prevMidY) * span);
+      }
       gesture.prevDist = dist;
       gesture.prevMidX = midX;
       gesture.prevMidY = midY;
@@ -1100,7 +1122,12 @@ export function createTimeflowRenderer(
     onCanvasGestureStart?.({ type: 'wheel' });
     const sens = Math.max(0.35, Math.min(2.5, camera.state.sensitivity ?? 1.0));
     const base = e.deltaY > 0 ? 1.14 : 0.875;
-    camera.zoomByFactor(Math.pow(base, sens));
+    const wheelRatio = Math.pow(base, sens);
+    if (camera.state.freeFlight && typeof onFreeFlightPinchThrust === 'function') {
+      onFreeFlightPinchThrust(wheelRatio);
+    } else {
+      camera.zoomByFactor(wheelRatio);
+    }
     draw();
     onCameraChange?.(camera.state);
   };

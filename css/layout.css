@@ -1625,6 +1625,149 @@ dialog.manual-dialog::backdrop {
   }
 }
 
+/* TIMEFLOW 5.3 Stage 1 — Free-Flight Virtual Joystick & Exploration Controls */
+.tf-ff-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 10px;
+  pointer-events: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.tf-joy-zone {
+  position: relative;
+  width: 90px;
+  height: 90px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.tf-joy-ring {
+  position: relative;
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(45, 212, 191, 0.55);
+  background: rgba(8, 12, 22, 0.58);
+  backdrop-filter: blur(4px);
+}
+
+.tf-joy-knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 35% 35%, rgba(45, 212, 191, 0.92), rgba(13, 148, 136, 0.85));
+  border: 1.5px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+.tf-joy-lbl {
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: rgba(230, 237, 245, 0.82);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+.tf-ff-vert-pad {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.tf-ff-btn {
+  min-width: 62px;
+  min-height: 34px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: rgba(8, 12, 22, 0.72);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  touch-action: none;
+}
+
+.tf-ff-btn:active {
+  background: var(--tint-exact);
+  border-color: var(--color-exact);
+}
+
+.tf-ff-stop {
+  border-color: rgba(245, 158, 11, 0.6);
+  color: var(--color-warn);
+}
+
+.tf-exp-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: rgba(12, 17, 28, 0.55);
+}
+
+.tf-exp-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tf-exp-speed-field {
+  margin-bottom: 0;
+}
+
+.tf-exp-precision-pad {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+@media (max-width: 480px) {
+  .tf-joy-zone {
+    width: 82px;
+    height: 82px;
+  }
+  .tf-joy-ring {
+    width: 72px;
+    height: 72px;
+  }
+  .tf-joy-knob {
+    width: 30px;
+    height: 30px;
+  }
+  .tf-ff-btn {
+    min-width: 56px;
+    min-height: 32px;
+    font-size: 10px;
+  }
+}
+
 
 
 

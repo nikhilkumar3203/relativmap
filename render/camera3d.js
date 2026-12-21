@@ -160,6 +160,8 @@ export function createCamera3D(initial = {}) {
     focusId: 'sun',
     viewPreset: 'solar-overview',
     zoomLevel: 'overview',
+    freeFlight: false,
+    freeOriginPos: null,
     ...initial,
   };
 
@@ -175,7 +177,7 @@ export function createCamera3D(initial = {}) {
 
   let activeTransition = null;
 
-  const POSITIONAL_KEYS = ['yaw_rad', 'pitch_rad', 'distance', 'panRight', 'panUp', 'focusId'];
+  const POSITIONAL_KEYS = ['yaw_rad', 'pitch_rad', 'distance', 'panRight', 'panUp', 'focusId', 'freeFlight', 'freeOriginPos'];
 
   function setState(patch, { preserveTransition = false } = {}) {
     if (!patch || typeof patch !== 'object') return;
@@ -204,6 +206,37 @@ export function createCamera3D(initial = {}) {
     activeTransition = null;
     state.yaw_rad += dYaw_rad;
     state.pitch_rad = clampPitch(state.pitch_rad + dPitch_rad);
+  }
+
+  function look(dYaw_rad, dPitch_rad) {
+    activeTransition = null;
+    state.yaw_rad += dYaw_rad;
+    state.pitch_rad = clampPitch(state.pitch_rad + dPitch_rad);
+  }
+
+  function setFreePose({ originPos = null, yaw_rad = null, pitch_rad = null, distanceHint = null } = {}) {
+    activeTransition = null;
+    state.freeFlight = true;
+    if (Array.isArray(originPos) && originPos.length === 3) {
+      state.freeOriginPos = [Number(originPos[0]) || 0, Number(originPos[1]) || 0, Number(originPos[2]) || 0];
+    }
+    if (Number.isFinite(yaw_rad)) state.yaw_rad = yaw_rad;
+    if (Number.isFinite(pitch_rad)) state.pitch_rad = clampPitch(pitch_rad);
+    state.panRight = 0;
+    state.panUp = 0;
+    if (Number.isFinite(distanceHint) && distanceHint > 0) {
+      state.distance = clampDistance(distanceHint);
+    }
+    state.viewPreset = 'free-flight';
+    state.zoomLevel = 'custom';
+  }
+
+  function clearFreePose(patch = {}) {
+    state.freeFlight = false;
+    state.freeOriginPos = null;
+    if (patch && typeof patch === 'object') {
+      setState(patch);
+    }
   }
 
   function zoomByFactor(factor) {
@@ -274,6 +307,8 @@ export function createCamera3D(initial = {}) {
       maxDistance: 1200,
       panRight: 0,
       panUp: 0,
+      freeFlight: false,
+      freeOriginPos: null,
       scaleMode: state.scaleMode,
       focusId: state.focusId,
       viewPreset: presetId,
@@ -481,7 +516,7 @@ export function createCamera3D(initial = {}) {
     const uz = rx * fy - ry * fx;
 
     return {
-      eye: [cp * cy * state.distance, cp * sy * state.distance, sp * state.distance],
+      eye: state.freeFlight ? [0, 0, 0] : [cp * cy * state.distance, cp * sy * state.distance, sp * state.distance],
       right: [rx, ry, rz],
       up: [ux, uy, uz],
       forward: [fx, fy, fz],
@@ -497,10 +532,11 @@ export function createCamera3D(initial = {}) {
    */
   function mapBodyScenePos(worldPos_AU, focusPos_AU, bodyMeta = null, focusMeta = null) {
     if (state.scaleMode === 'physical' || state.scaleMode === 'enhanced' || state.scaleMode === 'local') {
+      const refPos = state.freeFlight && Array.isArray(state.freeOriginPos) ? state.freeOriginPos : focusPos_AU;
       return [
-        worldPos_AU[0] - focusPos_AU[0],
-        worldPos_AU[1] - focusPos_AU[1],
-        worldPos_AU[2] - focusPos_AU[2],
+        worldPos_AU[0] - refPos[0],
+        worldPos_AU[1] - refPos[1],
+        worldPos_AU[2] - refPos[2],
       ];
     }
     const mapHelio = (vec, meta) => {
@@ -521,7 +557,9 @@ export function createCamera3D(initial = {}) {
     };
 
     const pW = mapHelio(worldPos_AU, bodyMeta);
-    const pF = mapHelio(focusPos_AU, focusMeta);
+    const pF = state.freeFlight && Array.isArray(state.freeOriginPos)
+      ? state.freeOriginPos
+      : mapHelio(focusPos_AU, focusMeta);
     return [pW[0] - pF[0], pW[1] - pF[1], pW[2] - pF[2]];
   }
 
@@ -617,6 +655,9 @@ export function createCamera3D(initial = {}) {
     setSensitivity,
     setLimits,
     orbit,
+    look,
+    setFreePose,
+    clearFreePose,
     zoomByFactor,
     pan,
     applyPreset,
