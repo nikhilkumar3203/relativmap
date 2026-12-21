@@ -212,6 +212,7 @@ export function createExplorationNavigation({
     status = 'idle';
     targetId = null;
     targetName = '';
+    prevTargetScene = null;
     lastSpeedAU_s = 0;
     lastSceneSpeed = 0;
     eta_s = 0;
@@ -347,6 +348,7 @@ export function createExplorationNavigation({
     ];
     const nextWorldAU = unmapSceneToHelio(nextScenePos, activeScale);
     const actualAU_step = Math.hypot(nextWorldAU[0] - camWorldAU[0], nextWorldAU[1] - camWorldAU[1], nextWorldAU[2] - camWorldAU[2]);
+    currentDistAU = Math.hypot(tWorldAU[0] - nextWorldAU[0], tWorldAU[1] - nextWorldAU[1], tWorldAU[2] - nextWorldAU[2]);
 
     camera.setFreePose({
       originPos: nextScenePos,

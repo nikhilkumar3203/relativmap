@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '5.2.2';
+export const MANUAL_VERSION = '5.3.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -720,11 +720,23 @@ export const MANUAL_CHAPTERS = Object.freeze([
         items: [
           {
             term: 'Natural Bodies vs. Artificial Spacecraft',
-            detail: 'Inspect 8 planets, 8 moons (including Galilean Laplace 1:2:4 resonance & retrograde Triton), 5 dwarfs, 6 asteroids/NEAs, 4 comets/interstellar objects (Halley, 67P, NEOWISE, 1I/′Oumuamua), plus tagged diamond spacecraft icons (ISS/HST via Vallado SGP4, JWST L2 approx, Voyager 1).',
+            detail: 'Inspect 8 planets, 12 moons (Earth Moon, Mars Phobos/Deimos, Galilean Laplace 1:2:4 moons, Saturn Enceladus/Rhea/Titan/Iapetus, & retrograde Triton), 5 dwarfs, 6 asteroids/NEAs, 4 comets/interstellar objects (Halley, 67P, NEOWISE, 1I/′Oumuamua), plus tagged diamond spacecraft icons (ISS/HST via Vallado SGP4, JWST L2 approx, Voyager 1).',
+          },
+          {
+            term: 'Free-Flight Camera, Mobile Virtual Joystick & Desktop Controls',
+            detail: 'Switch cleanly among Orbit, Follow, Focus, and Free Flight from the Quick Bar or Exploration Control strip with zero position or orientation jump. In Free Flight, planets continue moving around a stationary camera (and the camera moves freely while simulation time is paused). Mobile: use the bottom-left MOVE virtual joystick, Up/Dn/Stop buttons, and drag open sky to look (pinch moves forward/back). Desktop: WASD move, E/Q (or R/F) up/down, Arrows look, Shift boost, Space stop, X toggle Free Flight. Camera speed is a visual navigation aid — never spacecraft propulsion physics.',
+          },
+          {
+            term: 'Continuous Interplanetary Travel & Navigation HUD',
+            detail: 'Select any destination in the Exploration Travel dropdown, Context Menu (Travel To), Moon Explorer, or Telemetry bar to fly continuously through 3D space with dynamic moving-target tracking, smooth approach deceleration, and category-adapted stand-off framing. Pause, Resume, Cancel, Retarget mid-flight, adjust cruise speed, or Return Prev view anytime. The compact HUD shows true physical distance (AU/km even in Log/Schematic modes), bearing, progress, and a clearly labeled visual navigation ETA estimate (not spacecraft flight time).',
+          },
+          {
+            term: 'Planetary Moon System Explorer (Earth, Mars, Jupiter, Saturn & Neptune)',
+            detail: 'Open the Planetary Moon System Explorer directly below Exploration Controls to browse bundled natural satellites (Earth: Moon; Mars: Phobos & Deimos via JPL SSD MAR099; Jupiter: Io/Europa/Ganymede/Callisto; Saturn: Enceladus/Rhea/Titan/Iapetus via JPL SSD SAT441; Neptune: Triton). Tap Enter [Planet] to frame the local moon system, inspect relative radius, orbital distance, period, inclination, eccentricity, and texture provenance (WebP vs Procedural), launch continuous moon-to-moon travel, isolate inclined orbits, or jump back with Return to [Parent]. Planets without bundled moons show an honest notice without fabricating missing data.',
           },
           {
             term: '7-Section Scientific Object Information Centre (Object Info ⓘ)',
-            detail: 'Tap Object Info ⓘ in Telemetry — or pick Information / Mission Info / Orbital Elements from the long-press menu — to inspect 7 structured panels for any of the 36 bodies: (1) Overview & Parent/Moon Hierarchy, (2) Physical & Rotational Properties (explicitly flagging unmeasured quantities rather than guessing), (3) Conic Orbit & Live Energetics, (4) Interior Shells / Atmosphere / Rings / Spacecraft Subsystems, (5) Light-Time, Solar Flux & Orbital Clocks with Transit/Gravity bridges, (6) Discovery History & Ephemeris Limits, and (7) Offline SVG Interior & Orbital Schematics.',
+            detail: 'Tap Object Info ⓘ in Telemetry — or pick Information / Mission Info / Orbital Elements from the long-press menu — to inspect 7 structured panels for any of the 40 bodies: (1) Overview & Parent/Moon Hierarchy, (2) Physical & Rotational Properties (explicitly flagging unmeasured quantities rather than guessing), (3) Conic Orbit & Live Energetics, (4) Interior Shells / Atmosphere / Rings / Spacecraft Subsystems, (5) Light-Time, Solar Flux & Orbital Clocks with Transit/Gravity bridges, (6) Discovery History & Ephemeris Limits, and (7) Offline SVG Interior & Orbital Schematics.',
           },
           {
             term: 'Cross-Category Object Comparison Lab (Compare ⇄)',
@@ -732,7 +744,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Instant Search, Category/Favourites Filters, Hierarchy Bar & Sub-Pixel Reticles',
-            detail: 'Filter all 36 bodies live by category (Planets, Moons, Dwarfs, Asteroids, Comets, Spacecraft, ★ Favourites) or type a name, parent planet, spectral class, or mission keyword (e.g. "Saturn", "67P", "L2") into Search — tapping a result focuses it in 3D immediately. Use the Parent ↔ Satellite Hierarchy strip above Inspect Object to step cleanly between planets and moons, pin objects with ☆ Fav (automatically backed up inside Verify → Full Workspace Backup JSON), and spot distant sub-pixel bodies cleanly via calibrated crosshair/star reticles.',
+            detail: 'Filter all 40 bodies live by category (Planets, Moons, Dwarfs, Asteroids, Comets, Spacecraft, ★ Favourites) or type a name, parent planet, spectral class, or mission keyword (e.g. "Saturn", "Phobos", "67P", "L2") into Search — tapping a result focuses it in 3D immediately. Use the Parent ↔ Satellite Hierarchy strip above Inspect Object to step cleanly between planets and moons, pin objects with ☆ Fav (automatically backed up inside Verify → Full Workspace Backup JSON), and spot distant sub-pixel bodies cleanly via calibrated crosshair/star reticles.',
           },
           {
             term: 'Guided Cosmic Tours, Distance Calculator & What-If Sandbox Labs',
@@ -753,7 +765,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
         items: [
           {
             term: 'Ephemeris vs. Symplectic N-Body vs. Experimental Sandbox',
-            detail: 'Switch cleanly between 36-body analytical Ephemeris, live gravitational Symplectic N-Body simulation (run authoritatively inside workers/timeflow-worker.js with full constant parity and live simMirror state synchronization so main-thread fallback resumes seamlessly on error), and Hypothetical Sandbox perturbations (where static catalog Kepler ellipses are suppressed).',
+            detail: 'Switch cleanly between 40-body analytical Ephemeris, live gravitational Symplectic N-Body simulation (run authoritatively inside workers/timeflow-worker.js with full constant parity and live simMirror state synchronization so main-thread fallback resumes seamlessly on error), and Hypothetical Sandbox perturbations (where static catalog Kepler ellipses are suppressed).',
           },
           {
             term: 'Yoshida-4, Velocity Verlet, Adaptive RK45 & Classical RK4 Contrast',

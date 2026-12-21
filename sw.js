@@ -3,7 +3,7 @@
  * Bump CACHE_VERSION whenever static files change so clients update cleanly.
  */
 
-const CACHE_VERSION = 'relativmap-v5.2.2-release';
+const CACHE_VERSION = 'relativmap-v5.3.0-release';
 
 const PRECACHE_ASSETS = [
   './',
@@ -98,6 +98,8 @@ const PRECACHE_ASSETS = [
   './render/texture-manager.js',
   './render/timeflow-webgl.js',
   './render/timeflow-canvas.js',
+  './render/exploration-camera.js',
+  './render/exploration-navigation.js',
   './render/card-exporter.js',
   './ui/badges.js',
   './ui/export-helper.js',
@@ -113,6 +115,9 @@ const PRECACHE_ASSETS = [
   './ui/timeflow-compare-dialog.js',
   './ui/timeflow-explorer.js',
   './ui/timeflow-discovery-dialog.js',
+  './ui/exploration-controls.js',
+  './ui/exploration-hud.js',
+  './ui/moon-system-explorer.js',
   './ui/timeflow-view.js',
   './ui/verify-view.js',
   './ui/manual-content.js',

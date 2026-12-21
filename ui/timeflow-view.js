@@ -1617,7 +1617,7 @@ export function mountTimeflowView(
       switchSimMode('ephemeris');
       clock.setSpeed(1, { autoPlay: true });
       syncToNow({ resetNBody: true, reason: 'restore-from-whatif' });
-      toast('Restored real 36-body Solar System Ephemeris');
+      toast('Restored real 40-body Solar System Ephemeris');
     },
   });
   const textureManager = createTextureManager({

@@ -546,12 +546,14 @@ test('v5.2.2 Bugfix 3: Camera presets/scale/hierarchy/packs, BCE date inputs, Pa
     }
   });
 
-  // 5) Version parity across v5.2.2 release files
+  // 5) Forward-compatible version parity across v5.2.2+ release files
   const pkg = JSON.parse(readFileSync(join(ROOT_DIR, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '5.2.2');
-  assert.equal(MANUAL_VERSION, '5.2.2');
-  assert.ok(readFileSync(join(ROOT_DIR, 'sw.js'), 'utf8').includes('relativmap-v5.2.2-release'));
-  assert.ok(readFileSync(join(ROOT_DIR, 'index.html'), 'utf8').includes('v5.2.2'));
-  assert.ok(readFileSync(join(ROOT_DIR, 'README.md'), 'utf8').includes('v5.2.2'));
-  assert.ok(readFileSync(join(ROOT_DIR, 'RELEASE.md'), 'utf8').includes('v5.2.2'));
+  const [maj, min, pat] = pkg.version.split('.').map(Number);
+  assert.ok(maj * 10000 + min * 100 + pat >= 50202, `Expected >= 5.2.2, got ${pkg.version}`);
+  assert.equal(MANUAL_VERSION, pkg.version);
+  assert.ok(readFileSync(join(ROOT_DIR, 'sw.js'), 'utf8').includes(`relativmap-v${pkg.version}-release`));
+  assert.ok(readFileSync(join(ROOT_DIR, 'index.html'), 'utf8').includes(`v${pkg.version}`));
+  assert.ok(readFileSync(join(ROOT_DIR, 'README.md'), 'utf8').includes(`v${pkg.version}`));
+  const relText = readFileSync(join(ROOT_DIR, 'RELEASE.md'), 'utf8');
+  assert.ok(relText.includes('v5.2.2') && relText.includes(`v${pkg.version}`));
 });
