@@ -11,6 +11,7 @@
 import { createObservatoryRenderer } from '../render/observatory-canvas.js';
 import { exportVerticalCardPng } from '../render/card-exporter.js';
 import { escapeHtml } from './badges.js';
+import { buildGravityIntentFromObservatory } from '../core/gravity-handoff.js';
 
 export function mountObservatoryView(container, { engine, inspector, toast, runsStore, exportDialog }) {
   const stars = engine.astrophysics.stars;
@@ -1415,10 +1416,13 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       const nsMatch = engine.cosmicBodies.bodies.find((b) => b.id.includes('neutron'));
       if (nsMatch) targetBodyId = nsMatch.id;
     }
+    const extPayload = extSpinOverride !== null ? { ...ext, spinChi: extSpinOverride } : ext;
+    const gravityIntent = buildGravityIntentFromObservatory(extPayload, engine.constants);
     engine.bus.publish({
       activeWorkspace: 'gravity',
       bodyId: targetBodyId,
       mass_kg: ext.mass_solar * engine.constants.M_sun.value,
+      gravityIntent,
     });
   });
 

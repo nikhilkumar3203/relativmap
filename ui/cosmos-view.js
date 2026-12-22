@@ -10,6 +10,7 @@
 import { createCosmosRenderer } from '../render/cosmos-canvas.js';
 import { exportVerticalCardPng } from '../render/card-exporter.js';
 import { escapeHtml } from './badges.js';
+import { buildGravityIntentFromCosmos } from '../core/gravity-handoff.js';
 
 const Z_SLIDER_MAX = 20;
 
@@ -457,7 +458,15 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
           title: 'Gravity Bridge · Hogg (1999) FLRW Lensing',
           summary: `A 10¹² M☉ galaxy at z=${zLens.toFixed(2)} lensing a z=${zSourceLens.toFixed(2)} source yields D_LS = ${lensBridge.value.dLS_Mpc.toFixed(1)} Mpc (vs naive D_S−D_L = ${(lensBridge.value.dSource_Mpc - lensBridge.value.dLens_Mpc).toFixed(1)} Mpc) and Einstein ring θ_E = ${lensBridge.value.thetaE_arcsec.toFixed(3)}".`,
           btnLabel: 'Open Lensing Lab in Gravity →',
-          onClick: () => engine.bus.publish({ activeWorkspace: 'gravity' }),
+          onClick: () => engine.bus.publish({
+            activeWorkspace: 'gravity',
+            gravityIntent: buildGravityIntentFromCosmos({
+              zLens,
+              zSource: zSourceLens,
+              lensSolarMass: 1e12,
+              modelId: snap.cosmoModelId || 'planck-2018',
+            }),
+          }),
         },
         {
           title: 'Transit Bridge · 1g Ships vs. Event Horizon',

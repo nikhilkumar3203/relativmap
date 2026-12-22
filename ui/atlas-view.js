@@ -9,6 +9,7 @@ import { decodeWorldCountries } from '../render/projections.js';
 import { createGlobeRenderer } from '../render/globe-canvas.js';
 import { exportVerticalCardPng } from '../render/card-exporter.js';
 import { escapeHtml } from './badges.js';
+import { buildGravityIntentFromAtlas } from '../core/gravity-handoff.js';
 
 export function mountAtlasView(container, { engine, countriesTopo, inspector, toast, onGazetteerChange, exportDialog }) {
   const countriesGeo = decodeWorldCountries(countriesTopo);
@@ -844,7 +845,18 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
     engine.bus.publish({ activeWorkspace: 'velocity', representationMode: 'MEASUREMENT' });
   });
   container.querySelector('#atlas-send-gravity').addEventListener('click', () => {
-    engine.bus.publish({ activeWorkspace: 'gravity' });
+    const snap = engine.bus.getSnapshot();
+    const a = engine.gazetteer.getById(snap.originId);
+    const b = engine.gazetteer.getById(snap.destId);
+    engine.bus.publish({
+      activeWorkspace: 'gravity',
+      gravityIntent: buildGravityIntentFromAtlas({
+        altA_m: snap.altA_m ?? a?.elevation_m ?? 0,
+        altB_m: snap.altB_m ?? b?.elevation_m ?? 0,
+        labelA: a?.name ?? 'Origin A',
+        labelB: b?.name ?? snap.destLabel ?? 'Destination B',
+      }),
+    });
   });
   container.querySelector('#atlas-swap-btn').addEventListener('click', () => {
     const snap = engine.bus.getSnapshot();

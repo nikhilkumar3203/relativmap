@@ -20,6 +20,7 @@ import { createExplorationNavigation } from '../render/exploration-navigation.js
 import { createExplorationControls } from './exploration-controls.js';
 import { createExplorationHud } from './exploration-hud.js';
 import { createMoonSystemExplorer } from './moon-system-explorer.js';
+import { buildGravityIntentFromTimeflow } from '../core/gravity-handoff.js';
 
 const SESSION_STORAGE_KEY = 'relativmap.timeflow.session.v1';
 const GFX_STORAGE_KEY = 'relativmap.timeflow.gfx.v1';
@@ -3726,14 +3727,23 @@ export function mountTimeflowView(
     const sel = getBodyMetaSafe(selectedId, mainRes.value);
     const parentBody = sel?.parentId ? getBodyMetaSafe(sel.parentId, mainRes.value) : null;
     const st = mainRes.value.bodies[selectedId];
-    if (selectedId === 'sun' || selectedId === 'earth' || sel?.parentId === 'sun') {
-      engine.bus.publish({ bodyId: 'sun', activeWorkspace: 'gravity' });
-    } else if (parentBody?.id === 'earth' && st?.rRel_m) {
-      engine.bus.publish({ bodyId: 'earth', radius_m: Math.hypot(...st.rRel_m), activeWorkspace: 'gravity' });
-    } else {
-      engine.bus.publish({ activeWorkspace: 'gravity' });
-    }
-    toast(`Linked ${sel?.name ?? selectedId} orbital environment in Gravity`);
+    const orbR = parentBody && st?.rRel_m ? Math.hypot(...st.rRel_m) : null;
+    const gravityIntent = buildGravityIntentFromTimeflow({
+      bodyMeta: sel ?? { id: selectedId, name: selectedId },
+      parentMeta: parentBody,
+      orbitalRadius_m: orbR,
+    });
+    const legacyPatch = selectedId === 'sun'
+      ? { bodyId: 'sun' }
+      : parentBody?.id === 'earth' && orbR !== null
+        ? { bodyId: 'earth', radius_m: orbR }
+        : { bodyId: selectedId };
+    engine.bus.publish({
+      ...legacyPatch,
+      gravityIntent,
+      activeWorkspace: 'gravity',
+    });
+    toast(`Linked ${sel?.name ?? selectedId} in Gravity${parentBody ? ` (parent: ${parentBody.name})` : ''}`);
   });
 
   container.querySelector('#tf-obs-btn').addEventListener('click', () => {
