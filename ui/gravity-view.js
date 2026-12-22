@@ -127,10 +127,17 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   const orbitsPanel = container.querySelector('#g-panel-orbits');
   const orbitsControls = container.querySelector('#g-orbits-controls');
 
-  const flammRenderer = createSpacetimeRenderer(container.querySelector('#spacetime-canvas'));
+  const flammRenderer = createSpacetimeRenderer(container.querySelector('#spacetime-canvas'), {
+    onRadiusDrag(rRatio) {
+      radiusSliderVal = Math.max(0, Math.min(1000, Math.round((Math.log(Math.max(1.01, Math.min(100, rRatio)) / 1.01) / Math.log(100 / 1.01)) * 1000)));
+      stSlider.value = String(radiusSliderVal);
+      renderSpacetime();
+    },
+  });
   const hkRenderer = createSpacetimeRenderer(container.querySelector('#hk-canvas'));
   let lensSrcX = 0.45;
   let lensSrcY = 0.0;
+  let lensMassMult = 1.0;
   let lensAstroId = 'galaxy-macrolens';
   const ASTRO_LENSES = [
     { id: 'galaxy-macrolens', name: 'Galaxy Lens (1e12 Msun @ 1/2 Gpc)', solarMass: 1e12, dL_pc: 1e9, dS_pc: 2e9 },
@@ -140,6 +147,15 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   ];
   let showEclipseGR = true;
   let showEclipseNewton = true;
+  let eclipseProbeB = 1.15;
+  let eclipseProbeAngle = 0.35;
+  let eclipseExag = 600;
+  let eclipseDragLocked = false;
+  let stDragLocked = false;
+  let hkProgressFrac = 1.0;
+  let cachedHkLegsKey = '';
+  let cachedHkLegsReport = null;
+  let hkMultiLegEvalCount = 0;
   let orbitEll = 3.8;
   let orbitEcc = 0.3;
   let gwPresetId = 'gw150914';
@@ -157,7 +173,14 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       renderLensing();
     },
   });
-  const eclipseRenderer = createOpticsRenderer(container.querySelector('#eclipse-canvas'), engine.lensing);
+  const eclipseRenderer = createOpticsRenderer(container.querySelector('#eclipse-canvas'), engine.lensing, {
+    onEclipseDrag(b, angle) {
+      eclipseProbeB = b;
+      eclipseProbeAngle = angle;
+      geclBSlider.value = String(Math.round(eclipseProbeB * 100));
+      renderEclipse();
+    },
+  });
   const orbitsRenderer = createOpticsRenderer(container.querySelector('#orbits-canvas'), engine.lensing);
 
   let activeSub = 'ladder';
@@ -753,9 +776,13 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         <span id="st-flamm-badge"></span>
       </div>
       <ul class="guide-points">
-        <li><strong>Flamm Slice vs Scale-Shadow:</strong> switch views to compare curved spatial rulers against the <span class="mono">2.6 r_s</span> EHT shadow disk scaled beside real objects.</li>
+        <li><strong>Flamm Slice vs Scale-Shadow:</strong> switch views to compare curved spatial rulers against the <span class="mono">2.6 r_s</span> EHT shadow disk scaled beside real objects. Drag the teal probe handle (or use the slider below).</li>
         <li><strong>Kerr Spin (&chi;) &amp; Horizon Tides:</strong> spin a black hole up toward <span class="mono">0.998</span> (Gargantua-class) to watch outer horizon <span class="mono">r_+</span> &amp; prograde ISCO pull tightly inward; inspect 2 m tidal spaghettification stretch!</li>
       </ul>
+      <div class="drag-lock-row">
+        <button type="button" class="pill-btn" id="st-drag-lock" aria-pressed="false">Lock Canvas Drag</button>
+        <button type="button" class="btn btn-sm" id="st-swirl-btn" style="display:none;">&#9654; Animate Swirl</button>
+      </div>
       <div class="pill-row" style="margin-bottom:8px;">
         <button type="button" class="pill-btn active active-gr" id="st-mode-flamm">Flamm Spatial Slice</button>
         <button type="button" class="pill-btn" id="st-mode-shadow">Scale-Shadow Overlay</button>
@@ -780,6 +807,16 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         <button type="button" class="pill-btn" data-chi="0.998">Gargantua 0.998</button>
       </div>
       <div class="metric-grid" id="st-metrics" style="margin-top:10px;"></div>
+      <div class="tidal-meter">
+        <div class="tidal-meter-meta">
+          <span>2 m Astronaut Radial Tide vs 10 g Threshold</span>
+          <span class="mono" id="st-tidal-lbl"></span>
+        </div>
+        <div class="tidal-meter-track">
+          <div class="tidal-meter-fill" id="st-tidal-fill"></div>
+          <div class="tidal-meter-thresh" style="left:47.6%;" title="10 g spaghettification cutoff"></div>
+        </div>
+      </div>
       <div class="callout gr" id="st-callout" style="margin-top:10px;"></div>
     </div>
   `;
@@ -809,7 +846,27 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   const stCustomLbl = spacetimeControls.querySelector('#st-custom-mass-lbl');
   const stModeFlammBtn = spacetimeControls.querySelector('#st-mode-flamm');
   const stModeShadowBtn = spacetimeControls.querySelector('#st-mode-shadow');
-  stModeFlammBtn.addEventListener('click', () => { spacetimeVisualMode = 'flamm'; renderSpacetime(); });
+  const stDragLockBtn = spacetimeControls.querySelector('#st-drag-lock');
+  const stSwirlBtn = spacetimeControls.querySelector('#st-swirl-btn');
+  const spacetimeStageEl = container.querySelector('#spacetime-canvas').parentElement;
+  stDragLockBtn.addEventListener('click', () => {
+    stDragLocked = !stDragLocked;
+    flammRenderer.setDragLocked(stDragLocked);
+    spacetimeStageEl?.classList.toggle('drag-locked', stDragLocked);
+    stDragLockBtn.className = `pill-btn ${stDragLocked ? 'active active-sr' : ''}`;
+    stDragLockBtn.setAttribute('aria-pressed', String(stDragLocked));
+    stDragLockBtn.textContent = stDragLocked ? 'Canvas Drag Locked' : 'Lock Canvas Drag';
+  });
+  stSwirlBtn.addEventListener('click', () => {
+    if (flammRenderer.isSwirlAnimating()) {
+      flammRenderer.stopSwirlAnim();
+      stSwirlBtn.innerHTML = '&#9654; Animate Swirl';
+    } else {
+      const started = flammRenderer.startSwirlAnim();
+      stSwirlBtn.textContent = started ? 'Pause Swirl' : 'Step Swirl';
+    }
+  });
+  stModeFlammBtn.addEventListener('click', () => { spacetimeVisualMode = 'flamm'; stSwirlBtn.innerHTML = '&#9654; Animate Swirl'; renderSpacetime(); });
   stModeShadowBtn.addEventListener('click', () => { spacetimeVisualMode = 'shadow'; renderSpacetime(); });
   stCustomSlider.addEventListener('input', () => {
     customBhMassSolar = Math.pow(10, Number(stCustomSlider.value) / 100);
@@ -883,6 +940,12 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     stModeFlammBtn.className = `pill-btn ${spacetimeVisualMode === 'flamm' ? 'active active-gr' : ''}`;
     stModeShadowBtn.className = `pill-btn ${spacetimeVisualMode === 'shadow' ? 'active active-warn' : ''}`;
 
+    stSwirlBtn.style.display = spacetimeVisualMode === 'shadow' && spinChi > 0.01 ? 'inline-flex' : 'none';
+    if (spacetimeVisualMode !== 'shadow' || spinChi <= 0.01) {
+      flammRenderer.stopSwirlAnim();
+      stSwirlBtn.innerHTML = '&#9654; Animate Swirl';
+    }
+
     if (spacetimeVisualMode === 'shadow') {
       flammRenderer.setShadowOverlay({
         bodyId: body.id,
@@ -892,14 +955,22 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         shadowLabel: engine.units.formatDistance(shadowRes.value, dOpts),
         refLabel: scaleRef.refLabel,
         refRatio: scaleRef.refRatio,
+        surfaceRatio,
         spinChi,
         rPlusOverRs: kerrRes.value.rPlusFactor / 2,
         progradeIscoOverRs: kerrRes.value.progradeIscoFactor / 2,
         progradePhotonOverRs: kerrRes.value.progradePhotonFactor / 2,
       });
     } else {
-      flammRenderer.setFlamm({ bodyName: body.name, rRatio, dtauOverDt: clockRes.value.dtauOverDt, surfaceRatio });
+      flammRenderer.setFlamm({ bodyName: body.name, rRatio, dtauOverDt: clockRes.value.dtauOverDt, surfaceRatio, spinChi });
     }
+    const logTide = Math.max(-9, Math.min(12, Math.log10(Math.max(1e-9, tideRes.value.accelDiff_g))));
+    const tidePct = ((logTide + 9) / 21) * 100;
+    const tideFill = spacetimeControls.querySelector('#st-tidal-fill');
+    tideFill.style.width = `${tidePct.toFixed(1)}%`;
+    tideFill.style.background = tideRes.value.accelDiff_g >= 10 ? 'var(--color-warn)' : 'var(--color-exact)';
+    spacetimeControls.querySelector('#st-tidal-lbl').textContent =
+      `${tideRes.value.accelDiff_g >= 1e3 || tideRes.value.accelDiff_g < 1e-3 ? tideRes.value.accelDiff_g.toExponential(2) : tideRes.value.accelDiff_g.toFixed(2)} g ${tideRes.value.accelDiff_g >= 10 ? '(> 10 g!)' : '(below 10 g)'}`;
     stBodyPills.querySelectorAll('button').forEach((btn) => {
       btn.className = `pill-btn ${btn.dataset.bid === body.id ? 'active active-gr' : ''}`;
     });
@@ -986,9 +1057,15 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         <span id="hk-badge"></span>
       </div>
       <ul class="guide-points">
+        <li><strong>Route playback &amp; N-Pole inset:</strong> drag the scrub slider or tap <strong>Play Lap</strong> to watch your aircraft circle the latitude ring (<span class="mono">cos(&phi;)</span>) against Earth&rsquo;s spin arrow <span class="mono">&omega;<sub>E</sub></span> as GR/SR nanoseconds accumulate.</li>
         <li><strong>East vs West vs Polar:</strong> Eastward flies with Earth spin (net negative!); Westward flies against spin (+ gain); <strong>Polar</strong> cancels spin cross-term cleanly at the exact midpoint.</li>
         <li><strong>Flight Latitude (&phi;):</strong> moving off the Equator shrinks spin speed by <span class="mono">cos(&phi;)</span> and track circumference — tap <strong>1971 Mid-Lat (38&deg;N)</strong> to match real commercial airliners!</li>
       </ul>
+      <div class="clock-controls" style="margin-bottom:8px;">
+        <button type="button" class="btn btn-sm btn-primary" id="hk-play-btn">&#9654; Play Lap</button>
+        <input id="hk-scrub" type="range" min="0" max="1000" value="1000" aria-label="Route progress scrub" style="flex:1;min-width:110px;" />
+        <span class="mono" id="hk-scrub-readout" style="font-size:10.5px;color:var(--text-secondary);">100%</span>
+      </div>
       <div class="pill-row">
         <button type="button" class="pill-btn" id="hk-east">Eastward (+ spin)</button>
         <button type="button" class="pill-btn" id="hk-polar">Polar Meridian (90&deg;)</button>
@@ -1061,9 +1138,36 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   const hkAlt = hkControls.querySelector('#hk-alt');
   const hkSpd = hkControls.querySelector('#hk-spd');
   const hkLat = hkControls.querySelector('#hk-lat');
+  const hkScrub = hkControls.querySelector('#hk-scrub');
+  const hkPlayBtn = hkControls.querySelector('#hk-play-btn');
+  const hkScrubReadout = hkControls.querySelector('#hk-scrub-readout');
   const hkModeBtn = hkControls.querySelector('#hk-mode-toggle');
   const hkLegsListEl = hkControls.querySelector('#hk-legs-list');
   const hkAddLegForm = hkControls.querySelector('#hk-add-leg-form');
+  hkScrub.addEventListener('input', () => {
+    hkRenderer.stopHkAnim();
+    hkPlayBtn.innerHTML = '&#9654; Play Lap';
+    hkProgressFrac = Number(hkScrub.value) / 1000;
+    renderHk();
+  });
+  hkPlayBtn.addEventListener('click', () => {
+    if (hkRenderer.isHkAnimating()) {
+      hkRenderer.stopHkAnim();
+      hkPlayBtn.innerHTML = '&#9654; Play Lap';
+      return;
+    }
+    const started = hkRenderer.startHkAnim(4500, {
+      onProgress(p) {
+        hkProgressFrac = p;
+        hkScrub.value = String(Math.round(p * 1000));
+        updateHkScrubReadout();
+      },
+      onDone() {
+        hkPlayBtn.innerHTML = '&#9654; Play Lap';
+      },
+    });
+    hkPlayBtn.textContent = started ? 'Pause Lap' : 'Lap Shown';
+  });
   hkControls.querySelector('#hk-east').addEventListener('click', () => { hkMode = 'single'; hkDirection = 'east'; renderHk(); });
   hkControls.querySelector('#hk-polar').addEventListener('click', () => { hkMode = 'single'; hkDirection = 'polar'; renderHk(); });
   hkControls.querySelector('#hk-west').addEventListener('click', () => { hkMode = 'single'; hkDirection = 'west'; renderHk(); });
@@ -1175,11 +1279,38 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     };
   }
 
+  let lastHkSummary = { lapTime_s: 0, grNs: 0, srNs: 0, netNs: 0, legPoints: null };
+  function updateHkScrubReadout() {
+    const f = Math.max(0, Math.min(1, hkProgressFrac));
+    let netNow = lastHkSummary.netNs * f;
+    if (lastHkSummary.legPoints && lastHkSummary.legPoints.length > 0) {
+      let prevF = 0;
+      let prevN = 0;
+      for (const p of lastHkSummary.legPoints) {
+        if (f <= p.frac) {
+          netNow = prevN + ((f - prevF) / Math.max(1e-9, p.frac - prevF)) * (p.netCum - prevN);
+          break;
+        }
+        prevF = p.frac;
+        prevN = p.netCum;
+      }
+    }
+    hkScrubReadout.textContent = `${Math.round(f * 100)}% (${((lastHkSummary.lapTime_s / 3600) * f).toFixed(1)}h · ${netNow >= 0 ? '+' : ''}${netNow.toFixed(1)} ns)`;
+  }
+
+  function getCachedHkLegsReport() {
+    const key = JSON.stringify(hkLegs);
+    if (key !== cachedHkLegsKey || !cachedHkLegsReport) {
+      hkMultiLegEvalCount += 1;
+      cachedHkLegsReport = engine.gr.hafeleKeatingMultiLeg(hkLegs).value.legs;
+      cachedHkLegsKey = key;
+    }
+    return cachedHkLegsReport;
+  }
+
   function renderHk() {
-    const { res, lapTime_s, grNs, srNs, netNs, legPoints } = computeHkResult();
-    const isMulti = hkMode === 'multileg' && hkLegs.length > 0;
-    const avgEast = isMulti && hkLegs.reduce((s, l) => s + Math.sin((l.heading_deg * Math.PI) / 180), 0);
-    const effDir = isMulti ? (avgEast > 0.1 ? 'east' : avgEast < -0.1 ? 'west' : 'polar') : hkDirection;
+    const { res, lapTime_s, grNs, srNs, netNs, legPoints, isMulti, effDir } = computeHkResult();
+    lastHkSummary = { lapTime_s, grNs, srNs, netNs, legPoints };
     const observedNs = effDir === 'east' ? -59 : effDir === 'west' ? 273 : null;
     const observedErrNs = effDir === 'east' ? 10 : effDir === 'west' ? 7 : null;
 
@@ -1187,7 +1318,11 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     hkModeBtn.className = `btn btn-sm ${isMulti ? 'btn-sr' : 'btn-primary'}`;
 
     hkLegsListEl.innerHTML = '';
-    const legReport = engine.gr.hafeleKeatingMultiLeg(hkLegs).value.legs;
+    const legReport = isMulti ? res.value.legs : (cachedHkLegsReport ?? getCachedHkLegsReport());
+    if (isMulti) {
+      cachedHkLegsKey = JSON.stringify(hkLegs);
+      cachedHkLegsReport = legReport;
+    }
     legReport.forEach((lg, idx) => {
       const row = document.createElement('div');
       row.className = 'bench-row';
@@ -1214,7 +1349,9 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       hkLegsListEl.appendChild(row);
     });
 
-    hkRenderer.setHafeleKeating({ direction: effDir, lapHours: lapTime_s / 3600, grNs, srNs, netNs, observedNs, observedErrNs, latitudeDeg: hkLatitude_deg, legPoints });
+    hkRenderer.setHafeleKeating({ direction: effDir, lapHours: lapTime_s / 3600, grNs, srNs, netNs, observedNs, observedErrNs, latitudeDeg: hkLatitude_deg, legPoints, progressFrac: hkProgressFrac });
+    hkScrub.value = String(Math.round(hkProgressFrac * 1000));
+    updateHkScrubReadout();
     hkControls.querySelector('#hk-east').className = `pill-btn ${!isMulti && hkDirection === 'east' ? 'active active-warn' : ''}`;
     hkControls.querySelector('#hk-polar').className = `pill-btn ${!isMulti && hkDirection === 'polar' ? 'active active-sr' : ''}`;
     hkControls.querySelector('#hk-west').className = `pill-btn ${!isMulti && hkDirection === 'west' ? 'active active-exact' : ''}`;
@@ -1335,6 +1472,10 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         <button type="button" class="pill-btn" id="glens-offset">Offset Double Image</button>
       </div>
       <div class="field" style="margin-top:8px;">
+        <label for="glens-mass">Lens Mass Multiplier: <span id="glens-mass-lbl" class="mono" style="color:var(--color-gr);">1.00&times; (&theta;<sub>E</sub> &prop; &radic;M)</span></label>
+        <input id="glens-mass" type="range" min="25" max="400" step="5" value="100" />
+      </div>
+      <div class="field" style="margin-top:8px;">
         <label for="glens-astro">Physical Lens System (&theta;<sub>E</sub> Scale)</label>
         <select id="glens-astro"></select>
       </div>
@@ -1346,8 +1487,14 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     </div>
   `;
   const glensAstroSel = lensingControls.querySelector('#glens-astro');
+  const glensMassSlider = lensingControls.querySelector('#glens-mass');
+  const glensMassLbl = lensingControls.querySelector('#glens-mass-lbl');
   glensAstroSel.innerHTML = ASTRO_LENSES.map((l) => `<option value="${l.id}">${l.name}</option>`).join('');
   glensAstroSel.value = lensAstroId;
+  glensMassSlider.addEventListener('input', () => {
+    lensMassMult = Number(glensMassSlider.value) / 100;
+    renderLensing();
+  });
   glensAstroSel.addEventListener('change', () => {
     lensAstroId = glensAstroSel.value;
     if (lensAstroId !== 'flrw-cosmos-lens') cosmosLensOverride = null;
@@ -1360,11 +1507,14 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   });
 
   function renderLensing() {
-    const betaNorm = Math.hypot(lensSrcX, lensSrcY);
-    const res = engine.lensing.pointMassImages(betaNorm, 1.0);
+    const thetaEVis = Math.sqrt(Math.max(0.05, lensMassMult));
+    const betaMag = Math.hypot(lensSrcX, lensSrcY);
+    const betaNorm = betaMag / thetaEVis;
+    const res = engine.lensing.pointMassImages(betaNorm, thetaEVis);
     const preset = ASTRO_LENSES.find((l) => l.id === lensAstroId) ?? ASTRO_LENSES[0];
     const snap = engine.bus.getSnapshot();
     const pc = engine.constants.pc.value;
+    glensMassLbl.textContent = `${lensMassMult.toFixed(2)}× (θE ×${thetaEVis.toFixed(2)})`;
     let einsteinRes;
     let ringSub;
     if (preset.flrw) {
@@ -1376,20 +1526,21 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         ? snap.cosmoCustomParams
         : (ov?.modelId || snap.cosmoModelId || 'planck-2018');
       einsteinRes = engine.cosmology.cosmologicalEinsteinLens(zL, zS, {
-        lensSolarMass: ov?.lensSolarMass ?? preset.solarMass,
+        lensSolarMass: (ov?.lensSolarMass ?? preset.solarMass) * lensMassMult,
         rawParams: cosSpec,
       });
       ringSub = `FLRW zL=${zL.toFixed(2)} -> zS=${zS.toFixed(2)} (D_LS=${einsteinRes.value.dLS_Mpc.toFixed(0)} Mpc)`;
     } else {
       einsteinRes = engine.lensing.einsteinRadiusArcsec({
-        gm_m3s2: preset.solarMass * engine.constants.GM_sun.value,
+        gm_m3s2: preset.solarMass * lensMassMult * engine.constants.GM_sun.value,
         dLens_m: preset.dL_pc * pc,
         dSource_m: preset.dS_pc * pc,
       });
       ringSub = preset.name.split(' (')[0];
     }
     const thArc = einsteinRes.value.thetaE_arcsec;
-    lensingRenderer.setLensing({ srcX: lensSrcX, srcY: lensSrcY, thetaE: 1.0 });
+    const thStr = thArc < 0.01 ? `${(thArc * 1000).toFixed(3)} mas` : `${thArc.toFixed(3)}"`;
+    lensingRenderer.setLensing({ srcX: lensSrcX, srcY: lensSrcY, thetaE: thetaEVis, physicalLabel: thStr });
     const badge = lensingControls.querySelector('#glens-badge');
     badge.innerHTML = '';
     badge.appendChild(inspector.makeBadgeButton(res, 'Point-Mass Thin-Lens Equation'));
@@ -1398,8 +1549,8 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     metrics.append(
       makeMetricCard('Source Offset (u)', `${betaNorm.toFixed(3)} θE`, res.value.isEinsteinRing ? 'Einstein Ring!' : 'Double image regime', res.value.isEinsteinRing ? 'exact' : 'sr', res),
       makeMetricCard('Total Mag. (μ)', res.value.totalMagnification >= 999 ? '≫100×*' : `${res.value.totalMagnification.toFixed(2)}×`, 'u -> 0 amplifies background flux', 'gr', res),
-      makeMetricCard('Physical Ring θE', thArc < 0.01 ? `${(thArc * 1000).toFixed(3)} mas` : `${thArc.toFixed(3)}"`, ringSub, 'gr', einsteinRes),
-      makeMetricCard('Image Split (θ±)', `+${res.value.thetaPlus.toFixed(2)} / ${res.value.thetaMinus.toFixed(2)} θE`, '|θ+·θ−| = θE² conserved', 'sr', res),
+      makeMetricCard('Physical Ring θE', thStr, ringSub, 'gr', einsteinRes),
+      makeMetricCard('Image Split (θ±)', `+${res.value.thetaPlus.toFixed(2)} / ${res.value.thetaMinus.toFixed(2)} θE₀`, '|θ+·θ−| = θE² conserved', 'sr', res),
     );
   }
 
@@ -1410,39 +1561,92 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         <span id="gecl-badge"></span>
       </div>
       <ul class="guide-points">
-        <li><strong>Toggle GR / Newton:</strong> compare Einstein&rsquo;s outward star shift (<span class="mono">1.7512&Prime;</span>) against half-size Newtonian deflection (<span class="mono">0.8756&Prime;</span>). Arrows are magnified <strong>600&times;</strong> so they&rsquo;re visible.</li>
+        <li><strong>Drag the amber probe star</strong> (or slide <span class="mono">b / R<sub>&odot;</sub></span>) to watch both predictions fall as <span class="mono">1/b</span> — GR stays exactly <strong>2&times; Newton</strong> everywhere outside the Sun.</li>
+        <li><strong>Magnification:</strong> tap <strong>1&times; True Scale</strong> to see why raw <span class="mono">1.7512&Prime;</span> is invisible (~1/550 of <span class="mono">R<sub>&odot;</sub></span>) without plate enlargement.</li>
       </ul>
+      <div class="drag-lock-row">
+        <button type="button" class="pill-btn" id="gecl-drag-lock" aria-pressed="false">Lock Canvas Drag</button>
+        <button type="button" class="pill-btn" id="gecl-b-limb">Grazing (1.05 R☉)</button>
+        <button type="button" class="pill-btn" id="gecl-b-2">2.00 R☉</button>
+      </div>
       <div class="pill-row">
-        <button type="button" class="pill-btn active active-exact" id="gecl-gr">Show GR (1.7512")</button>
-        <button type="button" class="pill-btn active active-sr" id="gecl-nw">Show Newton (0.8756")</button>
+        <button type="button" class="pill-btn active active-exact" id="gecl-gr">Show GR</button>
+        <button type="button" class="pill-btn active active-sr" id="gecl-nw">Show Newton</button>
+        <button type="button" class="pill-btn" id="gecl-exag-1">1&times; True Scale</button>
+        <button type="button" class="pill-btn active active-gr" id="gecl-exag-600">600&times; View</button>
+      </div>
+      <div class="field-grid" style="margin-top:10px;">
+        <div class="field">
+          <label for="gecl-b">Probe Limb Dist b: <span id="gecl-b-lbl" class="mono">1.15 R☉</span></label>
+          <input id="gecl-b" type="range" min="102" max="350" step="1" value="115" />
+        </div>
+        <div class="field">
+          <label for="gecl-exag">Magnification: <span id="gecl-exag-lbl" class="mono">600&times;</span></label>
+          <input id="gecl-exag" type="range" min="1" max="1000" step="1" value="600" />
+        </div>
       </div>
       <div class="metric-grid" id="gecl-metrics" style="margin-top:10px;"></div>
+      <div class="callout" style="margin-top:10px;">
+        <strong>1919 Historical Context &amp; Limitations:</strong> Dyson, Eddington &amp; Davidson measured <strong>1.98 &plusmn; 0.16&Prime;</strong> (Sobral 4&Prime; astrographic) and <strong>1.61 &plusmn; 0.40&Prime;</strong> (Pr&iacute;ncipe), excluding the 13&Prime; Sobral plate affected by thermal focus drift. Modern VLBI/Gaia radio &amp; optical astrometry confirms GR to <strong>&lt;0.01%</strong>. Surrounding stars above are illustrative, not exact 1919 Hyades plate positions.
+      </div>
     </div>
   `;
   const geclGrBtn = eclipseControls.querySelector('#gecl-gr');
   const geclNwBtn = eclipseControls.querySelector('#gecl-nw');
+  const geclBSlider = eclipseControls.querySelector('#gecl-b');
+  const geclExagSlider = eclipseControls.querySelector('#gecl-exag');
+  const geclDragLockBtn = eclipseControls.querySelector('#gecl-drag-lock');
+  const eclipseStageEl = container.querySelector('#eclipse-canvas').parentElement;
+  geclDragLockBtn.addEventListener('click', () => {
+    eclipseDragLocked = !eclipseDragLocked;
+    eclipseRenderer.setDragLocked(eclipseDragLocked);
+    eclipseStageEl?.classList.toggle('drag-locked', eclipseDragLocked);
+    geclDragLockBtn.className = `pill-btn ${eclipseDragLocked ? 'active active-sr' : ''}`;
+    geclDragLockBtn.setAttribute('aria-pressed', String(eclipseDragLocked));
+    geclDragLockBtn.textContent = eclipseDragLocked ? 'Canvas Drag Locked' : 'Lock Canvas Drag';
+  });
+  eclipseControls.querySelector('#gecl-b-limb').addEventListener('click', () => { eclipseProbeB = 1.05; geclBSlider.value = '105'; renderEclipse(); });
+  eclipseControls.querySelector('#gecl-b-2').addEventListener('click', () => { eclipseProbeB = 2.0; geclBSlider.value = '200'; renderEclipse(); });
+  eclipseControls.querySelector('#gecl-exag-1').addEventListener('click', () => { eclipseExag = 1; geclExagSlider.value = '1'; renderEclipse(); });
+  eclipseControls.querySelector('#gecl-exag-600').addEventListener('click', () => { eclipseExag = 600; geclExagSlider.value = '600'; renderEclipse(); });
+  geclBSlider.addEventListener('input', () => { eclipseProbeB = Number(geclBSlider.value) / 100; renderEclipse(); });
+  geclExagSlider.addEventListener('input', () => { eclipseExag = Number(geclExagSlider.value); renderEclipse(); });
   geclGrBtn.addEventListener('click', () => { showEclipseGR = !showEclipseGR; renderEclipse(); });
   geclNwBtn.addEventListener('click', () => { showEclipseNewton = !showEclipseNewton; renderEclipse(); });
 
   function renderEclipse() {
-    const defl = engine.gr.solarLightDeflection();
-    eclipseRenderer.setEclipse({ showGR: showEclipseGR, showNewton: showEclipseNewton, exag: 600 });
+    const rSun = engine.constants.R_sun.value;
+    const defl = engine.gr.solarLightDeflection(eclipseProbeB * rSun);
+    const limbDefl = engine.gr.solarLightDeflection();
+    eclipseRenderer.setEclipse({
+      showGR: showEclipseGR,
+      showNewton: showEclipseNewton,
+      exag: eclipseExag,
+      probeB: eclipseProbeB,
+      probeAngle: eclipseProbeAngle,
+      grArcsec: defl.value.deflection_arcsec,
+      newtonArcsec: defl.value.newtonian_arcsec,
+    });
     geclGrBtn.className = `pill-btn ${showEclipseGR ? 'active active-exact' : ''}`;
     geclNwBtn.className = `pill-btn ${showEclipseNewton ? 'active active-sr' : ''}`;
+    eclipseControls.querySelector('#gecl-exag-1').className = `pill-btn ${eclipseExag === 1 ? 'active active-warn' : ''}`;
+    eclipseControls.querySelector('#gecl-exag-600').className = `pill-btn ${eclipseExag === 600 ? 'active active-gr' : ''}`;
+    eclipseControls.querySelector('#gecl-b-lbl').textContent = `${eclipseProbeB.toFixed(2)} R☉`;
+    eclipseControls.querySelector('#gecl-exag-lbl').textContent = eclipseExag <= 10 ? `${eclipseExag}× (near true)` : `${eclipseExag}×`;
     const badge = eclipseControls.querySelector('#gecl-badge');
     badge.innerHTML = '';
     badge.appendChild(
       inspector.makeBadgeButton(
         engine.accuracy.createScienceResult({
-          value: 600,
+          value: eclipseExag,
           unit: 'x',
           tier: engine.accuracy.ACCURACY_TIERS.EDUCATIONAL_VISUAL,
           model: 'eddington-1919-plate-magnified',
-          validRange: 'Illustrative 600x radial displacement exaggeration',
-          approximationNote: 'True 1.7512" deflection is ~1/550 of the Sun radius and invisible without magnification.',
+          validRange: `Illustrative ${eclipseExag}x radial displacement exaggeration (true scale = 1x)`,
+          approximationNote: 'True 1.7512" limb deflection is ~1/550 of the Sun radius and invisible without magnification.',
           sourceRef: 'Dyson/Eddington/Davidson (1919); IAU 2015',
           representation: engine.accuracy.REPRESENTATIONS.OPTICAL,
-          exaggerationFactor: 600,
+          exaggerationFactor: Math.max(1, eclipseExag),
         }),
         'Eddington 1919 Magnified Plate',
       ),
@@ -1450,8 +1654,8 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     const metrics = eclipseControls.querySelector('#gecl-metrics');
     metrics.innerHTML = '';
     metrics.append(
-      makeMetricCard('GR Deflection', `${defl.value.deflection_arcsec.toFixed(4)}"`, '4GM / (c^2 R_sun)', 'exact', defl),
-      makeMetricCard('Newtonian Half', `${defl.value.newtonian_arcsec.toFixed(4)}"`, '2GM / (c^2 R_sun)', 'sr', defl),
+      makeMetricCard('GR @ Probe b', `${defl.value.deflection_arcsec.toFixed(4)}"`, `Limb (1.0 R☉): ${limbDefl.value.deflection_arcsec.toFixed(4)}"`, 'exact', defl),
+      makeMetricCard('Newton @ Probe b', `${defl.value.newtonian_arcsec.toFixed(4)}"`, `Limb: ${limbDefl.value.newtonian_arcsec.toFixed(4)}" (exact ½ GR)`, 'sr', defl),
     );
   }
 
@@ -1629,6 +1833,9 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         muonBeta,
         lensSrcX,
         lensSrcY,
+        lensMassMult,
+        eclipseProbeB,
+        eclipseExag,
         orbitEll,
         orbitEcc,
         getLadderExportData: () => {
@@ -1669,6 +1876,10 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     gorbAnimBtn.innerHTML = '&#9654; Animate';
     clocksRenderer.stop();
     setClockRunningUi(false);
+    flammRenderer.stopSwirlAnim();
+    stSwirlBtn.innerHTML = '&#9654; Animate Swirl';
+    hkRenderer.stopHkAnim();
+    hkPlayBtn.innerHTML = '&#9654; Play Lap';
   }
 
   function switchSub(name) {
@@ -1680,6 +1891,14 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     if (name !== 'ladder') {
       clocksRenderer.stop();
       setClockRunningUi(false);
+    }
+    if (name !== 'spacetime') {
+      flammRenderer.stopSwirlAnim();
+      stSwirlBtn.innerHTML = '&#9654; Animate Swirl';
+    }
+    if (name !== 'hk') {
+      hkRenderer.stopHkAnim();
+      hkPlayBtn.innerHTML = '&#9654; Play Lap';
     }
     container.querySelectorAll('[data-gsub]').forEach((b) => b.classList.toggle('active', b.dataset.gsub === name));
     ladderEl.style.display = name === 'ladder' ? 'flex' : 'none';
@@ -1835,6 +2054,11 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     stepClocks(dtRealS) {
       return clocksRenderer.step(dtRealS);
     },
+    getSwirlRunning: () => flammRenderer.isSwirlAnimating(),
+    getHkRunning: () => hkRenderer.isHkAnimating(),
+    getHkMultiLegEvalCount: () => hkMultiLegEvalCount,
+    getLensMassMult: () => lensMassMult,
+    getEclipseState: () => ({ probeB: eclipseProbeB, exag: eclipseExag }),
     destroy() {
       pauseAllAnimations();
       unsubscribeBus?.();

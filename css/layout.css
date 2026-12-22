@@ -1995,6 +1995,59 @@ dialog.manual-dialog::backdrop {
   touch-action: pan-y;
 }
 
+.canvas-stage.drag-locked,
+.canvas-stage.drag-locked canvas {
+  touch-action: none;
+}
+
+.drag-lock-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.tidal-meter {
+  margin-top: 8px;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: rgba(12, 17, 25, 0.72);
+}
+
+.tidal-meter-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  margin-bottom: 4px;
+}
+
+.tidal-meter-track {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+}
+
+.tidal-meter-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.14s ease;
+}
+
+.tidal-meter-thresh {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--color-warn);
+  opacity: 0.85;
+}
+
 .clock-stage {
   height: clamp(220px, 32dvh, 290px);
 }

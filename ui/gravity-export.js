@@ -25,6 +25,9 @@ export function buildGravityCardSpec({
   muonBeta,
   lensSrcX,
   lensSrcY,
+  lensMassMult = 1.0,
+  eclipseProbeB = 1.15,
+  eclipseExag = 600,
   orbitEll,
   orbitEcc,
   getLadderExportData,
@@ -120,17 +123,18 @@ export function buildGravityCardSpec({
   }
 
   if (activeSub === 'lensing') {
-    const u = Math.hypot(lensSrcX, lensSrcY);
-    const res = engine.lensing.pointMassImages(u, 1.0).value;
+    const thetaE = Math.sqrt(Math.max(0.05, lensMassMult));
+    const u = Math.hypot(lensSrcX, lensSrcY) / thetaE;
+    const res = engine.lensing.pointMassImages(u, thetaE).value;
     return {
       title: 'Gravitational Lensing & Einstein Rings',
-      subtitle: `Point-mass thin lens at normalized source offset u = ${u.toFixed(3)} theta_E`,
+      subtitle: `Point-mass thin lens (${lensMassMult.toFixed(2)}x mass) at offset u = ${u.toFixed(3)} theta_E`,
       tierLabel: 'WEAK-FIELD',
       tierColor: '#F59E0B',
       rows: [
         { label: 'Source Alignment (u)', value: `${u.toFixed(3)} theta_E`, color: '#38BDF8' },
-        { label: 'Primary Image (theta+)', value: `${res.thetaPlus.toFixed(3)} theta_E`, color: '#2DD4BF' },
-        { label: 'Secondary Image (theta-)', value: `${res.thetaMinus.toFixed(3)} theta_E`, color: '#F59E0B' },
+        { label: 'Primary Image (theta+)', value: `${res.thetaPlus.toFixed(3)} theta_E0`, color: '#2DD4BF' },
+        { label: 'Secondary Image (theta-)', value: `${res.thetaMinus.toFixed(3)} theta_E0`, color: '#F59E0B' },
         { label: 'Total Magnification', value: res.totalMagnification >= 999 ? '>>100x*' : `${res.totalMagnification.toFixed(2)}x`, color: '#E6EDF5' },
       ],
       footerNote: 'Aligning background source behind the mass (u -> 0) stretches images into a symmetric Einstein Ring.',
@@ -140,19 +144,20 @@ export function buildGravityCardSpec({
   }
 
   if (activeSub === 'eclipse') {
-    const defl = engine.gr.solarLightDeflection().value;
+    const rSun = engine.constants.R_sun.value;
+    const defl = engine.gr.solarLightDeflection(eclipseProbeB * rSun).value;
     return {
       title: 'Eddington 1919 Solar Eclipse Test',
-      subtitle: 'Einstein GR star deflection is double Newton’s weak-field prediction',
+      subtitle: `Probe star at b = ${eclipseProbeB.toFixed(2)} R_sun — GR is double Newton`,
       tierLabel: 'WEAK-FIELD',
       tierColor: '#F59E0B',
       rows: [
-        { label: 'GR Solar Limb Deflection', value: `${defl.deflection_arcsec.toFixed(4)}"`, color: '#2DD4BF' },
-        { label: 'Newtonian Half Prediction', value: `${defl.newtonian_arcsec.toFixed(4)}"`, color: '#38BDF8' },
+        { label: 'GR Deflection @ b', value: `${defl.deflection_arcsec.toFixed(4)}"`, color: '#2DD4BF' },
+        { label: 'Newtonian Half @ b', value: `${defl.newtonian_arcsec.toFixed(4)}"`, color: '#38BDF8' },
         { label: 'Ratio (GR / Newton)', value: '2.000x', color: '#F59E0B' },
-        { label: 'Formula @ Limb', value: '4GM / (c^2 * R_sun)', color: '#E6EDF5' },
+        { label: 'Vector Magnification', value: `${eclipseExag}x`, color: '#E6EDF5' },
       ],
-      footerNote: 'On-screen arrows are magnified 600x purely for visibility (~1/550 of Sun radius in reality).',
+      footerNote: `On-screen arrows are magnified ${eclipseExag}x (${eclipseExag <= 10 ? 'near true scale — shift < 1 px!' : 'true 1.7512" limb shift is ~1/550 of Sun radius'}).`,
       sourceText: 'RelativMap · Dyson/Eddington/Davidson (1919) / IAU 2015',
       filename: 'relativmap-eclipse-1919.png',
     };

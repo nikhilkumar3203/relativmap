@@ -5,18 +5,31 @@
  *  - 'orbits':     RK4 Schwarzschild rosette precession vs Newtonian ellipse
  */
 
-export function createOpticsRenderer(canvas, lensingModule, { onLensDrag } = {}) {
+export function createOpticsRenderer(canvas, lensingModule, { onLensDrag, onEclipseDrag } = {}) {
   const ctx = canvas.getContext('2d');
   let width = 0;
   let height = 0;
   let mode = 'lensing';
 
-  let lensState = { srcX: 0.45, srcY: 0.0, thetaE: 1.0 };
-  let eclipseState = { showGR: true, showNewton: true, exag: 600 };
+  let lensState = { srcX: 0.45, srcY: 0.0, thetaE: 1.0, physicalLabel: '' };
+  let eclipseState = {
+    showGR: true,
+    showNewton: true,
+    exag: 600,
+    probeB: 1.15,
+    probeAngle: 0.35,
+    grArcsec: 1.7512 / 1.15,
+    newtonArcsec: (1.7512 / 1.15) / 2,
+  };
   let orbitState = { points: [], newtonPoints: [], ellTilde: 3.8, plunged: false, cursorFrac: -1 };
   let orbitRafId = null;
   let orbitAnimRunning = false;
   let orbitAnimStartMs = 0;
+  let dragRafId = null;
+  let pendingLensDrag = null;
+  let pendingEclipseDrag = null;
+  let activePointerId = null;
+  let dragLocked = false;
 
   const prefersReducedMotion =
     typeof window !== 'undefined' &&
@@ -25,7 +38,7 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag } = {})
   function resize() {
     const rect = canvas.parentElement?.getBoundingClientRect();
     if (!rect || rect.width < 10 || rect.height < 10) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min((typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1, 2);
     width = rect.width;
     height = rect.height;
     canvas.width = Math.round(width * dpr);
@@ -96,9 +109,9 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag } = {})
     ctx.textAlign = 'left';
     ctx.fillText('POINT-MASS WEAK-FIELD LENSING  ·  DRAG SOURCE STAR', 12, 16);
 
-    // Draw lensed background grid using inverse ray mapping
+    // Draw lensed background grid using inverse ray mapping (adaptive step while dragging)
     const imgExtent = 3.2;
-    const step = 0.09;
+    const step = activePointerId !== null ? 0.11 : 0.08;
     const gridPeriod = 0.7;
     ctx.fillStyle = 'rgba(122, 140, 163, 0.36)';
     for (let ix = -imgExtent; ix <= imgExtent; ix += step) {
@@ -127,16 +140,26 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag } = {})
     ctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Unlensed background source marker
+    // Unlensed background source marker + 44 px dashed touch handle halo
     const sx = lensState.srcX;
     const sy = lensState.srcY;
     const betaMag = Math.hypot(sx, sy);
     const imgRes = lensingModule.pointMassImages(betaMag / tE, tE).value;
+    const srcPxX = cx + sx * scale;
+    const srcPxY = cy - sy * scale;
+
+    ctx.strokeStyle = activePointerId !== null ? 'rgba(56, 189, 248, 0.85)' : 'rgba(148, 163, 184, 0.42)';
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.arc(srcPxX, srcPxY, 22, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
 
     ctx.strokeStyle = '#94A3B8';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.arc(cx + sx * scale, cy - sy * scale, 5, 0, Math.PI * 2);
+    ctx.arc(srcPxX, srcPxY, 5, 0, Math.PI * 2);
     ctx.stroke();
 
     // Lensed images (or full Einstein ring when aligned)
@@ -166,10 +189,11 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag } = {})
     ctx.textAlign = 'center';
     ctx.fillStyle = '#9FB0C4';
     ctx.font = '600 9.5px ui-monospace, monospace';
+    const scaleTag = lensState.physicalLabel ? ` · 1 θE = ${lensState.physicalLabel}` : '';
     ctx.fillText(
       imgRes.isEinsteinRing
-        ? 'EINSTEIN RING FORMED (u ≈ 0)'
-        : `θ+ = ${imgRes.thetaPlus.toFixed(2)} θE  ·  θ− = ${imgRes.thetaMinus.toFixed(2)} θE  ·  μ_tot = ${imgRes.totalMagnification.toFixed(2)}×`,
+        ? `EINSTEIN RING FORMED (u ≈ 0)${scaleTag}`
+        : `θ+ = ${imgRes.thetaPlus.toFixed(2)} · θ− = ${imgRes.thetaMinus.toFixed(2)} · μ = ${imgRes.totalMagnification.toFixed(2)}×${scaleTag}`,
       cx,
       height - 10,
     );
@@ -185,7 +209,10 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag } = {})
     ctx.font = '600 10px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
     ctx.textAlign = 'left';
-    ctx.fillText(`EDDINGTON 1919 PLATE  ·  VECTORS MAGNIFIED ${eclipseState.exag}× (ILLUSTRATIVE)`, 12, 16);
+    const exagTag = eclipseState.exag <= 10
+      ? `NEAR TRUE SCALE (${eclipseState.exag}× · shift < 1 px!)`
+      : `VECTORS MAGNIFIED ${eclipseState.exag}× (ILLUSTRATIVE)`;
+    ctx.fillText(`EDDINGTON 1919 PLATE  ·  ${exagTag}`, 12, 16);
 
     // Eclipsed Sun silhouette + corona glow
     const grad = ctx.createRadialGradient(cx, cy, rSun * 0.9, cx, cy, rSun * 1.45);
@@ -204,11 +231,11 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag } = {})
     ctx.fill();
     ctx.stroke();
 
-    // Representative surrounding stars (angles & radial distance b / R_sun)
+    // Representative surrounding reference stars (illustrative layout, not Hyades plate astrometry)
     const stars = [
-      { ang: 0.3, b: 1.15 }, { ang: 1.1, b: 1.45 }, { ang: 2.0, b: 1.25 },
-      { ang: 2.85, b: 1.65 }, { ang: 3.7, b: 1.18 }, { ang: 4.55, b: 1.5 },
-      { ang: 5.4, b: 1.3 },
+      { ang: 1.15, b: 1.45 }, { ang: 2.05, b: 1.25 },
+      { ang: 2.88, b: 1.65 }, { ang: 3.72, b: 1.22 }, { ang: 4.58, b: 1.52 },
+      { ang: 5.42, b: 1.32 },
     ];
     for (const s of stars) {
       const rx = Math.cos(s.ang);
@@ -218,31 +245,30 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag } = {})
       const grArcsec = 1.7512 / s.b;
       const nArcsec = grArcsec / 2;
 
-      // True unshifted star
-      ctx.fillStyle = '#94A3B8';
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
       ctx.beginPath();
-      ctx.arc(x0, y0, 2.8, 0, Math.PI * 2);
+      ctx.arc(x0, y0, 2.3, 0, Math.PI * 2);
       ctx.fill();
 
       if (eclipseState.showNewton) {
         const xn = x0 + rx * nArcsec * pxPerArcsec;
         const yn = y0 - ry * nArcsec * pxPerArcsec;
-        ctx.strokeStyle = '#38BDF8';
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+        ctx.lineWidth = 1.3;
         ctx.beginPath();
         ctx.moveTo(x0, y0);
         ctx.lineTo(xn, yn);
         ctx.stroke();
         ctx.fillStyle = '#38BDF8';
         ctx.beginPath();
-        ctx.arc(xn, yn, 2.6, 0, Math.PI * 2);
+        ctx.arc(xn, yn, 2.1, 0, Math.PI * 2);
         ctx.fill();
       }
       if (eclipseState.showGR) {
         const xg = x0 + rx * grArcsec * pxPerArcsec;
         const yg = y0 - ry * grArcsec * pxPerArcsec;
-        ctx.strokeStyle = '#2DD4BF';
-        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = 'rgba(45, 212, 191, 0.85)';
+        ctx.lineWidth = 1.5;
         ctx.setLineDash([3, 2]);
         ctx.beginPath();
         ctx.moveTo(x0, y0);
@@ -251,15 +277,69 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag } = {})
         ctx.setLineDash([]);
         ctx.fillStyle = '#2DD4BF';
         ctx.beginPath();
-        ctx.arc(xg, yg, 3.2, 0, Math.PI * 2);
+        ctx.arc(xg, yg, 2.6, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
+    // Highlighted draggable probe star with 44 px dashed touch halo
+    const pAng = eclipseState.probeAngle ?? 0.35;
+    const pB = Math.max(1.02, Math.min(3.5, eclipseState.probeB ?? 1.15));
+    const prx = Math.cos(pAng);
+    const pry = Math.sin(pAng);
+    const px0 = cx + prx * pB * rSun;
+    const py0 = cy - pry * pB * rSun;
+    ctx.strokeStyle = activePointerId !== null ? 'rgba(245, 158, 11, 0.9)' : 'rgba(245, 158, 11, 0.45)';
+    ctx.lineWidth = 1.3;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.arc(px0, py0, 22, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = '#F59E0B';
+    ctx.beginPath();
+    ctx.arc(px0, py0, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    if (eclipseState.showNewton) {
+      const xn = px0 + prx * eclipseState.newtonArcsec * pxPerArcsec;
+      const yn = py0 - pry * eclipseState.newtonArcsec * pxPerArcsec;
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(px0, py0);
+      ctx.lineTo(xn, yn);
+      ctx.stroke();
+      ctx.fillStyle = '#38BDF8';
+      ctx.beginPath();
+      ctx.arc(xn, yn, 3.0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (eclipseState.showGR) {
+      const xg = px0 + prx * eclipseState.grArcsec * pxPerArcsec;
+      const yg = py0 - pry * eclipseState.grArcsec * pxPerArcsec;
+      ctx.strokeStyle = '#2DD4BF';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([3, 2]);
+      ctx.beginPath();
+      ctx.moveTo(px0, py0);
+      ctx.lineTo(xg, yg);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#2DD4BF';
+      ctx.beginPath();
+      ctx.arc(xg, yg, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     ctx.textAlign = 'center';
     ctx.fillStyle = '#9FB0C4';
-    ctx.font = '600 9.5px ui-monospace, monospace';
-    ctx.fillText('Slate: True star · Cyan: Newton (0.876") · Teal: GR (1.751" at limb)', cx, height - 10);
+    ctx.font = '600 9.2px ui-monospace, monospace';
+    ctx.fillText(
+      `Probe b=${pB.toFixed(2)} R☉ · Newton ${eclipseState.newtonArcsec.toFixed(3)}" · GR ${eclipseState.grArcsec.toFixed(3)}" (illustrative starfield)`,
+      cx,
+      height - 10,
+    );
   }
 
   function drawOrbits() {
@@ -347,28 +427,102 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag } = {})
     else drawLensing();
   }
 
-  // Drag source star in lensing mode
-  let dragging = false;
-  function updateLensFromPointer(e) {
+  function setDragLocked(locked) {
+    dragLocked = Boolean(locked);
+  }
+
+  function flushDrag() {
+    dragRafId = null;
+    if (pendingLensDrag && typeof onLensDrag === 'function') {
+      const { sx, sy } = pendingLensDrag;
+      pendingLensDrag = null;
+      onLensDrag(sx, sy);
+    }
+    if (pendingEclipseDrag && typeof onEclipseDrag === 'function') {
+      const { b, angle } = pendingEclipseDrag;
+      pendingEclipseDrag = null;
+      onEclipseDrag(b, angle);
+    }
+  }
+
+  function scheduleDragFlush() {
+    if (typeof requestAnimationFrame !== 'function') {
+      flushDrag();
+      return;
+    }
+    if (dragRafId === null) {
+      dragRafId = requestAnimationFrame(flushDrag);
+    }
+  }
+
+  function queueLensFromPointer(e) {
     if (mode !== 'lensing' || typeof onLensDrag !== 'function') return;
     const rect = canvas.getBoundingClientRect();
     const scale = Math.min(width, height) * 0.22;
     const sx = Math.max(-2.2, Math.min(2.2, (e.clientX - rect.left - width / 2) / scale));
     const sy = Math.max(-1.6, Math.min(1.6, -(e.clientY - rect.top - (height / 2 + 6)) / scale));
-    onLensDrag(sx, sy);
+    pendingLensDrag = { sx, sy };
+    scheduleDragFlush();
   }
-  canvas.addEventListener('pointerdown', (e) => {
-    if (mode !== 'lensing') return;
-    dragging = true;
-    canvas.setPointerCapture?.(e.pointerId);
-    updateLensFromPointer(e);
-  });
-  canvas.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
-    updateLensFromPointer(e);
-  });
-  canvas.addEventListener('pointerup', () => { dragging = false; });
-  canvas.addEventListener('pointercancel', () => { dragging = false; });
+
+  function queueEclipseFromPointer(e) {
+    if (mode !== 'eclipse' || typeof onEclipseDrag !== 'function') return;
+    const rect = canvas.getBoundingClientRect();
+    const cx = width / 2;
+    const cy = height / 2 + 8;
+    const rSun = Math.max(10, Math.min(width, height) * 0.22);
+    const dx = e.clientX - rect.left - cx;
+    const dy = -(e.clientY - rect.top - cy);
+    const b = Math.max(1.02, Math.min(3.5, Math.hypot(dx, dy) / rSun));
+    const angle = Math.atan2(dy, dx);
+    pendingEclipseDrag = { b, angle };
+    scheduleDragFlush();
+  }
+
+  function isNearEclipseProbe(e) {
+    if (dragLocked) return true;
+    const rect = canvas.getBoundingClientRect();
+    const cx = width / 2;
+    const cy = height / 2 + 8;
+    const rSun = Math.min(width, height) * 0.22;
+    const pAng = eclipseState.probeAngle ?? 0.35;
+    const pB = Math.max(1.02, Math.min(3.5, eclipseState.probeB ?? 1.15));
+    const px = cx + Math.cos(pAng) * pB * rSun;
+    const py = cy - Math.sin(pAng) * pB * rSun;
+    return Math.hypot(e.clientX - rect.left - px, e.clientY - rect.top - py) <= 28;
+  }
+
+  const onPointerDown = (e) => {
+    if (activePointerId !== null) return;
+    if (mode === 'lensing' && typeof onLensDrag === 'function') {
+      activePointerId = e.pointerId;
+      canvas.setPointerCapture?.(e.pointerId);
+      queueLensFromPointer(e);
+    } else if (mode === 'eclipse' && typeof onEclipseDrag === 'function' && isNearEclipseProbe(e)) {
+      activePointerId = e.pointerId;
+      canvas.setPointerCapture?.(e.pointerId);
+      queueEclipseFromPointer(e);
+    }
+  };
+  const onPointerMove = (e) => {
+    if (activePointerId === null || e.pointerId !== activePointerId) return;
+    if (mode === 'lensing') queueLensFromPointer(e);
+    else if (mode === 'eclipse') queueEclipseFromPointer(e);
+  };
+  const onPointerEnd = (e) => {
+    if (activePointerId === null || e.pointerId !== activePointerId) return;
+    activePointerId = null;
+    if (dragRafId !== null) {
+      cancelAnimationFrame(dragRafId);
+      dragRafId = null;
+    }
+    flushDrag();
+    draw();
+  };
+  canvas.addEventListener('pointerdown', onPointerDown);
+  canvas.addEventListener('pointermove', onPointerMove);
+  canvas.addEventListener('pointerup', onPointerEnd);
+  canvas.addEventListener('pointercancel', onPointerEnd);
 
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => resize()) : null;
   if (ro && canvas.parentElement) ro.observe(canvas.parentElement);
@@ -378,11 +532,21 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag } = {})
     setLensing,
     setEclipse,
     setOrbits,
+    setDragLocked,
     startOrbitAnim,
     stopOrbitAnim,
     isOrbitAnimating: () => orbitAnimRunning,
+    getActivePointerId: () => activePointerId,
     destroy() {
       stopOrbitAnim();
+      if (dragRafId !== null) {
+        cancelAnimationFrame(dragRafId);
+        dragRafId = null;
+      }
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerup', onPointerEnd);
+      canvas.removeEventListener('pointercancel', onPointerEnd);
       ro?.disconnect();
     },
   };

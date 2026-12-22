@@ -1038,6 +1038,24 @@ export const MODEL_PROVENANCE = Object.freeze({
     numericalMethod: 'Delegated to gr.orbitalAndEscapeProfile & gr.schwarzschildClockRate',
     uncertainty: 'Representative spherical surface value; excludes local topography and rotation.',
   },
+  'gr-kerr-swirl-visual': {
+    scientificLevel: 5,
+    formula: 'omega(r) = 2*a_*c / [r_g * (r~^3 + a_*^2*r~ + 2*a_*^2)]',
+    variables: 'r~ = r / r_g, a_* = chi in [0, 0.998]',
+    constantsUsed: 'c, GM (via gr.kerrFrameDraggingAtRadius)',
+    assumptions: 'Animated ZAMO swirl arc phase illustrates relative frame-dragging direction & strength; angular playback speed is scaled for visual clarity.',
+    numericalMethod: 'Delegated to gr.kerrFrameDraggingAtRadius with scaled animation phase',
+    uncertainty: 'Illustrative visual animation rate (exact omega(r) readout stays unscaled).',
+  },
+  'gr-hk-latitude-schematic': {
+    scientificLevel: 5,
+    formula: 'v_surf(phi) = omega_E * R_eq * cos(phi)',
+    variables: 'phi = route latitude (deg), heading = E / W / Polar',
+    constantsUsed: 'omega_earth, R_earth_eq',
+    assumptions: 'Top-down North-Pole schematic compares Earth spin direction against flight heading; circle radii are scaled for clarity.',
+    numericalMethod: 'Canvas 2D polar projection of cos(phi) latitude ring',
+    uncertainty: 'Illustrative geometric schematic (cumulative ns values come directly from gr.js).',
+  },
 });
 
 export function resolveModelProvenance({

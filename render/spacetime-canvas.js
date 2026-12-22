@@ -8,7 +8,7 @@
  *             vs the 1971 multi-leg observed error bars.
  */
 
-export function createSpacetimeRenderer(canvas) {
+export function createSpacetimeRenderer(canvas, { onRadiusDrag } = {}) {
   const ctx = canvas.getContext('2d');
   let width = 0;
   let height = 0;
@@ -18,6 +18,7 @@ export function createSpacetimeRenderer(canvas) {
     rRatio: 2.5,
     dtauOverDt: 0.77,
     surfaceRatio: null, // r_surface / r_s if physical surface exists
+    spinChi: 0,
   };
   let shadowState = {
     bodyId: 'neutron-star-ref',
@@ -27,10 +28,12 @@ export function createSpacetimeRenderer(canvas) {
     shadowLabel: '10.74 km',
     refLabel: '10 km NS surface (~2.42 r_s)',
     refRatio: 2.42,
+    surfaceRatio: null,
     spinChi: 0,
     rPlusOverRs: 1.0,
     progradeIscoOverRs: 3.0,
     progradePhotonOverRs: 1.5,
+    swirlPhase: 0,
   };
   let hkState = {
     direction: 'east',
@@ -42,12 +45,29 @@ export function createSpacetimeRenderer(canvas) {
     observedErrNs: 10,
     latitudeDeg: 0,
     legPoints: null,
+    progressFrac: 1.0,
   };
+  let swirlRafId = null;
+  let swirlRunning = false;
+  let swirlLastMs = 0;
+  let hkRafId = null;
+  let hkRunning = false;
+  let hkStartMs = 0;
+  let activePointerId = null;
+  let dragLocked = false;
+  let lastShadowLayout = { cx: 0, cy: 0, maxPlotR: 3.2, pxPerRs: 20 };
+
+  function isReducedMotion() {
+    return Boolean(
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+    );
+  }
 
   function resize() {
     const rect = canvas.parentElement?.getBoundingClientRect();
     if (!rect || rect.width < 10 || rect.height < 10) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min((typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1, 2);
     width = rect.width;
     height = rect.height;
     canvas.width = Math.round(width * dpr);
@@ -56,22 +76,102 @@ export function createSpacetimeRenderer(canvas) {
     draw();
   }
 
+  function stopSwirlAnim() {
+    if (swirlRafId !== null) {
+      cancelAnimationFrame(swirlRafId);
+      swirlRafId = null;
+    }
+    swirlRunning = false;
+  }
+
+  function startSwirlAnim() {
+    stopSwirlAnim();
+    if (isReducedMotion() || mode !== 'shadow' || shadowState.spinChi <= 0.01) {
+      shadowState.swirlPhase = (shadowState.swirlPhase + 0.45) % (Math.PI * 2);
+      draw();
+      return false;
+    }
+    swirlRunning = true;
+    swirlLastMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const tick = (now) => {
+      if (!swirlRunning || mode !== 'shadow' || shadowState.spinChi <= 0.01) {
+        stopSwirlAnim();
+        return;
+      }
+      const dt = Math.min(0.1, Math.max(0, (now - swirlLastMs) / 1000));
+      swirlLastMs = now;
+      shadowState.swirlPhase = (shadowState.swirlPhase + dt * (0.4 + shadowState.spinChi * 1.4)) % (Math.PI * 2);
+      draw();
+      swirlRafId = requestAnimationFrame(tick);
+    };
+    swirlRafId = requestAnimationFrame(tick);
+    return true;
+  }
+
+  function stopHkAnim() {
+    if (hkRafId !== null) {
+      cancelAnimationFrame(hkRafId);
+      hkRafId = null;
+    }
+    hkRunning = false;
+  }
+
+  function startHkAnim(durationMs = 4500, { onProgress, onDone } = {}) {
+    stopHkAnim();
+    if (isReducedMotion() || mode !== 'hk') {
+      hkState.progressFrac = 1.0;
+      draw();
+      onProgress?.(1.0);
+      onDone?.();
+      return false;
+    }
+    hkRunning = true;
+    hkState.progressFrac = 0;
+    hkStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const tick = (now) => {
+      if (!hkRunning || mode !== 'hk') {
+        stopHkAnim();
+        return;
+      }
+      const p = Math.min(1, Math.max(0, (now - hkStartMs) / durationMs));
+      hkState.progressFrac = p;
+      draw();
+      onProgress?.(p);
+      if (p >= 1) {
+        stopHkAnim();
+        onDone?.();
+        return;
+      }
+      hkRafId = requestAnimationFrame(tick);
+    };
+    hkRafId = requestAnimationFrame(tick);
+    return true;
+  }
+
   function setFlamm(patch) {
+    stopSwirlAnim();
+    stopHkAnim();
     mode = 'flamm';
     flammState = { ...flammState, ...patch };
     draw();
   }
 
   function setHafeleKeating(patch) {
+    stopSwirlAnim();
     mode = 'hk';
     hkState = { ...hkState, ...patch };
     draw();
   }
 
   function setShadowOverlay(patch) {
+    stopHkAnim();
     mode = 'shadow';
     shadowState = { ...shadowState, ...patch };
     draw();
+  }
+
+  function setDragLocked(locked) {
+    dragLocked = Boolean(locked);
   }
 
   function drawFlamm() {
@@ -90,6 +190,11 @@ export function createSpacetimeRenderer(canvas) {
     ctx.fillStyle = '#9FB0C4';
     ctx.textAlign = 'left';
     ctx.fillText(`FLAMM SPATIAL SLICE  ·  ${flammState.bodyName}  (NOT A GRAVITY FUNNEL)`, padX, 17);
+    if (flammState.spinChi > 0.01) {
+      ctx.font = '500 8.8px ui-monospace, monospace';
+      ctx.fillStyle = '#F59E0B';
+      ctx.fillText(`Note: Flamm slice is exact for χ = 0 only · switch to Scale-Shadow for Kerr r_+ (χ=${flammState.spinChi.toFixed(2)})`, padX, 28);
+    }
 
     // Subtle reference grid
     ctx.strokeStyle = 'rgba(122, 140, 163, 0.14)';
@@ -164,11 +269,18 @@ export function createSpacetimeRenderer(canvas) {
       ctx.fillText(m.label, px, py + 13);
     }
 
-    // Observer dot (clamped visually to 10 r_s)
+    // Observer dot (clamped visually to 10 r_s) + 44px touch handle halo + dtau/dt readout
     const rPlot = Math.max(1.01, Math.min(rMaxPlot, flammState.rRatio));
     const zObs = 2 * Math.sqrt(rPlot - 1);
     const ox = mapX(rPlot);
     const oy = mapY(zObs);
+    ctx.strokeStyle = activePointerId !== null ? 'rgba(45, 212, 191, 0.72)' : 'rgba(45, 212, 191, 0.28)';
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.arc(ox, oy, 20, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
     ctx.fillStyle = '#2DD4BF';
     ctx.beginPath();
     ctx.arc(ox, oy, 5.5, 0, Math.PI * 2);
@@ -176,6 +288,13 @@ export function createSpacetimeRenderer(canvas) {
     ctx.strokeStyle = '#080B10';
     ctx.lineWidth = 1.5;
     ctx.stroke();
+
+    // Render dtau/dt_inf right beside observer dot
+    const rateLabel = `dτ/dt∞ = ${flammState.dtauOverDt.toFixed(4)}`;
+    ctx.font = '600 9px ui-monospace, monospace';
+    ctx.fillStyle = '#2DD4BF';
+    ctx.textAlign = ox > width - 108 ? 'right' : 'left';
+    ctx.fillText(rateLabel, ox > width - 108 ? ox - 10 : ox + 10, Math.max(padTop + 12, oy - 9));
 
     // Footer legend
     ctx.font = '600 9.5px ui-monospace, monospace';
@@ -190,13 +309,100 @@ export function createSpacetimeRenderer(canvas) {
     );
   }
 
+  function drawHkLatitudeInset(cx, cy, rOuter) {
+    const latRad = ((hkState.latitudeDeg || 0) * Math.PI) / 180;
+    const latR = Math.max(8, rOuter * Math.cos(latRad));
+
+    // Earth disk & equator
+    ctx.fillStyle = 'rgba(12, 17, 25, 0.88)';
+    ctx.strokeStyle = 'rgba(122, 140, 163, 0.5)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rOuter, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Earth spin arrow (CCW looking from North Pole)
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.72)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rOuter + 5, -0.6, 0.5);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.85)';
+    ctx.font = '600 8px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('ωE', cx, cy + rOuter + 14);
+
+    // Selected latitude ring
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+    ctx.setLineDash([2, 2]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, latR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // North Pole dot
+    ctx.fillStyle = '#9FB0C4';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Flight marker on latitude ring / meridian driven by progressFrac
+    const frac = Math.max(0, Math.min(1, hkState.progressFrac ?? 1));
+    let px;
+    let py;
+    let vx;
+    let vy;
+    if (hkState.direction === 'polar') {
+      const a = -Math.PI / 2 + frac * Math.PI * 2;
+      px = cx + Math.cos(a) * rOuter * 0.25;
+      py = cy + Math.sin(a) * rOuter * 0.85;
+      vx = -Math.sin(a) * 0.25;
+      vy = Math.cos(a) * 0.85;
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rOuter * 0.25, rOuter * 0.85, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      const sign = hkState.direction === 'east' ? -1 : 1; // CCW = East from North Pole
+      const a = -Math.PI / 2 + sign * frac * Math.PI * 2;
+      px = cx + Math.cos(a) * latR;
+      py = cy + Math.sin(a) * latR;
+      vx = -Math.sin(a) * sign;
+      vy = Math.cos(a) * sign;
+    }
+    const vLen = Math.hypot(vx, vy) || 1;
+    const ux = vx / vLen;
+    const uy = vy / vLen;
+
+    ctx.strokeStyle = hkState.netNs < 0 ? '#F43F5E' : '#2DD4BF';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(px + ux * 9, py + uy * 9);
+    ctx.stroke();
+    ctx.fillStyle = hkState.netNs < 0 ? '#F43F5E' : '#2DD4BF';
+    ctx.beginPath();
+    ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.font = '600 7.5px ui-monospace, monospace';
+    ctx.fillStyle = '#9FB0C4';
+    ctx.textAlign = 'center';
+    ctx.fillText('N-POLE VIEW', cx, cy - rOuter - 5);
+  }
+
   function drawHafeleKeating() {
-    const padL = 48;
-    const padR = 16;
+    const showInset = width >= 250;
+    const insetR = showInset ? Math.min(28, Math.max(20, width * 0.075)) : 0;
+    const padL = 46;
+    const padR = showInset ? insetR * 2 + 28 : 16;
     const padT = 30;
     const padB = 34;
     const pw = Math.max(80, width - padL - padR);
     const ph = Math.max(90, height - padT - padB);
+    const fracNow = Math.max(0, Math.min(1, hkState.progressFrac ?? 1));
 
     const hasObs = typeof hkState.observedNs === 'number' && typeof hkState.observedErrNs === 'number';
     const hasLegs = Array.isArray(hkState.legPoints) && hkState.legPoints.length > 0;
@@ -288,9 +494,55 @@ export function createSpacetimeRenderer(canvas) {
       }
     };
 
+    const evalSeriesAt = (key, endVal, frac) => {
+      if (!hasLegs) return endVal * frac;
+      let prevF = 0;
+      let prevV = 0;
+      for (const p of hkState.legPoints) {
+        if (frac <= p.frac) {
+          const span = Math.max(1e-9, p.frac - prevF);
+          return prevV + ((frac - prevF) / span) * (p[key] - prevV);
+        }
+        prevF = p.frac;
+        prevV = p[key];
+      }
+      return hkState.legPoints[hkState.legPoints.length - 1][key];
+    };
+
     drawSeries('grCum', hkState.grNs, '#F59E0B', 1.8);
     drawSeries('srCum', hkState.srNs, '#38BDF8', 1.8);
     drawSeries('netCum', hkState.netNs, hkState.netNs < 0 ? '#F43F5E' : '#2DD4BF', 2.6);
+
+    // Glowing progress playhead line & dots along active scrub fraction
+    if (fracNow < 0.999) {
+      const pxNow = mapX(fracNow);
+      ctx.strokeStyle = 'rgba(230, 237, 245, 0.42)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(pxNow, padT);
+      ctx.lineTo(pxNow, padT + ph);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      for (const [k, endV, col] of [
+        ['grCum', hkState.grNs, '#F59E0B'],
+        ['srCum', hkState.srNs, '#38BDF8'],
+        ['netCum', hkState.netNs, hkState.netNs < 0 ? '#F43F5E' : '#2DD4BF'],
+      ]) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(pxNow, mapY(evalSeriesAt(k, endV, fracNow)), 4.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#080B10';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+    }
+
+    if (showInset) {
+      drawHkLatitudeInset(width - insetR - 14, padT + insetR + 18, insetR);
+    }
 
     // Labels
     ctx.font = '600 9px ui-monospace, monospace';
@@ -314,9 +566,10 @@ export function createSpacetimeRenderer(canvas) {
   function drawShadowOverlay() {
     const cx = width / 2;
     const cy = height * 0.52;
-    const maxPlotR = Math.max(3.2, Math.min(8, Math.max(shadowState.rRatio, shadowState.refRatio ?? 2.8, 3.0)) * 1.08);
+    const maxPlotR = Math.max(3.2, Math.min(8, Math.max(shadowState.rRatio, shadowState.refRatio ?? 2.8, shadowState.surfaceRatio && shadowState.surfaceRatio < 9 ? shadowState.surfaceRatio : 0, 3.0)) * 1.08);
     const maxPx = Math.min(width * 0.38, height * 0.34);
     const pxPerRs = maxPx / maxPlotR;
+    lastShadowLayout = { cx, cy, maxPlotR, pxPerRs };
 
     ctx.font = '600 10px ui-monospace, monospace';
     ctx.textAlign = 'left';
@@ -370,7 +623,7 @@ export function createSpacetimeRenderer(canvas) {
       ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
       ctx.lineWidth = 1.5;
       for (let k = 0; k < 4; k += 1) {
-        const a0 = (k * Math.PI) / 2 + 0.15;
+        const a0 = (k * Math.PI) / 2 + 0.15 + (shadowState.swirlPhase || 0);
         const a1 = a0 + sweep;
         ctx.beginPath();
         ctx.arc(cx, cy, swirlR, a0, a1);
@@ -408,13 +661,44 @@ export function createSpacetimeRenderer(canvas) {
       ctx.setLineDash([]);
     }
 
-    // Active observer radius ring
+    // Solid compact star surface ring (e.g. neutron star / white dwarf outside r_s)
+    if (shadowState.surfaceRatio && shadowState.surfaceRatio > 1.01 && shadowState.surfaceRatio <= maxPlotR * 1.1) {
+      const surfPx = Math.max(5, shadowState.surfaceRatio * pxPerRs);
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.13)';
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, surfPx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Active observer radius ring (or right-edge arrow when beyond plotted max)
     if (shadowState.rRatio <= maxPlotR * 1.08) {
       const obsPx = Math.max(4, shadowState.rRatio * pxPerRs);
+      ctx.strokeStyle = activePointerId !== null ? 'rgba(45, 212, 191, 0.72)' : 'rgba(45, 212, 191, 0.26)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.arc(cx + obsPx, cy, 20, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
       ctx.fillStyle = '#2DD4BF';
       ctx.beginPath();
       ctx.arc(cx + obsPx, cy, 4.8, 0, Math.PI * 2);
       ctx.fill();
+    } else {
+      const edgeX = Math.min(width - 14, cx + maxPx * 1.08);
+      ctx.fillStyle = '#2DD4BF';
+      ctx.beginPath();
+      ctx.moveTo(edgeX, cy);
+      ctx.lineTo(edgeX - 8, cy - 5);
+      ctx.lineTo(edgeX - 8, cy + 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.font = '600 9px ui-monospace, monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(`${shadowState.rRatio.toFixed(1)} r_s →`, edgeX - 10, cy - 8);
     }
 
     ctx.font = '600 9.5px ui-monospace, monospace';
@@ -439,6 +723,71 @@ export function createSpacetimeRenderer(canvas) {
     else drawFlamm();
   }
 
+  // Pointer drag support for observer probe on Flamm & Shadow modes (pointerId-tracked)
+  function emitRadiusFromPointer(e) {
+    if (typeof onRadiusDrag !== 'function' || width < 10 || height < 10) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    if (mode === 'flamm') {
+      const padX = 18;
+      const halfW = Math.max(10, (width - padX * 2) / 2);
+      const rRatio = Math.max(1.01, Math.min(100, (Math.abs(x - width / 2) / halfW) * 10));
+      onRadiusDrag(rRatio);
+    } else if (mode === 'shadow') {
+      const distPx = Math.hypot(x - lastShadowLayout.cx, y - lastShadowLayout.cy);
+      const rRatio = Math.max(1.01, Math.min(100, distPx / Math.max(1, lastShadowLayout.pxPerRs)));
+      onRadiusDrag(rRatio);
+    }
+  }
+
+  function isNearObserverHandle(e) {
+    if (dragLocked) return true;
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    if (mode === 'flamm') {
+      const padX = 18;
+      const padTop = 30;
+      const cx = width / 2;
+      const halfW = (width - padX * 2) / 2;
+      const plotH = Math.max(90, height - padTop - 44);
+      const rPlot = Math.max(1.01, Math.min(10, flammState.rRatio));
+      const ox = cx + (rPlot / 10) * halfW;
+      const oy = padTop + (1 - (2 * Math.sqrt(rPlot - 1)) / 6) * plotH;
+      return Math.hypot(x - ox, y - oy) <= 28;
+    }
+    if (mode === 'shadow' && shadowState.rRatio <= lastShadowLayout.maxPlotR * 1.08) {
+      const ox = lastShadowLayout.cx + Math.max(4, shadowState.rRatio * lastShadowLayout.pxPerRs);
+      const oy = lastShadowLayout.cy;
+      return Math.hypot(x - ox, y - oy) <= 28;
+    }
+    return false;
+  }
+
+  const onPointerDown = (e) => {
+    if ((mode !== 'flamm' && mode !== 'shadow') || typeof onRadiusDrag !== 'function') return;
+    if (activePointerId !== null) return;
+    if (!isNearObserverHandle(e)) return;
+    activePointerId = e.pointerId;
+    canvas.setPointerCapture?.(e.pointerId);
+    emitRadiusFromPointer(e);
+  };
+  const onPointerMove = (e) => {
+    if (activePointerId === null || e.pointerId !== activePointerId) return;
+    emitRadiusFromPointer(e);
+  };
+  const onPointerEnd = (e) => {
+    if (activePointerId !== null && e.pointerId === activePointerId) {
+      activePointerId = null;
+      draw();
+    }
+  };
+  canvas.addEventListener('pointerdown', onPointerDown);
+  canvas.addEventListener('pointermove', onPointerMove);
+  canvas.addEventListener('pointerup', onPointerEnd);
+  canvas.addEventListener('pointercancel', onPointerEnd);
+
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => resize()) : null;
   if (ro && canvas.parentElement) ro.observe(canvas.parentElement);
 
@@ -447,7 +796,20 @@ export function createSpacetimeRenderer(canvas) {
     setFlamm,
     setShadowOverlay,
     setHafeleKeating,
+    setDragLocked,
+    startSwirlAnim,
+    stopSwirlAnim,
+    isSwirlAnimating: () => swirlRunning,
+    startHkAnim,
+    stopHkAnim,
+    isHkAnimating: () => hkRunning,
     destroy() {
+      stopSwirlAnim();
+      stopHkAnim();
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerup', onPointerEnd);
+      canvas.removeEventListener('pointercancel', onPointerEnd);
       ro?.disconnect();
     },
   };
