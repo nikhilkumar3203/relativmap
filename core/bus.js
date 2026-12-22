@@ -5,6 +5,7 @@
 
 import { deepFreeze } from './accuracy.js';
 import { PhysicsValidationError } from './errors.js';
+import { validateGravityIntent, gravityIntentsEqual } from './gravity-handoff.js';
 
 export const WORKSPACES = Object.freeze(['atlas', 'velocity', 'gravity', 'transit', 'cosmos', 'observatory', 'timeflow', 'verify']);
 export const REFERENCE_CLOCKS = Object.freeze(['geoid', 'infinity']);
@@ -46,6 +47,7 @@ const ALLOWED_KEYS = new Set([
   'tfClockMode',
   'tfSyncStatus',
   'tfMarsPhaseDeg',
+  'gravityIntent',
 ]);
 
 export function createExperimentBus(initialOverrides = {}) {
@@ -83,6 +85,7 @@ export function createExperimentBus(initialOverrides = {}) {
     tfClockMode: 'live',
     tfSyncStatus: 'LIVE',
     tfMarsPhaseDeg: null,
+    gravityIntent: null,
     ...initialOverrides,
   };
 
@@ -194,6 +197,9 @@ export function createExperimentBus(initialOverrides = {}) {
           });
         }
       }
+      if (key === 'gravityIntent') {
+        validateGravityIntent(value);
+      }
       if (['distance_m', 'altA_m', 'altB_m', 'rapidity', 'mass_kg', 'radius_m'].includes(key)) {
         if (typeof value !== 'number' || !Number.isFinite(value)) {
           throw new PhysicsValidationError('NON_FINITE_NUMBER', `${key} must be a finite number`, {
@@ -230,6 +236,10 @@ export function createExperimentBus(initialOverrides = {}) {
       if (key === 'tfSplitEpoch' && next[key] && value) {
         if (next[key].jdInt === value.jdInt && next[key].dayFrac === value.dayFrac) continue;
         next[key] = { jdInt: value.jdInt, dayFrac: value.dayFrac };
+        changed = true;
+      } else if (key === 'gravityIntent') {
+        if (gravityIntentsEqual(next[key], value)) continue;
+        next[key] = value ? structuredClone(value) : null;
         changed = true;
       } else if (next[key] !== value) {
         next[key] = value;

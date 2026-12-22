@@ -1020,6 +1020,24 @@ export const MODEL_PROVENANCE = Object.freeze({
     numericalMethod: 'Delegated directly to gr.shapiroDelay on live 3D impact parameter',
     uncertainty: 'Agrees with Cassini/Viking ranging physics modulo non-solar coronal plasma noise.',
   },
+  'gr-clock-visual-accum': {
+    scientificLevel: 5,
+    formula: 'Delta tau(t_ref) = t_ref * ((d tau_probe / dt_ref) - 1)',
+    variables: 't_ref = accelerated reference coordinate elapsed time, rate from active GR/SR engine',
+    constantsUsed: 'Underlying active engine model (c, GM, W0)',
+    assumptions: 'Time-magnified playback lets users observe nanosecond/microsecond/strong-field drift live; exact digital Delta tau never adds fake wobble.',
+    numericalMethod: 'Exact linear integration of active engine fractional clock shift',
+    uncertainty: 'Visual dial hand sweep is accelerated by selected timeScale multiplier.',
+  },
+  'gr-body-weak-field-surface': {
+    scientificLevel: 2,
+    formula: 'g = GM / R^2,   v_esc = sqrt(2GM / R),   Delta f / f = GM / (R * c^2) (rationalized exact 1 - sqrt(1 - r_s/R))',
+    variables: 'GM, spherical body radius R, optional parent-planet orbital radius r',
+    constantsUsed: 'c, G (CODATA 2022)',
+    assumptions: 'Non-rotating spherical body approximation without J2 oblateness or geoid W0 surface definition.',
+    numericalMethod: 'Delegated to gr.orbitalAndEscapeProfile & gr.schwarzschildClockRate',
+    uncertainty: 'Representative spherical surface value; excludes local topography and rotation.',
+  },
 });
 
 export function resolveModelProvenance({

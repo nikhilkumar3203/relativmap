@@ -1989,6 +1989,65 @@ dialog.manual-dialog::backdrop {
   margin-top: 2px;
 }
 
+/* RelativMap 6.0 Gravity Lab additions (matte instrument tokens only) */
+.canvas-stage.pan-y-stage,
+.canvas-stage.pan-y-stage canvas {
+  touch-action: pan-y;
+}
+
+.clock-stage {
+  height: clamp(220px, 32dvh, 290px);
+}
+
+.clock-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.scenario-banner {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(12, 17, 25, 0.85);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.scenario-banner strong {
+  color: var(--text-primary);
+}
+
+.eq-details {
+  margin-top: 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: rgba(12, 17, 25, 0.72);
+  padding: 6px 10px;
+}
+
+.eq-details summary {
+  cursor: pointer;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+}
+
+.eq-details .eq-body {
+  margin-top: 6px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+
 
 
 
