@@ -195,7 +195,7 @@ test('Stage D: Gravity UI Muons tau0/honest bar, RK4 cache, NS compactness & Hul
       const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
       assert.ok(sw.includes("'./render/muon-canvas.js'"));
       const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-      assert.equal(pkg.version, '5.3.0');
+      assert.equal(pkg.version, '6.0.0-alpha.1');
     } finally {
       gView.destroy();
     }

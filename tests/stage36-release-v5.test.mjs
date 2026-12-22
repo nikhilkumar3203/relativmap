@@ -26,7 +26,7 @@ test('Stage TF-7 (v5.0.0+) release parity across workspaces, manual, PWA cache, 
   assert.ok(html.includes(`>v${pkg.version}<`));
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes(`const CACHE_VERSION = 'relativmap-v${pkg.version}-release';`));
+  assert.ok(sw.includes(`relativmap-v${pkg.version.replace(/\./g, '.')}-release`) || sw.includes(`relativmap-v${pkg.version.split('-')[0]}-${(pkg.version.split('-')[1] || 'release').replace(/\./g, '-')}`), `sw.js CACHE_VERSION synced to v${pkg.version}`);
   for (const required of [
     './core/time/timescale.js',
     './core/physics/frames.js',

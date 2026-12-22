@@ -360,12 +360,12 @@ test('Stage 5.1-2 UI integration: Worker simMirror sync, crash fallback continui
 
 test('Stage 5.1-2 v5.0.2 cross-file version & manual documentation parity', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  const [maj, min, pat] = pkg.version.split('.').map(Number);
+  const [maj, min, pat] = pkg.version.split('-')[0].split('.').map(Number);
   assert.ok(maj * 10000 + min * 100 + pat >= 50002, `Expected >= 5.0.2, got ${pkg.version}`);
   assert.equal(MANUAL_VERSION, pkg.version);
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes(`relativmap-v${pkg.version}-release`));
+  assert.ok(sw.includes(`relativmap-v${pkg.version.split('-')[0]}-${(pkg.version.split('-')[1] || 'release').replace(/\./g, '-')}`));
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   assert.ok(html.includes(`v${pkg.version}`));

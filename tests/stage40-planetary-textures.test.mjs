@@ -414,12 +414,12 @@ test('Stage 5.1-4 UI integration: Venus Radar toggle, provenance disclosures & v
 
   // Cross-file v5.0.4 version, precache, & manual parity
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  const [maj, min, pat] = pkg.version.split('.').map(Number);
+  const [maj, min, pat] = pkg.version.split('-')[0].split('.').map(Number);
   assert.ok(maj * 10000 + min * 100 + pat >= 50004, `Expected >= 5.0.4, got ${pkg.version}`);
   assert.equal(MANUAL_VERSION, pkg.version);
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes(`relativmap-v${pkg.version}-release`));
+  assert.ok(sw.includes(`relativmap-v${pkg.version.split('-')[0]}-${(pkg.version.split('-')[1] || 'release').replace(/\./g, '-')}`));
   assert.ok(sw.includes("'./render/texture-manager.js'"));
   assert.ok(sw.includes("'./data/textures/manifest.json'"));
   for (const id of Object.keys(TEXTURE_CATALOG)) {

@@ -279,7 +279,7 @@ test('Stage B: sw.js precaches all new Gravity modules and Gravity templates pre
   for (const id of ['hk-polar', 'st-custom-mass', 'gorb-anim-btn', 'st-spin-slider', 'hk-1971-preset', 'hk-add-leg-form']) {
     assert.ok(grav.includes(id), `ui/gravity-view.js missing legacy ID ${id}`);
   }
-  // Version remains at 5.3.0 until Stage E bump to v6.0.0-alpha.1
+  // Version bumped to 6.0.0-alpha.1 in Stage E
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '5.3.0');
+  assert.equal(pkg.version, '6.0.0-alpha.1');
 });

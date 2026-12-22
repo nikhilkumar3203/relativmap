@@ -222,7 +222,7 @@ test('Stage TF-4 v4.4.0+ parity: 52+ benchmarks, 30+ formulas, Web Worker asset,
   assert.ok(html.includes(`>v${pkg.version}<`));
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes(`relativmap-v${pkg.version}-release`));
+  assert.ok(sw.includes(`relativmap-v${pkg.version}-release`) || sw.includes(`relativmap-v${pkg.version.split('-')[0]}-${(pkg.version.split('-')[1] || 'release').replace(/\./g, '-')}`));
   for (const asset of ['./core/physics/trails.js', './core/physics/nbody.js', './workers/timeflow-worker.js']) {
     assert.ok(sw.includes(`'${asset}'`), `sw.js missing precache entry ${asset}`);
   }

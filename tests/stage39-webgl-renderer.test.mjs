@@ -369,12 +369,12 @@ test('Stage 5.1-3 UI integration: Graphics Tier persistence, Constellations togg
 
 test('Stage 5.1-3 v5.0.3 cross-file version, scoped WebGL guard, sw.js precache & User Manual parity', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  const [maj, min, pat] = pkg.version.split('.').map(Number);
+  const [maj, min, pat] = pkg.version.split('-')[0].split('.').map(Number);
   assert.ok(maj * 10000 + min * 100 + pat >= 50003, `Expected >= 5.0.3, got ${pkg.version}`);
   assert.equal(MANUAL_VERSION, pkg.version);
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes(`relativmap-v${pkg.version}-release`));
+  assert.ok(sw.includes(`relativmap-v${pkg.version.split('-')[0]}-${(pkg.version.split('-')[1] || 'release').replace(/\./g, '-')}`));
   assert.ok(sw.includes("'./render/starfield.js'"));
   assert.ok(sw.includes("'./render/timeflow-webgl.js'"));
 

@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '5.3.0';
+export const MANUAL_VERSION = '6.0.0-alpha.1';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -295,20 +295,20 @@ export const MANUAL_CHAPTERS = Object.freeze([
     title: 'Gravity & Spacetime Lab',
     workspace: 'gravity',
     guidePoints: [
-      'Use the 7 sub-tabs at the top of Gravity to jump between weak-field Earth clocks, black holes, historical tests, lensing, and strong-field orbits.',
-      'Sliders update in place so touch dragging stays smooth on Android screens.',
+      'Use the 7 sub-tabs at the top of Gravity to explore interactive Clock Lab, Black Hole Explorer, Hafele–Keating Flight Lab, Cosmic-Ray Muons, Lensing Bench, Eclipse 1919, and Extreme Gravity.',
+      'Sliders update in place and non-draggable canvases stay vertical-scroll friendly (pan-y) on Android; tap "Lock Canvas Drag" where offered to drag across the entire plot.',
     ],
     sections: [
       {
-        heading: '1. Clock Ladder & Geoid Paradox',
+        heading: '1. Gravity Clock Lab & Geoid Paradox',
         items: [
           {
-            term: 'Log Altitude Slider & Presets',
-            detail: 'Sweeps from 1 mm (JILA) and 33 cm (NIST) up through Burj Khalifa, Everest, Jet (10 km), ISS (408 km), GP-A (10,224 km), GPS (20,189 km), and GEO (35,793 km).',
+            term: 'Dual-Clock Simulation & Scenario Switcher',
+            detail: 'Compare Reference vs Probe dials side-by-side with exact accumulated Δτ across Earth (W₀), any imported Active Body (40 Timeflow planets/moons/spacecraft with dynamic altitude slider), Neutron Star (1.4 M☉), or 10 M☉ Black Hole. Zero idle ticking — press Start Clocks and choose a rate multiplier (1 s/s to 100 yr/s).',
           },
           {
-            term: 'Circular Orbit vs Static Hover',
-            detail: 'Circular Orbit adds SR orbital-speed slowdown (cyan) against GR gravitational speedup (amber); Static Hover isolates GR potential alone.',
+            term: 'Log Altitude Slider, Orbit vs Static & Equations',
+            detail: 'Sweeps from 1 mm (JILA) and 33 cm (NIST) up through Burj Khalifa, Everest, Jet (10 km), ISS (408 km), GP-A (10,224 km), GPS (20,189 km), GEO (35,793 km), and dynamically wider for Moon handoffs. Circular Orbit highlights only at ≥100 km; expand Equations to check coordinate frame & assumptions.',
           },
           {
             term: 'Sea-Level Geoid Paradox (W0)',
@@ -317,29 +317,33 @@ export const MANUAL_CHAPTERS = Object.freeze([
         ],
       },
       {
-        heading: '2. Spacetime (Flamm Slice & Scale-Shadow)',
+        heading: '2. Spacetime (Black Hole Explorer)',
         items: [
           {
-            term: 'Flamm Spatial Slice vs Scale-Shadow Overlay',
-            detail: 'Compare stretched radial rulers (ds_r = dr/√(1−r_s/r)) or switch to Scale-Shadow Overlay to view r_s, Photon Sphere (1.5 r_s), and EHT Shadow (2.6 r_s) beside familiar objects or Mercury/Neptune orbits (size intuition only).',
+            term: 'Flamm Spatial Slice, Scale-Shadow Overlay & Probe Drag',
+            detail: 'Drag the teal observer probe directly on either view (44 px handle zone, or toggle Lock Canvas Drag) to read live dτ/dt∞, proper radial stretch Δℓ, and edge arrow indicators beyond the plotted range. Flamm displays a clear static-only note whenever Kerr spin χ > 0.',
           },
           {
-            term: '6 Compact Objects + Custom BH (M☉)',
-            detail: 'Compare Earth, Sun, White Dwarf (0.6 M☉), Neutron Star (1.4 M☉, 10 km), Sagittarius A*, M87*, OR switch to Custom BH to slide any black-hole mass from 0.5 M☉ up to 10¹⁰ M☉.',
+            term: '6 Compact Objects, Custom BH (0.5–10¹¹ M☉) & External Stars',
+            detail: 'Explore Earth, Sun, White Dwarf, Neutron Star, Sgr A*, M87*, Custom BH (unclipped up to 10¹¹ M☉ including TON 618 at 4×10¹⁰ M☉), and Observatory handoffs (Cygnus X-1 preserves spin 0.99; Sirius B stays a solid compact star, never turned into a black hole).',
           },
           {
             term: 'Proper Radial Distance Δℓ vs Coordinate Δr',
             detail: 'Evaluates the exact static Schwarzschild proper spatial integral Δℓ = ∫ dr/√(1−r_s/r) from horizon r_s out to observer radius r, showing curved spatial stretching (e.g. 2.296× between r_s and 2 r_s) without Float64 cancellation.',
           },
           {
-            term: 'Kerr Spin χ, ZAMO Frame Drag & Horizon Tides',
-            detail: 'Slide Kerr spin χ from 0 (static) up to 0.998 (Gargantua-class) to watch outer horizon r_+, prograde photon ring, and ISCO shrink inward, inspect clockwise ZAMO frame-dragging ω(r) swirl inside the ergosphere, and test whether a 2 m astronaut spaghettifies outside r_s (stellar BH) or crosses safely (M87*).',
+            term: 'Kerr Spin χ, ZAMO Frame Drag & 2 m Tidal Gauge',
+            detail: 'Slide Kerr spin χ from 0 up to 0.998 to inspect outer horizon r_+, prograde photon ring, ISCO, and optional user-triggered ZAMO swirl playback on Scale-Shadow; compare the 2 m astronaut tidal meter directly against the 10 g threshold (shows where a stellar BH spaghettifies outside r_s vs gentle supermassive horizons).',
           },
         ],
       },
       {
-        heading: '3. Hafele–Keating (Equator, Mid-Lat 1971 & Polar)',
+        heading: '3. Hafele–Keating (Relativity Flight Lab)',
         items: [
+          {
+            term: 'N-Pole Latitude Inset, Route Scrub & Play Lap',
+            detail: 'Top-down North-Pole schematic compares Earth spin ωE against flight direction along the cos(φ) latitude ring. Drag the 0–100% route scrub slider or tap Play Lap to track live cumulative GR/SR/Net nanoseconds (multi-leg report cached outside single-lap edits).',
+          },
           {
             term: 'Eastward, Westward, Polar Meridian & Route Latitude φ',
             detail: 'Adjust altitude, airspeed, and latitude φ (0° Equator up to 75°) — or tap "1971 Mid-Lat (38°N)" — to see how cos(φ) shrinks Earth’s spin cross-term onto real commercial airline bands (−59 ± 10 ns East, +273 ± 7 ns West), while Polar Meridian (90°) removes the spin bias cleanly.',
@@ -355,46 +359,46 @@ export const MANUAL_CHAPTERS = Object.freeze([
         ],
       },
       {
-        heading: '4. Atmospheric Muons (Frisch–Smith 1963)',
+        heading: '4. Atmospheric Muons (Cosmic-Ray Cohort Lab)',
         items: [
           {
-            term: 'Survival Shaft',
-            detail: 'Pick Mt. Washington (1,917 m), Everest, or Upper Atmosphere (15 km) and adjust speed to compare classical no-dilation survival (crimson) against relativistic survival (teal).',
+            term: 'Deterministic Cohort, τ₀ Slider & Dual Frames',
+            detail: 'Tap Drop Cohort to watch N=100 or N=500 stratified-quantile muons descend (matches exp(−h/meanRange) within ±1/N). Toggle Earth Frame (dilated γτ₀) vs Muon Frame (contracted h/γ) for identical survivors, tune proper lifetime τ₀ (0.5–10.0 μs), and read honest <0.01% classical hairlines (no fake 1% inflation on Everest).',
           },
         ],
       },
       {
-        heading: '5. Weak-Field Lensing',
+        heading: '5. Weak-Field Lensing Bench',
         items: [
           {
-            term: 'Interactive Drag Canvas & Physical Ring Scale (θE)',
-            detail: 'Drag the background star directly behind the amber lens mass — or tap "Align Einstein Ring (u = 0)" — to watch double images stretch into an Einstein ring, and select a Galaxy, Cluster, or Star system to compute real physical Einstein radius θE in arcsec/mas.',
+            term: 'Pointer-Safe Drag, Lens Mass Multiplier & Physical Ring Scale (θE)',
+            detail: 'Multi-touch-safe (pointerId-tracked) drag halo with rAF-coalesced adaptive grid lets you align background stars behind the lens mass. Slide Lens Mass Multiplier (0.25×–4.00×) to watch θE scale as √M, or bridge directly from Cosmos FLRW presets (live zL/zS preserved).',
           },
         ],
       },
       {
-        heading: '6. Eclipse 1919 Test',
+        heading: '6. Eclipse 1919 Test (Einstein vs Newton)',
         items: [
           {
-            term: 'GR vs Newton Toggle',
-            detail: 'Toggle Einstein’s outward shift (1.7512″) against Newtonian half-deflection (0.8756″). Arrows use 600× ILLUSTRATIVE magnification because true bending is ~1/550 of the Sun’s radius.',
+            term: 'Draggable Probe Star, Magnification & Historical Limits',
+            detail: 'Drag the amber probe star (or slide b/R☉ from 1.02 to 3.50) to see 1/b falloff while GR stays 2× Newton. Slide magnification from 1× True Scale (shift < 1 px, invisible to the naked eye!) to 1000×; read Dyson/Eddington/Davidson (1919) Sobral 4″ & Príncipe uncertainties alongside modern VLBI/Gaia (<0.01%).',
           },
         ],
       },
       {
-        heading: '7. Orbits & Neutron Star Bending',
+        heading: '7. Extreme Gravity (Orbits, NS Bending & GW Wave)',
         items: [
           {
-            term: 'Schwarzschild RK4 Precession & Playback',
-            detail: 'Adjust angular momentum ℓ̃ and eccentricity e, and tap "▶ Animate" to watch a test particle trace the amber GR rosette vs the dashed Newtonian ellipse (or plunge inside r_s). Energy drift |ΔE| verifies integrator stability.',
+            term: 'Tri-Mode Canvas, RK4 Cache & Phase Scrub',
+            detail: 'Switch one Canvas 2D stage between RK4 Orbit Precession (cached across scrub/mode changes with energy drift |ΔE| check), Beloborodov (2002) Neutron Star Sky Bending (interactive r_s/R compactness 0.05–0.48), and the GW Binary Quadrupole Waveform.',
           },
           {
             term: 'Beloborodov (2002) Neutron Star',
-            detail: 'Shows why ~85.2% of a 1.4 M☉, 10 km neutron star surface (ψ_max = 134.8°) is visible from a single side instead of flat-space 50%.',
+            detail: 'Curved photon rays illustrate why ~85.2% of a 1.4 M☉, 10 km neutron star surface (ψ_max = 134.8°) is visible from a single side instead of flat-space 50%.',
           },
           {
-            term: 'Gravitational-Wave Binary Quadrupole Lab',
-            detail: 'Explore GW150914 (36+29 M☉), GW170817 neutron stars, and the Hulse–Taylor pulsar via Peters–Mathews circular quadrupole math: sweep separation a/r_s and distance D (Mpc) to inspect chirp mass Mc, f_gw = 2 f_orb, strain amplitude h₀, GW luminosity, and merger time τ.',
+            term: 'Gravitational-Wave Binary Quadrupole Lab & Wide Log Sliders',
+            detail: 'Explore GW150914, GW170817, and Hulse–Taylor (230,000 r_s, 6.4 kpc unclipped via automatic Wide Log separation & log10 distance sliders). Waveform playback explicitly uses leading-order Peters–Mathews circular quadrupole math — NOT a numerical-relativity merger simulation.',
           },
         ],
       },

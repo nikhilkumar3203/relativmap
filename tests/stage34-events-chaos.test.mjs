@@ -129,7 +129,7 @@ test('Stage TF-5 v4.5.0+ parity: 54+ benchmarks, 32+ formulas, precache & manual
   assert.ok(html.includes(`>v${pkg.version}<`));
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes(`relativmap-v${pkg.version}-release`) && sw.includes('./core/physics/timeflow-analysis.js'));
+  assert.ok((sw.includes(`relativmap-v${pkg.version}-release`) || sw.includes(`relativmap-v${pkg.version.split('-')[0]}-${(pkg.version.split('-')[1] || 'release').replace(/\./g, '-')}`)) && sw.includes('./core/physics/timeflow-analysis.js'));
 
   const tfChapterText = JSON.stringify(MANUAL_CHAPTERS.find((c) => c.id === 'timeflow'));
   assert.ok(tfChapterText.includes('Lyapunov Chaos') && tfChapterText.includes('Laplace Lock') || tfChapterText.includes('Laplace'));

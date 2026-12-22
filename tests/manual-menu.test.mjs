@@ -14,7 +14,7 @@ import {
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 test('MANUAL_CHAPTERS schema is valid and covers all 5 workspaces plus Start, Tiers, and Offline', () => {
-  assert.match(MANUAL_VERSION, /^\d+\.\d+\.\d+$/);
+  assert.match(MANUAL_VERSION, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
   assert.ok(MANUAL_CHAPTERS.length >= 8);
 
   const ids = new Set();

@@ -462,8 +462,8 @@ test('Stage 5.2-2 Adaptive LOD, 3D Spacecraft/Comet/Asteroid geometry & close-up
 
 test('Stage 5.2-2 v5.1.2+ version, SW precache, README & Manual parity', () => {
   const pkg = JSON.parse(readFileSync(join(ROOT_DIR, 'package.json'), 'utf8'));
-  const [maj, min, pat] = pkg.version.split('.').map(Number);
+  const [maj, min, pat] = pkg.version.split('-')[0].split('.').map(Number);
   assert.ok(maj * 10000 + min * 100 + pat >= 50102, `Expected >= 5.1.2, got ${pkg.version}`);
-  assert.ok(readFileSync(join(ROOT_DIR, 'sw.js'), 'utf8').includes(`relativmap-v${pkg.version}-release`));
+  assert.ok(readFileSync(join(ROOT_DIR, 'sw.js'), 'utf8').includes(`relativmap-v${pkg.version.split('-')[0]}-${(pkg.version.split('-')[1] || 'release').replace(/\./g, '-')}`));
   assert.ok(readFileSync(join(ROOT_DIR, 'ui', 'manual-content.js'), 'utf8').includes(`MANUAL_VERSION = '${pkg.version}'`));
 });

@@ -38,7 +38,7 @@ test('Stage 5.2-8 final release v5.2.0+ audit: version parity, monotonic Android
   assert.equal(patched.versionName, pkg.version);
 
   const sw = readFileSync(join(ROOT_DIR, 'sw.js'), 'utf8');
-  assert.ok(sw.includes(`relativmap-v${pkg.version}-release`), `sw.js CACHE_VERSION set to ${pkg.version}`);
+  assert.ok(sw.includes(`relativmap-v${pkg.version.replace(/\./g, '.')}-release`) || sw.includes(`relativmap-v${pkg.version.split('-')[0]}-${(pkg.version.split('-')[1] || 'release').replace(/\./g, '-')}`), `sw.js CACHE_VERSION synced to v${pkg.version}`);
 
   for (const rel of STAGE_52_FILES) {
     const abs = join(ROOT_DIR, rel);

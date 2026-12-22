@@ -200,11 +200,11 @@ test('Stage 5.2-6 canvas sub-pixel reticle, favourites filter & UI explorer inte
 
       // Assert v5.1.6 + sw.js parity
       const pkg = JSON.parse(readFileSync(join(ROOT_DIR, 'package.json'), 'utf8'));
-      const [maj, min, pat] = pkg.version.split('.').map(Number);
+      const [maj, min, pat] = pkg.version.split('-')[0].split('.').map(Number);
       assert.ok(maj * 10000 + min * 100 + pat >= 50106, `Expected >= 5.1.6, got ${pkg.version}`);
       const swTxt = readFileSync(join(ROOT_DIR, 'sw.js'), 'utf8');
       assert.ok(swTxt.includes('./ui/timeflow-explorer.js'));
-      assert.ok(swTxt.includes(`relativmap-v${pkg.version}-release`));
+      assert.ok(swTxt.includes(`relativmap-v${pkg.version.split('-')[0]}-${(pkg.version.split('-')[1] || 'release').replace(/\./g, '-')}`));
       assert.ok(readFileSync(join(ROOT_DIR, 'index.html'), 'utf8').includes(`v${pkg.version}`));
       assert.ok(readFileSync(join(ROOT_DIR, 'ui', 'manual-content.js'), 'utf8').includes(`MANUAL_VERSION = '${pkg.version}'`));
     } finally {

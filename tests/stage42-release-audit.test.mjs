@@ -10,7 +10,7 @@ const ROOT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 test('Stage 5.1-6 Android WebView hardening, safe-area CSS, Capacitor CI checks & release parity', () => {
   const pkg = JSON.parse(readFileSync(join(ROOT_DIR, 'package.json'), 'utf8'));
-  const [maj, min, pat] = pkg.version.split('.').map(Number);
+  const [maj, min, pat] = pkg.version.split('-')[0].split('.').map(Number);
   assert.ok(maj * 10000 + min * 100 + pat >= 50100, `Expected >= 5.1.0, got ${pkg.version}`);
   assert.ok(semverToVersionCode(pkg.version) >= 50100, 'Android versionCode must stay monotonic >= 50100');
 
@@ -43,7 +43,7 @@ test('Stage 5.1-6 Android WebView hardening, safe-area CSS, Capacitor CI checks 
   const release = readFileSync(join(ROOT_DIR, 'RELEASE.md'), 'utf8');
   const manual = readFileSync(join(ROOT_DIR, 'ui', 'manual-content.js'), 'utf8');
 
-  assert.ok(sw.includes(`relativmap-v${pkg.version}-release`), `sw.js CACHE_VERSION synced to v${pkg.version}`);
+  assert.ok(sw.includes(`relativmap-v${pkg.version.replace(/\./g, '.')}-release`) || sw.includes(`relativmap-v${pkg.version.split('-')[0]}-${(pkg.version.split('-')[1] || 'release').replace(/\./g, '-')}`), `sw.js CACHE_VERSION synced to v${pkg.version}`);
   assert.ok(sw.includes('TEXTURE_ATTRIBUTION.md'), 'sw.js stages & precaches CC BY 4.0 TEXTURE_ATTRIBUTION.md');
   assert.ok(existsSync(join(ROOT_DIR, 'TEXTURE_ATTRIBUTION.md')), 'TEXTURE_ATTRIBUTION.md exists at root');
   assert.ok(idx.includes(`v${pkg.version}`), `index.html badge synced to v${pkg.version}`);

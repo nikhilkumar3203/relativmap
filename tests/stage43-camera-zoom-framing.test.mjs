@@ -317,9 +317,9 @@ test('Stage 5.2-1 UI integration: smart Zoom In, 5 Zoom Tiers, Track Object acro
 
       // Cross-file v5.1.1+ parity
       const pkg = JSON.parse(readFileSync(join(ROOT_DIR, 'package.json'), 'utf8'));
-      const [maj, min, pat] = pkg.version.split('.').map(Number);
+      const [maj, min, pat] = pkg.version.split('-')[0].split('.').map(Number);
       assert.ok(maj * 10000 + min * 100 + pat >= 50101, `Expected >= 5.1.1, got ${pkg.version}`);
-      assert.ok(readFileSync(join(ROOT_DIR, 'sw.js'), 'utf8').includes(`relativmap-v${pkg.version}-release`));
+      assert.ok(readFileSync(join(ROOT_DIR, 'sw.js'), 'utf8').includes(`relativmap-v${pkg.version.split('-')[0]}-${(pkg.version.split('-')[1] || 'release').replace(/\./g, '-')}`));
       assert.ok(readFileSync(join(ROOT_DIR, 'ui', 'manual-content.js'), 'utf8').includes(`MANUAL_VERSION = '${pkg.version}'`));
     } finally {
       view?.destroy?.();

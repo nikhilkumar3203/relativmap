@@ -69,7 +69,7 @@ test('RelativMap 5.0+ (v4.0.0+) versionCode >= 40000, manual, precache, README, 
   assert.equal(MANUAL_VERSION, pkg.version);
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes(`const CACHE_VERSION = 'relativmap-v${pkg.version}-release';`));
+  assert.ok(sw.includes(`relativmap-v${pkg.version.replace(/\./g, '.')}-release`) || sw.includes(`relativmap-v${pkg.version.split('-')[0]}-${(pkg.version.split('-')[1] || 'release').replace(/\./g, '-')}`), `sw.js CACHE_VERSION synced to v${pkg.version}`);
   for (const requiredAsset of [
     './core/physics/astrophysics.js',
     './data/observatory-catalog.json',

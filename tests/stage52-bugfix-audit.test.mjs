@@ -548,10 +548,10 @@ test('v5.2.2 Bugfix 3: Camera presets/scale/hierarchy/packs, BCE date inputs, Pa
 
   // 5) Forward-compatible version parity across v5.2.2+ release files
   const pkg = JSON.parse(readFileSync(join(ROOT_DIR, 'package.json'), 'utf8'));
-  const [maj, min, pat] = pkg.version.split('.').map(Number);
+  const [maj, min, pat] = pkg.version.split('-')[0].split('.').map(Number);
   assert.ok(maj * 10000 + min * 100 + pat >= 50202, `Expected >= 5.2.2, got ${pkg.version}`);
   assert.equal(MANUAL_VERSION, pkg.version);
-  assert.ok(readFileSync(join(ROOT_DIR, 'sw.js'), 'utf8').includes(`relativmap-v${pkg.version}-release`));
+  assert.ok(readFileSync(join(ROOT_DIR, 'sw.js'), 'utf8').includes(`relativmap-v${pkg.version.split('-')[0]}-${(pkg.version.split('-')[1] || 'release').replace(/\./g, '-')}`));
   assert.ok(readFileSync(join(ROOT_DIR, 'index.html'), 'utf8').includes(`v${pkg.version}`));
   assert.ok(readFileSync(join(ROOT_DIR, 'README.md'), 'utf8').includes(`v${pkg.version}`));
   const relText = readFileSync(join(ROOT_DIR, 'RELEASE.md'), 'utf8');

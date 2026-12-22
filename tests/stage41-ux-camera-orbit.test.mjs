@@ -432,14 +432,14 @@ test('Stage 5.1-5 UI integration: Quick Focus Bar, Scale Honesty Bar, Fold Drawe
 
       // 6. Cross-file v5.0.5+ parity (package.json, sw.js, index.html, README.md, manual-content.js)
       const pkg = JSON.parse(readFileSync(join(ROOT_DIR, 'package.json'), 'utf8'));
-      const [maj, min, pat] = pkg.version.split('.').map(Number);
+      const [maj, min, pat] = pkg.version.split('-')[0].split('.').map(Number);
       const sw = readFileSync(join(ROOT_DIR, 'sw.js'), 'utf8');
       const idx = readFileSync(join(ROOT_DIR, 'index.html'), 'utf8');
       const readme = readFileSync(join(ROOT_DIR, 'README.md'), 'utf8');
       const manual = readFileSync(join(ROOT_DIR, 'ui', 'manual-content.js'), 'utf8');
 
       assert.ok(maj * 10000 + min * 100 + pat >= 50005, `Expected >= 5.0.5, got ${pkg.version}`);
-      assert.ok(sw.includes(`relativmap-v${pkg.version}-release`), `sw.js CACHE_VERSION must match v${pkg.version}`);
+      assert.ok(sw.includes(`relativmap-v${pkg.version.replace(/\./g, '.')}-release`) || sw.includes(`relativmap-v${pkg.version.split('-')[0]}-${(pkg.version.split('-')[1] || 'release').replace(/\./g, '-')}`), `sw.js CACHE_VERSION synced to v${pkg.version}`);
       assert.ok(idx.includes(`v${pkg.version}`), `index.html manual version badge must show v${pkg.version}`);
       assert.ok(readme.includes(`v${pkg.version}`), `README.md must mention v${pkg.version}`);
       assert.ok(manual.includes(`MANUAL_VERSION = '${pkg.version}'`), `MANUAL_VERSION must equal ${pkg.version}`);

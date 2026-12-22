@@ -162,7 +162,7 @@ test('Stage TF-6 v4.6.0+ parity: 56+ benchmarks, 34+ formulas, diagnostics, prec
   assert.ok(html.includes(`>v${pkg.version}<`));
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes(`relativmap-v${pkg.version}-release`));
+  assert.ok(sw.includes(`relativmap-v${pkg.version}-release`) || sw.includes(`relativmap-v${pkg.version.split('-')[0]}-${(pkg.version.split('-')[1] || 'release').replace(/\./g, '-')}`));
 
   const tfChapterText = JSON.stringify(MANUAL_CHAPTERS.find((c) => c.id === 'timeflow'));
   assert.ok(tfChapterText.includes('Retarded Emit Ring') && tfChapterText.includes('IndexedDB v3'));

@@ -71,6 +71,10 @@ jobs:
           echo "$APK_FILES" | grep -q 'assets/public/ui/exploration-controls.js'
           echo "$APK_FILES" | grep -q 'assets/public/ui/exploration-hud.js'
           echo "$APK_FILES" | grep -q 'assets/public/ui/moon-system-explorer.js'
+          echo "$APK_FILES" | grep -q 'assets/public/core/gravity-handoff.js'
+          echo "$APK_FILES" | grep -q 'assets/public/render/gravity-clocks-canvas.js'
+          echo "$APK_FILES" | grep -q 'assets/public/render/muon-canvas.js'
+          echo "$APK_FILES" | grep -q 'assets/public/ui/gravity-export.js'
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v7
@@ -140,6 +144,10 @@ jobs:
           echo "$REL_FILES" | grep -q 'assets/public/ui/timeflow-compare-dialog.js'
           echo "$REL_FILES" | grep -q 'assets/public/ui/timeflow-explorer.js'
           echo "$REL_FILES" | grep -q 'assets/public/ui/timeflow-discovery-dialog.js'
+          echo "$REL_FILES" | grep -q 'assets/public/core/gravity-handoff.js'
+          echo "$REL_FILES" | grep -q 'assets/public/render/gravity-clocks-canvas.js'
+          echo "$REL_FILES" | grep -q 'assets/public/render/muon-canvas.js'
+          echo "$REL_FILES" | grep -q 'assets/public/ui/gravity-export.js'
 
       - name: Upload Signed Release APK artifact
         if: steps.signing_check.outputs.enabled == 'true'

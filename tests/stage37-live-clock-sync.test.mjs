@@ -253,13 +253,13 @@ test('Stage 5.1-1 UI Mount: auto Live UTC init, atomic date-to-ephemeris lock, R
 
 test('Stage 5.1-1 version, manual guide-points, and sw.js precache parity', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  const [maj, min, pat] = pkg.version.split('.').map(Number);
+  const [maj, min, pat] = pkg.version.split('-')[0].split('.').map(Number);
   assert.ok(maj * 10000 + min * 100 + pat >= 50001, `Expected >= 5.0.1, got ${pkg.version}`);
   assert.equal(MANUAL_VERSION, pkg.version);
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   assert.ok(sw.includes("'./core/time/live-clock.js'"));
-  assert.ok(sw.includes(`relativmap-v${pkg.version}-release`));
+  assert.ok(sw.includes(`relativmap-v${pkg.version.split('-')[0]}-${(pkg.version.split('-')[1] || 'release').replace(/\./g, '-')}`));
 
   const tfChapter = MANUAL_CHAPTERS.find((c) => c.id === 'timeflow');
   const text = JSON.stringify(tfChapter);

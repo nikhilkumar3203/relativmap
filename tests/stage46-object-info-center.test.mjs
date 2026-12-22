@@ -155,13 +155,13 @@ test('Stage 5.2-4 UI integration: 7-section Object Info Centre, Context Menu tri
 
       // Assert v5.1.4 & sw.js precache parity
       const pkg = JSON.parse(readFileSync(join(ROOT_DIR, 'package.json'), 'utf8'));
-      const [maj, min, pat] = pkg.version.split('.').map(Number);
+      const [maj, min, pat] = pkg.version.split('-')[0].split('.').map(Number);
       assert.ok(maj * 10000 + min * 100 + pat >= 50104, `Expected >= 5.1.4, got ${pkg.version}`);
       const swTxt = readFileSync(join(ROOT_DIR, 'sw.js'), 'utf8');
       assert.ok(swTxt.includes('./data/timeflow-profiles.json'));
       assert.ok(swTxt.includes('./core/physics/timeflow-profiles.js'));
       assert.ok(swTxt.includes('./ui/timeflow-info-dialog.js'));
-      assert.ok(swTxt.includes(`relativmap-v${pkg.version}-release`));
+      assert.ok(swTxt.includes(`relativmap-v${pkg.version.split('-')[0]}-${(pkg.version.split('-')[1] || 'release').replace(/\./g, '-')}`));
       assert.ok(readFileSync(join(ROOT_DIR, 'index.html'), 'utf8').includes(`v${pkg.version}`));
       assert.ok(readFileSync(join(ROOT_DIR, 'ui', 'manual-content.js'), 'utf8').includes(`MANUAL_VERSION = '${pkg.version}'`));
     } finally {

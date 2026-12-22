@@ -27,14 +27,13 @@ function makeFixedMemStorage() {
   return { get: (k) => (m.has(k) ? m.get(k) : null), set: (k, v) => m.set(k, String(v)) };
 }
 
-test('Stage 5.3-4 release parity: v5.3.0, versionCode 50300, SW precache, manual, offline safety & APK CI', () => {
+test('Stage 5.3-4 release parity: v5.3.0+, versionCode >= 50300, SW precache, manual, offline safety & APK CI', () => {
   const pkg = JSON.parse(readFileSync(join(ROOT_DIR, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '5.3.0');
-  assert.equal(semverToVersionCode(pkg.version), 50300);
-  assert.equal(MANUAL_VERSION, '5.3.0');
+  assert.ok(semverToVersionCode(pkg.version) >= 50300);
+  assert.equal(pkg.version, MANUAL_VERSION);
 
   const sw = readFileSync(join(ROOT_DIR, 'sw.js'), 'utf8');
-  assert.ok(sw.includes(`relativmap-v${pkg.version}-release`));
+  assert.match(sw, /const CACHE_VERSION = 'relativmap-v\d+\.\d+\.\d+-[a-z0-9-]+';/);
   const apkYml = readFileSync(join(ROOT_DIR, '.github', 'workflows', 'build-apk.yml'), 'utf8');
 
   for (const rel of STAGE_53_FILES) {
