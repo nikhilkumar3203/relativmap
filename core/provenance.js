@@ -1056,6 +1056,33 @@ export const MODEL_PROVENANCE = Object.freeze({
     numericalMethod: 'Canvas 2D polar projection of cos(phi) latitude ring',
     uncertainty: 'Illustrative geometric schematic (cumulative ns values come directly from gr.js).',
   },
+  'gr-muon-stratified-cohort': {
+    scientificLevel: 5,
+    formula: 'h_decay,i = -meanRange * ln((i + 0.5) / N)',
+    variables: 'N = 100 or 500 muons, tau_0 = proper lifetime (us), beta = v/c',
+    constantsUsed: 'c (via sr.muonSurvival)',
+    assumptions: 'Constant vertical velocity, no atmospheric ionization energy loss; stratified quantiles enforce exact agreement with exp(-h/meanRange) within +/-1/N.',
+    numericalMethod: 'Deterministic inverse-CDF stratified sampling shuffled by Mulberry32',
+    uncertainty: 'Discrete cohort resolution +/- 1/N around exact sr.muonSurvival curve.',
+  },
+  'gr-ns-beloborodov-diagram': {
+    scientificLevel: 3,
+    formula: '1 - cos(alpha) = (1 - cos(psi)) * (1 - r_s / R)',
+    variables: 'u = r_s/R compactness in [0.05, 0.48], psi = surface polar angle from line of sight',
+    constantsUsed: 'None (dimensionless compactness ratio)',
+    assumptions: 'Static Schwarzschild star light bending; ignores rapid spin oblateness & frame dragging.',
+    numericalMethod: 'Delegates psi_max and visible fraction to lensing.neutronStarSurfaceVisibility; curved ray arcs are illustrative.',
+    uncertainty: '~1% accurate for typical neutron stars (Beloborodov 2002).',
+  },
+  'gr-gw-quadrupole-waveform-approx': {
+    scientificLevel: 5,
+    formula: 'h(t) = h0(t) * cos(Phi(t)),   f_gw(t) = f0 * (1 - t/tau_c)^(-3/8)',
+    variables: 'm1, m2 (Msun), a/r_s,tot, D (Mpc)',
+    constantsUsed: 'GM_sun, G, c, pc (via gr.gravitationalWaveBinaryQuadrupole)',
+    assumptions: 'Leading-order circular Peters-Mathews quadrupole inspiral ONLY — NOT a numerical-relativity merger or ringdown simulation.',
+    numericalMethod: 'Analytical chirp scaling interval anchored to gr.gravitationalWaveBinaryQuadrupole; post-ISCO visually clamped.',
+    uncertainty: 'Illustrative waveform shape; strain amplitude h0 & f_gw match Peters-Mathews (1963).',
+  },
 });
 
 export function resolveModelProvenance({

@@ -22,9 +22,16 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag, onEcli
     newtonArcsec: (1.7512 / 1.15) / 2,
   };
   let orbitState = { points: [], newtonPoints: [], ellTilde: 3.8, plunged: false, cursorFrac: -1 };
+  let nsState = { compactness: 0.413, psiMax_deg: 134.8, visibleFraction: 0.852, extraHorizonDeg: 44.8 };
+  let gwState = {
+    label: 'GW150914', m1: 36, m2: 29, sepOverRs: 3.0, distMpc: 410,
+    gwFreq_hz: 68, strainAmplitude: 1.3e-21, vOverC: 0.4, isStrongFieldRegime: true, phase: 0,
+  };
   let orbitRafId = null;
   let orbitAnimRunning = false;
   let orbitAnimStartMs = 0;
+  let gwAnimRunning = false;
+  let gwLastMs = 0;
   let dragRafId = null;
   let pendingLensDrag = null;
   let pendingEclipseDrag = null;
@@ -53,6 +60,32 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag, onEcli
       orbitRafId = null;
     }
     orbitAnimRunning = false;
+    gwAnimRunning = false;
+  }
+
+  function startGwAnim() {
+    stopOrbitAnim();
+    if (prefersReducedMotion || mode !== 'gw-waveform') {
+      gwState.phase = (gwState.phase + 0.5) % (Math.PI * 2);
+      draw();
+      return false;
+    }
+    gwAnimRunning = true;
+    gwLastMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const tick = (now) => {
+      if (!gwAnimRunning || mode !== 'gw-waveform') {
+        stopOrbitAnim();
+        return;
+      }
+      const dt = Math.min(0.1, Math.max(0, (now - gwLastMs) / 1000));
+      gwLastMs = now;
+      const rate = gwState.isStrongFieldRegime ? 4.2 : 1.6;
+      gwState.phase = (gwState.phase + dt * rate) % (Math.PI * 2);
+      draw();
+      orbitRafId = requestAnimationFrame(tick);
+    };
+    orbitRafId = requestAnimationFrame(tick);
+    return true;
   }
 
   function startOrbitAnim(durationMs = 8000) {
@@ -93,8 +126,23 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag, onEcli
   }
 
   function setOrbits(patch) {
+    if (mode !== 'orbits') stopOrbitAnim();
     mode = 'orbits';
     orbitState = { ...orbitState, ...patch };
+    draw();
+  }
+
+  function setNsBending(patch) {
+    stopOrbitAnim();
+    mode = 'ns-bending';
+    nsState = { ...nsState, ...patch };
+    draw();
+  }
+
+  function setGwWaveform(patch) {
+    if (mode !== 'gw-waveform') stopOrbitAnim();
+    mode = 'gw-waveform';
+    gwState = { ...gwState, ...patch };
     draw();
   }
 
@@ -419,11 +467,203 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag, onEcli
     );
   }
 
+  function drawNsBending() {
+    const cx = width * 0.42;
+    const cy = height * 0.52;
+    const R = Math.max(30, Math.min(width * 0.22, height * 0.30));
+    const psiMaxRad = (Math.max(90, Math.min(179, nsState.psiMax_deg)) * Math.PI) / 180;
+
+    ctx.font = '600 10px ui-monospace, monospace';
+    ctx.fillStyle = '#9FB0C4';
+    ctx.textAlign = 'left';
+    ctx.fillText(`BELOBORODOV (2002) SKY BENDING  ·  r_s/R = ${nsState.compactness.toFixed(3)}`, 12, 16);
+
+    // Observer eye marker on right
+    const eyeX = Math.min(width - 28, cx + R * 2.15);
+    ctx.fillStyle = '#38BDF8';
+    ctx.beginPath();
+    ctx.arc(eyeX, cy, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.font = '600 8.5px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('OBSERVER', eyeX, cy + 16);
+
+    // Hidden back-side sector fill
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.96)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Visible cap facing right (angle from +x axis: -psiMax .. +psiMax)
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.24)';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, R, -psiMaxRad, psiMaxRad);
+    ctx.closePath();
+    ctx.fill();
+
+    // Star outline
+    ctx.strokeStyle = '#F59E0B';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Flat-space 90-degree hemisphere reference line
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+    ctx.lineWidth = 1.1;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - R - 10);
+    ctx.lineTo(cx, cy + R + 10);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Illustrative curved photon rays from visible limb +/-psiMax bending to observer
+    for (const sgn of [-1, 1]) {
+      const ang = sgn * psiMaxRad;
+      const sx = cx + Math.cos(ang) * R;
+      const sy = cy + Math.sin(ang) * R;
+      const ctrlX = cx + R * 0.65;
+      const ctrlY = cy + sgn * R * 1.48;
+      ctx.strokeStyle = '#2DD4BF';
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      const ex = eyeX - 5;
+      const steps = 16;
+      for (let i = 0; i <= steps; i += 1) {
+        const t = i / steps;
+        const omt = 1 - t;
+        const px = omt * omt * sx + 2 * omt * t * ctrlX + t * t * ex;
+        const py = omt * omt * sy + 2 * omt * t * ctrlY + t * t * cy;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      ctx.fillStyle = '#2DD4BF';
+      ctx.beginPath();
+      ctx.arc(sx, sy, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.font = '600 9px ui-monospace, monospace';
+    ctx.fillStyle = '#9FB0C4';
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      `Visible ${(nsState.visibleFraction * 100).toFixed(1)}% (flat = 50.0%) · ψ_max = ${nsState.psiMax_deg.toFixed(1)}° (+${nsState.extraHorizonDeg.toFixed(1)}° past limb)`,
+      width / 2,
+      height - 10,
+    );
+  }
+
+  function drawGwWaveform() {
+    const padX = 14;
+    const cx = width * 0.5;
+    const binY = Math.max(54, height * 0.30);
+    const orbitSepNorm = Math.min(1, Math.max(0, Math.log10(Math.max(3, gwState.sepOverRs) / 3) / Math.log10(100000)));
+    const binR = Math.min(34, 16 + orbitSepNorm * 18);
+    const ph = gwState.phase || 0;
+
+    ctx.font = '600 9.5px ui-monospace, monospace';
+    ctx.fillStyle = '#9FB0C4';
+    ctx.textAlign = 'left';
+    ctx.fillText(`GW BINARY QUADRUPOLE APPROX  ·  ${gwState.label}  (NOT NR)`, 12, 15);
+
+    // Binary orbit circle & two masses (visually scaled!)
+    ctx.strokeStyle = 'rgba(122, 140, 163, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.arc(cx, binY, binR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const mTot = Math.max(1e-6, gwState.m1 + gwState.m2);
+    const r1 = binR * (gwState.m2 / mTot) * 1.4;
+    const r2 = binR * (gwState.m1 / mTot) * 1.4;
+    const x1 = cx + Math.cos(ph) * r1;
+    const y1 = binY + Math.sin(ph) * r1 * 0.55;
+    const x2 = cx - Math.cos(ph) * r2;
+    const y2 = binY - Math.sin(ph) * r2 * 0.55;
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    ctx.fillStyle = '#F59E0B';
+    ctx.beginPath();
+    ctx.arc(x1, y1, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#38BDF8';
+    ctx.beginPath();
+    ctx.arc(x2, y2, 4.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.font = '500 8.5px ui-monospace, monospace';
+    ctx.fillStyle = '#7A8CA3';
+    ctx.textAlign = 'left';
+    ctx.fillText(`a = ${gwState.sepOverRs >= 1000 ? gwState.sepOverRs.toLocaleString('en-US') : gwState.sepOverRs.toFixed(1)} r_s (scaled)`, cx + binR + 10, binY + 3);
+
+    // Waveform box (bottom half)
+    const waveTop = Math.max(binY + binR + 12, height * 0.48);
+    const waveH = Math.max(54, height - waveTop - 28);
+    const waveMid = waveTop + waveH / 2;
+    const waveW = Math.max(80, width - padX * 2);
+
+    ctx.fillStyle = 'rgba(12, 17, 25, 0.78)';
+    ctx.strokeStyle = 'rgba(51, 65, 85, 0.8)';
+    ctx.lineWidth = 1;
+    ctx.fillRect(padX, waveTop, waveW, waveH);
+    ctx.strokeRect(padX, waveTop, waveW, waveH);
+
+    // Zero strain line
+    ctx.strokeStyle = 'rgba(122, 140, 163, 0.28)';
+    ctx.beginPath();
+    ctx.moveTo(padX, waveMid);
+    ctx.lineTo(padX + waveW, waveMid);
+    ctx.stroke();
+
+    // Leading-order Peters-Mathews inspiral chirp envelope (clamped visually near merger)
+    const isChirp = Boolean(gwState.isStrongFieldRegime || gwState.sepOverRs < 50);
+    const samples = 220;
+    ctx.strokeStyle = isChirp ? '#2DD4BF' : '#38BDF8';
+    ctx.lineWidth = 1.9;
+    ctx.beginPath();
+    let accPhi = -ph * 2;
+    for (let i = 0; i <= samples; i += 1) {
+      const u = i / samples;
+      const px = padX + u * waveW;
+      const envScale = isChirp ? Math.pow(1 - 0.78 * u, -0.25) : 1.0;
+      const fLocal = isChirp ? Math.pow(1 - 0.78 * u, -0.375) : 1.0;
+      if (i > 0) accPhi += (fLocal * (Math.PI * 10)) / samples;
+      const maxEnv = isChirp ? Math.pow(0.22, -0.25) : 1.0;
+      const hNorm = (envScale / maxEnv) * Math.cos(accPhi);
+      const py = waveMid - hNorm * (waveH * 0.42);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.font = '600 9px ui-monospace, monospace';
+    ctx.fillStyle = gwState.isStrongFieldRegime ? '#F59E0B' : '#9FB0C4';
+    const fStr = gwState.gwFreq_hz >= 1 ? `${gwState.gwFreq_hz.toFixed(2)} Hz` : `${gwState.gwFreq_hz.toExponential(2)} Hz`;
+    ctx.fillText(
+      `h₀ ≈ ${gwState.strainAmplitude.toExponential(2)} · f_gw = ${fStr} · Leading-order quadrupole (not NR)`,
+      width / 2,
+      height - 9,
+    );
+  }
+
   function draw() {
     if (width < 10 || height < 10) return;
     ctx.clearRect(0, 0, width, height);
     if (mode === 'eclipse') drawEclipse();
     else if (mode === 'orbits') drawOrbits();
+    else if (mode === 'ns-bending') drawNsBending();
+    else if (mode === 'gw-waveform') drawGwWaveform();
     else drawLensing();
   }
 
@@ -532,10 +772,14 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag, onEcli
     setLensing,
     setEclipse,
     setOrbits,
+    setNsBending,
+    setGwWaveform,
     setDragLocked,
     startOrbitAnim,
+    startGwAnim,
     stopOrbitAnim,
     isOrbitAnimating: () => orbitAnimRunning,
+    isGwAnimating: () => gwAnimRunning,
     getActivePointerId: () => activePointerId,
     destroy() {
       stopOrbitAnim();

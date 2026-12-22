@@ -90,6 +90,7 @@ const PRECACHE_ASSETS = [
   './render/terrell-canvas.js',
   './render/spacetime-canvas.js',
   './render/gravity-clocks-canvas.js',
+  './render/muon-canvas.js',
   './render/minkowski-canvas.js',
   './render/solar-canvas.js',
   './render/optics-canvas.js',

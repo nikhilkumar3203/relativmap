@@ -10,6 +10,7 @@
 import { createSpacetimeRenderer } from '../render/spacetime-canvas.js';
 import { createOpticsRenderer } from '../render/optics-canvas.js';
 import { createGravityClocksRenderer } from '../render/gravity-clocks-canvas.js';
+import { createMuonRenderer } from '../render/muon-canvas.js';
 import { exportVerticalCardPng } from '../render/card-exporter.js';
 import { buildGravityCardSpec } from './gravity-export.js';
 import { normalizeGravityHandoff, resolveLegacyGravityPatch } from '../core/gravity-handoff.js';
@@ -212,6 +213,17 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   ];
   let muonHeight_m = 1917;
   let muonBeta = 0.994;
+  let muonTau0_us = 2.2;
+  let muonCohortSize = 100;
+  let muonFrame = 'earth';
+  let extVisualMode = 'orbits'; // 'orbits' | 'ns-bending' | 'gw-waveform'
+  let orbitCursorFrac = -1;
+  let cachedOrbitKey = '';
+  let cachedGrOrb = null;
+  let cachedNwOrb = null;
+  let orbitEvalCount = 0;
+  let nsCompactness = 0.413; // 1.4 M_sun, 10 km canonical NS
+  let gwWideLogScale = false; // false: 3..300 linear (stage17 contract); true: 3..300,000 log10
 
   function makeMetricCard(label, value, sub, cls, res) {
     const box = document.createElement('div');
@@ -1379,14 +1391,26 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   }
 
   muonsEl.innerHTML = `
+    <div class="canvas-stage muon-canvas-stage pan-y-stage">
+      <canvas id="muon-canvas" aria-label="Deterministic cosmic-ray muon atmospheric survival cohort"></canvas>
+    </div>
     <div class="card">
       <div class="card-header">
-        <h2 class="card-title">Atmospheric Muon Survival Column</h2>
+        <h2 class="card-title">Cosmic-Ray Muon Survival Lab</h2>
         <span id="mu-badge"></span>
       </div>
       <ul class="guide-points">
-        <li><strong>Pick a peak or slide Height &amp; Speed:</strong> compare how few muons survive without SR (crimson bar) vs dilated lifetime (teal bar).</li>
+        <li><strong>Deterministic cohort &amp; Drop:</strong> tap <strong>Drop Cohort</strong> to watch stratified particles descend from altitude — exact survival matches <span class="mono">exp(&minus;h/meanRange)</span> within <span class="mono">&plusmn;1/N</span>.</li>
+        <li><strong>Dual reference frames:</strong> switch <em>Earth Frame</em> (<span class="mono">&gamma;&tau;<sub>0</sub></span> time dilation) vs <em>Muon Frame</em> (<span class="mono">h/&gamma;</span> length contraction) — both predict identical survivors!</li>
+        <li><strong>Tune Height, Speed &amp; Proper Lifetime (&tau;<sub>0</sub>):</strong> test how shorter or longer particle lifetimes shift classical (crimson) vs relativistic (teal) arrival rates.</li>
       </ul>
+      <div class="clock-controls" style="margin-top:0;margin-bottom:8px;">
+        <button type="button" class="btn btn-sm btn-primary" id="mu-drop-btn">&#9654; Drop Cohort</button>
+        <button type="button" class="pill-btn active active-gr" id="mu-frame-earth">Earth Frame</button>
+        <button type="button" class="pill-btn" id="mu-frame-muon">Muon Frame</button>
+        <button type="button" class="pill-btn active active-sr" id="mu-n-100">N=100</button>
+        <button type="button" class="pill-btn" id="mu-n-500">N=500</button>
+      </div>
       <div class="muon-shaft">
         <div class="muon-col">
           <span class="mono" id="mu-cls-pct" style="color:var(--color-warn);font-weight:700;"></span>
@@ -1414,43 +1438,89 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
           <input id="mu-b" type="range" min="500" max="999" step="1" value="${Math.round(muonBeta * 1000)}" />
         </div>
       </div>
+      <div class="field" style="margin-top:8px;">
+        <label for="mu-tau">Proper Lifetime &tau;<sub>0</sub>: <span id="mu-tau-lbl" class="mono">2.20 us (muon)</span></label>
+        <input id="mu-tau" type="range" min="5" max="100" step="1" value="22" />
+      </div>
       <div class="metric-grid" id="mu-metrics" style="margin-top:10px;"></div>
       <div class="callout exact" id="mu-callout" style="margin-top:10px;"></div>
     </div>
   `;
+  const muDropBtn = muonsEl.querySelector('#mu-drop-btn');
+  const muonRenderer = createMuonRenderer(muonsEl.querySelector('#muon-canvas'), {
+    onDone() {
+      muDropBtn.innerHTML = '&#9654; Drop Cohort';
+    },
+  });
   const muH = muonsEl.querySelector('#mu-h');
   const muB = muonsEl.querySelector('#mu-b');
-  muonsEl.querySelector('#mu-mw').addEventListener('click', () => { muonHeight_m = 1917; muonBeta = 0.994; muH.value = '1917'; muB.value = '994'; renderMuons(); });
+  const muTau = muonsEl.querySelector('#mu-tau');
+  muDropBtn.addEventListener('click', () => {
+    if (muonRenderer.isRunning()) {
+      muonRenderer.stop();
+      muDropBtn.innerHTML = '&#9654; Drop Cohort';
+    } else {
+      const started = muonRenderer.startDrop(3400);
+      muDropBtn.textContent = started ? 'Stop Drop' : 'Arrived';
+    }
+  });
+  muonsEl.querySelector('#mu-frame-earth').addEventListener('click', () => { muonFrame = 'earth'; renderMuons(); });
+  muonsEl.querySelector('#mu-frame-muon').addEventListener('click', () => { muonFrame = 'muon'; renderMuons(); });
+  muonsEl.querySelector('#mu-n-100').addEventListener('click', () => { muonCohortSize = 100; renderMuons(); });
+  muonsEl.querySelector('#mu-n-500').addEventListener('click', () => { muonCohortSize = 500; renderMuons(); });
+  muonsEl.querySelector('#mu-mw').addEventListener('click', () => { muonHeight_m = 1917; muonBeta = 0.994; muonTau0_us = 2.2; muH.value = '1917'; muB.value = '994'; muTau.value = '22'; renderMuons(); });
   muonsEl.querySelector('#mu-ev').addEventListener('click', () => { muonHeight_m = 8848.86; muH.value = '8849'; renderMuons(); });
   muonsEl.querySelector('#mu-atm').addEventListener('click', () => { muonHeight_m = 15000; muH.value = '15000'; renderMuons(); });
   muH.addEventListener('input', () => { muonHeight_m = Number(muH.value); renderMuons(); });
   muB.addEventListener('input', () => { muonBeta = Number(muB.value) / 1000; renderMuons(); });
+  muTau.addEventListener('input', () => { muonTau0_us = Number(muTau.value) / 10; renderMuons(); });
 
   function renderMuons() {
-    const res = engine.sr.muonSurvival(muonHeight_m, muonBeta);
+    const tau0_s = muonTau0_us * 1e-6;
+    const res = engine.sr.muonSurvival(muonHeight_m, muonBeta, tau0_s);
     const classPct = res.value.classicalSurvivalFraction * 100;
     const relPct = res.value.relativisticSurvivalFraction * 100;
     const expectedFrom563Class = 563 * res.value.classicalSurvivalFraction;
     const expectedFrom563Rel = 563 * res.value.relativisticSurvivalFraction;
 
-    muonsEl.querySelector('#mu-cls-pct').textContent = classPct < 0.01 ? `${classPct.toExponential(1)}%` : `${classPct.toFixed(2)}%`;
-    muonsEl.querySelector('#mu-cls-bar').style.height = `${Math.max(1, classPct)}%`;
+    muonRenderer.setState({
+      height_m: muonHeight_m,
+      beta: muonBeta,
+      gamma: res.value.gamma,
+      tau0_us: muonTau0_us,
+      classicalMeanRange_m: res.value.classicalMeanRange_m,
+      relativisticMeanRange_m: res.value.relativisticMeanRange_m,
+      classicalSurvival: res.value.classicalSurvivalFraction,
+      relativisticSurvival: res.value.relativisticSurvivalFraction,
+      cohortSize: muonCohortSize,
+      frame: muonFrame,
+    });
+    muonsEl.querySelector('#mu-frame-earth').className = `pill-btn ${muonFrame === 'earth' ? 'active active-gr' : ''}`;
+    muonsEl.querySelector('#mu-frame-muon').className = `pill-btn ${muonFrame === 'muon' ? 'active active-gr' : ''}`;
+    muonsEl.querySelector('#mu-n-100').className = `pill-btn ${muonCohortSize === 100 ? 'active active-sr' : ''}`;
+    muonsEl.querySelector('#mu-n-500').className = `pill-btn ${muonCohortSize === 500 ? 'active active-sr' : ''}`;
+
+    muonsEl.querySelector('#mu-cls-pct').textContent = classPct < 0.01 ? `<0.01% (${classPct.toExponential(1)}%)` : `${classPct.toFixed(2)}%`;
+    const clsBar = muonsEl.querySelector('#mu-cls-bar');
+    // Honest bar scaling: do NOT inflate tiny classical survival to a fake 1% bar
+    clsBar.style.height = classPct < 0.05 ? '1px' : `${Math.min(100, classPct)}%`;
     muonsEl.querySelector('#mu-rel-pct').textContent = `${relPct.toFixed(2)}%`;
-    muonsEl.querySelector('#mu-rel-bar').style.height = `${Math.max(1, relPct)}%`;
+    muonsEl.querySelector('#mu-rel-bar').style.height = relPct < 0.05 ? '1px' : `${Math.min(100, relPct)}%`;
     muonsEl.querySelector('#mu-rel-lbl').textContent = `Relativistic (γ=${res.value.gamma.toFixed(2)})`;
-    muonsEl.querySelector('#mu-mw').className = `pill-btn ${muonHeight_m === 1917 ? 'active active-gr' : ''}`;
+    muonsEl.querySelector('#mu-mw').className = `pill-btn ${muonHeight_m === 1917 && Math.abs(muonTau0_us - 2.2) < 0.01 ? 'active active-gr' : ''}`;
     muonsEl.querySelector('#mu-ev').className = `pill-btn ${Math.abs(muonHeight_m - 8848.86) < 1 ? 'active active-gr' : ''}`;
     muonsEl.querySelector('#mu-atm').className = `pill-btn ${muonHeight_m === 15000 ? 'active active-gr' : ''}`;
     muonsEl.querySelector('#mu-h-lbl').textContent = `${Math.round(muonHeight_m)} m`;
     muonsEl.querySelector('#mu-b-lbl').textContent = `${muonBeta.toFixed(3)}c`;
-    muonsEl.querySelector('#mu-callout').innerHTML = `<strong>Frisch&ndash;Smith (1963):</strong> Out of <span class="mono">563/hr</span> muons at Mt. Washington, sea level measured <strong><span class="mono">412/hr</span></strong> (classical prediction ~27/hr; this simplified single-speed column predicts <span class="mono">${expectedFrom563Rel.toFixed(0)}/hr</span> vs <span class="mono">${expectedFrom563Class.toFixed(1)}/hr</span> classical).`;
+    muonsEl.querySelector('#mu-tau-lbl').textContent = `${muonTau0_us.toFixed(2)} us${Math.abs(muonTau0_us - 2.2) < 0.01 ? ' (muon)' : ''}`;
+    muonsEl.querySelector('#mu-callout').innerHTML = `<strong>Frisch&ndash;Smith (1963):</strong> Out of <span class="mono">563/hr</span> muons at Mt. Washington, sea level measured <strong><span class="mono">412/hr</span></strong> (classical prediction ~27/hr; this simplified single-speed column predicts <span class="mono">${expectedFrom563Rel.toFixed(0)}/hr</span> vs <span class="mono">${expectedFrom563Class.toFixed(1)}/hr</span> classical).${muonFrame === 'muon' ? ` <em>Muon frame: column contracts to ${(muonHeight_m / res.value.gamma).toFixed(0)} m!</em>` : ''}`;
     const badgeSlot = muonsEl.querySelector('#mu-badge');
     badgeSlot.innerHTML = '';
     badgeSlot.appendChild(inspector.makeBadgeButton(res, 'Cosmic-Ray Muon Survival'));
     const metrics = muonsEl.querySelector('#mu-metrics');
     metrics.innerHTML = '';
     metrics.append(
-      makeMetricCard('Flight Time (Earth)', `${(res.value.coordTime_s * 1e6).toFixed(2)} us`, 'Proper τ0 = 2.20 us', '', res),
+      makeMetricCard('Flight Time (Earth)', `${(res.value.coordTime_s * 1e6).toFixed(2)} us`, `Proper τ0 = ${muonTau0_us.toFixed(2)} us`, '', res),
       makeMetricCard('Mean Range (SR)', `${res.value.relativisticMeanRange_m.toFixed(1)} m`, `Classical: ${res.value.classicalMeanRange_m.toFixed(1)} m`, 'exact', res),
     );
   }
@@ -1662,6 +1732,19 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   orbitsControls.innerHTML = `
     <div class="card">
       <div class="card-header">
+        <h2 class="card-title">Extreme Gravity Canvas View</h2>
+      </div>
+      <ul class="guide-points">
+        <li><strong>Switch diagram above:</strong> inspect <em>RK4 Orbit Precession</em>, <em>Beloborodov NS Sky Bending</em>, or the <em>GW Binary Quadrupole Waveform</em> (leading-order approximation, not numerical relativity).</li>
+      </ul>
+      <div class="pill-row">
+        <button type="button" class="pill-btn active active-gr" id="gext-mode-orbits">Orbit Precession</button>
+        <button type="button" class="pill-btn" id="gext-mode-ns">NS Sky Bending</button>
+        <button type="button" class="pill-btn" id="gext-mode-gw">GW Inspiral &amp; Wave</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
         <h2 class="card-title">Schwarzschild RK4 Orbit Precession</h2>
         <div class="btn-row">
           <button type="button" class="btn btn-sm btn-primary" id="gorb-anim-btn">&#9654; Animate</button>
@@ -1670,7 +1753,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       </div>
       <ul class="guide-points">
         <li><strong>Lower angular momentum (<span class="mono">&ell;&#x0303;</span>):</strong> orbits swing closer to <span class="mono">r_s</span>, creating dramatic amber rosette precession vs the dashed closed Newtonian ellipse (or plunge inside <span class="mono">r_s</span>!).</li>
-        <li><strong>Energy drift (<span class="mono">|&Delta;E|</span>):</strong> near zero confirms numerical stability of the RK4 integrator.</li>
+        <li><strong>Energy drift (<span class="mono">|&Delta;E|</span>):</strong> near zero confirms numerical stability of the RK4 integrator. Scrub phase below without recomputing!</li>
       </ul>
       <div class="field-grid">
         <div class="field">
@@ -1682,6 +1765,10 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
           <input id="gorb-ecc" type="range" min="5" max="60" step="1" value="30" />
         </div>
       </div>
+      <div class="field" style="margin-top:8px;">
+        <label for="gorb-scrub">Orbit Phase Scrub: <span id="gorb-scrub-lbl" class="mono">start</span></label>
+        <input id="gorb-scrub" type="range" min="0" max="1000" step="1" value="0" />
+      </div>
       <div class="metric-grid" id="gorb-metrics" style="margin-top:10px;"></div>
     </div>
     <div class="card">
@@ -1690,38 +1777,106 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         <span id="gns-badge"></span>
       </div>
       <ul class="guide-points">
-        <li><strong>Why &gt;50% is visible:</strong> extreme gravity bends light rays from the far side of a 1.4 M<sub>&odot;</sub>, 10 km star toward your eye!</li>
+        <li><strong>Why &gt;50% is visible:</strong> extreme gravity bends light rays from the far side of a compact star toward your eye! Slide compactness <span class="mono">r<sub>s</sub>/R</span> or switch the canvas view to <em>NS Sky Bending</em>.</li>
       </ul>
+      <div class="field" style="margin-bottom:8px;">
+        <label for="gns-compact">Compactness r<sub>s</sub>/R: <span id="gns-compact-lbl" class="mono">0.413 (1.4 M☉ NS)</span></label>
+        <input id="gns-compact" type="range" min="50" max="480" step="1" value="413" />
+      </div>
+      <div class="pill-row" style="margin-bottom:8px;">
+        <button type="button" class="pill-btn active active-exact" id="gns-preset-14">1.4 M☉, 10 km (0.413)</button>
+        <button type="button" class="pill-btn" id="gns-view-btn">Show on Canvas</button>
+      </div>
       <div class="metric-grid" id="gns-metrics"></div>
     </div>
     <div class="card" id="ggw-card">
       <div class="card-header">
         <h2 class="card-title">Gravitational-Wave Binary Quadrupole Lab</h2>
-        <span id="ggw-badge"></span>
+        <div class="btn-row">
+          <button type="button" class="btn btn-sm btn-primary" id="ggw-anim-btn">&#9654; Wave</button>
+          <span id="ggw-badge"></span>
+        </div>
       </div>
       <ul class="guide-points">
-        <li><strong>Pick a compact binary or slide separation (<span class="mono">a / r<sub>s,tot</sub></span>):</strong> shrinking orbit diameter raises orbital chirp frequency (<span class="mono">f<sub>gw</sub> = 2f<sub>orb</sub></span>), quadrupole luminosity, and strain (<span class="mono">h<sub>0</sub></span>) toward merger!</li>
+        <li><strong>Pick a compact binary or slide separation (<span class="mono">a / r<sub>s,tot</sub></span>):</strong> shrinking orbit diameter raises orbital chirp frequency (<span class="mono">f<sub>gw</sub> = 2f<sub>orb</sub></span>), quadrupole luminosity, and strain (<span class="mono">h<sub>0</sub></span>)!</li>
+        <li><strong>Wide Binary Log Scale:</strong> Hulse&ndash;Taylor (<span class="mono">230,000 r<sub>s</sub>, 6.4 kpc</span>) switches automatically to log range so values never clip.</li>
       </ul>
       <div class="pill-row" id="ggw-presets"></div>
+      <div class="pill-row" style="margin-top:6px;">
+        <button type="button" class="pill-btn active active-gr" id="ggw-sep-scale-close">Close (3&ndash;300 r_s)</button>
+        <button type="button" class="pill-btn" id="ggw-sep-scale-wide">Wide Log (3&ndash;300k r_s)</button>
+      </div>
       <div class="field-grid" style="margin-top:10px;">
         <div class="field">
           <label for="ggw-sep">Separation: <span id="ggw-sep-lbl" class="mono">3.0 r_s</span></label>
           <input id="ggw-sep" type="range" min="3" max="300" step="1" value="3" />
         </div>
         <div class="field">
-          <label for="ggw-dist">Distance: <span id="ggw-dist-lbl" class="mono">410 Mpc</span></label>
-          <input id="ggw-dist" type="range" min="1" max="1000" step="1" value="410" />
+          <label for="ggw-dist">Distance (log): <span id="ggw-dist-lbl" class="mono">410 Mpc</span></label>
+          <input id="ggw-dist" type="range" min="0" max="1000" step="1" value="935" />
         </div>
       </div>
       <div class="metric-grid" id="ggw-metrics" style="margin-top:10px;"></div>
+      <p class="muted-note" style="margin-top:8px;"><strong>Approximation Notice:</strong> Leading-order Peters&ndash;Mathews (1963) circular quadrupole waveform — <strong>NOT</strong> a full numerical-relativity merger or ringdown simulation.</p>
     </div>
   `;
   const gorbEll = orbitsControls.querySelector('#gorb-ell');
   const gorbEcc = orbitsControls.querySelector('#gorb-ecc');
+  const gorbScrub = orbitsControls.querySelector('#gorb-scrub');
   const gorbAnimBtn = orbitsControls.querySelector('#gorb-anim-btn');
+  const gnsCompactInput = orbitsControls.querySelector('#gns-compact');
   const ggwPresetsEl = orbitsControls.querySelector('#ggw-presets');
   const ggwSepInput = orbitsControls.querySelector('#ggw-sep');
   const ggwDistInput = orbitsControls.querySelector('#ggw-dist');
+  const ggwAnimBtn = orbitsControls.querySelector('#ggw-anim-btn');
+
+  const gwDistFromSlider = (v) => Math.pow(10, -3 + (Math.max(0, Math.min(1000, v)) / 1000) * 6); // 0.001..1000 Mpc
+  const gwSliderFromDist = (d) => Math.max(0, Math.min(1000, Math.round(((Math.log10(Math.max(0.001, Math.min(1000, d))) + 3) / 6) * 1000)));
+  const gwSepFromWideSlider = (v) => 3 * Math.pow(100000, Math.max(0, Math.min(1000, v)) / 1000); // 3..300000 r_s
+  const gwWideSliderFromSep = (s) => Math.max(0, Math.min(1000, Math.round((Math.log10(Math.max(3, Math.min(300000, s)) / 3) / 5) * 1000)));
+
+  function syncGwSepControlMode() {
+    if (gwWideLogScale) {
+      ggwSepInput.min = '0';
+      ggwSepInput.max = '1000';
+      ggwSepInput.value = String(gwWideSliderFromSep(gwSepOverRs));
+    } else {
+      ggwSepInput.min = '3';
+      ggwSepInput.max = '300';
+      ggwSepInput.value = String(Math.max(3, Math.min(300, Math.round(gwSepOverRs))));
+    }
+    orbitsControls.querySelector('#ggw-sep-scale-close').className = `pill-btn ${!gwWideLogScale ? 'active active-gr' : ''}`;
+    orbitsControls.querySelector('#ggw-sep-scale-wide').className = `pill-btn ${gwWideLogScale ? 'active active-gr' : ''}`;
+  }
+  ggwDistInput.value = String(gwSliderFromDist(gwDistMpc));
+
+  orbitsControls.querySelector('#gext-mode-orbits').addEventListener('click', () => { extVisualMode = 'orbits'; renderOrbits(); });
+  orbitsControls.querySelector('#gext-mode-ns').addEventListener('click', () => { extVisualMode = 'ns-bending'; renderOrbits(); });
+  orbitsControls.querySelector('#gext-mode-gw').addEventListener('click', () => { extVisualMode = 'gw-waveform'; renderOrbits(); });
+  orbitsControls.querySelector('#gns-view-btn').addEventListener('click', () => { extVisualMode = 'ns-bending'; renderOrbits(); });
+  orbitsControls.querySelector('#gns-preset-14').addEventListener('click', () => {
+    const rsNS = engine.gr.schwarzschildRadiusFromGM(1.4 * engine.constants.GM_sun.value).value;
+    nsCompactness = Math.round((rsNS / 10000) * 1000) / 1000;
+    gnsCompactInput.value = String(Math.round(nsCompactness * 1000));
+    extVisualMode = 'ns-bending';
+    renderOrbits();
+  });
+  gnsCompactInput.addEventListener('input', () => {
+    nsCompactness = Number(gnsCompactInput.value) / 1000;
+    renderOrbits();
+  });
+  orbitsControls.querySelector('#ggw-sep-scale-close').addEventListener('click', () => {
+    gwWideLogScale = false;
+    gwSepOverRs = Math.min(300, gwSepOverRs);
+    syncGwSepControlMode();
+    renderOrbits();
+  });
+  orbitsControls.querySelector('#ggw-sep-scale-wide').addEventListener('click', () => {
+    gwWideLogScale = true;
+    syncGwSepControlMode();
+    renderOrbits();
+  });
+
   for (const p of GW_PRESETS) {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -1732,38 +1887,115 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       gwPresetId = p.id;
       gwSepOverRs = p.defaultSepRs;
       gwDistMpc = p.defaultDistMpc;
-      ggwSepInput.value = String(Math.min(300, Math.round(gwSepOverRs)));
-      ggwDistInput.value = String(Math.max(1, Math.min(1000, Math.round(gwDistMpc))));
+      gwWideLogScale = p.defaultSepRs > 300;
+      syncGwSepControlMode();
+      ggwDistInput.value = String(gwSliderFromDist(gwDistMpc));
       renderOrbits();
     });
     ggwPresetsEl.appendChild(btn);
   }
   ggwSepInput.addEventListener('input', () => {
-    gwSepOverRs = Number(ggwSepInput.value);
+    gwSepOverRs = gwWideLogScale ? gwSepFromWideSlider(Number(ggwSepInput.value)) : Number(ggwSepInput.value);
     renderOrbits();
   });
   ggwDistInput.addEventListener('input', () => {
-    gwDistMpc = Number(ggwDistInput.value);
+    gwDistMpc = gwDistFromSlider(Number(ggwDistInput.value));
     renderOrbits();
   });
   gorbEll.addEventListener('input', () => { orbitEll = Number(gorbEll.value) / 10; renderOrbits(); });
   gorbEcc.addEventListener('input', () => { orbitEcc = Number(gorbEcc.value) / 100; renderOrbits(); });
+  gorbScrub.addEventListener('input', () => {
+    orbitsRenderer.stopOrbitAnim();
+    gorbAnimBtn.innerHTML = '&#9654; Animate';
+    orbitCursorFrac = Number(gorbScrub.value) / 1000;
+    extVisualMode = 'orbits';
+    renderOrbits();
+  });
   gorbAnimBtn.addEventListener('click', () => {
     if (orbitsRenderer.isOrbitAnimating()) {
       orbitsRenderer.stopOrbitAnim();
       gorbAnimBtn.innerHTML = '&#9654; Animate';
     } else {
+      extVisualMode = 'orbits';
+      renderOrbits();
       const started = orbitsRenderer.startOrbitAnim(8000);
       gorbAnimBtn.textContent = started ? 'Pause' : 'Step';
     }
   });
+  ggwAnimBtn.addEventListener('click', () => {
+    if (orbitsRenderer.isGwAnimating()) {
+      orbitsRenderer.stopOrbitAnim();
+      ggwAnimBtn.innerHTML = '&#9654; Wave';
+    } else {
+      extVisualMode = 'gw-waveform';
+      renderOrbits();
+      const started = orbitsRenderer.startGwAnim();
+      ggwAnimBtn.textContent = started ? 'Pause' : 'Step';
+    }
+  });
+
+  function getCachedOrbits() {
+    const key = `${orbitEll.toFixed(2)}|${orbitEcc.toFixed(3)}`;
+    if (key !== cachedOrbitKey || !cachedGrOrb || !cachedNwOrb) {
+      orbitEvalCount += 1;
+      cachedGrOrb = engine.orbits.integrateSchwarzschildOrbit({ ellTilde: orbitEll, eccentricity: orbitEcc, orbits: 4, dPhi: 0.015, includeGR: true });
+      cachedNwOrb = engine.orbits.integrateSchwarzschildOrbit({ ellTilde: orbitEll, eccentricity: orbitEcc, orbits: 1, dPhi: 0.02, includeGR: false });
+      cachedOrbitKey = key;
+    }
+    return { grOrb: cachedGrOrb, nwOrb: cachedNwOrb };
+  }
 
   function renderOrbits() {
-    const grOrb = engine.orbits.integrateSchwarzschildOrbit({ ellTilde: orbitEll, eccentricity: orbitEcc, orbits: 4, dPhi: 0.015, includeGR: true });
-    const nwOrb = engine.orbits.integrateSchwarzschildOrbit({ ellTilde: orbitEll, eccentricity: orbitEcc, orbits: 1, dPhi: 0.02, includeGR: false });
-    orbitsRenderer.setOrbits({ points: grOrb.value.points, newtonPoints: nwOrb.value.points, ellTilde: orbitEll, plunged: grOrb.value.plunged });
+    const { grOrb, nwOrb } = getCachedOrbits();
+    const vis = engine.lensing.neutronStarSurfaceVisibility(1 / nsCompactness, 1.0);
+    const gwPreset = GW_PRESETS.find((p) => p.id === gwPresetId) ?? GW_PRESETS[0];
+    const gwRes = engine.gr.gravitationalWaveBinaryQuadrupole({
+      m1Solar: gwPreset.m1,
+      m2Solar: gwPreset.m2,
+      separationOverRsTot: gwSepOverRs,
+      distanceMpc: gwDistMpc,
+    });
+    const gwVal = gwRes.value;
+
+    orbitsControls.querySelector('#gext-mode-orbits').className = `pill-btn ${extVisualMode === 'orbits' ? 'active active-gr' : ''}`;
+    orbitsControls.querySelector('#gext-mode-ns').className = `pill-btn ${extVisualMode === 'ns-bending' ? 'active active-exact' : ''}`;
+    orbitsControls.querySelector('#gext-mode-gw').className = `pill-btn ${extVisualMode === 'gw-waveform' ? 'active active-sr' : ''}`;
+
+    if (extVisualMode !== 'gw-waveform') ggwAnimBtn.innerHTML = '&#9654; Wave';
+    if (extVisualMode !== 'orbits') gorbAnimBtn.innerHTML = '&#9654; Animate';
+
+    if (extVisualMode === 'ns-bending') {
+      orbitsRenderer.setNsBending({
+        compactness: vis.value.compactness,
+        psiMax_deg: vis.value.psiMax_deg,
+        visibleFraction: vis.value.visibleFraction,
+        extraHorizonDeg: vis.value.extraHorizonDeg,
+      });
+    } else if (extVisualMode === 'gw-waveform') {
+      orbitsRenderer.setGwWaveform({
+        label: gwPreset.label.split(' (')[0],
+        m1: gwPreset.m1,
+        m2: gwPreset.m2,
+        sepOverRs: gwSepOverRs,
+        distMpc: gwDistMpc,
+        gwFreq_hz: gwVal.gwFreq_hz,
+        strainAmplitude: gwVal.strainAmplitude,
+        vOverC: gwVal.vOverC,
+        isStrongFieldRegime: gwVal.isStrongFieldRegime,
+      });
+    } else {
+      orbitsRenderer.setOrbits({
+        points: grOrb.value.points,
+        newtonPoints: nwOrb.value.points,
+        ellTilde: orbitEll,
+        plunged: grOrb.value.plunged,
+        cursorFrac: orbitCursorFrac,
+      });
+    }
+
     orbitsControls.querySelector('#gorb-ell-lbl').textContent = orbitEll.toFixed(1);
     orbitsControls.querySelector('#gorb-ecc-lbl').textContent = orbitEcc.toFixed(2);
+    orbitsControls.querySelector('#gorb-scrub-lbl').textContent = orbitCursorFrac < 0 ? 'start' : `${Math.round(orbitCursorFrac * 100)}%`;
     const badge = orbitsControls.querySelector('#gorb-badge');
     badge.innerHTML = '';
     badge.appendChild(inspector.makeBadgeButton(grOrb, 'Schwarzschild Binet RK4 Orbit'));
@@ -1774,8 +2006,8 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       makeMetricCard('Energy Drift |ΔE|', grOrb.value.maxEnergyDrift.toExponential(2), 'Conserved integral check', 'exact', grOrb),
     );
 
-    const rsNS = engine.gr.schwarzschildRadiusFromGM(1.4 * engine.constants.GM_sun.value).value;
-    const vis = engine.lensing.neutronStarSurfaceVisibility(10000, rsNS);
+    orbitsControls.querySelector('#gns-compact-lbl').textContent = `${nsCompactness.toFixed(3)}${Math.abs(nsCompactness - 0.413) < 0.005 ? ' (1.4 M☉ NS)' : ''}`;
+    orbitsControls.querySelector('#gns-preset-14').className = `pill-btn ${Math.abs(nsCompactness - 0.413) < 0.005 ? 'active active-exact' : ''}`;
     const nsBadge = orbitsControls.querySelector('#gns-badge');
     nsBadge.innerHTML = '';
     nsBadge.appendChild(inspector.makeBadgeButton(vis, 'Beloborodov (2002) Neutron Star Bending'));
@@ -1786,19 +2018,15 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       makeMetricCard('Max Polar Angle', `${vis.value.psiMax_deg.toFixed(1)}°`, `+${vis.value.extraHorizonDeg.toFixed(1)}° past equator!`, 'exact', vis),
     );
 
-    const gwPreset = GW_PRESETS.find((p) => p.id === gwPresetId) ?? GW_PRESETS[0];
-    const gwRes = engine.gr.gravitationalWaveBinaryQuadrupole({
-      m1Solar: gwPreset.m1,
-      m2Solar: gwPreset.m2,
-      separationOverRsTot: gwSepOverRs,
-      distanceMpc: gwDistMpc,
-    });
-    const gwVal = gwRes.value;
     ggwPresetsEl.querySelectorAll('button').forEach((btn) => {
       btn.className = `pill-btn ${btn.dataset.gwid === gwPreset.id ? 'active active-sr' : ''}`;
     });
-    orbitsControls.querySelector('#ggw-sep-lbl').textContent = gwSepOverRs >= 1000 ? `${gwSepOverRs.toLocaleString('en-US')} r_s` : `${gwSepOverRs.toFixed(1)} r_s`;
-    orbitsControls.querySelector('#ggw-dist-lbl').textContent = gwDistMpc < 1 ? `${(gwDistMpc * 1000).toFixed(1)} kpc` : `${Math.round(gwDistMpc)} Mpc`;
+    orbitsControls.querySelector('#ggw-sep-lbl').textContent = gwSepOverRs >= 1000
+      ? `${Math.round(gwSepOverRs).toLocaleString('en-US')} r_s`
+      : `${gwSepOverRs.toFixed(1)} r_s`;
+    orbitsControls.querySelector('#ggw-dist-lbl').textContent = gwDistMpc < 1
+      ? `${(gwDistMpc * 1000).toFixed(1)} kpc`
+      : `${Math.round(gwDistMpc)} Mpc`;
     const gwBadge = orbitsControls.querySelector('#ggw-badge');
     gwBadge.innerHTML = '';
     gwBadge.appendChild(inspector.makeBadgeButton(gwRes, 'Binary Gravitational-Wave Quadrupole Model'));
@@ -1831,6 +2059,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         computeHkResult,
         muonHeight_m,
         muonBeta,
+        muonTau0_s: muonTau0_us * 1e-6,
         lensSrcX,
         lensSrcY,
         lensMassMult,
@@ -1838,6 +2067,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         eclipseExag,
         orbitEll,
         orbitEcc,
+        cachedGrOrb,
         getLadderExportData: () => {
           const { grUs, srUs, netUs, subtitle, heightLabel } = getLadderData();
           const fmt = (u) => (Math.abs(u) < 0.01 ? `${(u * 1000).toFixed(3)} ns/d` : `${u.toFixed(3)} us/d`);
@@ -1874,12 +2104,15 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   function pauseAllAnimations() {
     orbitsRenderer.stopOrbitAnim();
     gorbAnimBtn.innerHTML = '&#9654; Animate';
+    ggwAnimBtn.innerHTML = '&#9654; Wave';
     clocksRenderer.stop();
     setClockRunningUi(false);
     flammRenderer.stopSwirlAnim();
     stSwirlBtn.innerHTML = '&#9654; Animate Swirl';
     hkRenderer.stopHkAnim();
     hkPlayBtn.innerHTML = '&#9654; Play Lap';
+    muonRenderer.stop();
+    muDropBtn.innerHTML = '&#9654; Drop Cohort';
   }
 
   function switchSub(name) {
@@ -1887,6 +2120,11 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     if (name !== 'orbits') {
       orbitsRenderer.stopOrbitAnim();
       gorbAnimBtn.innerHTML = '&#9654; Animate';
+      ggwAnimBtn.innerHTML = '&#9654; Wave';
+    }
+    if (name !== 'muons') {
+      muonRenderer.stop();
+      muDropBtn.innerHTML = '&#9654; Drop Cohort';
     }
     if (name !== 'ladder') {
       clocksRenderer.stop();
@@ -1911,7 +2149,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     if (name === 'ladder') { clocksRenderer.resize(); renderLadder(); }
     else if (name === 'spacetime') { flammRenderer.resize(); renderSpacetime(); }
     else if (name === 'hk') { hkRenderer.resize(); renderHk(); }
-    else if (name === 'muons') renderMuons();
+    else if (name === 'muons') { muonRenderer.resize(); renderMuons(); }
     else if (name === 'lensing') { lensingRenderer.resize(); renderLensing(); }
     else if (name === 'eclipse') { eclipseRenderer.resize(); renderEclipse(); }
     else { orbitsRenderer.resize(); renderOrbits(); }
@@ -2059,6 +2297,12 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     getHkMultiLegEvalCount: () => hkMultiLegEvalCount,
     getLensMassMult: () => lensMassMult,
     getEclipseState: () => ({ probeB: eclipseProbeB, exag: eclipseExag }),
+    getMuonCounts: () => muonRenderer.getCohortCounts(1.0),
+    getMuonRunning: () => muonRenderer.isRunning(),
+    getOrbitEvalCount: () => orbitEvalCount,
+    getExtVisualMode: () => extVisualMode,
+    getGwState: () => ({ sepOverRs: gwSepOverRs, distMpc: gwDistMpc, wideLog: gwWideLogScale }),
+    getGwRunning: () => orbitsRenderer.isGwAnimating(),
     destroy() {
       pauseAllAnimations();
       unsubscribeBus?.();
@@ -2069,6 +2313,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         window.removeEventListener('pagehide', onPageHide);
       }
       clocksRenderer.destroy();
+      muonRenderer.destroy();
       flammRenderer.destroy();
       hkRenderer.destroy();
       lensingRenderer.destroy();

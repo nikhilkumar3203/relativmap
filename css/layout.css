@@ -2048,6 +2048,16 @@ dialog.manual-dialog::backdrop {
   opacity: 0.85;
 }
 
+.muon-canvas-stage {
+  height: clamp(235px, 34dvh, 305px);
+}
+
+.muon-hairline {
+  width: 100%;
+  height: 1px;
+  background: rgba(244, 63, 94, 0.55);
+}
+
 .clock-stage {
   height: clamp(220px, 32dvh, 290px);
 }

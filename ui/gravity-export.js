@@ -23,6 +23,7 @@ export function buildGravityCardSpec({
   computeHkResult,
   muonHeight_m,
   muonBeta,
+  muonTau0_s = 2.2e-6,
   lensSrcX,
   lensSrcY,
   lensMassMult = 1.0,
@@ -30,6 +31,7 @@ export function buildGravityCardSpec({
   eclipseExag = 600,
   orbitEll,
   orbitEcc,
+  cachedGrOrb = null,
   getLadderExportData,
 }) {
   const dOpts = { auM: engine.constants.AU.value, lyM: engine.constants.ly.value };
@@ -104,14 +106,14 @@ export function buildGravityCardSpec({
   }
 
   if (activeSub === 'muons') {
-    const res = engine.sr.muonSurvival(muonHeight_m, muonBeta).value;
+    const res = engine.sr.muonSurvival(muonHeight_m, muonBeta, muonTau0_s).value;
     return {
       title: 'Cosmic-Ray Muons Prove Relativity',
-      subtitle: `${Math.round(muonHeight_m)} m atmospheric drop at ${muonBeta.toFixed(3)}c (gamma = ${res.gamma.toFixed(2)})`,
+      subtitle: `${Math.round(muonHeight_m)} m drop at ${muonBeta.toFixed(3)}c (τ₀=${(muonTau0_s * 1e6).toFixed(2)} us, γ=${res.gamma.toFixed(2)})`,
       tierLabel: 'EXACT',
       tierColor: '#2DD4BF',
       rows: [
-        { label: 'Classical Survival (No SR)', value: `${(res.classicalSurvivalFraction * 100).toFixed(2)}%`, color: '#F43F5E' },
+        { label: 'Classical Survival (No SR)', value: res.classicalSurvivalFraction < 1e-4 ? `${(res.classicalSurvivalFraction * 100).toExponential(2)}%` : `${(res.classicalSurvivalFraction * 100).toFixed(2)}%`, color: '#F43F5E' },
         { label: 'Relativistic Survival', value: `${(res.relativisticSurvivalFraction * 100).toFixed(2)}%`, color: '#2DD4BF' },
         { label: 'Classical Mean Range', value: `${res.classicalMeanRange_m.toFixed(1)} m`, color: '#9FB0C4' },
         { label: 'Relativistic Mean Range', value: `${res.relativisticMeanRange_m.toFixed(1)} m`, color: '#38BDF8' },
@@ -164,7 +166,7 @@ export function buildGravityCardSpec({
   }
 
   if (activeSub === 'orbits') {
-    const grOrb = engine.orbits.integrateSchwarzschildOrbit({ ellTilde: orbitEll, eccentricity: orbitEcc, orbits: 4, dPhi: 0.015, includeGR: true }).value;
+    const grOrb = (cachedGrOrb ?? engine.orbits.integrateSchwarzschildOrbit({ ellTilde: orbitEll, eccentricity: orbitEcc, orbits: 4, dPhi: 0.015, includeGR: true })).value;
     const rsNS = engine.gr.schwarzschildRadiusFromGM(1.4 * engine.constants.GM_sun.value).value;
     const vis = engine.lensing.neutronStarSurfaceVisibility(10000, rsNS).value;
     return {
