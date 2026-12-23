@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '6.0.0-alpha.1';
+export const MANUAL_VERSION = '6.1.0-alpha.1';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -211,78 +211,73 @@ export const MANUAL_CHAPTERS = Object.freeze([
     title: 'Velocity — SR & Optical Lab',
     workspace: 'velocity',
     guidePoints: [
-      'Use the top toggle to separate Ruler-Frame MEASUREMENT (equal-time Lorentz contraction) from Camera View OPTICAL (Terrell–Penrose appearance).',
-      'Rapidity (η = artanh β) replaces raw β so one slider works smoothly from walking speed (1.4 m/s) up to γ > 10⁶.',
+      'Explore Special Relativity across 5 matte sub-tabs: Motion (Ruler-Frame vs Terrell–Penrose), Light Clock, Doppler, Spacetime, and Collisions.',
+      'Vertical page scrolling stays unlocked (pan-y) on Android charts; tap Lock Canvas Drag on Doppler or Spacetime to drag freely across the full canvas.',
     ],
     sections: [
       {
-        heading: 'Representation & Paradox Modes',
+        heading: '1. Motion Lab (MEASUREMENT vs OPTICAL)',
         items: [
           {
-            term: 'Ruler-Frame (MEASUREMENT)',
-            detail: 'Plots Lorentz factor γ and contracted length L = L0 / γ measured simultaneously by a grid of synchronized lab rulers.',
+            term: 'Ruler-Frame (MEASUREMENT) & Frame Symmetry',
+            detail: 'Plots Lorentz factor γ (sampled smoothly in rapidity η so high-γ curves never stop early) and equal-time ruler contraction L = L0 / γ. Switch Lab Watches Ship ↔ Ship Watches Lab to verify contraction is symmetric — neither object is physically crushed.',
           },
           {
             term: 'Camera View (OPTICAL / Terrell–Penrose)',
-            detail: 'Ray-traces equal arrival time at a pinhole camera across Wireframe Cube, Wireframe Sphere, or City Corridor Grid: spheres stay circular, cubes rotate, straight street lines curve subtly under wide-angle light delay, and colors show Doppler blueshift vs redshift.',
+            detail: 'Ray-traces equal arrival time at a finite pinhole camera (22R) across Wireframe Cube, Wireframe Sphere, or City Corridor Grid with Overlay Compare: spheres stay circular, cubes rotate, straight lines curve subtly under light delay, and β visually clamps at 0.985 for legibility — strictly distinct from Lorentz ruler contraction.',
+          },
+          {
+            term: '1D Velocity Addition Track',
+            detail: 'Visual rail comparing Ship u, Probe v, dashed Galilean u + v past c, and exact Einstein w = (u + v) / (1 + uv/c²) pinned strictly inside (−c, +c), backed by cancellation-free rapidity addition.',
+          },
+        ],
+      },
+      {
+        heading: '2. Light Clock Lab',
+        items: [
+          {
+            term: 'Dual-Frame Bounce & Pythagorean Overlay',
+            detail: 'Side-by-side Rest proper-time clock (2L) and Moving coordinate-time clock (2γL) with Start/Pause, Step +1 Tick, Reset, Mirror Height (1 m / 100 m / 1 Light-Sec), and Lab ↔ Ship perspective. Zero idle animation; playback slows light visually (EDUCATIONAL_VISUAL) while exact SI residuals stay < 10⁻¹¹.',
+          },
+        ],
+      },
+      {
+        heading: '3. Doppler & Aberration Observatory',
+        items: [
+          {
+            term: 'Continuous Optical Doppler Spectrum & Polar Headlight Beaming (δ³ / δ⁴)',
+            detail: 'Interactive log-wavelength EM spectrum strip and draggable polar cone (1/γ) with Lock Canvas Drag. Explicitly separates source-frame emission θ_emit = 90° (blueshift λ₀/γ, aberrated forward) from observer-frame θ_obs = 90° (Transverse Redshift γ·λ₀ from pure time dilation).',
+          },
+        ],
+      },
+      {
+        heading: '4. Spacetime Explorer & Andromeda Paradox',
+        items: [
+          {
+            term: 'Minkowski Boost (x, ct), Minkowski Interval (s²), Event Pins & S′ Upright',
+            detail: 'Drag Event A directly (44 px handle or Lock Canvas Drag) — projection lines intersect the true primed ct′ and x′ axes (consistent at |η| ≤ 3.0 cap). Flip boost direction (±β), switch Lab Upright ↔ S′ Upright shear view, and pin up to 3 events to spot pairwise time-order flips across SPACELIKE intervals.',
           },
           {
             term: 'Andromeda Paradox (Simultaneity)',
-            detail: 'Reveals how slow walking (−10 to +10 m/s) tilts your flat "Now" slice across 2.537 Mly: strolling at ±1.4 m/s creates a 4.33-day single shift and an 8.65-day disagreement between two passersby.',
-          },
-          {
-            term: 'Minkowski Boost (x, ct) & Invariant Hyperbolas',
-            detail: 'Plots rest axes (x, ct), invariant 45° light cone, unit hyperbolas (ct)² − x² = ±1, boosted primed axes (x′, ct′) scissoring by ±atan(β), and your live Causal Light-Cone event projected onto ct′.',
-          },
-          {
-            term: 'Relativistic Aberration & Headlight Beaming (δ³ / δ⁴)',
-            detail: 'Maps source rest-frame photon emission angle (0° ahead to 180° behind) into observer angle θ′ via tan(θ′/2) = e⁻ᶯ·tan(θ/2), headlight half-cone (1/γ), spectral flux δ³, and bolometric beaming δ⁴.',
+            detail: 'Reveals how slow walking (−10 to +10 m/s) tilts your flat "Now" slice across 2.537 Mly: strolling at ±1.4 m/s yields a 4.33-day single shift and an 8.65-day disagreement between two passersby.',
           },
         ],
       },
       {
-        heading: 'Controls & Presets',
+        heading: '5. Relativistic 1+1D Collision Lab',
         items: [
           {
-            term: 'Rapidity Slider & − / + Steppers',
-            detail: 'Uses a non-linear curve spanning η = 0 to 15 (Float64-safe via sinh/exp formulas so 1 − β never rounds falsely to 0 at extreme speeds). Steppers adjust by 0.01 (slow) or 0.05 (fast).',
-          },
-          {
-            term: 'Quick Presets',
-            detail: 'Jump straight to 0c, Walk 1.4 m/s, 0.1c, 0.5c, 0.866c (γ = 2), 0.99c, or Muon 0.994c.',
-          },
-          {
-            term: 'Baseline Length (L0) & Mass',
-            detail: 'Choose Active Atlas Route, Earth Diameter, 1 AU, 1 km, or 1 m stick. Mass (0.1 kg to 100,000 kg) updates kinetic-energy reality checks in Joules and TNT equivalent.',
+            term: 'Elastic vs Inelastic Sticky Mass Creation (4-Momentum)',
+            detail: '4 presets (Equal Elastic, Sticky Mass ±0.8c creating ΔM = +4/3 kg, Fixed Target, Heavy vs Light) with Lab ↔ Center-of-Momentum Frame (p = 0), Play/Replay/Reset/Scrub, and Before/After Σmc² + K = E conservation bars using cancellation-free hyperbolic invariant mass.',
           },
         ],
       },
       {
-        heading: 'Live Readouts (8 Cards)',
+        heading: 'Controls, Exports & Cross-Menu Bridges',
         items: [
           {
-            term: 'γ, L, Time Dilation (1 hr)',
-            detail: 'Exact Lorentz factor, contracted parallel length, and how long 1.00 hour of moving proper time lasts in the rest frame.',
-          },
-          {
-            term: 'Doppler Shift',
-            detail: 'Exact longitudinal factor exp(±η) for approaching vs receding light sources.',
-          },
-          {
-            term: 'Kinetic Energy, Momentum (γmv) & Total Energy (γmc²)',
-            detail: 'Computes kinetic energy (2·sinh²(η/2)·m·c²), mass-energy K/c², cancellation-free relativistic momentum p = sinh(η)·m·c, and full rest+kinetic energy E = γ·m·c².',
-          },
-          {
-            term: 'Velocity Addition (1D Combiner)',
-            detail: 'Combine ship boost u with launch speed v via Einstein’s (u + v) / (1 + uv/c²) law so combined speed never crosses c even when classical u + v exceeds c.',
-          },
-          {
-            term: 'Optical Doppler Spectrum & 90° Transverse Redshift',
-            detail: 'Track how visible lasers (532 nm, 589 nm Sodium, 656 nm H-α, or 122 nm Lyman UV) shift wavelength and color band when approaching (e^−η), receding (e^+η), and even at 90° transverse angle (γ·λ0) from pure time dilation.',
-          },
-          {
-            term: 'Causal Light-Cone & Minkowski Interval (s²)',
-            detail: 'Slide Time Gap Δt (ms) and Separation Δx (km) between two events to classify whether s² = (cΔt)² − Δx² is TIMELIKE (causal signal can connect them) or SPACELIKE (no signal possible, time ordering flips above β = c·Δt/Δx).',
+            term: 'Rapidity Slider, Honest Walk Readout & Bridges',
+            detail: 'Sweeps η = 0 to 15 (displays 1.40 m/s for walking speed instead of 0.000000c). Exports context-aware 1080×1920 PNG cards for all 7 views, links Muon 0.994c straight into Gravity’s Cosmic-Ray Muon Lab, previews active β in Transit Twin Lab, and displays FLRW-vs-Doppler contrast banners when arriving from Cosmos or Observatory.',
           },
         ],
       },

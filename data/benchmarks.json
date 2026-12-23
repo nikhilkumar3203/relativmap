@@ -731,6 +731,71 @@
       "comparisonMode": "exact-match",
       "note": "Evaluates -[(GM_sun/r) + v^2/2]/c^2 across Mercury's instantaneous J2000 orbital speed and solar potential well.",
       "sourceRef": "IAU 2000 Resolution B1.5 (TCB/TT) / Ashby"
+    },
+    {
+      "id": "sr-lightclock-60c",
+      "title": "SR Light Clock Time-Dilation Ratio at 0.60c (L = 1 m)",
+      "category": "SR",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 1.25,
+      "uncertainty": null,
+      "toleranceAbs": 1e-9,
+      "unit": "ratio",
+      "comparisonMode": "exact-match",
+      "note": "Coordinate bounce period / proper bounce period equals gamma = 5/4 = 1.2500 with diagonal half-path 1.25 m.",
+      "sourceRef": "Einstein (1905); Taylor & Wheeler Spacetime Physics"
+    },
+    {
+      "id": "sr-collision-inelastic-80c",
+      "title": "SR Inelastic Sticky Mass Creation (1 kg + 1 kg at ±0.80c)",
+      "category": "SR",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 3.3333333333,
+      "uncertainty": null,
+      "toleranceAbs": 1e-9,
+      "unit": "kg",
+      "comparisonMode": "exact-match",
+      "note": "Completely inelastic head-on collision converts kinetic energy into rest mass: M_inv = 2*gamma*m = 10/3 = 3.3333333333 kg (+4/3 kg created).",
+      "sourceRef": "Taylor & Wheeler Spacetime Physics Ch. 7"
+    },
+    {
+      "id": "sr-collision-elastic-asym",
+      "title": "SR Asymmetric Elastic 1D Collision Energy Residual (10 kg +0.6c vs 1 kg -0.9c)",
+      "category": "SR",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 0,
+      "uncertainty": null,
+      "toleranceAbs": 1e-11,
+      "unit": "rel",
+      "comparisonMode": "exact-match",
+      "note": "Exact COM-frame boost reflection conserves total energy, momentum, and invariant mass to machine precision.",
+      "sourceRef": "Landau & Lifshitz Vol. 2 / Flat SR 4-Momentum"
+    },
+    {
+      "id": "sr-doppler-emit-vs-obs-90",
+      "title": "SR Source-Frame Emission 90 deg Doppler Factor at 0.60c (Blueshift Gamma)",
+      "category": "SR",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 1.25,
+      "uncertainty": null,
+      "toleranceAbs": 1e-9,
+      "unit": "dimensionless",
+      "comparisonMode": "exact-match",
+      "note": "Light emitted at theta_emit=90 deg in the source frame blueshifts by delta = gamma = 1.25 (contrasting observer theta_obs=90 deg redshift 1/gamma = 0.80).",
+      "sourceRef": "Einstein (1905); Rybicki & Lightman (1979) Ch. 4"
+    },
+    {
+      "id": "sr-boost-ctprime-proj",
+      "title": "SR Minkowski Boost Primed ct' Axis Projection (beta=0.80, x=1.2, ct=0.6)",
+      "category": "SR",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": -1.0,
+      "uncertainty": null,
+      "toleranceAbs": 1e-9,
+      "unit": "ct",
+      "comparisonMode": "exact-match",
+      "note": "Parallel projection along x' intersects primed ct' (x = beta*ct) at (-0.800, -1.000), yielding t' = -0.600 (fixing legacy unprimed ct intercept -0.360).",
+      "sourceRef": "Minkowski (1908); Taylor & Wheeler Spacetime Physics"
     }
   ]
 }

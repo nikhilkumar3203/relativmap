@@ -75,6 +75,11 @@ jobs:
           echo "$APK_FILES" | grep -q 'assets/public/render/gravity-clocks-canvas.js'
           echo "$APK_FILES" | grep -q 'assets/public/render/muon-canvas.js'
           echo "$APK_FILES" | grep -q 'assets/public/ui/gravity-export.js'
+          echo "$APK_FILES" | grep -q 'assets/public/core/velocity-handoff.js'
+          echo "$APK_FILES" | grep -q 'assets/public/render/light-clock-canvas.js'
+          echo "$APK_FILES" | grep -q 'assets/public/render/doppler-canvas.js'
+          echo "$APK_FILES" | grep -q 'assets/public/render/collision-canvas.js'
+          echo "$APK_FILES" | grep -q 'assets/public/ui/velocity-export.js'
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v7
@@ -148,6 +153,11 @@ jobs:
           echo "$REL_FILES" | grep -q 'assets/public/render/gravity-clocks-canvas.js'
           echo "$REL_FILES" | grep -q 'assets/public/render/muon-canvas.js'
           echo "$REL_FILES" | grep -q 'assets/public/ui/gravity-export.js'
+          echo "$REL_FILES" | grep -q 'assets/public/core/velocity-handoff.js'
+          echo "$REL_FILES" | grep -q 'assets/public/render/light-clock-canvas.js'
+          echo "$REL_FILES" | grep -q 'assets/public/render/doppler-canvas.js'
+          echo "$REL_FILES" | grep -q 'assets/public/render/collision-canvas.js'
+          echo "$REL_FILES" | grep -q 'assets/public/ui/velocity-export.js'
 
       - name: Upload Signed Release APK artifact
         if: steps.signing_check.outputs.enabled == 'true'

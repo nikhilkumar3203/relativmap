@@ -319,6 +319,32 @@ export function runAllBenchmarks(engine, benchmarksData) {
       const res = timeflowAnalysis.evaluateOrbitalProperTime('mercury', 2451545.0);
       return { computed: res.value.orbitalRateVsTcb_usDay, result: res };
     },
+    'sr-lightclock-60c': () => {
+      const res = sr.lightClockProfile({ height_m: 1, beta: 0.6 });
+      return { computed: res.value.coordTick_s / res.value.tau0_s, result: res };
+    },
+    'sr-collision-inelastic-80c': () => {
+      const res = sr.relativisticCollision1D({
+        mA_kg: 1, etaA: Math.atanh(0.8), mB_kg: 1, etaB: -Math.atanh(0.8), elasticity: 0,
+      });
+      return { computed: res.value.mInv_kg, result: res };
+    },
+    'sr-collision-elastic-asym': () => {
+      const res = sr.relativisticCollision1D({
+        mA_kg: 10, etaA: Math.atanh(0.6), mB_kg: 1, etaB: -Math.atanh(0.9), elasticity: 1,
+      });
+      return { computed: res.value.labFrame.energyResidualRel, result: res };
+    },
+    'sr-doppler-emit-vs-obs-90': () => {
+      const res = sr.dopplerAtAngle({ eta: Math.atanh(0.6), thetaEmitDeg: 90, restWavelength_nm: 532 });
+      return { computed: res.value.dopplerFactor, result: res };
+    },
+    'sr-boost-ctprime-proj': () => {
+      const b = 0.8;
+      const res = sr.lorentzTransform1D({ x_m: 1.2 * constants.c.value, t_s: 0.6, beta: b });
+      const ctIntersect = res.value.tPrime_s * res.value.gamma;
+      return { computed: ctIntersect, result: res };
+    },
   };
 
   const results = (benchmarksData.benchmarks ?? []).map((spec) => {

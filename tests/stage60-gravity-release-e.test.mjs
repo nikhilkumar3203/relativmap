@@ -19,17 +19,18 @@ import { withMockDom } from './helpers/mock-dom.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-test('Stage E: v6.0.0-alpha.1 version, manual, SW precache completeness & APK CI parity', () => {
+test('Stage E: v6.0.0-alpha.1+ version, manual, SW precache completeness & APK CI parity', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '6.0.0-alpha.1');
-  assert.equal(MANUAL_VERSION, '6.0.0-alpha.1');
-  assert.equal(semverToVersionCode(pkg.version), 60000);
+  assert.ok(semverToVersionCode(pkg.version) >= 60000);
+  assert.equal(MANUAL_VERSION, pkg.version);
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  assert.ok(html.includes('>v6.0.0-alpha.1<'), 'index.html must show v6.0.0-alpha.1');
+  assert.ok(html.includes(`>v${pkg.version}<`), `index.html must show v${pkg.version}`);
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.equal(sw.includes("const CACHE_VERSION = 'relativmap-v6.0.0-alpha-1';"), true);
+  const [baseVer, preVer] = pkg.version.split('-');
+  const expectedCache = `relativmap-v${baseVer}-${(preVer || 'release').replace(/\./g, '-')}`;
+  assert.equal(sw.includes(`const CACHE_VERSION = '${expectedCache}';`), true);
 
   // Every runtime JS module under core/, render/, ui/, workers/ (except data-node.js) must be precached
   const missing = [];

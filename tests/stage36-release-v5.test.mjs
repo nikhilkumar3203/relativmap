@@ -51,8 +51,8 @@ test('Stage TF-7 (v5.0.0+) release parity across workspaces, manual, PWA cache, 
   const diag = buildDiagnosticsReport(engine);
   assert.equal(diag.constantsFrozen, true);
   assert.equal(diag.benchmarks.allPassed, true);
-  assert.equal(diag.benchmarks.total, 56);
-  assert.equal(diag.benchmarks.passed, 56);
+  assert.ok(diag.benchmarks.total >= 56);
+  assert.equal(diag.benchmarks.passed, diag.benchmarks.total);
   assert.equal(diag.float64Safety.passed, true);
   assert.equal(diag.catalog.timeflowBodiesCount, 40);
   assert.equal(diag.catalog.timeflowEventsCount, 10);
