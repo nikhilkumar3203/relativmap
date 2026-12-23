@@ -796,6 +796,58 @@
       "comparisonMode": "exact-match",
       "note": "Parallel projection along x' intersects primed ct' (x = beta*ct) at (-0.800, -1.000), yielding t' = -0.600 (fixing legacy unprimed ct intercept -0.360).",
       "sourceRef": "Minkowski (1908); Taylor & Wheeler Spacetime Physics"
+    },
+    {
+      "id": "astro-ms-lifetime-sun",
+      "title": "Main-Sequence Solar Lifetime Scaling (1.0 M☉, 1.0 L☉)",
+      "category": "ASTRO",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 10.0,
+      "uncertainty": null,
+      "toleranceAbs": 1e-9,
+      "unit": "Gyr",
+      "comparisonMode": "exact-match",
+      "note": "Reference nuclear fuel scaling t_MS = 10 Gyr * (M/M_sun) / (L/L_sun) anchors Observatory stellar lifetime estimates.",
+      "sourceRef": "Kippenhahn, Weigert & Weiss; Hansen, Kawaler & Trimble"
+    },
+    {
+      "id": "astro-rv-semiamplitude-earth",
+      "title": "Earth–Sun Radial Velocity Reflex Semi-Amplitude (i=90°, e=0)",
+      "category": "ASTRO",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 0.08946,
+      "uncertainty": null,
+      "toleranceAbs": 0.0001,
+      "unit": "m/s",
+      "comparisonMode": "exact-match",
+      "note": "Two-body Keplerian reflex speed K induced on the Sun by Earth (~8.95 cm/s edge-on) using IAU 2015 GM constants directly.",
+      "sourceRef": "Lovis & Fischer (2010); IAU 2015 Resolution B3"
+    },
+    {
+      "id": "astro-wd-sirius-b-redshift",
+      "title": "Sirius B White Dwarf Surface Gravitational Redshift (HST Catalog)",
+      "category": "ASTRO",
+      "benchmarkOrigin": "published-observation",
+      "publishedValue": 0.0002669,
+      "uncertainty": 0.00001,
+      "toleranceAbs": 0.000005,
+      "unit": "dimensionless",
+      "comparisonMode": "exact-match",
+      "note": "Exterior Schwarzschild surface redshift z_g = (1 - r_s/R)^(-1/2) - 1 ≈ 80.0 km/s equivalent for Sirius B catalog mass & radius (gr.js).",
+      "sourceRef": "Bond et al. (2017); Joyce et al. (2018) MNRAS 481"
+    },
+    {
+      "id": "astro-etherington-duality-z1",
+      "title": "Etherington Cosmic Distance Duality D_L / D_A at z=1.0",
+      "category": "COSMO",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 4.0,
+      "uncertainty": null,
+      "toleranceAbs": 1e-9,
+      "unit": "ratio",
+      "comparisonMode": "exact-match",
+      "note": "In any metric spacetime with photon conservation, D_L / D_A = (1 + z)^2 = 4.0 at z = 1.0 inside Observatory observationAppearance().",
+      "sourceRef": "Etherington (1933); Hogg (1999) FLRW Distances"
     }
   ]
 }

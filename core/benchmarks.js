@@ -345,6 +345,38 @@ export function runAllBenchmarks(engine, benchmarksData) {
       const ctIntersect = res.value.tPrime_s * res.value.gamma;
       return { computed: ctIntersect, result: res };
     },
+    'astro-ms-lifetime-sun': () => {
+      const res = astrophysics.mainSequenceLifetimeEstimate({ mass_solar: 1, luminosity_solar: 1 });
+      return { computed: res.value.lifetime_Gyr, result: res };
+    },
+    'astro-rv-semiamplitude-earth': () => {
+      const res = astrophysics.radialVelocitySemiAmplitude({
+        starMass_solar: 1,
+        planetMass_mearth: 1,
+        period_days: 365.25636,
+        eccentricity: 0,
+        inclination_deg: 90,
+      });
+      return { computed: res.value.semiAmplitude_ms, result: res };
+    },
+    'astro-wd-sirius-b-redshift': () => {
+      const sb = astrophysics.getExtreme('sirius-b-wd');
+      const res = astrophysics.degenerateCompactProfile({
+        kind: sb.category,
+        mass_solar: sb.mass_solar,
+        radius_km: sb.radius_km,
+      });
+      return { computed: res.value.gravRedshiftZ, result: res };
+    },
+    'astro-etherington-duality-z1': () => {
+      const res = astrophysics.observationAppearance({
+        physicalDiameter_m: 1e20,
+        absMag: -21,
+        redshift: 1.0,
+        cosmoModel: 'planck-2018',
+      });
+      return { computed: res.value.dL_pc / res.value.dA_pc, result: res };
+    },
   };
 
   const results = (benchmarksData.benchmarks ?? []).map((spec) => {

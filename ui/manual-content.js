@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '6.1.0-alpha.1';
+export const MANUAL_VERSION = '6.2.0-alpha.1';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -549,20 +549,24 @@ export const MANUAL_CHAPTERS = Object.freeze([
     title: 'Observatory — Stars, Exoplanets, Galaxies & Extremes',
     workspace: 'observatory',
     guidePoints: [
-      'Explore 26 benchmark stars on an interactive Hertzsprung–Russell diagram (Gaia DR3 / Hipparcos), 19 exoplanets (NASA Archive), 13 galaxies/quasars spanning Milky Way to z=14.32, 11 compact/black-hole extremes, and 5 multi-messenger events.',
-      'Observed/catalog measurements stay visibly separate from dashed theoretical ZAMS tracks, radiative T_eq approximations, FLRW D_A/D_L distances, schematic diffraction bars, and explicit non-detection channel caveats.',
+      'Explore 26 benchmark stars on a tappable Hertzsprung–Russell diagram (Gaia DR3 / Hipparcos), 19 exoplanets (NASA Archive), 13 galaxies/quasars spanning Milky Way to z=14.32, 11 compact/black-hole extremes, and 5 multi-messenger events.',
+      'Observed/catalog measurements stay visibly separate from dashed theoretical ZAMS tracks, radiative T_eq approximations (suppressed for pulsar hosts), FLRW D_A/D_L distances, Hubble class schematics, illustrative accretion glows, and explicit non-detection channel caveats.',
     ],
     sections: [
       {
-        heading: '1. Stellar Observatory & HR Diagram',
+        heading: '1. Stellar Observatory, Tappable HR Diagram & Challenges',
         items: [
           {
-            term: 'Luminosity-Class Filters & Star A vs. Star B Compare',
-            detail: 'Filter by Main Sequence, Giants, Supergiants, or White Dwarfs; inspect Stefan–Boltzmann L = 4πR²σT⁴, Wien color peak, surface gravity log g, mean density, extinction-free distance modulus (m − M), and compare ratios side by side.',
+            term: 'Search, Filters, Tap A/B & Log Radius Bars',
+            detail: 'Filter by Main Sequence, Giants, Supergiants, or White Dwarfs; search by name/spectral class/catalog ID; toggle Tap: Star A/B to pick dots directly on the HR diagram; and compare log-scaled radius bars against the Sun.',
           },
           {
-            term: 'Observed Points vs. Theoretical Evolutionary Tracks',
-            detail: 'Toggle dashed theoretical ZAMS and 1 M☉ post-MS paths over solid catalog star dots; check each star’s Data-Quality tag (DIRECTLY OBSERVED, CATALOG REPORTED, MODEL EST.) before interpreting radii or ages.',
+            term: 'Stefan–Boltzmann Discrepancies & Clickable Quality Badges',
+            detail: 'Inspect Stefan–Boltzmann L = 4πR²σT⁴, Wien peak, log g, and distance modulus (m − M). Where catalog values diverge (e.g., Sirius B 0.056 vs 0.023 L☉), Observatory discloses the offset transparently instead of altering cited data. Tap any quality badge to inspect citations.',
+          },
+          {
+            term: 'Quick Observatory Discovery Challenges (Predict-First)',
+            detail: 'Expand the collapsible 4-prompt card to test predictions against live catalog stars, uniform-disc transit depth, HST diffraction limit, and gr.js horizon tides.',
           },
         ],
       },
@@ -570,17 +574,21 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: '2. Stellar Evolution Pathway Simulator',
         items: [
           {
-            term: 'Initial Mass Branching (0.04–50 M☉)',
-            detail: 'Scrub initial stellar mass across Brown Dwarfs (<0.08 M☉), Red Dwarfs (<0.5 M☉), Planetary Nebula + White Dwarfs (0.5–8 M☉), Core-Collapse Neutron Stars (8–20 M☉), and Black Holes (>20 M☉). Labeled L5 Educational simulation.',
+            term: 'Mass Branching (0.04–50 M☉) & Lifecycle Playback',
+            detail: 'Scrub initial mass across Brown Dwarfs (<0.08 M☉), Red Dwarfs (<0.5 M☉), Planetary Nebula + White Dwarfs (0.5–8 M☉), Core-Collapse Neutron Stars (8–20 M☉), and Black Holes (>20 M☉). Use Play/Pause/Step/Reset/Scrub with the inset HR trajectory and log-scaled star globe (L5 Educational simulation; auto-pauses when hidden).',
           },
         ],
       },
       {
-        heading: '3. Exoplanet Exploration Laboratory',
+        heading: '3. Exoplanet Exploration Laboratory & Detection Lab',
         items: [
           {
-            term: 'Search, Filters & Multi-Planet System Orbits',
-            detail: 'Search and filter confirmed worlds (TRAPPIST-1, Kepler-186, Proxima b, 51 Peg b) by size, period, and discovery method; compare sibling planetary orbits side by side.',
+            term: 'Search, Kepler Orbit Playback & Pulsar Guard',
+            detail: 'Search and filter confirmed worlds (TRAPPIST-1, Kepler-186, Proxima b, 51 Peg b) by size, period, and discovery method; play Kepler-rate orbits and tap planet dots directly. Non-blackbody pulsar timing hosts (PSR B1257+12 c) explicitly display N/A — Pulsar instead of fake equilibrium temperatures.',
+          },
+          {
+            term: 'Transit Light-Curve (ΔF/F) & Radial Velocity Wobble (K)',
+            detail: 'Switch between exact uniform-disc transit overlap (no fake limb darkening; adjustable impact parameter b) and Keplerian Doppler wobble (adjustable inclination i down to 0° face-on). RV-only worlds show Transit N/A; transit-only worlds without mass show RV N/A.',
           },
           {
             term: 'Equilibrium Temp T_eq vs. Surface Habitability Caveat',
@@ -592,12 +600,12 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: '4. Galaxy Exploration Laboratory & Observation Simulator',
         items: [
           {
-            term: 'Morphology Filters, Local Blueshift vs. Cosmos FLRW Bridge',
-            detail: 'Filter 13 galaxies and quasars by morphology (Spiral, Elliptical, Lenticular, Irregular, Dwarf, Quasar). Local Group neighbors (Andromeda z=−0.0010, M33 z=−0.0006) are explicitly flagged as local gravitational approach rather than Hubble flow, while z > 0 galaxies link directly into the Cosmos FLRW workspace.',
+            term: 'Tappable Galaxies, Class Schematics & Moon 31′ Scale',
+            detail: 'Filter 13 galaxies and quasars by morphology (Spiral, Elliptical, Lenticular, Irregular, Dwarf, Quasar) or tap dots directly on the D_L vs Size plot. Silhouettes show canonical Hubble class schematics (NOT individual photos), alongside Full Moon (31′) sky comparison. Local Group neighbors (M31 z=−0.0010, M33 z=−0.0006) are flagged as gravitational infall rather than Hubble flow.',
           },
           {
-            term: 'Aperture Diffraction Simulator (1.22λ/D) & D_A vs. D_L Duality',
-            detail: 'Test Eye (7 mm), 80 mm, HST (2.4 m), JWST (6.5 m), ELT (39 m), and EHT (10,000 km) across Optical/UV/IR/Sub-mm bands, separating angular-diameter distance D_A (θ = D/D_A) from luminosity distance D_L (brightness) with clear seeing and non-imagery disclaimers.',
+            term: 'Continuous Aperture Simulator (1.22λ/D), Etherington Toggle & Cosmos FLRW Bridge',
+            detail: 'Use Eye (7 mm) to EHT (10,000 km) presets or the continuous log aperture slider across Optical/UV/IR/Sub-mm bands. Toggle Etherington D_L = (1+z)² D_A duality to see the exact magnitude underestimate if ignored at high z.',
           },
         ],
       },
@@ -605,25 +613,25 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: '5. Extreme Cosmic Objects & Multi-Messenger Astronomy',
         items: [
           {
-            term: 'Black Holes, Pulsars, Magnetars & White Dwarfs (via gr.js)',
-            detail: 'Compare Stellar BHs (Cygnus X-1, GW150914), IMBH, SMBHs (Sgr A*, M87*, TON 618), Millisecond Pulsars (PSR J0740+6620, J1748-2446ad), Extreme Magnetar SGR 1806-20 (2×10¹¹ T), and White Dwarf Sirius B. Uses gr.js directly for Kerr r_+, ISCO, horizon tidal gradients, and surface gravitational redshift z.',
+            term: 'Compact Scale Strip, Accretion Glow & gr.js Coupling',
+            detail: 'Compare Stellar BHs (Cygnus X-1, GW150914), IMBH, SMBHs (Sgr A*, M87*, TON 618), Pulsars, Magnetars (SGR 1806-20), and White Dwarf Sirius B. Includes the r_s/R scale strip (Sirius B vs Crab Pulsar vs Sgr A*), an optional illustrative accretion glow (NOT GRMHD), and direct links to Gravity Spacetime.',
           },
           {
-            term: '8-Channel Multi-Messenger Matrix & Photon Energy Lab',
-            detail: 'Inspect GW170817, SN 1987A (3-hour early neutrino arrival), TXS 0506+056, GW150914, and the Crab Nebula across GW, Neutrinos, and 6 EM bands — showing explicit scientific reasons for every non-detection — plus exact E = hν = hc/λ photon energy conversion.',
+            term: 'Tappable 8-Channel Multi-Messenger Matrix & Timeline',
+            detail: 'Tap canvas tiles or pills for GW170817 (+1.7 s gamma delay), SN 1987A, TXS 0506+056, GW150914, and Crab — showing explicit reasons for every non-detection, an arrival-delay timeline strip, and exact E = hν = hc/λ photon conversion.',
           },
         ],
       },
       {
-        heading: '6. Astronomical Data Packs & Cross-Workspace Bridges',
+        heading: '6. Astronomical Data Packs & Cross-Workspace Bridges (6-Tab PNG Cards)',
         items: [
           {
-            term: 'Bundled Provenance, IndexedDB Custom Packs & ADQL Query Builder',
-            detail: 'Inspect all 4 bundled catalog manifests (Gaia DR3, NASA Exoplanet Archive, SIMBAD/NED/JWST, LVK/IceCube/Fermi), import/export custom JSON data packs offline in IndexedDB v2, or copy TAP/ADQL query templates — with zero background network calls or external URLs.',
+            term: 'Bundled Manifests, Schema Preview & Active-Tab Rendering',
+            detail: 'Inspect all 4 bundled catalog manifests (real record counts, license fallback, attribution), preview accepted offline JSON pack schemas, import/export custom packs in IndexedDB v2, or copy ADQL/TAP templates. Only the active sub-tab renders on switch.',
           },
           {
-            term: 'Cross-Workspace Bridges (Transit, Cosmos, Gravity & Backup Sync)',
-            detail: 'Send any star or exoplanet distance straight to Transit (Visit Star in Transit), launch high-z galaxies into Cosmos FLRW expansion, open Black Holes/Neutron Stars inside Gravity Spacetime, and include custom Data Packs inside Verify → Full Workspace Backup.',
+            term: 'Cross-Workspace Bridges & Universal 1080×1920 PNG Cards',
+            detail: 'Every science sub-tab exports a dedicated 1080×1920 PNG card. Observatory integrates internal cross-links (Stars ↔ Evolution / Exoplanets / Extremes ↔ Multi-Messenger) plus handoff bridges with Timeflow, Gravity, Velocity, Cosmos, Transit, and Verify Backup.',
           },
         ],
       },
