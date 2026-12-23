@@ -131,6 +131,16 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
             <div class="metric-grid" id="obs-star-cmp-metrics"></div>
             <div class="obs-radius-bars" id="obs-star-radius-bar"></div>
           </div>
+
+          <details class="eq-details" id="obs-challenges-card">
+            <summary>Quick Observatory Discovery Challenges (Predict-First &middot; 4 Offline Prompts)</summary>
+            <div class="eq-body">
+              <ul class="guide-points" style="margin-bottom:8px;">
+                <li><strong>Predict before checking:</strong> pick an answer to verify live against RelativMap&rsquo;s catalog, uniform-disc transit math, diffraction limit, and <span class="mono">gr.js</span> horizon tides.</li>
+              </ul>
+              <div class="list-stack" id="obs-challenges-list"></div>
+            </div>
+          </details>
         </div>
 
         <div id="obs-panel-evolution" class="list-stack" style="display:none;">
@@ -168,6 +178,9 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
             <div class="metric-grid" id="obs-evo-metrics" style="margin-top:10px;"></div>
             <div class="callout warn" id="obs-evo-callout" style="margin-top:10px;"></div>
             <div class="callout" id="obs-evo-analog" style="margin-top:8px;"></div>
+            <div class="btn-row" style="margin-top:10px;">
+              <button type="button" class="btn btn-primary" id="obs-export-evo">Export 1080&times;1920 Evolution Card</button>
+            </div>
           </div>
         </div>
 
@@ -325,6 +338,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
             <div class="btn-row" style="margin-top:10px;">
               <button type="button" class="btn btn-primary" id="obs-gal-cosmos-btn">Inspect Redshift in Cosmos &rarr;</button>
               <button type="button" class="btn" id="obs-gal-velocity-btn">Doppler Contrast in Velocity &rarr;</button>
+              <button type="button" class="btn" id="obs-export-gal">Export 1080&times;1920 Galaxy Card</button>
             </div>
             <ul class="guide-points" style="margin-top:12px;">
               <li><strong>Galaxy A vs. Galaxy B Comparison:</strong> compare intrinsic diameter, luminosity distance, and apparent sky span.</li>
@@ -348,6 +362,16 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
               <button type="button" class="pill-btn" data-ap="6.5" data-aplabel="JWST 6.5 m">JWST (6.5 m)</button>
               <button type="button" class="pill-btn" data-ap="39" data-aplabel="ELT 39 m">ELT (39 m)</button>
               <button type="button" class="pill-btn" data-ap="10000000" data-aplabel="EHT Earth Baseline">EHT (10,000 km)</button>
+            </div>
+            <div class="field" style="margin-bottom:8px;">
+              <label for="obs-obs-ap-slider">Continuous Aperture Diameter D: <span id="obs-obs-ap-lbl" class="mono">2.40 m</span></label>
+              <input id="obs-obs-ap-slider" type="range" min="0" max="1000" step="5" value="277" />
+            </div>
+            <div class="pill-row" style="margin-bottom:8px;">
+              <label class="toggle-chip" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;">
+                <input id="obs-obs-etherington" type="checkbox" checked />
+                <span>Apply Etherington D<sub>L</sub> = (1+z)<sup>2</sup> D<sub>A</sub> duality</span>
+              </label>
             </div>
             <div class="field">
               <label for="obs-obs-wave">Observation Band / Wavelength</label>
@@ -394,11 +418,16 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
             </div>
             <div class="pill-row" style="margin-top:8px;">
               <span id="obs-ext-badge"></span>
+              <label class="toggle-chip" id="obs-ext-acc-wrap" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;">
+                <input id="obs-ext-accretion" type="checkbox" />
+                <span>Illustrative Accretion Glow (NOT GRMHD)</span>
+              </label>
             </div>
             <div class="metric-grid" id="obs-ext-metrics" style="margin-top:10px;"></div>
             <div class="callout" id="obs-ext-note" style="margin-top:10px;"></div>
             <div class="btn-row" style="margin-top:10px;">
               <button type="button" class="btn btn-primary" id="obs-ext-gravity-btn">Open BH / Compact Scale in Gravity &rarr;</button>
+              <button type="button" class="btn" id="obs-export-ext">Export 1080&times;1920 Compact Card</button>
             </div>
             <div class="obs-xlink-row" id="obs-ext-xlinks"></div>
           </div>
@@ -421,6 +450,9 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
             <div class="pill-row" id="obs-mm-channels" style="margin-top:10px;"></div>
             <div class="callout" id="obs-mm-channel-detail" style="margin-top:10px;"></div>
             <div class="callout sr" id="obs-mm-summary" style="margin-top:8px;"></div>
+            <div class="btn-row" style="margin-top:8px;">
+              <button type="button" class="btn btn-primary" id="obs-export-mm">Export 1080&times;1920 Event Card</button>
+            </div>
             <div class="obs-xlink-row" id="obs-mm-xlinks"></div>
           </div>
 
@@ -486,6 +518,19 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
             <div class="btn-row" style="margin-top:8px;">
               <button type="button" class="btn btn-sm" id="obs-dp-copy-query">Copy ADQL Query</button>
             </div>
+            <details class="eq-details" id="obs-dp-schema-preview" style="margin-top:10px;">
+              <summary>Offline JSON Pack Schema Preview</summary>
+              <div class="eq-body">
+                <pre class="mono" style="font-size:10.5px;white-space:pre-wrap;margin:0;">{
+  "datasetId": "my-custom-pack",
+  "name": "Local Star or Exoplanet Pack",
+  "sourceOrg": "Author / Catalog Release",
+  "releaseVersion": "1.0",
+  "category": "stars | exoplanets | galaxies",
+  "records": [{ "name": "Barnard Star", "dist_pc": 1.828 }]
+}</pre>
+              </div>
+            </details>
           </div>
         </div>
       </div>
@@ -534,6 +579,11 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
   const galASel = container.querySelector('#obs-gal-a');
   const galBSel = container.querySelector('#obs-gal-b');
   const obsWaveSel = container.querySelector('#obs-obs-wave');
+  const obsApSlider = container.querySelector('#obs-obs-ap-slider');
+  const obsApLbl = container.querySelector('#obs-obs-ap-lbl');
+  const obsEthChk = container.querySelector('#obs-obs-etherington');
+  const extAccWrap = container.querySelector('#obs-ext-acc-wrap');
+  const extAccChk = container.querySelector('#obs-ext-accretion');
   const extSel = container.querySelector('#obs-ext-sel');
   const extSpinSlider = container.querySelector('#obs-ext-spin');
   const extSpinLbl = container.querySelector('#obs-ext-spin-lbl');
@@ -575,9 +625,20 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
   let obsAperture_m = 2.4;
   let obsApertureLabel = 'HST 2.4 m';
   let obsWavelength_nm = 550;
+  let obsUseEtherington = true;
   let extFilter = 'all';
   let extSpinOverride = null;
+  let extShowAccretion = false;
   let mmChannelKey = 'gw';
+  const AP_MIN = 0.007;
+  const AP_MAX = 10000000;
+  const sliderToAp = (s) => AP_MIN * Math.pow(AP_MAX / AP_MIN, s / 1000);
+  const apToSlider = (d) => Math.round((1000 * Math.log(Math.max(AP_MIN, Math.min(AP_MAX, d)) / AP_MIN)) / Math.log(AP_MAX / AP_MIN));
+  const formatApLabel = (d) => {
+    if (d >= 1000) return `${(d / 1000).toFixed(0)} km`;
+    if (d >= 1) return `${d.toFixed(d >= 10 ? 1 : 2)} m`;
+    return `${(d * 1000).toFixed(1)} mm`;
+  };
   let mmWavelength_m = 6.5628e-7;
   let cachedUserPacks = [];
   let dpLoadedOnce = false;
@@ -1307,6 +1368,8 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     const angText = gA.angularSize_arcmin !== null
       ? `${gA.angularSize_arcmin}′ catalog (${formatAngleDisplay(obsRes.value.angularArcsec)} D/D_A)`
       : 'Internal sky (4π)';
+    const moonRatio = obsRes.value.angularArcsec / 1860;
+    const moonTxt = moonRatio >= 0.01 ? `${moonRatio.toFixed(2)}× Full Moon (31′)` : `${(moonRatio * 100).toFixed(3)}% of Full Moon (31′)`;
     const magText = gA.appMag_V !== null
       ? `V = ${gA.appMag_V.toFixed(2)} mag`
       : gA.redshift > 6
@@ -1319,7 +1382,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       makeMetricCard('Morphology & Coords', gA.morphology, `${gA.catalogId} · RA ${gA.ra_deg.toFixed(2)}°, Dec ${gA.dec_deg.toFixed(2)}°`, 'exact', obsRes),
       makeMetricCard('Redshift Regime', zLabel, zSub, gA.redshift > 0.005 ? 'cosmos' : 'sr', obsRes),
       makeMetricCard('Distance Scales (D_L / D_A)', distText, distSub, 'gr', obsRes),
-      makeMetricCard('Physical vs. Angular Size', `${gA.diameter_kpc.toFixed(1)} kpc`, `${angText} · ${magText}`, 'exact', obsRes),
+      makeMetricCard('Physical vs. Angular Size', `${gA.diameter_kpc.toFixed(1)} kpc`, `${angText} · ${moonTxt} · ${magText}`, 'exact', obsRes),
     );
 
     const cosmosBtn = container.querySelector('#obs-gal-cosmos-btn');
@@ -1349,16 +1412,28 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     obsBadge.appendChild(inspector.makeBadgeButton(obsRes, `${gA.name} Observation`));
 
     const dualityRatio = obsRes.value.dL_pc / obsRes.value.dA_pc;
+    const naiveMagShift = dmA.isCosmological ? 5 * Math.log10(dualityRatio) : 0;
     const fluxTxt = gA.appMag_V !== null
-      ? `V ≈ ${obsRes.value.appMag.toFixed(2)} mag`
-      : `Nominal M=-21 demo: m ≈ ${obsRes.value.appMag.toFixed(1)} (V unmeasured)`;
+      ? `V ≈ ${(obsUseEtherington ? obsRes.value.appMag : obsRes.value.appMag - naiveMagShift).toFixed(2)} mag`
+      : `Nominal M=-21 demo: m ≈ ${(obsUseEtherington ? obsRes.value.appMag : obsRes.value.appMag - naiveMagShift).toFixed(1)} (V unmeasured)`;
+
+    if (obsApSlider) obsApSlider.value = String(apToSlider(obsAperture_m));
+    if (obsApLbl) obsApLbl.textContent = formatApLabel(obsAperture_m);
 
     const obsMetrics = container.querySelector('#obs-obs-metrics');
     obsMetrics.innerHTML = '';
     obsMetrics.append(
       makeMetricCard('Diffraction Limit (1.22λ/D)', formatAngleDisplay(obsRes.value.diffractionLimit_arcsec), `${obsApertureLabel} at ${obsWavelength_nm} nm (vacuum)`, 'exact', obsRes),
       makeMetricCard('Target Angular Diameter θ', formatAngleDisplay(obsRes.value.angularArcsec), obsRes.value.isResolvedByAperture ? 'DIFFRACTION RESOLVED (θ ≥ 1.22λ/D)' : 'UNRESOLVED POINT SOURCE', obsRes.value.isResolvedByAperture ? 'exact' : 'sr', obsRes),
-      makeMetricCard('Distance Duality (D_L / D_A)', `${dualityRatio.toFixed(2)}×`, dmA.isCosmological ? `Etherington (1+z)² at z=${gA.redshift}` : 'Local Euclidean (D_L ≈ D_A)', 'gr', obsRes),
+      makeMetricCard(
+        'Distance Duality (D_L / D_A)',
+        obsUseEtherington ? `${dualityRatio.toFixed(2)}×` : '1.00× (Naive Off)',
+        dmA.isCosmological
+          ? (obsUseEtherington ? `Etherington (1+z)² at z=${gA.redshift}` : `Off by ${naiveMagShift.toFixed(1)} mag! Toggle ON for exact GR`)
+          : 'Local Euclidean (D_L ≈ D_A)',
+        obsUseEtherington ? 'gr' : 'warn',
+        obsRes,
+      ),
       makeMetricCard('Apparent Flux Model', fluxTxt, `D_A=${obsRes.value.dA_pc >= 1e6 ? (obsRes.value.dA_pc / 1e6).toFixed(2) + ' Mpc' : Math.round(obsRes.value.dA_pc / 1000) + ' kpc'} · omits seeing & K-corr`, 'cosmos', obsRes),
     );
 
@@ -1413,6 +1488,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     const gm = ext.mass_solar * engine.constants.GM_sun.value;
     const isBlackHole = ext.radius_km === null;
     extSpinWrap.style.display = isBlackHole ? 'flex' : 'none';
+    if (extAccWrap) extAccWrap.style.display = isBlackHole ? 'inline-flex' : 'none';
 
     let canvasData;
     if (isBlackHole) {
@@ -1491,12 +1567,23 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     );
 
     if (activeSub === 'extremes') {
+      const wdObj = engine.astrophysics.getExtreme('sirius-b-wd');
+      const nsObj = engine.astrophysics.getExtreme('crab-pulsar');
+      const wdProf = wdObj ? engine.astrophysics.degenerateCompactProfile({ kind: wdObj.category, mass_solar: wdObj.mass_solar, radius_km: wdObj.radius_km }).value : null;
+      const nsProf = nsObj ? engine.astrophysics.degenerateCompactProfile({ kind: nsObj.category, mass_solar: nsObj.mass_solar, radius_km: nsObj.radius_km }).value : null;
+      const extScaleRefs = [
+        { label: 'Sirius B', compactness: wdProf?.compactness ?? 0.0005, color: '#E2E8F0' },
+        { label: 'Crab Pulsar', compactness: nsProf?.compactness ?? 0.41, color: '#38BDF8' },
+        { label: 'Sgr A*', compactness: 1.0, color: '#EF4444' },
+      ];
       visualCallout.className = 'callout gr';
       visualCallout.innerHTML = `<strong>Extreme Gravity (${escapeHtml(ext.name)}):</strong> ${isBlackHole ? `Kerr horizon <span class="mono">r_+</span>, photon orbit <span class="mono">r_ph+</span>, and prograde <span class="mono">ISCO</span> computed directly via <span class="mono">gr.kerrBlackHoleProfile</span>.` : `Compact remnant surface redshift <span class="mono">z = ${canvasData.gravRedshiftZ.toFixed(4)}</span> and compactness <span class="mono">r_s/R = ${canvasData.compactness.toFixed(4)}</span> via <span class="mono">gr.js</span>.`}`;
       renderer.setState({
         mode: 'extremes',
         extremeObj: ext,
         extremeData: canvasData,
+        extShowAccretion,
+        extScaleRefs,
       });
     }
   }
@@ -1857,6 +1944,12 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     } else if (hit.kind === 'planet') {
       engine.bus.publish({ obsPlanetId: hit.id });
       toast?.(`Selected ${engine.astrophysics.getExoplanet(hit.id)?.name || hit.id}`);
+    } else if (hit.kind === 'galaxy') {
+      engine.bus.publish({ obsGalaxyId: hit.id });
+      toast?.(`Selected ${engine.astrophysics.getGalaxy(hit.id)?.name || hit.id}`);
+    } else if (hit.kind === 'mmChannel') {
+      mmChannelKey = hit.id;
+      updateMultiMessenger();
     }
   };
   canvas.addEventListener('pointerdown', onCanvasPointerDown);
@@ -2106,6 +2199,170 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       updateGalaxies();
     });
   });
+
+  container.querySelector('#obs-export-evo')?.addEventListener('click', async () => {
+    try {
+      const track = engine.astrophysics.stellarEvolutionTrack(evoMassSolar).value;
+      const spec = buildObservatoryCardSpec({ activeSub: 'evolution', engine, evoTrack: track, evoStageIdx });
+      const info = await exportVerticalCardPng({ ...spec, exporter: exportDialog ? (opts) => exportDialog.exportFile(opts) : null });
+      if (info.method === 'download') toast?.(`Exported ${info.width}×${info.height} PNG (${Math.round(info.bytes / 1024)} KB)`);
+    } catch (err) {
+      toast?.(`Export failed: ${err.message}`);
+    }
+  });
+
+  container.querySelector('#obs-export-gal')?.addEventListener('click', async () => {
+    try {
+      const snap = engine.bus.getSnapshot();
+      const gA = engine.astrophysics.getGalaxy(snap.obsGalaxyId) ?? galaxies[0];
+      const cosmoModelId = snap.cosmoModelId || 'planck-2018';
+      const kpcToM = 1000 * engine.constants.pc.value;
+      const obsRes = engine.astrophysics.observationAppearance({
+        physicalDiameter_m: gA.diameter_kpc * kpcToM,
+        absMag: -21,
+        distance_pc: (gA.distance_Mpc ?? 1) * 1e6,
+        redshift: gA.redshift > 0.005 ? gA.redshift : null,
+        cosmoModel: cosmoModelId,
+        aperture_m: obsAperture_m,
+        obsWavelength_nm,
+      }).value;
+      const spec = buildObservatoryCardSpec({ activeSub: 'galaxies', engine, galaxy: gA, cosmoModelId, obsAppearance: obsRes, obsApertureLabel });
+      const info = await exportVerticalCardPng({ ...spec, exporter: exportDialog ? (opts) => exportDialog.exportFile(opts) : null });
+      if (info.method === 'download') toast?.(`Exported ${info.width}×${info.height} PNG (${Math.round(info.bytes / 1024)} KB)`);
+    } catch (err) {
+      toast?.(`Export failed: ${err.message}`);
+    }
+  });
+
+  container.querySelector('#obs-export-ext')?.addEventListener('click', async () => {
+    try {
+      const ext = engine.astrophysics.getExtreme(engine.bus.getSnapshot().obsExtremeId) ?? extremes[0];
+      const gm = ext.mass_solar * engine.constants.GM_sun.value;
+      let extremeData = null;
+      if (ext.radius_km === null) {
+        const spinChi = extSpinOverride !== null ? extSpinOverride : (ext.spinChi ?? 0);
+        const kerr = engine.gr.kerrBlackHoleProfile(gm, spinChi).value;
+        const tide = engine.gr.tidalAccelerationAtRadius(gm, kerr.rs_m, 2.0).value;
+        extremeData = { rPlus_m: kerr.rPlus_m, spinChi, horizonTidal_g: tide.horizonTidal_g, spaghettifiesOutsideHorizon: tide.spaghettifiesOutsideHorizon };
+      } else {
+        const comp = engine.astrophysics.degenerateCompactProfile({ kind: ext.category, mass_solar: ext.mass_solar, radius_km: ext.radius_km, period_ms: ext.period_ms, bField_T: ext.bField_T }).value;
+        extremeData = { compactness: comp.compactness, gravRedshiftZ: comp.gravRedshiftZ };
+      }
+      const spec = buildObservatoryCardSpec({ activeSub: 'extremes', engine, extreme: ext, extremeData });
+      const info = await exportVerticalCardPng({ ...spec, exporter: exportDialog ? (opts) => exportDialog.exportFile(opts) : null });
+      if (info.method === 'download') toast?.(`Exported ${info.width}×${info.height} PNG (${Math.round(info.bytes / 1024)} KB)`);
+    } catch (err) {
+      toast?.(`Export failed: ${err.message}`);
+    }
+  });
+
+  container.querySelector('#obs-export-mm')?.addEventListener('click', async () => {
+    try {
+      const ev = engine.astrophysics.getEvent(engine.bus.getSnapshot().obsEventId) ?? mmEvents[0];
+      const ph = engine.astrophysics.photonMessengerEnergy({ wavelength_m: mmWavelength_m }).value;
+      const spec = buildObservatoryCardSpec({ activeSub: 'multimessenger', engine, mmEvent: ev, mmPhoton: ph });
+      const info = await exportVerticalCardPng({ ...spec, exporter: exportDialog ? (opts) => exportDialog.exportFile(opts) : null });
+      if (info.method === 'download') toast?.(`Exported ${info.width}×${info.height} PNG (${Math.round(info.bytes / 1024)} KB)`);
+    } catch (err) {
+      toast?.(`Export failed: ${err.message}`);
+    }
+  });
+
+  obsApSlider?.addEventListener('input', () => {
+    obsAperture_m = sliderToAp(Number(obsApSlider.value));
+    obsApertureLabel = formatApLabel(obsAperture_m);
+    container.querySelectorAll('#obs-obs-ap-pills [data-ap]').forEach((b) => {
+      b.className = 'pill-btn';
+    });
+    updateGalaxies();
+  });
+
+  obsEthChk?.addEventListener('change', () => {
+    obsUseEtherington = obsEthChk.checked;
+    updateGalaxies();
+  });
+
+  extAccChk?.addEventListener('change', () => {
+    extShowAccretion = extAccChk.checked;
+    updateExtremes();
+  });
+
+  // Live-verified Predict-First Observatory Discovery Challenges (no hardcoded drift!)
+  function renderDiscoveryChallenges() {
+    const slot = container.querySelector('#obs-challenges-list');
+    if (!slot) return;
+    const siriusB = engine.astrophysics.getStar('sirius-b');
+    const betel = engine.astrophysics.getStar('betelgeuse');
+    const trapE = engine.astrophysics.getExoplanet('trappist-1-e');
+    const trapDip = trapE ? Math.round(engine.astrophysics.transitLightCurveSamples({ starRadius_solar: trapE.hostRadius_solar, planetRadius_rearth: trapE.planetRadius_rearth }).value.transitDepth_ppm) : 4900;
+    const earthDip = Math.round(engine.astrophysics.transitLightCurveSamples({ starRadius_solar: 1, planetRadius_rearth: 1 }).value.transitDepth_ppm);
+    const hstDiffMas = (1.22 * 550e-9 / 2.4) * engine.constants.arcsec_per_rad.value * 1000;
+    const sgrTide = engine.gr.tidalAccelerationAtRadius(4.3e6 * engine.constants.GM_sun.value, engine.gr.schwarzschildRadiusFromGM(4.3e6 * engine.constants.GM_sun.value).value, 2.0).value.horizonTidal_g;
+    const cygTide = engine.gr.tidalAccelerationAtRadius(21.2 * engine.constants.GM_sun.value, engine.gr.schwarzschildRadiusFromGM(21.2 * engine.constants.GM_sun.value).value, 2.0).value.horizonTidal_g;
+
+    const prompts = [
+      {
+        id: 'ch-wd-dim',
+        q: 'Which star is hotter than Betelgeuse yet >100,000× dimmer?',
+        options: ['Sirius B', 'Rigel', 'Vega'],
+        answerIdx: 0,
+        proof: `Sirius B has T=${siriusB?.teff_K} K vs Betelgeuse ${betel?.teff_K} K, yet L=${siriusB?.luminosity_solar} L☉ vs ${betel?.luminosity_solar?.toLocaleString('en-US')} L☉ because a white dwarf is Earth-sized.`,
+      },
+      {
+        id: 'ch-transit-dip',
+        q: 'Which causes a deeper relative transit dip (ΔF/F): TRAPPIST-1e or Earth around the Sun?',
+        options: ['TRAPPIST-1e', 'Earth–Sun', 'Same dip'],
+        answerIdx: 0,
+        proof: `TRAPPIST-1e dims its tiny M-dwarf by ${trapDip.toLocaleString('en-US')} ppm vs Earth–Sun ${earthDip} ppm (~${Math.round(trapDip / Math.max(1, earthDip))}× deeper!).`,
+      },
+      {
+        id: 'ch-hst-m87',
+        q: 'Can HST (2.4 m at 550 nm) resolve M87*’s ~42 μas shadow?',
+        options: ['Yes, easily', 'No — too blurry', 'Only at 2 μm'],
+        answerIdx: 1,
+        proof: `HST diffraction limit is ${hstDiffMas.toFixed(0)} mas (${Math.round(hstDiffMas * 1000).toLocaleString('en-US')} μas) — over 1,000× wider than M87*; Earth-baseline EHT VLBI is required.`,
+      },
+      {
+        id: 'ch-gentle-bh',
+        q: 'Which black hole has a gentle (<10 g) 2 m tidal pull at its event horizon?',
+        options: ['Cygnus X-1', 'Sagittarius A*', 'Both spaghettify'],
+        answerIdx: 1,
+        proof: `Sgr A* horizon tide = ${sgrTide.toExponential(1)} g (survivable crossing!) vs Cygnus X-1 = ${cygTide.toExponential(1)} g (spaghettifies outside r_s).`,
+      },
+    ];
+
+    slot.innerHTML = '';
+    prompts.forEach((p) => {
+      const box = document.createElement('div');
+      box.className = 'callout';
+      box.style.margin = '0';
+      const title = document.createElement('div');
+      title.innerHTML = `<strong>${escapeHtml(p.q)}</strong>`;
+      const row = document.createElement('div');
+      row.className = 'pill-row';
+      row.style.marginTop = '6px';
+      const out = document.createElement('div');
+      out.className = 'muted-note';
+      out.style.marginTop = '6px';
+      out.style.display = 'none';
+      p.options.forEach((opt, i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'pill-btn';
+        btn.dataset.chopt = `${p.id}-${i}`;
+        btn.textContent = opt;
+        btn.addEventListener('click', () => {
+          const ok = i === p.answerIdx;
+          out.style.display = 'block';
+          out.innerHTML = `<strong style="color:${ok ? 'var(--color-exact)' : 'var(--color-warn)'};">${ok ? '✓ Correct:' : '✕ Not quite:'}</strong> ${escapeHtml(p.proof)}`;
+        });
+        row.appendChild(btn);
+      });
+      box.append(title, row, out);
+      slot.appendChild(box);
+    });
+  }
+  renderDiscoveryChallenges();
 
   obsWaveSel.addEventListener('change', () => {
     obsWavelength_nm = Number(obsWaveSel.value);

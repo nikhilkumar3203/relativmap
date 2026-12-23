@@ -33,6 +33,8 @@ export function createObservatoryRenderer(canvas) {
     obsWavelength_nm: 550,
     extremeObj: null,
     extremeData: null,
+    extShowAccretion: false,
+    extScaleRefs: [],
     mmEvent: null,
     mmChannelKey: 'gw',
     mmPhoton: null,
@@ -679,6 +681,7 @@ export function createObservatoryRenderer(canvas) {
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
+      hitTargets.push({ kind: 'galaxy', id: g.id, x, y, r: 12 });
 
       if (isA || isB) {
         ctx.strokeStyle = isA ? '#2DD4BF' : '#F59E0B';
@@ -695,29 +698,34 @@ export function createObservatoryRenderer(canvas) {
       }
     });
 
-    // Lower section: Schematic Aperture Diffraction vs Target Angular Size (NOT telescope photo)
+    // Lower section: Schematic Aperture Diffraction + Hubble Morphology Class Icon (NOT telescope photo)
     const obs = state.obsAppearance;
+    const activeGal = pts.find((g) => g.id === state.galaxyAId) ?? pts[0] ?? null;
+    const hasMorphBox = width >= 310;
+    const morphW = hasMorphBox ? 98 : 0;
+    const morphGap = hasMorphBox ? 8 : 0;
     const boxTop = splitY + 6;
-    const boxH = Math.max(54, height - boxTop - 22);
+    const boxH = Math.max(58, height - boxTop - 22);
+    const gaugeW = Math.max(120, plotW - morphW - morphGap);
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
     ctx.fillStyle = 'rgba(13, 25, 42, 0.85)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.rect(padL, boxTop, plotW, boxH);
+    ctx.rect(padL, boxTop, gaugeW, boxH);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = '#38BDF8';
     ctx.textAlign = 'left';
-    ctx.font = '700 9.5px ui-monospace, monospace';
-    ctx.fillText(`OBSERVATION GAUGE (SCHEMATIC — NOT IMAGERY) · ${state.obsApertureLabel} @ ${state.obsWavelength_nm} nm`, padL + 8, boxTop + 15);
+    ctx.font = '700 9px ui-monospace, monospace';
+    ctx.fillText(`DIFFRACTION GAUGE (SCHEMATIC) · ${state.obsApertureLabel} @ ${state.obsWavelength_nm} nm`, padL + 8, boxTop + 14);
 
     if (obs) {
       // Log scale from 0.00001 arcsec (10 uas) to 100000 arcsec (~28 deg)
       const minA = -5;
       const maxA = 5;
-      const barX = padL + 12;
-      const barW = Math.max(80, plotW - 24);
+      const barX = padL + 10;
+      const barW = Math.max(80, gaugeW - 20);
       const mapA = (arcsec) => {
         const la = Math.log10(Math.max(1e-5, Math.min(1e5, arcsec)));
         return ((la - minA) / (maxA - minA)) * barW;
@@ -726,32 +734,122 @@ export function createObservatoryRenderer(canvas) {
       const angW = mapA(obs.angularArcsec);
       const diffW = mapA(obs.diffractionLimit_arcsec);
 
-      // Bar 1: Target angular diameter
-      const y1 = boxTop + 26;
+      const y1 = boxTop + 24;
       ctx.fillStyle = 'rgba(45, 212, 191, 0.24)';
-      ctx.fillRect(barX, y1, angW, 10);
+      ctx.fillRect(barX, y1, angW, 9);
       ctx.fillStyle = '#2DD4BF';
-      ctx.fillRect(barX, y1, Math.min(barW, Math.max(3, angW)), 10);
+      ctx.fillRect(barX, y1, Math.min(barW, Math.max(3, angW)), 9);
 
-      // Bar 2: Diffraction limit 1.22 lambda / D
-      const y2 = boxTop + 42;
+      const y2 = boxTop + 39;
       ctx.fillStyle = obs.isResolvedByAperture ? '#F59E0B' : '#EF4444';
-      ctx.fillRect(barX, y2, Math.min(barW, Math.max(3, diffW)), 10);
+      ctx.fillRect(barX, y2, Math.min(barW, Math.max(3, diffW)), 9);
 
       ctx.fillStyle = '#E6EDF5';
-      ctx.font = '600 9px ui-monospace, monospace';
+      ctx.font = '600 8.5px ui-monospace, monospace';
       ctx.textAlign = 'left';
       ctx.fillText(
-        `Target θ=${formatAngScale(obs.angularArcsec)}   |   1.22λ/D=${formatAngScale(obs.diffractionLimit_arcsec)}   |   ${obs.isResolvedByAperture ? 'DIFFRACTION RESOLVED' : 'UNRESOLVED POINT'}`,
+        `θ=${formatAngScale(obs.angularArcsec)} | 1.22λ/D=${formatAngScale(obs.diffractionLimit_arcsec)} | ${obs.isResolvedByAperture ? 'RESOLVED' : 'UNRESOLVED'}`,
         barX,
-        Math.min(boxTop + boxH - 6, y2 + 23),
+        Math.min(boxTop + boxH - 6, y2 + 22),
       );
+    }
+
+    if (hasMorphBox && activeGal) {
+      const mx = padL + gaugeW + morphGap;
+      const mcx = mx + morphW * 0.5;
+      const mcy = boxTop + boxH * 0.52;
+      const col = galaxyColorForKind(activeGal.kind);
+      ctx.fillStyle = 'rgba(13, 25, 42, 0.85)';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.rect(mx, boxTop, morphW, boxH);
+      ctx.fill();
+      ctx.stroke();
+
+      // Schematic Hubble morphology silhouette (strictly class icon, NOT photo!)
+      if (activeGal.kind === 'spiral') {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.6;
+        for (let arm = 0; arm < 2; arm += 1) {
+          ctx.beginPath();
+          for (let s = 0; s <= 18; s += 1) {
+            const t = s / 18;
+            const ang = arm * Math.PI + t * 2.5;
+            const rr = 3 + t * 18;
+            const px = mcx + Math.cos(ang) * rr;
+            const py = mcy + Math.sin(ang) * rr * 0.65;
+            if (s === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#FFF4DC';
+        ctx.beginPath();
+        ctx.arc(mcx, mcy, 4, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (activeGal.kind === 'elliptical') {
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.28)';
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(mcx, mcy, 20, 12, -0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#FCD34D';
+        ctx.beginPath();
+        ctx.ellipse(mcx, mcy, 9, 5.5, -0.3, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (activeGal.kind === 'lenticular') {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(mcx, mcy, 24, 5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.45)';
+        ctx.beginPath();
+        ctx.arc(mcx, mcy, 7, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (activeGal.kind === 'irregular') {
+        ctx.fillStyle = 'rgba(45, 212, 191, 0.35)';
+        [[-8, -3, 7], [2, -6, 6], [9, 3, 7], [-3, 6, 5], [1, 1, 6]].forEach(([dx, dy, rr]) => {
+          ctx.beginPath();
+          ctx.arc(mcx + dx, mcy + dy, rr, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      } else if (activeGal.kind === 'quasar') {
+        ctx.strokeStyle = '#EC4899';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(mcx - 18, mcy - 12);
+        ctx.lineTo(mcx + 18, mcy + 12);
+        ctx.stroke();
+        ctx.fillStyle = '#FDF2F8';
+        ctx.beginPath();
+        ctx.arc(mcx, mcy, 5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // dwarf diffuse cluster
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
+        [[-6, -2, 2.2], [4, -4, 1.8], [1, 3, 2.4], [-3, 4, 1.6], [7, 2, 1.5], [-1, -5, 1.4]].forEach(([dx, dy, rr]) => {
+          ctx.beginPath();
+          ctx.arc(mcx + dx, mcy + dy, rr, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+      ctx.fillStyle = col;
+      ctx.font = '700 7.5px ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(activeGal.kind.toUpperCase(), mcx, boxTop + 12);
+      ctx.fillStyle = '#7A8CA3';
+      ctx.font = '600 6.8px ui-monospace, monospace';
+      ctx.fillText('Class schematic', mcx, boxTop + boxH - 5);
     }
 
     ctx.fillStyle = '#7A8CA3';
     ctx.textAlign = 'center';
-    ctx.font = '600 8.5px ui-monospace, monospace';
-    ctx.fillText('Colors: Blue=Spiral · Amber=Elliptical · Purple=Lenticular · Teal=Irregular · Pink=Quasar (NOT actual photos)', width * 0.5, height - 6);
+    ctx.font = '600 8px ui-monospace, monospace';
+    ctx.fillText('Tap dot to select · Class schematic — NOT individual photo · Blue=Spiral Amber=Ellip Purple=Lent Teal=Irr Pink=QSO', width * 0.5, height - 6);
   }
 
   function drawExtremesDiagram() {
@@ -787,6 +885,15 @@ export function createObservatoryRenderer(canvas) {
         ctx.arc(cx, cy, rsPx, 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
+      }
+
+      // Optional illustrative accretion-glow ring (explicitly NOT GRMHD simulation!)
+      if (state.extShowAccretion) {
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.34)';
+        ctx.lineWidth = Math.max(4, Math.min(12, maxR * 0.16));
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, Math.max(iscoPx, phPx * 1.45), Math.max(iscoPx, phPx * 1.45) * 0.34, -0.22, 0, Math.PI * 2);
+        ctx.stroke();
       }
 
       // Outer Event Horizon r_+
@@ -882,10 +989,46 @@ export function createObservatoryRenderer(canvas) {
       }
     }
 
+    // Compact-object scale comparison strip (Sirius B vs Crab Pulsar vs Sgr A* log10 r_s & R)
+    const refs = state.extScaleRefs ?? [];
+    if (refs.length > 0 && height >= 200) {
+      const stripY = height - 48;
+      const sx0 = 18;
+      const sw = Math.max(120, width - 36);
+      ctx.fillStyle = 'rgba(13, 25, 42, 0.85)';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.rect(sx0, stripY, sw, 26);
+      ctx.fill();
+      ctx.stroke();
+
+      const colW = sw / refs.length;
+      refs.forEach((rf, i) => {
+        const bx = sx0 + i * colW + 8;
+        const barMax = Math.max(24, colW - 16);
+        const ratio = Math.min(1, Math.max(0.04, rf.compactness));
+        ctx.fillStyle = '#9FB1C8';
+        ctx.font = '700 7.2px ui-monospace, monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(`${rf.label} (r_s/R=${rf.compactness >= 1 ? '1.00 BH' : rf.compactness.toFixed(3)})`, bx, stripY + 10);
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.16)';
+        ctx.fillRect(bx, stripY + 14, barMax, 6);
+        ctx.fillStyle = rf.color || '#2DD4BF';
+        ctx.fillRect(bx, stripY + 14, barMax * ratio, 6);
+      });
+    }
+
     ctx.fillStyle = '#7A8CA3';
     ctx.textAlign = 'center';
-    ctx.font = '600 8.5px ui-monospace, monospace';
-    ctx.fillText('Schematic relativity scale using gr.js Schwarzschild/Kerr & gravitational redshift (NOT direct optical picture)', width * 0.5, height - 8);
+    ctx.font = '600 8.2px ui-monospace, monospace';
+    ctx.fillText(
+      state.extShowAccretion && data.isBlackHole
+        ? 'Schematic gr.js scale + ILLUSTRATIVE accretion glow (NOT GRMHD photo)'
+        : 'Schematic relativity scale using gr.js Schwarzschild/Kerr & redshift (NOT direct optical picture)',
+      width * 0.5,
+      height - 8,
+    );
   }
 
   function drawMultiMessengerBoard() {
@@ -933,6 +1076,7 @@ export function createObservatoryRenderer(canvas) {
       ctx.fill();
       ctx.stroke();
       ctx.setLineDash([]);
+      hitTargets.push({ kind: 'mmChannel', id: item.k, rect: { x, y, w: cardW, h: cardH } });
 
       ctx.fillStyle = ch.observed ? '#E6EDF5' : '#94A3B8';
       ctx.font = '700 10px ui-monospace, monospace';
@@ -948,6 +1092,26 @@ export function createObservatoryRenderer(canvas) {
       const detail = ch.observed ? (ch.delayText || '') : 'Upper limit / N/A';
       ctx.fillText(detail.slice(0, 18), x + 7, y + 46);
     });
+
+    // Arrival-delay timeline strip (highlights GW170817 +1.7 s gamma delay or observed delays)
+    const tlY = 36 + 2 * (cardH + gap) + 4;
+    const tlH = 26;
+    if (tlY + tlH + 54 < height) {
+      ctx.fillStyle = 'rgba(13, 25, 42, 0.85)';
+      ctx.strokeStyle = 'rgba(45, 212, 191, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.rect(padX, tlY, width - padX * 2, tlH);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#9FB1C8';
+      ctx.font = '700 7.5px ui-monospace, monospace';
+      ctx.textAlign = 'left';
+      const delayTxt = ev.id === 'gw170817'
+        ? 'ARRIVAL TIMELINE:  GW (t = 0.0 s)  →  Gamma GRB 170817A (+1.7 s)  →  Optical (+11 hr)  →  X-Ray (+9 d)  →  Radio (+16 d)'
+        : `ARRIVAL TIMELINE:  ${orderedKeys.filter((it) => ev.channels?.[it.k]?.observed).map((it) => `${it.label} (${ev.channels[it.k].delayText || 'obs'})`).join('  ·  ')}`;
+      ctx.fillText(delayTxt.slice(0, Math.max(36, Math.floor((width - 40) / 4.8))), padX + 8, tlY + 16);
+    }
 
     // Bottom photon spectrum ladder
     const ph = state.mmPhoton;
