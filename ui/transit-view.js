@@ -9,6 +9,7 @@
 
 import { createMinkowskiRenderer } from '../render/minkowski-canvas.js';
 import { createSolarRenderer } from '../render/solar-canvas.js';
+import { createVoyageRenderer } from '../render/voyage-canvas.js';
 import { exportVerticalCardPng } from '../render/card-exporter.js';
 import { buildCosmosIntentFromTransit } from '../core/cosmos-handoff.js';
 import { TRANSIT_SUBTABS, normalizeTransitHandoff } from '../core/transit-handoff.js';
@@ -73,8 +74,16 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   let selectedTripMode = 'brach';
   let accelG = 1.0;
   let maxCruiseBeta = 0.5;
+  let customCruiseBeta = 0.9;
   let selectedDriveId = 'photon';
   let twinDistLy = 4.0;
+  let voyageViewMode = 'track'; // 'track' | 'profile'
+  let voyageAxis = 'coord'; // 'coord' | 'proper'
+  let voyageProgress = 0;
+  let voyageAnimating = false;
+  let cachedTrajKey = '';
+  let cachedTraj = null;
+  let trajEvals = 0;
 
   const DRIVES = [
     { id: 'photon', name: 'Ideal Photon / Antimatter (1.00c)', factorC: 1.0 },
@@ -121,17 +130,66 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     return box;
   }
 
-  // --- Sub-tab 1: Voyages (persistent slider DOM) ---
+  // --- Sub-tab 1: Voyages (persistent slider DOM + live dual-frame trajectory canvas) ---
   voyagesEl.innerHTML = `
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Live Journey Visualizer &amp; Relativistic Profile</h2>
+        <div class="btn-row">
+          <span class="badge-btn badge-HYPOTHETICAL" style="pointer-events:none;">L5 FLAT SR</span>
+        </div>
+      </div>
+      <ul class="guide-points">
+        <li><strong>Dual-Frame Track vs. Velocity Curve:</strong> compare Earth&rsquo;s fixed distance <span class="mono">D</span> against the ship&rsquo;s Lorentz-contracted span <span class="mono">D/&gamma;</span>, or switch to <em>v(t) / &gamma;(t)</em> to see constant proper acceleration bend asymptotically below <span class="mono">1.0c</span>.</li>
+        <li><strong>Playback honesty:</strong> screen animation is <em>time-compressed</em> for readability — clocks <span class="mono">t</span> and <span class="mono">&tau;</span> display exact analytical Rindler / SR values at every frame.</li>
+      </ul>
+      <div class="pill-row" id="tv-viz-pills" style="margin-bottom:6px;">
+        <button type="button" class="pill-btn active active-exact" data-tviz="track">Dual-Frame Track</button>
+        <button type="button" class="pill-btn" data-tviz="profile">&beta; &amp; &gamma; Profile</button>
+        <button type="button" class="pill-btn active active-sr" data-tvaxis="coord">Earth t</button>
+        <button type="button" class="pill-btn" data-tvaxis="proper">Ship &tau;</button>
+      </div>
+      <div class="canvas-stage voyage-stage pan-y-stage">
+        <canvas id="voyage-canvas" aria-label="Dual-frame relativistic journey track and velocity curve"></canvas>
+      </div>
+      <div class="tv-clock-pair">
+        <div class="tv-clock-box">
+          <div class="tv-clock-lbl">Earth Frame Clock (t)</div>
+          <div class="tv-clock-val mono" id="tv-clock-earth" style="color:#38BDF8;">0.0 s</div>
+        </div>
+        <div class="tv-clock-box">
+          <div class="tv-clock-lbl">Ship Cabin Clock (&tau;)</div>
+          <div class="tv-clock-val mono" id="tv-clock-ship" style="color:#2DD4BF;">0.0 s</div>
+        </div>
+      </div>
+      <div class="tv-mode-tag mono" id="tv-sim-tag">Phase: ACCEL · β = 0.000c · γ = 1.000 · Time-compressed playback</div>
+      <div class="btn-row" style="margin-top:8px;align-items:center;">
+        <button type="button" class="btn btn-sm" id="tv-v-prev">&lsaquo;</button>
+        <button type="button" class="btn btn-sm btn-primary" id="tv-v-play">&#9654; Play</button>
+        <button type="button" class="btn btn-sm" id="tv-v-next">&rsaquo;</button>
+        <button type="button" class="btn btn-sm" id="tv-v-reset">&#8634;</button>
+        <input id="tv-v-prog" type="range" min="0" max="1000" step="5" value="0" style="flex:1 1 110px;" aria-label="Scrub journey progress" />
+        <span id="tv-v-prog-lbl" class="mono" style="font-size:11px;min-width:36px;text-align:right;">0%</span>
+      </div>
+    </div>
+
     <div class="card">
       <div class="card-header">
         <h2 class="card-title">Relativistic Mission Board</h2>
         <span id="tv-badge"></span>
       </div>
       <ul class="guide-points">
-        <li><strong>Pick a destination, trip profile &amp; acceleration:</strong> switch between <em>Flip-and-Burn Brachistochrone</em>, <em>3-Phase Accel &rarr; Coast &rarr; Brake</em> (with custom speed cap <span class="mono">v<sub>max</sub></span>), or steady <em>Constant Cruise Speed</em>.</li>
+        <li><strong>Hypothetical quick scenarios:</strong> compare <span class="mono">0.50c / 0.90c / 0.99c</span> cruise vs. <span class="mono">1g</span> flip-and-burn (kept explicitly separate from observed catalog distances).</li>
+        <li><strong>Pick a destination, trip profile &amp; acceleration:</strong> switch between <em>Flip-and-Burn Brachistochrone</em>, <em>3-Phase Accel &rarr; Coast &rarr; Brake</em> (with custom speed cap <span class="mono">v<sub>max</sub></span>), or steady <em>Constant Cruise Speed</em> (including custom <span class="mono">0.05c&ndash;0.999c</span>).</li>
         <li><strong>Save / Export / Share:</strong> save snapshots to offline IndexedDB, download a 1080&times;1920 PNG poster card, or tap <em>Share / Preview</em> for reliable saving inside Android APKs.</li>
       </ul>
+      <div class="pill-row" id="tv-hypo-pills" style="margin-bottom:8px;">
+        <button type="button" class="pill-btn" data-hypo="prox-50">0.50c &rarr; Proxima</button>
+        <button type="button" class="pill-btn" data-hypo="prox-90">0.90c &rarr; Proxima</button>
+        <button type="button" class="pill-btn" data-hypo="prox-99">0.99c &rarr; Proxima</button>
+        <button type="button" class="pill-btn" data-hypo="prox-1g">1g Flip &rarr; Proxima</button>
+        <button type="button" class="pill-btn" data-hypo="andr-1g">1g &rarr; Andromeda</button>
+      </div>
       <div class="field-grid">
         <div class="field">
           <label for="tv-dest">Destination</label>
@@ -142,6 +200,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
           <select id="tv-trip-mode">
             <option value="brach">Flip-and-Burn (Accel/Brake)</option>
             <option value="three-phase">3-Phase (Accel &rarr; Coast &rarr; Brake)</option>
+            <option value="cruise-custom">Custom Constant Cruise (0.05c&ndash;0.999c)</option>
             <option value="cruise-50">Constant Cruise (0.50c)</option>
             <option value="cruise-80">Constant Cruise (0.80c)</option>
             <option value="cruise-95">Constant Cruise (0.95c)</option>
@@ -151,11 +210,27 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       <div class="field-grid" style="margin-top:8px;">
         <div class="field">
           <label for="tv-accel">Proper Accel: <span id="tv-accel-lbl" class="mono">1.00 g</span></label>
-          <input id="tv-accel" type="range" min="1" max="50" step="1" value="10" />
+          <input id="tv-accel" type="range" min="1" max="1000" step="1" value="100" />
+          <div class="pill-row" id="tv-accel-pills" style="margin-top:4px;">
+            <button type="button" class="pill-btn" data-ag="0.1">0.1g</button>
+            <button type="button" class="pill-btn" data-ag="1">1g</button>
+            <button type="button" class="pill-btn" data-ag="2">2g</button>
+            <button type="button" class="pill-btn" data-ag="5">5g</button>
+            <button type="button" class="pill-btn" data-ag="10">10g</button>
+          </div>
         </div>
         <div class="field">
           <label for="tv-drive">Propulsion Exhaust (Ackeret Ratio M<sub>0</sub>/M<sub>f</sub>)</label>
           <select id="tv-drive"></select>
+        </div>
+      </div>
+      <div id="tv-cruise-wrap" class="field" style="display:none;margin-top:8px;">
+        <label for="tv-cruise-beta">Custom Cruise Speed (&beta;): <span id="tv-cruise-lbl" class="mono">0.900c</span></label>
+        <input id="tv-cruise-beta" type="range" min="50" max="999" step="1" value="900" />
+        <div class="pill-row" id="tv-cruise-pills" style="margin-top:4px;">
+          <button type="button" class="pill-btn" data-cb="0.5">0.50c</button>
+          <button type="button" class="pill-btn" data-cb="0.9">0.90c</button>
+          <button type="button" class="pill-btn" data-cb="0.99">0.99c</button>
         </div>
       </div>
       <div id="tv-vmax-wrap" class="field" style="display:none;margin-top:8px;">
@@ -163,6 +238,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
         <input id="tv-vmax" type="range" min="50" max="995" step="5" value="500" />
       </div>
       <div class="metric-grid" id="tv-metrics" style="margin-top:10px;"></div>
+      <div id="tv-expansion-warn" class="callout warn" style="display:none;margin-top:8px;"></div>
       <div id="tv-phases-card" style="display:none;margin-top:10px;">
         <ul class="guide-points">
           <li><strong>3-Phase Timeline:</strong> shows distance, Earth time, and ship proper time for Accel, Coast, and Brake legs (short trips automatically switch to pure flip-and-burn if <span class="mono">v<sub>max</sub></span> cannot be reached).</li>
@@ -196,6 +272,23 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     </div>
   `;
 
+  const distOpts = { auM: engine.constants.AU.value, lyM: engine.constants.ly.value };
+  const voyageRenderer = createVoyageRenderer(voyagesEl.querySelector('#voyage-canvas'), {
+    formatDuration: (s) => engine.units.formatDuration(s),
+    formatDistance: (m, opts) => engine.units.formatDistance(m, opts),
+    distOpts,
+  });
+  const tvVPlayBtn = voyagesEl.querySelector('#tv-v-play');
+  const tvVProg = voyagesEl.querySelector('#tv-v-prog');
+  const tvVProgLbl = voyagesEl.querySelector('#tv-v-prog-lbl');
+  const tvClockEarth = voyagesEl.querySelector('#tv-clock-earth');
+  const tvClockShip = voyagesEl.querySelector('#tv-clock-ship');
+  const tvSimTag = voyagesEl.querySelector('#tv-sim-tag');
+  const tvCruiseWrap = voyagesEl.querySelector('#tv-cruise-wrap');
+  const tvCruiseInput = voyagesEl.querySelector('#tv-cruise-beta');
+  const tvCruiseLbl = voyagesEl.querySelector('#tv-cruise-lbl');
+  const tvExpWarn = voyagesEl.querySelector('#tv-expansion-warn');
+
   const tvDestSel = voyagesEl.querySelector('#tv-dest');
   const tvTripSel = voyagesEl.querySelector('#tv-trip-mode');
   const tvAccelInput = voyagesEl.querySelector('#tv-accel');
@@ -212,11 +305,143 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   tvTripSel.value = selectedTripMode;
   tvDriveSel.innerHTML = DRIVES.map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.name)}</option>`).join('');
   tvDriveSel.value = selectedDriveId;
+
+  function isReducedMotionNow() {
+    return Boolean(typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  function stopVoyageAnim() {
+    voyageRenderer.stopAnim();
+    voyageAnimating = false;
+    if (tvVPlayBtn) tvVPlayBtn.innerHTML = '&#9654; Play';
+  }
+
+  function updateVoyageFrameFast(frac) {
+    voyageProgress = Math.max(0, Math.min(1, frac));
+    if (tvVProg) tvVProg.value = String(Math.round(voyageProgress * 1000));
+    if (tvVProgLbl) tvVProgLbl.textContent = `${Math.round(voyageProgress * 100)}%`;
+    const cur = voyageRenderer.interpolateSample(cachedTraj, voyageProgress);
+    if (cur) {
+      if (tvClockEarth) tvClockEarth.textContent = engine.units.formatDuration(cur.t_s);
+      if (tvClockShip) tvClockShip.textContent = engine.units.formatDuration(cur.tau_s);
+      if (tvSimTag) {
+        const bTxt = cur.oneMinusBeta < 1e-4 ? `(1 − ${cur.oneMinusBeta.toExponential(2)})c` : `${cur.beta.toFixed(4)}c`;
+        const gTxt = cur.gamma >= 1e4 ? cur.gamma.toExponential(2) : cur.gamma.toFixed(3);
+        tvSimTag.textContent = `Phase: ${cur.phase.toUpperCase()} · β = ${bTxt} · γ = ${gTxt} · Time-compressed playback`;
+      }
+    }
+    voyageRenderer.setState({ viewMode: voyageViewMode, trajectory: cachedTraj, progress: voyageProgress });
+  }
+
+  function ensureTrajectory(v) {
+    const accel_ms2 = accelG * engine.constants.g0.value;
+    const key = `${v.dest.id}|${v.dest.distance_m}|${v.mode}|${accel_ms2.toFixed(5)}|${v.cruiseBeta ?? ''}|${maxCruiseBeta}|${voyageAxis}`;
+    if (key === cachedTrajKey && cachedTraj) return cachedTraj;
+    cachedTrajKey = key;
+    trajEvals += 1;
+    cachedTraj = engine.journeys.sampleJourneyTrajectory({
+      mode: v.mode,
+      distance_m: v.dest.distance_m,
+      accel_ms2,
+      beta: v.cruiseBeta ?? 0.5,
+      maxBeta: maxCruiseBeta,
+      steps: 64,
+      axis: voyageAxis,
+    }).value;
+    return cachedTraj;
+  }
+
   tvDestSel.addEventListener('change', () => { selectedDestId = tvDestSel.value; renderVoyages(); });
   tvTripSel.addEventListener('change', () => { selectedTripMode = tvTripSel.value; renderVoyages(); });
-  tvAccelInput.addEventListener('input', () => { accelG = Number(tvAccelInput.value) / 10; renderVoyages(); });
+  tvAccelInput.addEventListener('input', () => { accelG = Math.max(0.01, Number(tvAccelInput.value) / 100); renderVoyages(); });
+  tvCruiseInput?.addEventListener('input', () => { customCruiseBeta = Number(tvCruiseInput.value) / 1000; renderVoyages(); });
   tvVmaxInput.addEventListener('input', () => { maxCruiseBeta = Number(tvVmaxInput.value) / 1000; renderVoyages(); });
   tvDriveSel.addEventListener('change', () => { selectedDriveId = tvDriveSel.value; renderVoyages(); });
+
+  voyagesEl.querySelectorAll('#tv-accel-pills [data-ag]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      accelG = Number(btn.dataset.ag);
+      tvAccelInput.value = String(Math.round(accelG * 100));
+      renderVoyages();
+    });
+  });
+  voyagesEl.querySelectorAll('#tv-cruise-pills [data-cb]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      customCruiseBeta = Number(btn.dataset.cb);
+      tvCruiseInput.value = String(Math.round(customCruiseBeta * 1000));
+      selectedTripMode = 'cruise-custom';
+      tvTripSel.value = 'cruise-custom';
+      renderVoyages();
+    });
+  });
+  voyagesEl.querySelectorAll('#tv-hypo-pills [data-hypo]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const h = btn.dataset.hypo;
+      stopVoyageAnim();
+      voyageProgress = 0;
+      if (h === 'prox-50') { selectedDestId = 'proxima-centauri'; selectedTripMode = 'cruise-custom'; customCruiseBeta = 0.5; }
+      else if (h === 'prox-90') { selectedDestId = 'proxima-centauri'; selectedTripMode = 'cruise-custom'; customCruiseBeta = 0.9; }
+      else if (h === 'prox-99') { selectedDestId = 'proxima-centauri'; selectedTripMode = 'cruise-custom'; customCruiseBeta = 0.99; }
+      else if (h === 'prox-1g') { selectedDestId = 'proxima-centauri'; selectedTripMode = 'brach'; accelG = 1.0; }
+      else if (h === 'andr-1g') { selectedDestId = 'andromeda'; selectedTripMode = 'brach'; accelG = 1.0; }
+      tvDestSel.value = selectedDestId;
+      tvTripSel.value = selectedTripMode;
+      tvAccelInput.value = String(Math.round(accelG * 100));
+      tvCruiseInput.value = String(Math.round(customCruiseBeta * 1000));
+      renderVoyages();
+    });
+  });
+  voyagesEl.querySelectorAll('#tv-viz-pills [data-tviz]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      voyageViewMode = btn.dataset.tviz;
+      voyagesEl.querySelectorAll('#tv-viz-pills [data-tviz]').forEach((b) => {
+        b.className = `pill-btn ${b.dataset.tviz === voyageViewMode ? 'active active-exact' : ''}`;
+      });
+      updateVoyageFrameFast(voyageProgress);
+    });
+  });
+  voyagesEl.querySelectorAll('#tv-viz-pills [data-tvaxis]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      voyageAxis = btn.dataset.tvaxis;
+      voyagesEl.querySelectorAll('#tv-viz-pills [data-tvaxis]').forEach((b) => {
+        b.className = `pill-btn ${b.dataset.tvaxis === voyageAxis ? 'active active-sr' : ''}`;
+      });
+      renderVoyages();
+    });
+  });
+  tvVProg?.addEventListener('input', () => {
+    stopVoyageAnim();
+    updateVoyageFrameFast(Number(tvVProg.value) / 1000);
+  });
+  voyagesEl.querySelector('#tv-v-prev')?.addEventListener('click', () => { stopVoyageAnim(); updateVoyageFrameFast(voyageProgress - 0.1); });
+  voyagesEl.querySelector('#tv-v-next')?.addEventListener('click', () => { stopVoyageAnim(); updateVoyageFrameFast(voyageProgress + 0.1); });
+  voyagesEl.querySelector('#tv-v-reset')?.addEventListener('click', () => { stopVoyageAnim(); updateVoyageFrameFast(0); });
+  tvVPlayBtn?.addEventListener('click', () => {
+    if (voyageAnimating) {
+      stopVoyageAnim();
+      return;
+    }
+    if (isReducedMotionNow()) {
+      updateVoyageFrameFast(voyageProgress >= 0.99 ? 0 : 1);
+      toast?.('Reduced motion active: jumped to endpoint.');
+      return;
+    }
+    voyageAnimating = true;
+    tvVPlayBtn.textContent = 'Pause';
+    const base = voyageProgress >= 0.99 ? 0 : voyageProgress;
+    const ok = voyageRenderer.startAnim(
+      (p) => updateVoyageFrameFast(base + p * (1 - base)),
+      () => {
+        stopVoyageAnim();
+        updateVoyageFrameFast(1);
+      },
+      6000,
+    );
+    if (!ok) {
+      stopVoyageAnim();
+      updateVoyageFrameFast(1);
+    }
+  });
 
   function getSelectedVoyageData() {
     const dest = selectedDestId === 'obs-bridge' && customBridgeDest
@@ -226,7 +451,9 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     const drive = DRIVES.find((d) => d.id === selectedDriveId) ?? DRIVES[0];
     const c = engine.constants.c.value;
     if (selectedTripMode.startsWith('cruise-')) {
-      const cruiseBeta = Number(selectedTripMode.split('-')[1]) / 100;
+      const cruiseBeta = selectedTripMode === 'cruise-custom'
+        ? Math.max(0.05, Math.min(0.999, customCruiseBeta))
+        : Number(selectedTripMode.split('-')[1]) / 100;
       const cruise = engine.journeys.constantSpeedJourney(dest.distance_m, cruiseBeta);
       const peakKePerKg = (cruise.value.gamma - 1) * c * c;
       const eq = engine.journeys.energyEquivalency(peakKePerKg);
@@ -315,6 +542,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
         accelG,
         mode: selectedTripMode,
         maxCruiseBeta,
+        customCruiseBeta,
         driveId: selectedDriveId,
         peakGamma: v.peakGamma,
         coordTime_s: v.coordTime_s,
@@ -410,9 +638,22 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     const { dest, primaryRes, light, eq, drive, rocket } = v;
     const accel_ms2 = accelG * engine.constants.g0.value;
     tvAccelInput.disabled = v.mode === 'cruise';
+    if (tvCruiseWrap) tvCruiseWrap.style.display = selectedTripMode === 'cruise-custom' ? 'block' : 'none';
+    if (tvCruiseLbl) tvCruiseLbl.textContent = `${customCruiseBeta.toFixed(3)}c`;
     tvVmaxWrap.style.display = v.mode === 'three-phase' ? 'block' : 'none';
     tvVmaxLbl.textContent = `${maxCruiseBeta.toFixed(3)}c`;
     tvPhasesCard.style.display = v.mode === 'three-phase' ? 'block' : 'none';
+    ensureTrajectory(v);
+    voyageRenderer.setState({ destName: dest.name });
+    updateVoyageFrameFast(voyageProgress);
+    if (tvExpWarn) {
+      if (dest.distance_m >= 9.4607304725808e21) {
+        tvExpWarn.style.display = 'block';
+        tvExpWarn.innerHTML = '<strong>FLAT SR LIMIT (≥ 1 Mly):</strong> Intergalactic distances omit Hubble expansion (<span class="mono">H<sub>0</sub></span>), CMB blueshift lethality, and dust drag. Open <em>Cosmos Horizons</em> to compare cosmic expansion.';
+      } else {
+        tvExpWarn.style.display = 'none';
+      }
+    }
 
     voyagesEl.querySelector('#tv-accel-lbl').textContent = v.mode === 'cruise' ? 'Coast (0 g)' : `${accelG.toFixed(2)} g`;
     if (tvObsBtn) tvObsBtn.style.display = resolveObsBridgeTarget(dest.id) ? 'inline-flex' : 'none';
@@ -864,11 +1105,15 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
             tvDestSel.value = selectedDestId;
           }
           if (typeof r.metrics?.accelG === 'number') {
-            accelG = r.metrics.accelG;
-            tvAccelInput.value = String(Math.round(accelG * 10));
+            accelG = Math.max(0.01, Math.min(10, r.metrics.accelG));
+            tvAccelInput.value = String(Math.round(accelG * 100));
+          }
+          if (typeof r.metrics?.customCruiseBeta === 'number' && Number.isFinite(r.metrics.customCruiseBeta)) {
+            customCruiseBeta = Math.max(0.05, Math.min(0.999, r.metrics.customCruiseBeta));
+            if (tvCruiseInput) tvCruiseInput.value = String(Math.round(customCruiseBeta * 1000));
           }
           if (typeof r.metrics?.mode === 'string') {
-            const validModes = ['brach', 'three-phase', 'cruise-50', 'cruise-80', 'cruise-95'];
+            const validModes = ['brach', 'three-phase', 'cruise-custom', 'cruise-50', 'cruise-80', 'cruise-95'];
             if (validModes.includes(r.metrics.mode)) {
               selectedTripMode = r.metrics.mode;
               tvTripSel.value = selectedTripMode;
@@ -940,6 +1185,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   function switchSub(name) {
     if (!TRANSIT_SUBTABS.includes(name)) return;
     activeSub = name;
+    if (name !== 'voyages') stopVoyageAnim();
     if (name !== 'twin') stopTwinAnim();
     if (name !== 'ping') solarRenderer.stopPing();
     container.querySelectorAll('[data-tsub]').forEach((b) => b.classList.toggle('active', b.dataset.tsub === name));
@@ -947,7 +1193,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     twinPanel.style.display = name === 'twin' ? 'flex' : 'none';
     pingPanel.style.display = name === 'ping' ? 'flex' : 'none';
     savedEl.style.display = name === 'saved' ? 'flex' : 'none';
-    if (name === 'voyages') renderVoyages();
+    if (name === 'voyages') { voyageRenderer.resize(); renderVoyages(); }
     else if (name === 'twin') { minkowskiRenderer.resize(); renderTwin(); }
     else if (name === 'ping') { solarRenderer.resize(); renderPing(); }
     else renderSaved();
@@ -1024,11 +1270,13 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
 
   const onVisibilityChange = () => {
     if (typeof document !== 'undefined' && document.hidden) {
+      stopVoyageAnim();
       stopTwinAnim();
       solarRenderer.stopPing();
     }
   };
   const onPageHide = () => {
+    stopVoyageAnim();
     stopTwinAnim();
     solarRenderer.stopPing();
   };
@@ -1073,17 +1321,23 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       switchSub(activeSub);
     },
     onHide() {
+      stopVoyageAnim();
       stopTwinAnim();
       solarRenderer.stopPing();
     },
     destroy() {
+      stopVoyageAnim();
       stopTwinAnim();
       solarRenderer.stopPing();
       unsubBus();
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibilityChange);
       if (typeof window !== 'undefined') window.removeEventListener('pagehide', onPageHide);
+      voyageRenderer.destroy();
       minkowskiRenderer.destroy();
       solarRenderer.destroy();
+    },
+    getEvalStats() {
+      return { trajEvals };
     },
     onGazetteerChange() {},
   };

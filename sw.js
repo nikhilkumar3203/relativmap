@@ -100,6 +100,7 @@ const PRECACHE_ASSETS = [
   './render/muon-canvas.js',
   './render/minkowski-canvas.js',
   './render/solar-canvas.js',
+  './render/voyage-canvas.js',
   './render/optics-canvas.js',
   './render/cosmos-canvas.js',
   './render/observatory-canvas.js',

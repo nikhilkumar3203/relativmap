@@ -2425,6 +2425,44 @@ dialog.manual-dialog::backdrop {
   min-height: 24px;
 }
 
+.voyage-stage {
+  height: clamp(190px, 27dvh, 250px);
+}
+
+.tv-clock-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.tv-clock-box {
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: rgba(12, 17, 25, 0.72);
+}
+
+.tv-clock-lbl {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.tv-clock-val {
+  font-size: 14px;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.tv-mode-tag {
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  margin-top: 6px;
+}
+
 
 
 

@@ -750,6 +750,15 @@ export const MODEL_PROVENANCE = Object.freeze({
     numericalMethod: 'Exact Rindler hyperbolic legs + SR cruise (falls back to triangle brachistochrone if D <= 2*d_acc)',
     uncertainty: 'Exact kinematics within idealized model assumptions.',
   },
+  'sr-journey-trajectory': {
+    scientificLevel: 5,
+    formula: 'eta(t) = asinh(a*t/c), tau = (c/a)*eta, x = (c^2/a)*(cosh(eta)-1); mirror decel leg from (D, t_tot, tau_tot)',
+    variables: 'mode in {cruise, brach, three-phase}, D (m), a (m/s^2), beta or maxBeta, axis in {coord, proper}',
+    constantsUsed: 'c, g0',
+    assumptions: 'Flat Minkowski spacetime; omits propellant tank mass, interstellar dust drag, and cosmic expansion at Mly scales.',
+    numericalMethod: 'Closed-form Rindler legs with cancellation-free rawGammaMinusOneFromRapidity & rawOneMinusBetaFromRapidity',
+    uncertainty: 'Exact analytical kinematics at every sample; screen playback compresses time visually.',
+  },
   'gr-schwarzschild-proper-radial': {
     scientificLevel: 1,
     formula: 'Delta_ell = (r2 - r1) + r_s*[1/(1+sqrt(1-r_s/r1)) - 1/(1+sqrt(1-r_s/r2)) + ln((sqrt(r2)+sqrt(r2-r_s))/(sqrt(r1)+sqrt(r1-r_s)))]',

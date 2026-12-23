@@ -8,6 +8,7 @@ import {
   assertNonNegative,
   assertPositive,
   assertFinite,
+  assertRange,
   PhysicsValidationError,
 } from '../errors.js';
 
@@ -18,6 +19,8 @@ export function createJourneysModule(constants, srModule) {
   const tntJ = constants.tnt_joules_per_tonne.value;
   const fiberFrac = constants.fiber_speed_fraction.value;
   const { rawOneMinusBetaFromRapidity, rawGammaMinusOneFromRapidity } = srModule._math;
+  // Cancellation-free acosh(1 + x) = 2 * asinh(sqrt(x / 2)) preserving full Float64 precision at low speed (e.g. Moon 1g)
+  const acoshOnePlus = (x) => (x < 1e-2 ? 2 * Math.asinh(Math.sqrt(0.5 * x)) : Math.acosh(1 + x));
 
   function constantSpeedJourney(distance_m, beta) {
     assertNonNegative(distance_m, 'distance_m');
@@ -61,7 +64,7 @@ export function createJourneysModule(constants, srModule) {
     assertPositive(accel_ms2, 'accel_ms2');
 
     const halfD = distance_m / 2;
-    const arg = Math.acosh(1 + (accel_ms2 * halfD) / c2); // peak rapidity
+    const arg = acoshOnePlus((accel_ms2 * halfD) / c2); // peak rapidity (cancellation-free)
     const properTime_s = (2 * c / accel_ms2) * arg;
     const coordTime_s = (2 * c / accel_ms2) * Math.sinh(arg);
     const peakGamma = Math.cosh(arg);
@@ -255,7 +258,7 @@ export function createJourneysModule(constants, srModule) {
     if (2 * dAccel >= distance_m) {
       reachedMaxBeta = false;
       const halfD = distance_m / 2;
-      peakRapidity = Math.acosh(1 + (accel_ms2 * halfD) / c2);
+      peakRapidity = acoshOnePlus((accel_ms2 * halfD) / c2);
       peakGamma = Math.cosh(peakRapidity);
       peakBeta = Math.tanh(peakRapidity);
       peakOneMinusBeta = rawOneMinusBetaFromRapidity(peakRapidity);
@@ -315,10 +318,187 @@ export function createJourneysModule(constants, srModule) {
     });
   }
 
+  /**
+   * Closed-form Rindler / SR trajectory sampler for cruise, brachistochrone, and 3-phase profiles.
+   * Uses cancellation-free rawGammaMinusOneFromRapidity & rawOneMinusBetaFromRapidity so both
+   * Moon 1g (eta ~ 2e-4) and Andromeda 1g (1-beta ~ 2.9e-13) stay exact.
+   */
+  function sampleJourneyTrajectory({
+    mode = 'brach',
+    distance_m,
+    accel_ms2 = g0,
+    beta = 0.5,
+    maxBeta = 0.5,
+    steps = 64,
+    axis = 'coord',
+  } = {}) {
+    assertPositive(distance_m, 'distance_m');
+    assertRange(steps, 4, 240, 'steps', 'OUT_OF_RANGE');
+    const isProper = axis === 'proper';
+
+    if (mode === 'cruise') {
+      const cr = constantSpeedJourney(distance_m, beta).value;
+      const totAxis = isProper ? cr.properTime_s : cr.coordTime_s;
+      const samples = [];
+      for (let i = 0; i <= steps; i += 1) {
+        const frac = i / steps;
+        const val = frac * totAxis;
+        const t_s = i === steps ? cr.coordTime_s : isProper ? val * cr.gamma : val;
+        const tau_s = i === steps ? cr.properTime_s : isProper ? val : val / cr.gamma;
+        const x_m = i === steps ? distance_m : beta * c * t_s;
+        samples.push({
+          frac,
+          x_m,
+          t_s,
+          tau_s,
+          beta,
+          oneMinusBeta: rawOneMinusBetaFromRapidity(cr.rapidity),
+          gamma: cr.gamma,
+          phase: 'coast',
+        });
+      }
+      return createScienceResult({
+        value: {
+          mode: 'cruise',
+          axis: isProper ? 'proper' : 'coord',
+          distance_m,
+          coordTime_s: cr.coordTime_s,
+          properTime_s: cr.properTime_s,
+          peakBeta: beta,
+          peakOneMinusBeta: rawOneMinusBetaFromRapidity(cr.rapidity),
+          peakGamma: cr.gamma,
+          reachedMaxBeta: true,
+          samples,
+        },
+        unit: 's',
+        tier: ACCURACY_TIERS.EXACT_MODEL,
+        scientificLevel: 1,
+        model: 'sr-journey-trajectory',
+        validRange: '0 < beta < 1, flat Minkowski SR cruise',
+        approximationNote: 'Uniform inertial cruise; ignores acceleration/braking phases and gravitational wells.',
+        sourceRef: 'SI Definition (1983/2019)',
+        representation: REPRESENTATIONS.MEASUREMENT,
+      });
+    }
+
+    assertPositive(accel_ms2, 'accel_ms2');
+    const info = mode === 'three-phase'
+      ? threePhaseJourney({ distance_m, accel_ms2, maxBeta }).value
+      : (() => {
+        const b = brachistochroneJourney(distance_m, accel_ms2).value;
+        const legT = b.coordTime_s / 2;
+        const legTau = b.properTime_s / 2;
+        return {
+          ...b,
+          reachedMaxBeta: false,
+          phaseAccel: { distance_m: distance_m / 2, coordTime_s: legT, properTime_s: legTau },
+          phaseCoast: { distance_m: 0, coordTime_s: 0, properTime_s: 0 },
+          phaseDecel: { distance_m: distance_m / 2, coordTime_s: legT, properTime_s: legTau },
+        };
+      })();
+
+    const tA = info.phaseAccel.coordTime_s;
+    const tauA = info.phaseAccel.properTime_s;
+    const dA = info.phaseAccel.distance_m;
+    const tC = info.phaseCoast.coordTime_s;
+    const tauC = info.phaseCoast.properTime_s;
+    const totT = info.coordTime_s;
+    const totTau = info.properTime_s;
+    const totAxis = isProper ? totTau : totT;
+
+    const samples = [];
+    for (let i = 0; i <= steps; i += 1) {
+      const frac = i / steps;
+      if (i === 0) {
+        samples.push({ frac: 0, x_m: 0, t_s: 0, tau_s: 0, beta: 0, oneMinusBeta: 1, gamma: 1, phase: 'accel' });
+        continue;
+      }
+      if (i === steps) {
+        samples.push({ frac: 1, x_m: distance_m, t_s: totT, tau_s: totTau, beta: 0, oneMinusBeta: 1, gamma: 1, phase: 'decel' });
+        continue;
+      }
+      const val = frac * totAxis;
+      const leg1End = isProper ? tauA : tA;
+      const leg2End = isProper ? tauA + tauC : tA + tC;
+      if (val <= leg1End) {
+        const eta = isProper ? (accel_ms2 * val) / c : Math.asinh((accel_ms2 * val) / c);
+        const t_s = isProper ? (c / accel_ms2) * Math.sinh(eta) : val;
+        const tau_s = isProper ? val : (c / accel_ms2) * eta;
+        const x_m = (c2 / accel_ms2) * rawGammaMinusOneFromRapidity(eta);
+        samples.push({
+          frac,
+          x_m,
+          t_s,
+          tau_s,
+          beta: Math.tanh(eta),
+          oneMinusBeta: rawOneMinusBetaFromRapidity(eta),
+          gamma: Math.cosh(eta),
+          phase: 'accel',
+        });
+      } else if (val <= leg2End && tC > 0) {
+        const u = val - leg1End;
+        const dt = isProper ? u * info.peakGamma : u;
+        const dtau = isProper ? u : u / info.peakGamma;
+        samples.push({
+          frac,
+          x_m: dA + info.peakBeta * c * dt,
+          t_s: tA + dt,
+          tau_s: tauA + dtau,
+          beta: info.peakBeta,
+          oneMinusBeta: info.peakOneMinusBeta,
+          gamma: info.peakGamma,
+          phase: 'coast',
+        });
+      } else {
+        const rem = Math.max(0, totAxis - val);
+        const eta = isProper ? (accel_ms2 * rem) / c : Math.asinh((accel_ms2 * rem) / c);
+        const tRem = isProper ? (c / accel_ms2) * Math.sinh(eta) : rem;
+        const tauRem = isProper ? rem : (c / accel_ms2) * eta;
+        const xRem = (c2 / accel_ms2) * rawGammaMinusOneFromRapidity(eta);
+        samples.push({
+          frac,
+          x_m: Math.max(0, distance_m - xRem),
+          t_s: Math.max(0, totT - tRem),
+          tau_s: Math.max(0, totTau - tauRem),
+          beta: Math.tanh(eta),
+          oneMinusBeta: rawOneMinusBetaFromRapidity(eta),
+          gamma: Math.cosh(eta),
+          phase: 'decel',
+        });
+      }
+    }
+
+    return createScienceResult({
+      value: {
+        mode: mode === 'three-phase' ? 'three-phase' : 'brach',
+        axis: isProper ? 'proper' : 'coord',
+        distance_m,
+        accel_ms2,
+        coordTime_s: totT,
+        properTime_s: totTau,
+        peakRapidity: info.peakRapidity,
+        peakBeta: info.peakBeta,
+        peakOneMinusBeta: info.peakOneMinusBeta,
+        peakGamma: info.peakGamma,
+        reachedMaxBeta: info.reachedMaxBeta,
+        samples,
+      },
+      unit: 's',
+      tier: ACCURACY_TIERS.HYPOTHETICAL,
+      scientificLevel: 5,
+      model: 'sr-journey-trajectory',
+      validRange: 'Flat Minkowski spacetime, constant proper accel a > 0, omits propellant & expansion',
+      approximationNote: 'Closed-form Rindler legs with cancellation-free hyperbolic identities; playback visually compresses elapsed time.',
+      sourceRef: 'Rindler hyperbolic motion (flat SR)',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
   return Object.freeze({
     constantSpeedJourney,
     brachistochroneJourney,
     threePhaseJourney,
+    sampleJourneyTrajectory,
     twinParadoxRoundTrip,
     lightTravelTime,
     fiberTravelTime,
