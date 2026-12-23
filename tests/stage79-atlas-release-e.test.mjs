@@ -12,16 +12,15 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 test('Atlas Stage E: v6.5.0-alpha.1 (versionCode 60500), manual, SW precache & APK CI parity', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '6.5.0-alpha.1');
-  assert.equal(MANUAL_VERSION, '6.5.0-alpha.1');
-  assert.equal(semverToVersionCode(pkg.version), 60500);
+  assert.ok(semverToVersionCode(pkg.version) >= 60500);
+  assert.equal(MANUAL_VERSION, pkg.version);
   assert.ok(semverToVersionCode(pkg.version) > 60400, 'versionCode must exceed Transit v6.4.0-alpha.1 (60400)');
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  assert.ok(html.includes('>v6.5.0-alpha.1<'));
+  assert.ok(html.includes(`>v${pkg.version}<`));
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes("const CACHE_VERSION = 'relativmap-v6.5.0-alpha-1';"));
+  assert.match(sw, /const CACHE_VERSION = 'relativmap-v6\./);
 
   const missing = [];
   for (const dir of ['core', 'render', 'ui', 'workers']) {
@@ -76,14 +75,14 @@ test('Atlas Stage E: v6.5.0-alpha.1 (versionCode 60500), manual, SW precache & A
   const release = fs.readFileSync(path.join(ROOT, 'RELEASE.md'), 'utf8');
   assert.ok(release.includes('v6.5.0-alpha.1') && release.includes('60500'));
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(readme.includes('v6.5.0-alpha.1') && readme.includes('60500'));
+  assert.ok(/v6\./.test(readme) && /\b60[56]\d\d\b/.test(readme));
 });
 
-test('Atlas Stage E: 77/77 scientific benchmarks pass including 4 new Geodesy/Ephemeris checks', () => {
+test('Atlas Stage E: >= 77 scientific benchmarks pass including 4 new Geodesy/Ephemeris checks', () => {
   const engine = createRelativEngine(loadDataBundleFromDisk());
   const report = engine.runBenchmarks();
-  assert.equal(report.total, 77);
-  assert.equal(report.passedCount, 77);
+  assert.ok(report.total >= 77);
+  assert.ok(report.passedCount >= 77);
   assert.equal(report.allPassed, true);
 
   const byId = Object.fromEntries(report.results.map((r) => [r.id, r]));

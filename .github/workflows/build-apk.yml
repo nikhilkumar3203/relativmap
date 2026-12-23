@@ -92,6 +92,12 @@ jobs:
           echo "$APK_FILES" | grep -q 'assets/public/core/geo/atlas-challenges.js'
           echo "$APK_FILES" | grep -q 'assets/public/render/geodesy-canvas.js'
           echo "$APK_FILES" | grep -q 'assets/public/ui/atlas-export.js'
+          echo "$APK_FILES" | grep -q 'assets/public/core/verify-handoff.js'
+          echo "$APK_FILES" | grep -q 'assets/public/core/verify/units.js'
+          echo "$APK_FILES" | grep -q 'assets/public/core/verify/validator.js'
+          echo "$APK_FILES" | grep -q 'assets/public/render/verify-canvas.js'
+          echo "$APK_FILES" | grep -q 'assets/public/ui/verify-export.js'
+          echo "$APK_FILES" | grep -q 'assets/public/ui/verify-view.js'
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v7
@@ -182,6 +188,12 @@ jobs:
           echo "$REL_FILES" | grep -q 'assets/public/core/geo/atlas-challenges.js'
           echo "$REL_FILES" | grep -q 'assets/public/render/geodesy-canvas.js'
           echo "$REL_FILES" | grep -q 'assets/public/ui/atlas-export.js'
+          echo "$REL_FILES" | grep -q 'assets/public/core/verify-handoff.js'
+          echo "$REL_FILES" | grep -q 'assets/public/core/verify/units.js'
+          echo "$REL_FILES" | grep -q 'assets/public/core/verify/validator.js'
+          echo "$REL_FILES" | grep -q 'assets/public/render/verify-canvas.js'
+          echo "$REL_FILES" | grep -q 'assets/public/ui/verify-export.js'
+          echo "$REL_FILES" | grep -q 'assets/public/ui/verify-view.js'
 
       - name: Upload Signed Release APK artifact
         if: steps.signing_check.outputs.enabled == 'true'

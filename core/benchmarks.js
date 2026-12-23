@@ -6,7 +6,7 @@
 import { deepFreeze } from './accuracy.js';
 
 export function runAllBenchmarks(engine, benchmarksData) {
-  const { constants, sr, gr, journeys, lensing, orbits, cosmology, astrophysics, time, frames, kepler, sgp4, ephemeris, nbody, timeflowAnalysis, geo } = engine;
+  const { constants, sr, gr, journeys, lensing, orbits, cosmology, astrophysics, time, frames, kepler, sgp4, ephemeris, nbody, timeflowAnalysis, geo, verify } = engine;
   const rEq = constants.R_earth_eq.value;
   const rMean = constants.R_earth_mean.value;
   const muEarth = constants.GM_earth.value;
@@ -461,6 +461,27 @@ export function runAllBenchmarks(engine, benchmarksData) {
         utcEpoch: { year: 2024, month: 6, day: 20, hour: 20, minute: 51, second: 0 },
       });
       return { computed: res.value.solarDeclinationDeg, result: res };
+    },
+    'ver-four-momentum-high-gamma': () => {
+      const res = verify.runPhysicalLawCheck('sr-four-momentum', { eta: 6.0, mass_kg: 3.0 });
+      return { computed: res.value.lhs, result: res };
+    },
+    'ver-acosh1p-cancellation-digits': () => {
+      const res = verify.analyzeNumericalAccuracy({ fnId: 'acosh-one-plus', testX: 1e-12 });
+      return { computed: res.value.point.naiveLostDigits, result: res };
+    },
+    'ver-ast-schwarzschild-dimensional': () => {
+      const res = verify.verifyEquationExpression({
+        title: 'Solar r_s',
+        lhsExpr: '2 * G * M / c^2',
+        rhsExpr: 'r_s',
+        variables: { M: { value: 1, unit: 'Msun' }, r_s: { value: 2953.25007610025, unit: 'm' } },
+      });
+      return { computed: res.value.lhsValue, result: res };
+    },
+    'ver-wgs84-bowring-roundtrip': () => {
+      const res = verify.runPhysicalLawCheck('geo-wgs84-inverse', { beta: 0.5 });
+      return { computed: res.value.lhs, result: res };
     },
   };
 

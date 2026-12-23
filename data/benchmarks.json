@@ -1004,6 +1004,58 @@
       "comparisonMode": "exact-match",
       "note": "J2000 Earth heliocentric vector transformed through IAU 1976 obliquity gives solar declination ~+23.44° at the June 2024 solstice.",
       "sourceRef": "Standish J2000 Elements / IAU 1976 Obliquity"
+    },
+    {
+      "id": "ver-four-momentum-high-gamma",
+      "title": "Relativistic 4-Momentum Dispersion E² − (pc)² = (mc²)² at η = 6",
+      "category": "Verify+SR",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 1.0,
+      "uncertainty": null,
+      "toleranceAbs": 1e-10,
+      "unit": "ratio",
+      "comparisonMode": "exact-match",
+      "note": "Normalized Lorentz dispersion identity verified live at rapidity η = 6 (γ ≈ 201.7) without Float64 β → 1 cancellation.",
+      "sourceRef": "Special Relativity Dispersion Relation"
+    },
+    {
+      "id": "ver-acosh1p-cancellation-digits",
+      "title": "Float64 Cancellation Quantification for acosh(1 + 10⁻¹²)",
+      "category": "Verify+Numerical",
+      "benchmarkOrigin": "numerical-reference",
+      "publishedValue": 11.597864958215617,
+      "uncertainty": null,
+      "toleranceAbs": 0.1,
+      "unit": "digits",
+      "comparisonMode": "exact-match",
+      "note": "Quantifies ~11.6 lost IEEE-754 decimal digits when evaluating Math.acosh(1 + x) naively vs 2·asinh(√(x/2)) at x = 10⁻¹².",
+      "sourceRef": "IEEE-754 Float64 Numerical Cancellation Benchmark"
+    },
+    {
+      "id": "ver-ast-schwarzschild-dimensional",
+      "title": "5-Axis SI Dimensional AST: Solar Schwarzschild Radius 2GM☉/c²",
+      "category": "Verify+GR",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 2953.25007610025,
+      "uncertainty": null,
+      "toleranceAbs": 1e-5,
+      "unit": "m",
+      "comparisonMode": "exact-match",
+      "note": "Safe recursive-descent AST evaluator parses 2*G*M/c^2 cleanly with verified [L] output dimension (~2953.25 m).",
+      "sourceRef": "CODATA 2022 / IAU 2015 Nominal Solar Mass Parameter"
+    },
+    {
+      "id": "ver-wgs84-bowring-roundtrip",
+      "title": "WGS84 Bowring Geodetic <-> ECEF Inverse Latitude Round-Trip (45°)",
+      "category": "Verify+Geodesy",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 45.0,
+      "uncertainty": null,
+      "toleranceAbs": 1e-10,
+      "unit": "deg",
+      "comparisonMode": "exact-match",
+      "note": "Verifies closed-form Bowring 1985 ECEF-to-geodetic inversion agrees with analytical WGS84 latitude to <10⁻¹⁰ deg.",
+      "sourceRef": "Bowring (1985) / NIMA TR8350.2 WGS84"
     }
   ]
 }

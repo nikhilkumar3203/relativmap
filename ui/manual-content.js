@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '6.5.0-alpha.1';
+export const MANUAL_VERSION = '6.6.0-alpha.1';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -846,19 +846,41 @@ export const MANUAL_CHAPTERS = Object.freeze([
   Object.freeze({
     id: 'verify',
     label: 'Verify',
-    title: 'Verify, Home City & Constants',
+    title: 'Verify, Audit, Units & Constants',
     workspace: 'verify',
       guidePoints: [
-        'Verify lets you independently check RelativMap’s live pure core/ physics engine against 56 published and analytical benchmarks across SR, GR, Strong-Field Kerr/NS/GW, Cosmology (FLRW & Horizons), Astrophysics, Timeflow Ephemeris/SGP4, N-Body/1PN GR, Resonances/Deep-Time Evolution & Retarded Light-Time/Proper-Time Clocks, and WGS84 Geodesy.',
-        'Customize your Home city and personal gazetteer right here without granting location permission.',
+        'Verify is a 5-subtab Scientific Validation Instrument: Cross-Menu Audit (live simultaneous checks across Gravity, Velocity, Observatory, Cosmos, Transit & Atlas), Equations & Laws (safe AST + 5-axis SI dimensions + 7 physical law identities + SI/astronomy unit converter), Numerical & Models (Float64 cancellation precision vs theory + L1–L5 catalog audit), Benchmarks (81 Checks + Bias Diagnostics + Predict-First challenges), and System & Data (Verification History Log, Gazetteer, Tiers, Formulas, Constants & Full Backup).',
+        'Every result enforces an explicit 5-status taxonomy (VERIFIED, APPROXIMATE, WARNING, FAILED, UNVERIFIED) and never equates software consistency checks with empirical experimental proof.',
       ],
     sections: [
+      {
+        heading: 'Cross-Menu Live Scientific Auditor',
+        items: [
+          {
+            term: '6-Menu Live Audit & Status Taxonomy',
+            detail: 'Audits Gravity (W0 geoid & height clock delta), Velocity (4-momentum E² − p²c²), Observatory (Stefan-Boltzmann & Sirius B discrepancy), Cosmos (Etherington reciprocity D_L = (1+z)²D_A), Transit (acoshOnePlus brachistochrone & ≥1 Mly flat-SR gate), and Atlas (WGS84 Vincenty vs Bowring ECEF inverse) with VERIFIED / APPROXIMATE / WARNING / FAILED / UNVERIFIED status badges, structured WHY drawers, and one-tap jump links.',
+          },
+          {
+            term: 'Equation & 5-Axis SI Dimensional AST + SI Unit Converter + 7 Physical Laws',
+            detail: 'Evaluates mathematical expressions safely (zero eval) while tracking full [L, M, T, A, K] SI dimensions (catching mismatches like 10 m + 5 s immediately), converts SI/astronomy units, tests 7 conservation & metric laws independently, and exports 1080×1920 verification PNG cards.',
+          },
+        ],
+      },
+      {
+        heading: 'Float64 Numerical Accuracy Lab & Model Classification',
+        items: [
+          {
+            term: 'Float64 Cancellation Plotter & Provenance Audit',
+            detail: 'Compares naive subtraction vs cancellation-safe identities (1−√(1−x), cosh(x)−1, acosh(1+x)) across 10⁻²..10⁻¹⁶ with explicit precision-vs-theory caveats, audits all registered core/provenance.js models (L1–L5), and marks physical Android hardware WebView status explicitly UNVERIFIED when offline.',
+          },
+        ],
+      },
       {
         heading: 'Published Experiment Benchmarks',
         items: [
           {
-            term: 'Re-run Live (56 Checks + Bias Diagnostics)',
-            detail: 'Recalculates GPS, ISS, JILA 1 mm, NIST 33 cm, Everest, Gravity Probe A, Eddington 1919, Mercury precession, muons, equatorial AND 38°N multi-leg Hafele–Keating flights, SR velocity addition, transverse Doppler, relativistic aberration/headlight cone, 3-phase spacecraft proper time, Kerr ISCO, Schwarzschild proper radial distance stretch, GW150914 quadrupole chirp frequency, Beloborodov NS bending, RK4 orbit convergence, Moon echo, WGS84 spin, Vincenty ellipsoidal geodesy, Somigliana polar normal gravity, FLRW Cosmology & Lensing, 6 Astrophysics checks, 10 Timeflow TF-1/TF-2 Ephemeris/SGP4 checks, 2 Timeflow TF-4 Symplectic N-Body/1PN checks, 2 Timeflow TF-5 Resonance & Faint Young Sun checks, AND 2 Timeflow TF-6 Retarded Light-Time & Mercury TCB Proper-Time checks right in your browser.',
+            term: 'Re-run Live (81 Checks + Bias Diagnostics)',
+            detail: 'Recalculates GPS, ISS, JILA 1 mm, NIST 33 cm, Everest, Gravity Probe A, Eddington 1919, Mercury precession, muons, equatorial AND 38°N multi-leg Hafele–Keating flights, SR velocity addition, transverse Doppler, relativistic aberration/headlight cone, 3-phase spacecraft proper time, Kerr ISCO, Schwarzschild proper radial distance stretch, GW150914 quadrupole chirp frequency, Beloborodov NS bending, RK4 orbit convergence, Moon echo, WGS84 spin, Vincenty ellipsoidal geodesy, Somigliana polar normal gravity, FLRW Cosmology & Lensing, 6 Astrophysics checks, 10 Timeflow TF-1/TF-2 Ephemeris/SGP4 checks, 2 Timeflow TF-4 Symplectic N-Body/1PN checks, 2 Timeflow TF-5 Resonance & Faint Young Sun checks, 2 Timeflow TF-6 Retarded Light-Time & Mercury TCB Proper-Time checks, AND 4 Verify AST/Numerical/Law checks right in your browser.',
           },
           {
             term: 'PASS / FAIL Tags',
@@ -897,7 +919,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
         items: [
           {
             term: 'Interactive Equation & Numerical Reference Sheet',
-            detail: 'Filter 34 fundamental RelativMap formulas (Lorentz rapidity, Doppler spectrum, Minkowski interval s², Terrell rotation, Geoid W0, Kerr ZAMO ω(r), horizon tides, Ackeret rocket mass ratios, FLRW Cosmology, AND Timeflow UTC/TAI/TT/TDB scales, Kepler Universal Stumpff orbits, J2000 Frame transforms, Standish/ELP2000 Barycentric Ephemeris, Vallado SGP4, Yoshida-4 Symplectic + 1PN GR N-Body, Laplace Resonances, Lyapunov Chaos/Gough Sun, Retarded Light-Time & Orbital Proper Time) alongside their Float64 cancellation notes.',
+            detail: 'Filter 36 fundamental RelativMap formulas (Lorentz rapidity, Doppler spectrum, Minkowski interval s², Terrell rotation, Geoid W0, Kerr ZAMO ω(r), horizon tides, Ackeret rocket mass ratios, FLRW Cosmology, Timeflow Ephemeris/N-Body/Chaos/Proper-Time, WGS84 ECEF chord, AND 5-axis SI dimensional cancellation) alongside their Float64 cancellation notes.',
           },
           {
             term: 'Five Accuracy Tiers',
@@ -908,8 +930,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Filter read-only SI, CODATA 2022, WGS84, IAG 2015 (W0), and IAU 2015 constants live by symbol, source, or unit.',
           },
           {
-            term: 'Full Workspace Backup & Self-Diagnostics',
-            detail: 'Export or restore one portable JSON file containing your Home city, custom places, Saved Voyages, Field Challenge score, and active bus context — plus inspect frozen constants, Float64 safety, storage backend, native Capacitor vs Web Share export capability, and offline map readiness.',
+            term: 'Verification History Log, Full Workspace Backup & Self-Diagnostics',
+            detail: 'Persistently logs up to 40 offline checks, exports or restores one portable JSON file containing your Home city, custom places, Saved Voyages, Field Challenge score, Verification History, and active bus context — plus inspects frozen constants, Float64 safety, storage backend, native Capacitor vs Web Share export capability, and offline map readiness.',
           },
         ],
       },
