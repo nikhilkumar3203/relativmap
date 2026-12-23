@@ -2536,6 +2536,15 @@ export function mountTimeflowView(
           <button id="tf-load-sample-pack" type="button" class="btn btn-sm btn-sr">+ Load Sample NEA Pack</button>
           <button id="tf-import-pack-btn" type="button" class="btn btn-sm">Import JSON Pack</button>
         </div>
+        <ul class="guide-points">
+          <li><strong>Offline Quick TLE / OMM Paste:</strong> paste a 2-line NORAD TLE (optional title line above) or CelesTrak CCSDS OMM JSON from clipboard to track fresh LEO orbits locally without internet access.</li>
+        </ul>
+        <div class="field" style="margin-bottom:8px;">
+          <textarea id="tf-tle-paste" rows="3" placeholder="Paste 2-line TLE (1 ... / 2 ...) or CelesTrak OMM JSON" aria-label="Paste TLE or OMM JSON offline" style="font-size:11px;font-family:monospace;"></textarea>
+          <div class="btn-row" style="margin-top:4px;">
+            <button id="tf-tle-paste-btn" type="button" class="btn btn-sm btn-primary">Import TLE / OMM</button>
+          </div>
+        </div>
         <div id="tf-pack-list" class="bench-list">
           ${savedPacks.length ? savedPacks.map((pk) => `
             <div class="bench-row">
@@ -2635,6 +2644,82 @@ export function mountTimeflowView(
       });
     });
     analysisBodyEl.querySelector('#tf-import-pack-btn').addEventListener('click', () => packFileInputEl.click());
+    analysisBodyEl.querySelector('#tf-tle-paste-btn').addEventListener('click', async () => {
+      const raw = String(analysisBodyEl.querySelector('#tf-tle-paste')?.value || '').trim();
+      if (!raw) {
+        toast('Paste a 2-line TLE or CCSDS OMM JSON object first');
+        return;
+      }
+      try {
+        let customBody = null;
+        if (raw.startsWith('{') || raw.startsWith('[')) {
+          const parsedJson = JSON.parse(raw);
+          const ommObj = Array.isArray(parsedJson) ? parsedJson[0] : parsedJson;
+          const rec = engine.sgp4.parseOmm(ommObj);
+          const nRevDay = Number(ommObj.MEAN_MOTION);
+          const periodDays = Number.isFinite(nRevDay) && nRevDay > 0 ? 1 / nRevDay : null;
+          const cleanName = String(ommObj.OBJECT_NAME || `NORAD ${rec.noradId}`).trim();
+          const slug = String(ommObj.NORAD_CAT_ID || cleanName).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'omm';
+          customBody = {
+            id: `tle-${slug}`,
+            name: cleanName,
+            kind: 'spacecraft',
+            parentId: 'earth',
+            gm_m3s2: 0,
+            mass_kg: 1000,
+            radius_m: 15,
+            colorHex: '#38BDF8',
+            propagator: 'sgp4-leo',
+            maxValidDays: 14,
+            omm: ommObj,
+            elements: {
+              epochJD: rec.epochJD,
+              period_days: periodDays,
+              e: rec.ecco,
+              i_deg: Number(ommObj.INCLINATION),
+            },
+            qualityTag: 'MEASURED_EMPIRICAL',
+            sourceRef: `Offline Pasted CCSDS OMM (NORAD ${rec.noradId})`,
+          };
+        } else {
+          const lines = raw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+          const idx1 = lines.findIndex((s) => s.startsWith('1 ') && s.length >= 69);
+          const line1 = idx1 >= 0 ? lines[idx1] : null;
+          const line2 = idx1 >= 0 ? lines[idx1 + 1] : null;
+          if (!line1 || !line2 || !line2.startsWith('2 ')) {
+            throw new Error('Expected valid 69+ char TLE Line 1 ("1 ...") and Line 2 ("2 ...")');
+          }
+          const rec = engine.sgp4.parseTle(line1, line2, { strictChecksum: true });
+          const titleLine = idx1 > 0 && !lines[idx1 - 1].startsWith('1 ') && !lines[idx1 - 1].startsWith('2 ')
+            ? lines[idx1 - 1].replace(/^0\s+/, '').trim()
+            : `NORAD #${rec.noradId}`;
+          const slug = String(rec.noradId || titleLine).toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'tle';
+          customBody = {
+            id: `tle-${slug}`,
+            name: titleLine,
+            kind: 'spacecraft',
+            parentId: 'earth',
+            gm_m3s2: 0,
+            mass_kg: 1000,
+            radius_m: 15,
+            colorHex: '#38BDF8',
+            propagator: 'sgp4-leo',
+            maxValidDays: 14,
+            tle: { noradId: rec.noradId, epochJD: rec.epochJD, line1, line2 },
+            qualityTag: 'MEASURED_EMPIRICAL',
+            sourceRef: `Offline Pasted NORAD TLE #${rec.noradId}`,
+          };
+        }
+        await importEphemerisPackObject({
+          packId: `pasted-${customBody.id}`,
+          name: `${customBody.name} (Offline SGP4)`,
+          sourceOrg: customBody.sourceRef,
+          bodies: [customBody],
+        });
+      } catch (err) {
+        toast(`TLE/OMM import failed: ${err.message}`);
+      }
+    });
     for (const btn of analysisBodyEl.querySelectorAll('[data-tfpackdel]')) {
       btn.addEventListener('click', async () => {
         const pkId = btn.dataset.tfpackdel;

@@ -40,6 +40,18 @@ const EQ_PRESETS = Object.freeze({
     rhs: '-GM_earth / (2 * r)',
     vars: '{"r":{"value":6778137,"unit":"m"},"v":{"value":7668.613,"unit":"m/s"}}',
   },
+  planck: {
+    title: 'Planck Thermal Energy h·ν = k_B·T',
+    lhs: 'h * nu',
+    rhs: 'k_B * T',
+    vars: '{"nu":{"value":1.20268965579e14,"unit":"Hz"},"T":{"value":5772,"unit":"K"}}',
+  },
+  stefan: {
+    title: 'Photon Energy E = h·c / λ (500 nm)',
+    lhs: 'h * c / lambda',
+    rhs: 'E',
+    vars: '{"lambda":{"value":5e-7,"unit":"m"},"E":{"value":3.9728917143e-19,"unit":"J"}}',
+  },
   lorentz: {
     title: 'Lorentz Factor γ = 1/sqrt(1-β²)',
     lhs: '1 / sqrt(1 - beta^2)',
@@ -97,7 +109,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
         </div>
       </div>
       <ul class="guide-points">
-        <li>Switch between <strong>Audit Bars</strong> (live 6-menu + benchmark pass tallies) and <strong>Float64 Precision</strong> (drag/tap the x-axis to compare Naive vs Cancellation-Safe rounding across <span class="mono">10⁻²..10⁻¹⁶</span>).</li>
+        <li>Switch between <strong>Audit Bars</strong> (live 7-workspace + benchmark pass tallies) and <strong>Float64 Precision</strong> (drag/tap the x-axis to compare Naive vs Cancellation-Safe rounding across <span class="mono">10⁻²..10⁻¹⁶</span>).</li>
       </ul>
       <div class="canvas-stage ver-stage">
         <canvas id="ver-canvas" aria-label="Interactive verification and Float64 precision chart"></canvas>
@@ -108,11 +120,11 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
     <div id="ver-panel-crossmenu" class="list-stack" style="display:flex;">
       <div class="card">
         <div class="card-header">
-          <h2 class="card-title">6-Menu Live Scientific Auditor</h2>
-          <button type="button" class="btn btn-sm btn-primary" id="ver-audit-rerun">Re-Run 6-Menu Audit</button>
+          <h2 class="card-title">7-Workspace Live Scientific Auditor</h2>
+          <button type="button" class="btn btn-sm btn-primary" id="ver-audit-rerun">Re-Run 7-Menu Audit</button>
         </div>
         <ul class="guide-points">
-          <li><strong>Real-Time Cross-Check:</strong> runs independent identity, conservation, reciprocity, and WGS84 round-trip checks directly against your active state in Gravity, Velocity, Observatory, Cosmos, Transit &amp; Atlas.</li>
+          <li><strong>Real-Time Cross-Check:</strong> runs independent identity, conservation, reciprocity, WGS84 round-trip, and SGP4/ephemeris checks directly against your active state in Gravity, Velocity, Observatory, Cosmos, Transit, Atlas &amp; TIMEFLOW.</li>
           <li><strong>Inspect &amp; Jump:</strong> expand <em>Why &amp; Assumptions</em> on any workspace card or jump straight back into that menu.</li>
         </ul>
         <div id="ver-audit-summary" class="pill-row" style="margin-bottom:10px;"></div>
@@ -129,7 +141,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
         </div>
         <ul class="guide-points">
           <li><strong>Safe AST Evaluator (zero eval):</strong> tracks full SI dimensions <span class="mono">[L, M, T, A, K]</span> alongside IEEE-754 values. Try combining incompatible units like <span class="mono">10 m + 5 s</span> to see dimension-mismatch traps caught immediately.</li>
-          <li>Supported functions: <span class="mono">sqrt, abs, sin, cos, tan, exp, ln, log10, sinh, cosh, tanh, asinh, acosh, atanh</span> and frozen constants (<span class="mono">c, G, g0, GM_earth, GM_sun, AU, ly, pc, W0_geoid, pi</span>).</li>
+          <li>Supported functions: <span class="mono">sqrt, abs, sin, cos, tan, exp, ln, log10, sinh, cosh, tanh, asinh, acosh, atanh</span> and SI constants (<span class="mono">c, G, g0, h, hbar, k_B, sigma_sb, GM_earth, GM_sun, M_sun, L_sun, AU, ly, pc, W0_geoid, pi</span>).</li>
         </ul>
         <div class="field-grid">
           <div class="field">
@@ -140,6 +152,8 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
               <option value="schwarzschild">Schwarzschild Radius: 2*G*M/c^2 = r_s</option>
               <option value="visviva">Vis-Viva Balance: 0.5*v^2 - GM_earth/r = -GM_earth/(2*r)</option>
               <option value="lorentz">Lorentz Gamma: 1/sqrt(1-beta^2) = gamma</option>
+              <option value="planck">Planck Quantum: h*nu = k_B*T</option>
+              <option value="stefan">Photon Energy: h*c/lambda = E</option>
             </select>
           </div>
           <div class="field">
@@ -616,7 +630,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       appendHistoryEntry({
         mode: 'cross-menu',
         status: lastAudit.overallStatus,
-        title: '6-Menu Live Audit',
+        title: '7-Menu Live Audit',
         detail: `V:${sc.VERIFIED} A:${sc.APPROXIMATE} W:${sc.WARNING} F:${sc.FAILED}`,
       });
     }
@@ -654,6 +668,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
         ${v.rhsValue !== null ? `&nbsp;|&nbsp; RHS: <strong>${escapeHtml(v.rhsValue.toPrecision(6))}</strong> ${escapeHtml(v.rhsDimensions || '')}` : ''}
       </div>
       <div class="muted-note" style="font-size:11.5px;">${escapeHtml(v.errorMsg || `Dimensions match cleanly; relError = ${v.relError !== null ? v.relError.toExponential(2) : '0'}`)}</div>
+      ${Array.isArray(v.syntaxWarnings) && v.syntaxWarnings.length ? `<div class="callout warn" style="margin-top:4px;font-size:11px;"><strong>Precedence Reminder:</strong> ${escapeHtml(v.syntaxWarnings[0])}</div>` : ''}
       ${renderWhyDrawer(v.why)}
     `;
     if (logEntry) {
@@ -811,7 +826,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
     if (countEl) countEl.textContent = `${verificationHistory.length} entries`;
     if (!listEl) return;
     if (verificationHistory.length === 0) {
-      listEl.innerHTML = '<div class="muted-note">No checks logged yet. Run an Equation, Law, Unit, or 6-Menu Audit check.</div>';
+      listEl.innerHTML = '<div class="muted-note">No checks logged yet. Run an Equation, Law, Unit, or 7-Menu Audit check.</div>';
       return;
     }
     listEl.innerHTML = verificationHistory
@@ -831,7 +846,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
 
   container.querySelector('#ver-audit-rerun').addEventListener('click', () => {
     renderCrossMenuAudit(true);
-    toast('Re-ran live scientific audit across all 6 workspaces');
+    toast('Re-ran live scientific audit across all 7 workspaces');
   });
   container.querySelector('#ver-eq-preset').addEventListener('change', (e) => {
     const p = EQ_PRESETS[e.target.value];

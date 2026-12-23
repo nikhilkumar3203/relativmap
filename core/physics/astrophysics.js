@@ -140,11 +140,16 @@ export function createAstrophysicsModule(constants, catalogData = {}, { gr = nul
   /**
    * Extinction-free Distance Modulus relation m - M = 5*log10(d_pc / 10).
    * Provide any two of { distance_pc, absMag, appMag } to solve the third.
+   * Optional distance_err_pc propagates 1-sigma first-order uncertainty sigma_mu = (5/ln10)*(sigma_d/d).
    */
-  function magnitudeDistanceModulus({ distance_pc = null, absMag = null, appMag = null } = {}) {
+  function magnitudeDistanceModulus({ distance_pc = null, distance_err_pc = null, absMag = null, appMag = null } = {}) {
     let dPc = distance_pc;
     let mAbs = absMag;
     let mApp = appMag;
+    const distErrPc = distance_err_pc !== null && distance_err_pc !== undefined ? distance_err_pc : null;
+    if (distErrPc !== null) {
+      assertNonNegative(distErrPc, 'distance_err_pc');
+    }
 
     if (dPc !== null && mAbs !== null && mApp === null) {
       assertPositive(dPc, 'distance_pc');
@@ -175,14 +180,25 @@ export function createAstrophysicsModule(constants, catalogData = {}, { gr = nul
     const distanceModulus = 5 * Math.log10(dPc / 10);
     const impliedAppMag = mAbs + distanceModulus;
     const fluxRatioToZero = Math.pow(10, -0.4 * impliedAppMag);
+    const hasDistErr = distErrPc !== null && distErrPc > 0 && dPc > 0;
+    const distanceModulusErr = hasDistErr ? (5 / Math.LN10) * (distErrPc / dPc) : null;
+    const distanceModulusBounds = hasDistErr
+      ? {
+          lower: 5 * Math.log10(Math.max(1e-12, dPc - distErrPc) / 10),
+          upper: 5 * Math.log10((dPc + distErrPc) / 10),
+        }
+      : null;
 
     return createScienceResult({
       value: {
         distance_pc: dPc,
+        distance_err_pc: distErrPc,
         distance_ly: (dPc * pc) / constants.ly.value,
         absMag: mAbs,
         appMag: mApp,
         distanceModulus,
+        distanceModulusErr,
+        distanceModulusBounds,
         residualMag: mApp - impliedAppMag,
         fluxRatioToVegaZero: fluxRatioToZero,
       },
@@ -191,7 +207,9 @@ export function createAstrophysicsModule(constants, catalogData = {}, { gr = nul
       scientificLevel: 1,
       model: 'astro-distance-modulus',
       validRange: 'd_pc > 0; assumes zero interstellar dust extinction (A_V = 0) and flat local Euclidean space',
-      approximationNote: 'Omits dust extinction/reddening A_V; cosmological K-correction required for z > 0.05.',
+      approximationNote: hasDistErr
+        ? `Propagates 1σ distance uncertainty ±${distErrPc} pc (±${distanceModulusErr.toFixed(3)} mag); omits dust extinction A_V.`
+        : 'Omits dust extinction/reddening A_V; cosmological K-correction required for z > 0.05.',
       sourceRef: 'Pogson (1856) / IAU photometric distance modulus',
       representation: REPRESENTATIONS.OPTICAL,
     });

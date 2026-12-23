@@ -128,6 +128,9 @@ export function createEphemerisModule(constants = {}, rawCatalog = {}, { time, k
     if (!bodyDef || typeof bodyDef.id !== 'string' || !bodyDef.id.trim()) {
       throw new PhysicsValidationError('INVALID_BODY', 'Custom body requires non-empty id');
     }
+    if (bodyDef.propagator === 'sgp4-leo' && !bodyDef.omm && !(bodyDef.tle?.line1 && bodyDef.tle?.line2)) {
+      throw new PhysicsValidationError('INVALID_BODY', 'sgp4-leo custom body requires tle.line1/line2 or CCSDS omm object');
+    }
     customBodies.set(bodyDef.id, deepFreeze(structuredClone(bodyDef)));
     sgp4Cache.delete(bodyDef.id);
     customVersion += 1;
@@ -368,7 +371,9 @@ export function createEphemerisModule(constants = {}, rawCatalog = {}, { time, k
       }
       let satrec = sgp4Cache.get(body.id);
       if (!satrec) {
-        satrec = sgp4.parseTle(body.tle.line1, body.tle.line2, { strictChecksum: true });
+        satrec = body.omm
+          ? sgp4.parseOmm(body.omm)
+          : sgp4.parseTle(body.tle.line1, body.tle.line2, { strictChecksum: true });
         sgp4Cache.set(body.id, satrec);
       }
       const satEpochSplit = time.createSplitEpoch(satrec.epochJD);

@@ -87,11 +87,23 @@ const DEFAULT_CONST_DIMS = Object.freeze({
   g0: { val: 9.80665, dims: [1, 0, -2, 0, 0], sym: 'g0' },
   GM_earth: { val: 398600441800000, dims: [3, 0, -2, 0, 0], sym: 'GM_earth' },
   GM_sun: { val: 1.3271244e20, dims: [3, 0, -2, 0, 0], sym: 'GM_sun' },
+  GM_jupiter: { val: 1.26686534e17, dims: [3, 0, -2, 0, 0], sym: 'GM_jupiter' },
+  GM_moon: { val: 4902800066000, dims: [3, 0, -2, 0, 0], sym: 'GM_moon' },
   R_earth_eq: { val: 6378137, dims: [1, 0, 0, 0, 0], sym: 'R_earth_eq' },
   R_earth_mean: { val: 6371000, dims: [1, 0, 0, 0, 0], sym: 'R_earth_mean' },
   R_sun: { val: 695700000, dims: [1, 0, 0, 0, 0], sym: 'R_sun' },
+  R_jupiter_eq: { val: 71492000, dims: [1, 0, 0, 0, 0], sym: 'R_jupiter_eq' },
+  M_sun: { val: 1.988409870698051e30, dims: [0, 1, 0, 0, 0], sym: 'M_sun' },
+  L_sun: { val: 3.828e26, dims: [2, 1, -3, 0, 0], sym: 'L_sun' },
+  T_eff_sun: { val: 5772, dims: [0, 0, 0, 0, 1], sym: 'T_eff_sun' },
   omega_earth: { val: 0.00007292115, dims: [0, 0, -1, 1, 0], sym: 'omega_earth' },
   W0_geoid: { val: 62636853.4, dims: [2, 0, -2, 0, 0], sym: 'W0_geoid' },
+  h_planck: { val: 6.62607015e-34, dims: [2, 1, -1, 0, 0], sym: 'h_planck' },
+  h: { val: 6.62607015e-34, dims: [2, 1, -1, 0, 0], sym: 'h' },
+  hbar: { val: 6.62607015e-34 / (2 * Math.PI), dims: [2, 1, -1, 0, 0], sym: 'hbar' },
+  k_B: { val: 1.380649e-23, dims: [2, 1, -2, 0, -1], sym: 'k_B' },
+  sigma_sb: { val: 5.6703744191844294e-8, dims: [0, 1, -3, 0, -4], sym: 'sigma_sb' },
+  wien_b_mK: { val: 0.0028977719551851727, dims: [1, 0, 0, 0, 1], sym: 'wien_b_mK' },
   AU: { val: 149597870700, dims: [1, 0, 0, 0, 0], sym: 'AU' },
   ly: { val: 9460730472580800, dims: [1, 0, 0, 0, 0], sym: 'ly' },
   pc: { val: 30856775814913673, dims: [1, 0, 0, 0, 0], sym: 'pc' },
@@ -371,11 +383,20 @@ export function createVerifyModule(deps = {}) {
       errorMsg = err.message;
     }
 
+    const syntaxWarnings = [];
+    const compoundDenomRe = /(?:^|[^\w)])[A-Za-z0-9_.]+\s*\/\s*[A-Za-z0-9_.^]+\s*\*/;
+    if (compoundDenomRe.test(String(lhsExpr || '')) || compoundDenomRe.test(String(rhsExpr || ''))) {
+      syntaxWarnings.push('Unparenthesized "/ A * B" detected: parsed left-to-right as "(... / A) * B". Wrap denominator products in parentheses, e.g. "/ (A * B)", if B belongs in the denominator.');
+    }
+
     const tier = status === VERIFICATION_STATUSES.VERIFIED ? ACCURACY_TIERS.EXACT_MODEL : ACCURACY_TIERS.HYPOTHETICAL;
+    const baseValidityReason = errorMsg || (rhsExpr ? `Matched SI dimensions ${formatDimensions(lhs?.dims ?? ZERO_DIMS)} and agreed within tol ${relTol.toExponential(0)}.` : `Finite scalar ${lhs?.value} with verified SI dimensions ${formatDimensions(lhs?.dims ?? ZERO_DIMS)}.`);
     const why = {
       tested: rhsExpr ? `Dimensional & numerical equality of (${lhsExpr}) vs (${rhsExpr})` : `Evaluation & SI dimensions of (${lhsExpr})`,
       equation: rhsExpr ? `${lhsExpr} = ${rhsExpr}` : String(lhsExpr || ''),
-      validityReason: errorMsg || (rhsExpr ? `Matched SI dimensions ${formatDimensions(lhs?.dims ?? ZERO_DIMS)} and agreed within tol ${relTol.toExponential(0)}.` : `Finite scalar ${lhs?.value} with verified SI dimensions ${formatDimensions(lhs?.dims ?? ZERO_DIMS)}.`),
+      validityReason: syntaxWarnings.length > 0 && status === VERIFICATION_STATUSES.VERIFIED
+        ? `${baseValidityReason} Note: ${syntaxWarnings[0]}`
+        : baseValidityReason,
       assumptions: 'Operands converted into canonical SI basis [L, M, T, A, K] using RelativMap frozen constants.',
       limitations: 'Mathematical and dimensional consistency check only — does not imply experimental confirmation of an empirical constant.',
       improvement: status === VERIFICATION_STATUSES.FAILED ? 'Verify unit factors on both sides or ensure arguments obey real domain constraints (sqrt>=0, |beta|<1, r>0).' : 'Cross-check limiting asymptotic cases (beta->0, weak field).',
@@ -393,6 +414,7 @@ export function createVerifyModule(deps = {}) {
         absError,
         relError,
         errorMsg,
+        syntaxWarnings,
         why,
       },
       unit: 'dimensionless',
@@ -758,6 +780,47 @@ export function createVerifyModule(deps = {}) {
     });
     const atlasRoundErr = Math.abs(ecefInv.value.latDeg - dest.lat);
 
+    // 7. TIMEFLOW check (Ephemeris active body & SGP4 TLE epoch currency)
+    const splitJD = snap.tfSplitEpoch && typeof snap.tfSplitEpoch === 'object'
+      ? (snap.tfSplitEpoch.jdInt + snap.tfSplitEpoch.dayFrac)
+      : null;
+    const tfEpochSplit = splitJD !== null && Number.isFinite(snap.tfEpochJD) && Math.abs(splitJD - snap.tfEpochJD) > 1e-6
+      ? snap.tfEpochJD
+      : (snap.tfSplitEpoch ?? snap.tfEpochJD ?? 2460400.5);
+    const tfEphem = engine.ephemeris?.getAllStatesAtEpoch
+      ? engine.ephemeris.getAllStatesAtEpoch(tfEpochSplit, { frameOrigin: snap.tfFrameOrigin || 'helio' })
+      : null;
+    const tfId = snap.tfBodyId || 'earth';
+    const tfBodyState = tfEphem?.value?.bodies?.[tfId] ?? null;
+    const issState = tfEphem?.value?.bodies?.iss ?? null;
+    const isLeoFocus = tfBodyState?.propagator === 'sgp4-leo' || Boolean(tfBodyState?.staleness);
+    let tfStatus = VERIFICATION_STATUSES.UNVERIFIED;
+    let tfMetric = 'TIMEFLOW ephemeris unavailable';
+    let tfReason = 'No ephemeris state evaluated.';
+    if (tfEphem && tfBodyState) {
+      if (isLeoFocus) {
+        const st = tfBodyState.staleness || 'UNVALIDATED_FAR_EPOCH';
+        tfStatus = st === 'FRESH'
+          ? VERIFICATION_STATUSES.VERIFIED
+          : st === 'AGING'
+            ? VERIFICATION_STATUSES.APPROXIMATE
+            : VERIFICATION_STATUSES.WARNING;
+        tfMetric = `${tfBodyState.name} · SGP4 ${st} (|Δt|=${Math.abs(tfBodyState.epochAge_days || 0).toFixed(1)} d) · alt ${Number(tfBodyState.altitude_km || 0).toFixed(1)} km`;
+        tfReason = st === 'FRESH'
+          ? 'LEO SGP4 propagation sits inside 14-day nominal atmospheric drag span.'
+          : 'LEO SGP4 TLE is outside nominal 14-day drag span (>30–90 d); paste fresh offline TLE/OMM JSON in TIMEFLOW or treat far-epoch orbit as schematic.';
+      } else {
+        const issStale = Boolean(issState?.outOfFitSpan || issState?.staleness === 'UNVALIDATED_FAR_EPOCH');
+        const speedKms = Math.hypot(...(tfBodyState.vVec || [0, 0, 0])) / 1000;
+        const rAU = Math.hypot(...(tfBodyState.rVec || [0, 0, 0])) / (constants.AU?.value ?? 149597870700);
+        tfStatus = tfBodyState.outOfFitSpan ? VERIFICATION_STATUSES.WARNING : VERIFICATION_STATUSES.VERIFIED;
+        tfMetric = `${tfBodyState.name} r=${rAU.toFixed(4)} AU · v=${speedKms.toFixed(2)} km/s${issStale ? ' · ISS TLE far-epoch' : ''}`;
+        tfReason = tfBodyState.outOfFitSpan
+          ? `${tfBodyState.name} lies outside nominal perturbation fit span (${tfBodyState.validityStatus}).`
+          : `Standish/ELP2000 state vectors valid (${tfBodyState.validityStatus})${issStale ? '; bundled 2024 ISS TLE falls back to schematic Kepler ring at current epoch' : ''}.`;
+      }
+    }
+
     const audits = [
       {
         workspace: 'gravity',
@@ -858,6 +921,21 @@ export function createVerifyModule(deps = {}) {
           improvement: 'Toggle WGS84 Ellipsoidal vs MSL height reference inside Atlas Coordinates.',
         },
       },
+      {
+        workspace: 'timeflow',
+        title: `TIMEFLOW · Ephemeris & SGP4 (${tfBodyState?.name || tfId})`,
+        status: tfStatus,
+        tier: tfBodyState?.tierOverride ?? tfEphem?.tier ?? ACCURACY_TIERS.WEAK_FIELD_APPROX,
+        metric: tfMetric,
+        why: {
+          tested: 'Standish J2000 planetary ephemeris, Meeus Ch. 47 ELP2000 Moon & Vallado SGP4 LEO TLE epoch currency.',
+          equation: 'M = n(t − t₀),  E − e·sin(E) = M,  |Δt_TLE| <= 14 d',
+          validityReason: tfReason,
+          assumptions: 'Keplerian/Standish ephemeris in Ephemeris mode; unperturbed J2000 Earth ring beyond 90 d TLE decay.',
+          limitations: 'Bundled 2024-04-01 reference TLEs cannot track 2026+ real-time drag without fresh offline TLE/OMM import.',
+          improvement: 'Paste a fresh offline NORAD 2-line TLE or CCSDS OMM JSON into TIMEFLOW Ephemeris Packs.',
+        },
+      },
     ];
 
     const summaryCounts = { VERIFIED: 0, APPROXIMATE: 0, WARNING: 0, FAILED: 0, UNVERIFIED: 0 };
@@ -878,7 +956,7 @@ export function createVerifyModule(deps = {}) {
       tier: ACCURACY_TIERS.EXACT_MODEL,
       scientificLevel: 1,
       model: 'verify-cross-menu-audit',
-      validRange: 'Simultaneous live cross-audit across Gravity, Velocity, Observatory, Cosmos, Transit & Atlas',
+      validRange: 'Simultaneous live cross-audit across Gravity, Velocity, Observatory, Cosmos, Transit, Atlas & TIMEFLOW',
       approximationNote: 'Aggregates formal accuracy tiers and independent identity checks without mutating workspace state.',
       sourceRef: 'RelativMap Core Physics Verification Suite',
       representation: REPRESENTATIONS.REFERENCE,

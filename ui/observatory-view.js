@@ -793,7 +793,11 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
 
     const sbA = engine.astrophysics.stefanBoltzmannLuminosity({ radius_solar: starA.radius_solar, teff_K: starA.teff_K });
     const grA = engine.astrophysics.stellarSurfaceGravityAndDensity({ mass_solar: starA.mass_solar, radius_solar: starA.radius_solar });
-    const dmA = engine.astrophysics.magnitudeDistanceModulus({ distance_pc: starA.distance_pc, absMag: starA.absMag_V });
+    const dmA = engine.astrophysics.magnitudeDistanceModulus({
+      distance_pc: starA.distance_pc,
+      distance_err_pc: starA.distance_err_pc ?? null,
+      absMag: starA.absMag_V,
+    });
 
     const sbB = engine.astrophysics.stefanBoltzmannLuminosity({ radius_solar: starB.radius_solar, teff_K: starB.teff_K });
     const grB = engine.astrophysics.stellarSurfaceGravityAndDensity({ mass_solar: starB.mass_solar, radius_solar: starB.radius_solar });
@@ -823,7 +827,13 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       makeMetricCard('Mass & Radius', `${starA.mass_solar.toFixed(3)} M☉`, `R = ${fmtSciSolar(starA.radius_solar, 'R☉')} · ${starA.spectralClass}`, 'exact', grA),
       makeMetricCard('Luminosity (SB vs Cat.)', `${fmtSciSolar(sbA.value.luminosity_solar, 'L☉')}`, `Catalog: ${fmtSciSolar(starA.luminosity_solar, 'L☉')} · T=${starA.teff_K} K`, 'sr', sbA),
       makeMetricCard('Gravity log g & ρ', `${grA.value.logG_cgs.toFixed(3)} dex`, `${grA.value.g_overEarth >= 100 ? grA.value.g_overEarth.toExponential(1) : grA.value.g_overEarth.toFixed(2)} g⊕ · ρ=${fmtSciSolar(grA.value.meanDensity_g_cm3, 'g/cm³')}`, 'gr', grA),
-      makeMetricCard('Distance & Brightness', starA.id === 'sun' ? '1.000 AU (Sun)' : `${starA.distance_pc.toFixed(2)} pc (${distLy.toFixed(2)} ly)`, `V=${starA.appMag_V} · M_V=${starA.absMag_V} (d-mod=${dmA.value.appMag.toFixed(2)})`, 'exact', dmA),
+      makeMetricCard(
+        'Distance & Brightness',
+        starA.id === 'sun' ? '1.000 AU (Sun)' : `${starA.distance_pc.toFixed(2)} pc (${distLy.toFixed(2)} ly)`,
+        `V=${starA.appMag_V} · M_V=${starA.absMag_V} (d-mod=${dmA.value.appMag.toFixed(2)}${dmA.value.distanceModulusErr ? ` ± ${dmA.value.distanceModulusErr.toFixed(2)}` : ''})`,
+        'exact',
+        dmA,
+      ),
       makeMetricCard('Wien Peak & Color', `${Math.round(sbA.value.wienPeak_nm)} nm`, `${starA.luminosityClass} · Escape ${grA.value.escapeSpeed_km_s.toFixed(0)} km/s`, 'sr', sbA),
       makeMetricCard(
         'Age (Model Est.)',

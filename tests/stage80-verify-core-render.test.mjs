@@ -78,14 +78,16 @@ test('Verify Core: SI dimensional unit converter, safe AST (zero eval), 7 laws, 
   assert.ok(ma.value.totalProvenanceModels >= 134);
   assert.equal(ma.value.anomalies.length, 0);
 
-  // 7. Cross-Menu Audit detects Sirius B & >=1 Mly Andromeda limit WARNING dynamically
-  engine.bus.publish({ obsStarId: 'sirius-b', distance_m: 2.4e22 });
+  // 7. Cross-Menu Audit detects Sirius B, >=1 Mly Andromeda limit, & TIMEFLOW SGP4 currency dynamically
+  engine.bus.publish({ obsStarId: 'sirius-b', distance_m: 2.4e22, tfBodyId: 'iss', tfEpochJD: 2461000.5 });
   const audit = engine.verify.auditAllWorkspaces(engine);
-  assert.equal(audit.value.audits.length, 6);
+  assert.equal(audit.value.audits.length, 7);
   const obsAudit = audit.value.audits.find((a) => a.workspace === 'observatory');
   const trAudit = audit.value.audits.find((a) => a.workspace === 'transit');
+  const tfAudit = audit.value.audits.find((a) => a.workspace === 'timeflow');
   assert.equal(obsAudit.status, 'WARNING');
   assert.equal(trAudit.status, 'WARNING');
+  assert.ok(tfAudit && tfAudit.status === 'WARNING', 'Far-epoch bundled ISS TLE triggers TIMEFLOW WARNING');
 });
 
 test('Verify Render & Export: Canvas 2D precision/status chart + 4-mode PNG specs without idle rAF', async () => {
