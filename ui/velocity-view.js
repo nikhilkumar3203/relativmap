@@ -14,6 +14,7 @@ import { createAndromedaRenderer } from '../render/andromeda-canvas.js';
 import { createBoostRenderer } from '../render/boost-canvas.js';
 import { createLightClockRenderer } from '../render/light-clock-canvas.js';
 import { createDopplerRenderer } from '../render/doppler-canvas.js';
+import { createCollisionRenderer } from '../render/collision-canvas.js';
 import { exportVerticalCardPng } from '../render/card-exporter.js';
 import { buildVelocityCardSpec } from './velocity-export.js';
 import {
@@ -140,19 +141,56 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
           </div>
         </div>
 
-        <!-- SUB-TAB: COLLISIONS (Live 4-Momentum preview until Stage D) -->
+        <!-- SUB-TAB: COLLISIONS (1+1D Elastic & Inelastic 2-Body Collider) -->
         <div id="v-panel-collisions" class="list-stack" style="display:none;">
-          <div class="card vel-placeholder-card">
-            <div class="card-header">
-              <h2 class="card-title">Relativistic 4-Momentum &amp; Collision Lab</h2>
-              <span class="badge sr">Stage D Next</span>
-            </div>
-            <ul class="guide-points">
-              <li><strong>Invariant mass check:</strong> for any massive object, <span class="mono">E&sup2; &minus; (pc)&sup2; = (mc&sup2;)&sup2;</span> stays strictly constant across every inertial frame.</li>
-              <li><strong>Coming in Stage D:</strong> interactive 1+1D 2-body elastic bounce &amp; inelastic sticky collider with Lab vs Center-of-Momentum (COM) frame boost and mass-creation (<span class="mono">&Delta;M = Q/c&sup2;</span>) bars.</li>
-            </ul>
-            <div class="metric-grid" id="vel-col-preview"></div>
+          <ul class="guide-points">
+            <li><strong>Watch kinetic energy become rest mass:</strong> pick <strong>Sticky Mass Creation</strong> and press <strong>Play</strong> — the merged body weighs <span class="mono">3.333 kg</span> (up from <span class="mono">2.000 kg</span>!) because trapped kinetic energy adds real invariant mass <span class="mono">&Delta;M = Q/c&sup2;</span>.</li>
+            <li><strong>Switch Lab &harr; COM Frame:</strong> individual speeds change, yet total <span class="mono">E</span>, <span class="mono">p</span>, and invariant <span class="mono">M<sub>inv</sub></span> stay strictly conserved (<span class="mono">p<sub>COM</sub> = 0</span>).</li>
+          </ul>
+          <div class="canvas-stage collision-stage pan-y-stage" id="vel-col-stage">
+            <canvas id="collision-canvas" aria-label="1+1D relativistic two-body collision track and conservation bars"></canvas>
           </div>
+          <div class="clock-controls">
+            <button type="button" class="btn btn-primary" id="vel-col-play">&#9654; Play</button>
+            <button type="button" class="btn" id="vel-col-replay">Replay</button>
+            <button type="button" class="btn" id="vel-col-reset">Reset</button>
+            <button type="button" class="pill-btn active active-exact" id="vel-col-frame-lab">Lab Frame</button>
+            <button type="button" class="pill-btn" id="vel-col-frame-com">COM Frame (p=0)</button>
+          </div>
+          <div class="slider-row">
+            <span class="mono" style="font-size:10.5px;min-width:44px;">Timeline</span>
+            <input id="vel-col-scrub" type="range" min="0" max="100" step="1" value="0" aria-label="Collision timeline scrubber" />
+            <span id="vel-col-scrub-lbl" class="mono" style="font-size:10.5px;min-width:34px;text-align:right;">0%</span>
+          </div>
+          <div class="pill-row" role="group" aria-label="Collision elasticity mode">
+            <button type="button" class="pill-btn active active-gr" id="vel-col-inelastic">Inelastic Stick (e=0)</button>
+            <button type="button" class="pill-btn" id="vel-col-elastic">Elastic Bounce (e=1)</button>
+          </div>
+          <div class="pill-row" role="group" aria-label="Collision scenario presets">
+            <button type="button" class="pill-btn" data-cpre="headon-elastic">Equal Elastic (±0.8c)</button>
+            <button type="button" class="pill-btn active active-exact" data-cpre="sticky-mass">Sticky Mass (±0.8c)</button>
+            <button type="button" class="pill-btn" data-cpre="fixed-target">Fixed Target (+0.9c)</button>
+            <button type="button" class="pill-btn" data-cpre="asymmetric">Heavy vs Light</button>
+          </div>
+          <div class="field-grid">
+            <div class="field">
+              <label for="vel-col-ma">Mass A: <span id="vel-col-ma-lbl" class="mono">1 kg</span></label>
+              <input id="vel-col-ma" type="range" min="1" max="20" step="1" value="1" />
+            </div>
+            <div class="field">
+              <label for="vel-col-ua">Speed u_A: <span id="vel-col-ua-lbl" class="mono">+0.800c</span></label>
+              <input id="vel-col-ua" type="range" min="-990" max="990" step="10" value="800" />
+            </div>
+            <div class="field">
+              <label for="vel-col-mb">Mass B: <span id="vel-col-mb-lbl" class="mono">1 kg</span></label>
+              <input id="vel-col-mb" type="range" min="1" max="20" step="1" value="1" />
+            </div>
+            <div class="field">
+              <label for="vel-col-ub">Speed v_B: <span id="vel-col-ub-lbl" class="mono">&minus;0.800c</span></label>
+              <input id="vel-col-ub" type="range" min="-990" max="990" step="10" value="-800" />
+            </div>
+          </div>
+          <div class="metric-grid" id="vel-col-preview"></div>
         </div>
 
         <div class="callout" id="vel-mode-callout">
@@ -372,6 +410,24 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   const lcCanvas = container.querySelector('#light-clock-canvas');
   const dopplerCanvas = container.querySelector('#doppler-canvas');
   const dopplerStage = container.querySelector('#vel-doppler-stage');
+  const colCanvas = container.querySelector('#collision-canvas');
+  const colPlayBtn = container.querySelector('#vel-col-play');
+  const colReplayBtn = container.querySelector('#vel-col-replay');
+  const colResetBtn = container.querySelector('#vel-col-reset');
+  const colFrameLabBtn = container.querySelector('#vel-col-frame-lab');
+  const colFrameComBtn = container.querySelector('#vel-col-frame-com');
+  const colScrub = container.querySelector('#vel-col-scrub');
+  const colScrubLbl = container.querySelector('#vel-col-scrub-lbl');
+  const colInelasticBtn = container.querySelector('#vel-col-inelastic');
+  const colElasticBtn = container.querySelector('#vel-col-elastic');
+  const colMaSlider = container.querySelector('#vel-col-ma');
+  const colUaSlider = container.querySelector('#vel-col-ua');
+  const colMbSlider = container.querySelector('#vel-col-mb');
+  const colUbSlider = container.querySelector('#vel-col-ub');
+  const colMaLbl = container.querySelector('#vel-col-ma-lbl');
+  const colUaLbl = container.querySelector('#vel-col-ua-lbl');
+  const colMbLbl = container.querySelector('#vel-col-mb-lbl');
+  const colUbLbl = container.querySelector('#vel-col-ub-lbl');
   const dopLockBtn = container.querySelector('#vel-dop-lock');
   const boostToolbar = container.querySelector('#vel-boost-toolbar');
   const boostLockBtn = container.querySelector('#vel-boost-lock');
@@ -474,6 +530,14 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   let boostSign = 1; // +1 or -1 (keeps bus.rapidity >= 0 for Transit compatibility)
   let boostViewFrame = 'lab'; // 'lab' | 'moving'
   let pinnedEvents = []; // max 2 extra pins (B, C) alongside active Event A
+  let colMa = 1;
+  let colMb = 1;
+  let colUa = 0.8;
+  let colUb = -0.8;
+  let colElasticity = 0; // 0 = inelastic stick, 1 = elastic bounce
+  let colFrame = 'lab'; // 'lab' | 'com'
+  let colActivePreset = 'sticky-mass';
+  let lastCollisionInfo = null;
   let lastIntentSeq = 0;
   let lastCausalInfo = null;
   let lastAndromedaDays = 0;
@@ -584,6 +648,15 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   const lightClockRenderer = createLightClockRenderer(lcCanvas, {
     onStop() {
       lcPlayBtn.innerHTML = '&#9654; Start Clock';
+    },
+  });
+  const collisionRenderer = createCollisionRenderer(colCanvas, {
+    onProgress(p) {
+      colScrub.value = String(Math.round(p * 100));
+      colScrubLbl.textContent = `${Math.round(p * 100)}%`;
+    },
+    onStop() {
+      colPlayBtn.innerHTML = '&#9654; Play';
     },
   });
 
@@ -838,9 +911,47 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
     }
   }
 
+  function renderCollision() {
+    const res = engine.sr.relativisticCollision1D({
+      mA_kg: colMa,
+      etaA: Math.atanh(colUa),
+      mB_kg: colMb,
+      etaB: Math.atanh(colUb),
+      elasticity: colElasticity,
+    });
+    const r = res.value;
+    lastCollisionInfo = r;
+    const fData = colFrame === 'com' ? r.comFrame : r.labFrame;
+
+    colMaSlider.value = String(colMa);
+    colMbSlider.value = String(colMb);
+    colUaSlider.value = String(Math.round(colUa * 1000));
+    colUbSlider.value = String(Math.round(colUb * 1000));
+    colMaLbl.textContent = `${colMa} kg`;
+    colMbLbl.textContent = `${colMb} kg`;
+    colUaLbl.textContent = `${colUa >= 0 ? '+' : ''}${colUa.toFixed(3)}c`;
+    colUbLbl.textContent = `${colUb >= 0 ? '+' : ''}${colUb.toFixed(3)}c`;
+    colFrameLabBtn.className = `pill-btn ${colFrame === 'lab' ? 'active active-exact' : ''}`;
+    colFrameComBtn.className = `pill-btn ${colFrame === 'com' ? 'active active-sr' : ''}`;
+    colInelasticBtn.className = `pill-btn ${colElasticity === 0 ? 'active active-gr' : ''}`;
+    colElasticBtn.className = `pill-btn ${colElasticity === 1 ? 'active active-exact' : ''}`;
+    container.querySelectorAll('[data-cpre]').forEach((btn) => {
+      btn.className = `pill-btn ${btn.dataset.cpre === colActivePreset ? 'active active-exact' : ''}`;
+    });
+
+    collisionRenderer.setState({ result: r, frame: colFrame });
+    patchMetrics(colPreviewEl, [
+      { label: 'Invariant Mass M_inv', valueText: `${r.mInv_kg.toFixed(4)} kg`, subText: `Rest sum: ${r.mRestSum_kg.toFixed(2)} kg`, cls: 'exact', res },
+      { label: 'Mass Created (ΔM = Q/c²)', valueText: r.deltaMass_kg > 1e-9 ? `+${r.deltaMass_kg.toFixed(4)} kg` : '0 kg', subText: r.elasticity === 0 ? 'Kinetic → thermal rest mass' : 'Elastic bounce preserves m', cls: r.deltaMass_kg > 1e-9 ? 'warn' : '', res },
+      { label: 'COM Boost β_COM', valueText: `${r.betaCom >= 0 ? '+' : ''}${r.betaCom.toFixed(4)}c`, subText: `COM p_tot = ${(r.comFrame.before.totalMomentum_kgms).toExponential(1)}`, cls: 'sr', res },
+      { label: 'Total Energy E', valueText: `${fData.before.totalEnergy_J.toExponential(3)} J`, subText: `ΔE/E=${fData.energyResidualRel.toExponential(1)} · Δp=${fData.momentumResidualRel.toExponential(1)}`, cls: 'exact', res },
+    ]);
+  }
+
   function setSubTab(name) {
     if (!subPanels[name]) return;
     if (activeSubTab === 'lightclock' && name !== 'lightclock') lightClockRenderer.pause();
+    if (activeSubTab === 'collisions' && name !== 'collisions') collisionRenderer.pause();
     activeSubTab = name;
     for (const btn of subtabBtns) {
       const isAct = btn.dataset.vsub === name;
@@ -861,6 +972,8 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
     } else if (name === 'spacetime') {
       boostRenderer.resize();
       andromedaRenderer.resize();
+    } else if (name === 'collisions') {
+      collisionRenderer.resize();
     }
   }
 
@@ -1016,15 +1129,9 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
         modeCallout.className = 'callout exact';
         modeCallout.innerHTML = `<strong>Optical Doppler &amp; Beaming (OPTICAL):</strong> Keep source-frame emission <span class="mono">&theta;<sub>emit</sub>=90&deg;</span> (blueshift <span class="mono">&gamma;</span>) separate from observer-frame transverse view <span class="mono">&theta;<sub>obs</sub>=90&deg;</span> (redshift <span class="mono">&gamma;&lambda;<sub>0</sub></span>).`;
       } else if (activeSubTab === 'collisions') {
-        const invariantMc2 = mass_kg * c * c;
-        const lhs = Math.sqrt(Math.max(0, totalEnergy_J * totalEnergy_J - (momRes.value * c) ** 2));
-        patchMetrics(colPreviewEl, [
-          { label: 'Total Energy E', valueText: `${totalEnergy_J.toExponential(3)} J`, subText: 'γ·m·c²', cls: 'exact', res: totEnergyRes },
-          { label: 'Momentum p', valueText: momRes.value === 0 ? '0 kg·m/s' : `${momRes.value.toExponential(3)} kg·m/s`, subText: 'sinh(η)·m·c', cls: 'sr', res: momRes },
-          { label: '√(E² − (pc)²)', valueText: `${lhs.toExponential(3)} J`, subText: `Rest mc² = ${invariantMc2.toExponential(3)} J`, cls: 'exact', res: totEnergyRes },
-        ]);
+        renderCollision();
         modeCallout.className = 'callout sr';
-        modeCallout.innerHTML = `<strong>Collisions Preview:</strong> Full 1+1D elastic/inelastic collider with Lab &harr; COM boost arrives in <strong>Stage D</strong>. Current single-body invariant energy matches <span class="mono">mc&sup2;</span>.`;
+        modeCallout.innerHTML = `<strong>1+1D Collision Lab (EXACT):</strong> Boost into <strong>COM Frame (p=0)</strong> to watch total invariant mass <span class="mono">M<sub>inv</sub></span> stay identical — and sticky inelastic heat convert directly into new rest mass (<span class="mono">&Delta;M = Q/c&sup2;</span>).`;
       } else if (isOptical) {
         const optBeta = Math.min(0.985, beta);
         const optRes = engine.terrell.projectMesh({ shape: terrellShape, beta: optBeta, mode: 'OPTICAL', cameraDist: 22 });
@@ -1250,6 +1357,45 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
     syncBoostDiagram(eta, renderCausality(eta));
   });
 
+  colPlayBtn.addEventListener('click', () => {
+    if (collisionRenderer.isRunning()) {
+      collisionRenderer.pause();
+    } else {
+      colPlayBtn.textContent = 'Pause';
+      collisionRenderer.start();
+    }
+  });
+  colReplayBtn.addEventListener('click', () => {
+    colPlayBtn.textContent = 'Pause';
+    collisionRenderer.replay();
+  });
+  colResetBtn.addEventListener('click', () => collisionRenderer.reset());
+  colScrub.addEventListener('input', () => {
+    collisionRenderer.pause();
+    const p = Number(colScrub.value) / 100;
+    colScrubLbl.textContent = `${Math.round(p * 100)}%`;
+    collisionRenderer.setProgress(p);
+  });
+  colFrameLabBtn.addEventListener('click', () => { colFrame = 'lab'; renderCollision(); });
+  colFrameComBtn.addEventListener('click', () => { colFrame = 'com'; renderCollision(); });
+  colInelasticBtn.addEventListener('click', () => { colElasticity = 0; colActivePreset = ''; renderCollision(); });
+  colElasticBtn.addEventListener('click', () => { colElasticity = 1; colActivePreset = ''; renderCollision(); });
+  colMaSlider.addEventListener('input', () => { colMa = Number(colMaSlider.value); colActivePreset = ''; renderCollision(); });
+  colMbSlider.addEventListener('input', () => { colMb = Number(colMbSlider.value); colActivePreset = ''; renderCollision(); });
+  colUaSlider.addEventListener('input', () => { colUa = Number(colUaSlider.value) / 1000; colActivePreset = ''; renderCollision(); });
+  colUbSlider.addEventListener('input', () => { colUb = Number(colUbSlider.value) / 1000; colActivePreset = ''; renderCollision(); });
+  container.querySelectorAll('[data-cpre]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.cpre;
+      colActivePreset = id;
+      if (id === 'headon-elastic') { colMa = 1; colMb = 1; colUa = 0.8; colUb = -0.8; colElasticity = 1; }
+      else if (id === 'sticky-mass') { colMa = 1; colMb = 1; colUa = 0.8; colUb = -0.8; colElasticity = 0; }
+      else if (id === 'fixed-target') { colMa = 1; colMb = 1; colUa = 0.9; colUb = 0.0; colElasticity = 0; }
+      else if (id === 'asymmetric') { colMa = 10; colMb = 1; colUa = 0.6; colUb = -0.9; colElasticity = 1; }
+      renderCollision();
+    });
+  });
+
   sendTransitBtn.addEventListener('click', () => {
     const eta = Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0));
     engine.bus.publish({ rapidity: eta, activeWorkspace: 'transit' });
@@ -1291,6 +1437,8 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
         frameLabel: framePerspective === 'ship' ? 'Ship Frame' : 'Lab Frame',
         boostSign,
         pinCount: pinnedEvents.length,
+        collisionInfo: lastCollisionInfo,
+        collisionFrame: colFrame,
       });
       const info = await exportVerticalCardPng({
         ...cardSpec,
@@ -1306,9 +1454,15 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
 
   // Pause animations when tab hidden or screen locked
   const onVisibility = () => {
-    if (typeof document !== 'undefined' && document.hidden) lightClockRenderer.pause();
+    if (typeof document !== 'undefined' && document.hidden) {
+      lightClockRenderer.pause();
+      collisionRenderer.pause();
+    }
   };
-  const onPageHide = () => lightClockRenderer.pause();
+  const onPageHide = () => {
+    lightClockRenderer.pause();
+    collisionRenderer.pause();
+  };
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
   if (typeof window !== 'undefined') window.addEventListener('pagehide', onPageHide);
 
@@ -1340,10 +1494,12 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
       boostRenderer.resize();
       lightClockRenderer.resize();
       dopplerRenderer.resize();
+      collisionRenderer.resize();
       update();
     },
     onHide() {
       lightClockRenderer.pause();
+      collisionRenderer.pause();
     },
     onGazetteerChange() {
       update();
@@ -1358,6 +1514,7 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
       andromedaRenderer.destroy();
       lightClockRenderer.destroy();
       dopplerRenderer.destroy();
+      collisionRenderer.destroy();
       boostRenderer.destroy?.();
     },
   };

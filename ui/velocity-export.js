@@ -21,6 +21,8 @@ export function buildVelocityCardSpec({
   frameLabel = 'Lab Frame',
   boostSign = 1,
   pinCount = 0,
+  collisionInfo = null,
+  collisionFrame = 'lab',
 }) {
   const safeEta = Math.max(0, Math.min(15, eta || 0));
   const c = engine.constants.c.value;
@@ -110,11 +112,29 @@ export function buildVelocityCardSpec({
   }
 
   if (activeSubTab === 'collisions') {
+    if (collisionInfo) {
+      const f = collisionFrame === 'com' ? collisionInfo.comFrame : collisionInfo.labFrame;
+      return {
+        title: collisionInfo.elasticity === 0 ? 'Inelastic Sticky Collision' : 'Elastic Relativistic Bounce',
+        subtitle: `1+1D ${collisionFrame === 'com' ? 'COM Frame (p=0)' : 'Lab Frame'} · mA=${collisionInfo.mA_kg} kg, mB=${collisionInfo.mB_kg} kg`,
+        tierLabel: 'EXACT',
+        tierColor: collisionInfo.deltaMass_kg > 1e-6 ? '#F59E0B' : '#2DD4BF',
+        rows: [
+          { label: 'Invariant Mass M_inv', value: `${collisionInfo.mInv_kg.toFixed(4)} kg`, color: '#2DD4BF' },
+          { label: 'Mass Created (ΔM = Q/c²)', value: collisionInfo.deltaMass_kg > 1e-9 ? `+${collisionInfo.deltaMass_kg.toFixed(4)} kg` : '0 kg', color: '#F59E0B' },
+          { label: 'COM Boost β_COM', value: `${collisionInfo.betaCom >= 0 ? '+' : ''}${collisionInfo.betaCom.toFixed(4)}c`, color: '#38BDF8' },
+          { label: 'Total Energy E', value: `${f.before.totalEnergy_J.toExponential(3)} J`, color: '#E6EDF5' },
+        ],
+        footerNote: 'Exact rapidity-space conservation: E, p, and M_inv invariant across frames. 1+1D point particles.',
+        sourceText: 'RelativMap · Taylor & Wheeler Spacetime Physics',
+        filename: 'relativmap-collisions.png',
+      };
+    }
     const p = engine.sr.momentumFromRapidity(safeEta, mass_kg).value;
     const E = gamma * mass_kg * c * c;
     return {
       title: 'Relativistic 4-Momentum',
-      subtitle: `${mass_kg} kg mass at ${speedText} (Stage D adds full 2-body collider)`,
+      subtitle: `${mass_kg} kg mass at ${speedText}`,
       tierLabel: 'EXACT',
       tierColor: '#38BDF8',
       rows: [

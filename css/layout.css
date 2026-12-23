@@ -2119,6 +2119,10 @@ dialog.manual-dialog::backdrop {
   height: clamp(255px, 38dvh, 340px);
 }
 
+.collision-stage {
+  height: clamp(250px, 37dvh, 335px);
+}
+
 .vel-vadd-track {
   margin-top: 10px;
   padding: 8px 10px;

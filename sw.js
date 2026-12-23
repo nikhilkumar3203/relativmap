@@ -88,6 +88,7 @@ const PRECACHE_ASSETS = [
   './render/velocity-canvas.js',
   './render/light-clock-canvas.js',
   './render/doppler-canvas.js',
+  './render/collision-canvas.js',
   './render/boost-canvas.js',
   './render/andromeda-canvas.js',
   './render/terrell-canvas.js',

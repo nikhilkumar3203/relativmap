@@ -732,6 +732,15 @@ export const MODEL_PROVENANCE = Object.freeze({
     numericalMethod: 'Exact hyperbolic identities cosh(eta) and sinh(eta)',
     uncertainty: EXACT_FLOAT,
   },
+  'sr-collision-1d': {
+    scientificLevel: 1,
+    formula: 'M_inv = sqrt(mA^2 + mB^2 + 2*mA*mB*cosh(etaA-etaB)); eta_COM = 0.5*ln((mA*e^etaA+mB*e^etaB)/(mA*e^-etaA+mB*e^-etaB))',
+    variables: 'mA, mB (kg), etaA, etaB (rapidity), elasticity in {0, 1}',
+    constantsUsed: 'c',
+    assumptions: '1+1D collinear flat-SR point particles; excludes quantum pair creation, spin, radiation, and transverse scattering.',
+    numericalMethod: 'Cancellation-free hyperbolic invariant-mass and exact COM-frame boost reflection',
+    uncertainty: EXACT_FLOAT,
+  },
   'sr-three-phase-journey': {
     scientificLevel: 5,
     formula: 'd_acc = (c^2/a)*(cosh(eta_max)-1); t_coast = (D - 2*d_acc)/(beta_max*c); tau_coast = t_coast/gamma_max',

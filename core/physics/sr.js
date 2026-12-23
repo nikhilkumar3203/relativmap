@@ -318,6 +318,149 @@ export function createSrModule(constants) {
   }
 
   /**
+   * Exact 1+1D relativistic 2-body collision solver in rapidity space.
+   * Uses cancellation-free hyperbolic identities:
+   *   M_inv^2 = mA^2 + mB^2 + 2*mA*mB*cosh(etaA - etaB)
+   *   eta_COM = 0.5 * ln((mA*e^+etaA + mB*e^+etaB) / (mA*e^-etaA + mB*e^-etaB))
+   * elasticity: 1 = elastic bounce, 0 = completely inelastic stick (heat -> rest mass ΔM = Q/c^2).
+   */
+  function relativisticCollision1D({
+    mA_kg = 1,
+    etaA = Math.atanh(0.8),
+    mB_kg = 1,
+    etaB = -Math.atanh(0.8),
+    elasticity = 0,
+  } = {}) {
+    assertPositive(mA_kg, 'mA_kg');
+    assertPositive(mB_kg, 'mB_kg');
+    assertRapidity(etaA, 'etaA', false);
+    assertRapidity(etaB, 'etaB', false);
+    if (elasticity !== 0 && elasticity !== 1) {
+      throw new PhysicsValidationError(
+        'INVALID_ELASTICITY',
+        `elasticity must be 0 (inelastic stick) or 1 (elastic bounce); received ${elasticity}`,
+        { field: 'elasticity', value: elasticity, constraint: '0 | 1' },
+      );
+    }
+
+    const willCollide = etaA > etaB;
+    const mRestSum = mA_kg + mB_kg;
+
+    // Cancellation-free invariant mass and exact COM boost rapidity
+    const mInv_kg = Math.sqrt(mA_kg * mA_kg + mB_kg * mB_kg + 2 * mA_kg * mB_kg * Math.cosh(etaA - etaB));
+    const maxEtaAbs = Math.max(Math.abs(etaA), Math.abs(etaB));
+    // Shift exponent by maxEtaAbs to prevent overflow even near |eta| = 20
+    const ePlusScaled = mA_kg * Math.exp(etaA - maxEtaAbs) + mB_kg * Math.exp(etaB - maxEtaAbs);
+    const eMinusScaled = mA_kg * Math.exp(-etaA - maxEtaAbs) + mB_kg * Math.exp(-etaB - maxEtaAbs);
+    const etaCom = 0.5 * Math.log(ePlusScaled / eMinusScaled);
+    const betaCom = Math.tanh(etaCom);
+
+    // Final states in Lab frame (if non-colliding, particles continue unchanged)
+    let afterParticles;
+    let deltaMass_kg = 0;
+    if (!willCollide) {
+      afterParticles = [
+        { id: 'A', m_kg: mA_kg, eta: etaA },
+        { id: 'B', m_kg: mB_kg, eta: etaB },
+      ];
+    } else if (elasticity === 0) {
+      deltaMass_kg = Math.max(0, mInv_kg - mRestSum);
+      afterParticles = [{ id: 'AB', m_kg: mInv_kg, eta: etaCom }];
+    } else {
+      afterParticles = [
+        { id: 'A', m_kg: mA_kg, eta: 2 * etaCom - etaA },
+        { id: 'B', m_kg: mB_kg, eta: 2 * etaCom - etaB },
+      ];
+    }
+
+    const beforeParticles = [
+      { id: 'A', m_kg: mA_kg, eta: etaA },
+      { id: 'B', m_kg: mB_kg, eta: etaB },
+    ];
+
+    function evalFrame(boostEta) {
+      const evalList = (list) => {
+        let totalE = 0;
+        let totalP = 0;
+        let totalRestE = 0;
+        const items = list.map((pt) => {
+          const eF = pt.eta - boostEta;
+          const g = Math.cosh(eF);
+          const gm1 = 2 * Math.sinh(eF / 2) ** 2;
+          const E = g * pt.m_kg * c2;
+          const p = Math.sinh(eF) * pt.m_kg * c;
+          const restE = pt.m_kg * c2;
+          const K = gm1 * pt.m_kg * c2;
+          totalE += E;
+          totalP += p;
+          totalRestE += restE;
+          return {
+            id: pt.id,
+            m_kg: pt.m_kg,
+            eta: eF,
+            beta: Math.tanh(eF),
+            gamma: g,
+            energy_J: E,
+            restEnergy_J: restE,
+            kineticEnergy_J: K,
+            momentum_kgms: p,
+          };
+        });
+        return {
+          items,
+          totalEnergy_J: totalE,
+          totalRestEnergy_J: totalRestE,
+          totalKineticEnergy_J: totalE - totalRestE,
+          totalMomentum_kgms: totalP,
+        };
+      };
+
+      const before = evalList(beforeParticles);
+      const after = evalList(afterParticles);
+      const energyResidualRel = Math.abs(after.totalEnergy_J - before.totalEnergy_J) / Math.max(1e-30, before.totalEnergy_J);
+      const pScale = Math.max(1e-30, before.totalEnergy_J / c);
+      const momentumResidualRel = Math.abs(after.totalMomentum_kgms - before.totalMomentum_kgms) / pScale;
+      const mAfterInv = Math.sqrt(Math.max(0, (after.totalEnergy_J / c2) ** 2 - (after.totalMomentum_kgms / c) ** 2));
+      const invMassResidualRel = Math.abs(mAfterInv - mInv_kg) / Math.max(1e-30, mInv_kg);
+      return {
+        boostEta,
+        before,
+        after,
+        energyResidualRel,
+        momentumResidualRel,
+        invMassResidualRel,
+      };
+    }
+
+    return createScienceResult({
+      value: {
+        elasticity,
+        willCollide,
+        mA_kg,
+        mB_kg,
+        etaA,
+        etaB,
+        mRestSum_kg: mRestSum,
+        mInv_kg,
+        deltaMass_kg,
+        heatEnergy_J: deltaMass_kg * c2,
+        etaCom,
+        betaCom,
+        labFrame: evalFrame(0),
+        comFrame: evalFrame(etaCom),
+      },
+      unit: 'kg',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      scientificLevel: 1,
+      model: 'sr-collision-1d',
+      validRange: 'mA, mB > 0, |etaA|, |etaB| <= 20, elasticity in {0, 1}',
+      approximationNote: 'Collinear 1+1D flat-SR point particles; omits quantum pair-production thresholds, spin, radiation, and scattering angle.',
+      sourceRef: 'Taylor & Wheeler Spacetime Physics; Landau & Lifshitz Vol. 2',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
+  /**
    * Relativistic longitudinal Doppler effect.
    * Convention: beta > 0 means source APPROACHING observer (blueshift, factor > 1);
    * beta < 0 means source RECEDING (redshift, factor < 1).
@@ -827,6 +970,7 @@ export function createSrModule(constants) {
     velocityAddition1D,
     velocityAdditionRapidity,
     lightClockProfile,
+    relativisticCollision1D,
     relativisticDoppler,
     dopplerWavelengthShift,
     dopplerSpectrumFromRapidity,
