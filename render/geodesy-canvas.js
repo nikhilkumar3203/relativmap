@@ -131,30 +131,30 @@ export function createGeodesyRenderer(canvas, { onSelectLat } = {}) {
     ctx.arc(cx, cy, 2.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Labels
-    ctx.font = '700 9.5px ui-monospace, monospace';
+    // Labels (>= 11px for crisp Android readability + explicit L5 corner marker)
+    ctx.font = '700 11px ui-monospace, monospace';
     ctx.textAlign = 'left';
     ctx.fillStyle = '#94A3B8';
-    ctx.fillText('L5 VISUAL (48x FLATTENING)', 10, 16);
+    ctx.fillText('L5 VISUAL (48x FLATTENING)', 10, 17);
     ctx.fillStyle = '#E6EDF5';
-    ctx.fillText('φ (Geodetic) vs ψ (Geocentric)', 10, 30);
+    ctx.fillText('φ (Geodetic) vs ψ (Geocentric)', 10, 32);
 
-    const tx = Math.max(width * 0.67, cx + rx + 12);
+    const tx = Math.max(width * 0.65, cx + rx + 12);
     if (tx < width - 70) {
       ctx.fillStyle = '#2DD4BF';
-      ctx.fillText(`φ = ${state.latDeg.toFixed(2)}°`, tx, cy - 36);
+      ctx.fillText(`φ = ${state.latDeg.toFixed(2)}°`, tx, cy - 40);
       ctx.fillStyle = '#38BDF8';
-      ctx.fillText(`ψ = ${state.geocentricLatDeg.toFixed(3)}°`, tx, cy - 18);
+      ctx.fillText(`ψ = ${state.geocentricLatDeg.toFixed(3)}°`, tx, cy - 20);
       ctx.fillStyle = '#F59E0B';
       ctx.fillText(`φ-ψ = ${state.offsetArcmin.toFixed(2)}′`, tx, cy);
       ctx.fillStyle = '#E6EDF5';
       ctx.fillText(`g = ${state.gamma0_ms2.toFixed(4)}`, tx, cy + 20);
       ctx.fillStyle = '#9FB0C4';
-      ctx.fillText(`v = ${state.spin_ms.toFixed(1)} m/s`, tx, cy + 38);
+      ctx.fillText(`v = ${state.spin_ms.toFixed(1)} m/s`, tx, cy + 40);
     }
 
     ctx.fillStyle = '#2DD4BF';
-    ctx.fillText('WGS84 Ellipsoid', 10, height - 22);
+    ctx.fillText('WGS84 Ellipsoid', 10, height - 24);
     ctx.fillStyle = '#94A3B8';
     ctx.fillText('Dashed Circle = 6,371 km Mean Sphere', 10, height - 9);
     ctx.restore();

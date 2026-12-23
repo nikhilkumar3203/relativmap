@@ -99,7 +99,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       <button type="button" class="subtab-btn" data-vsub="system">System &amp; Data</button>
     </div>
 
-    <div class="card" style="margin-bottom:10px;">
+    <div class="card" id="ver-plotter-card" style="margin-bottom:10px;">
       <div class="card-header">
         <h2 class="card-title">Verification &amp; Precision Plotter</h2>
         <div class="btn-row">
@@ -530,9 +530,14 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
     for (const [k, el] of Object.entries(subPanels)) {
       if (el) el.style.display = k === activeSub ? 'flex' : 'none';
     }
+    const plotterCard = container.querySelector('#ver-plotter-card');
+    const showPlotter = activeSub !== 'eq' && activeSub !== 'system';
+    if (plotterCard) {
+      plotterCard.style.display = showPlotter ? '' : 'none';
+    }
     if (activeSub === 'numerical') plotMode = 'precision';
     else if (activeSub === 'crossmenu' || activeSub === 'benchmarks') plotMode = 'status';
-    syncCanvas();
+    if (showPlotter) syncCanvas();
   }
 
   for (const btn of subtabBtns) {

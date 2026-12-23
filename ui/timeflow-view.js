@@ -3019,7 +3019,16 @@ export function mountTimeflowView(
     const beta = selState.speed_ms / constants.c.value;
     const gammaMinus1 = (beta * beta) / (Math.sqrt(Math.max(1e-18, 1 - beta * beta)) * (1 + Math.sqrt(Math.max(1e-18, 1 - beta * beta))));
 
-    const nextHeadKey = `${selectedId}:${simMode}:${selState.validityStatus ?? ''}:${dqMeta.label}:${selMeta.propagator}`;
+    const headTexKey = selectedId === 'venus' && venusRadar ? 'venus-radar' : selectedId;
+    const headTexInfo = TEXTURE_CATALOG[headTexKey];
+    const headTexCheck = textureManager.evaluateTextureResolution?.(selectedId, 0, venusRadar);
+    const surfChip = headTexCheck?.status === 'fallback'
+      ? '<span class="overlay-chip warn" id="tf-surface-badge">PROCEDURAL FALLBACK</span>'
+      : headTexInfo
+        ? `<span class="overlay-chip live" id="tf-surface-badge">NASA MAP (${headTexInfo.width}px)</span>`
+        : '<span class="overlay-chip" id="tf-surface-badge">PROCEDURAL SHADED</span>';
+
+    const nextHeadKey = `${selectedId}:${simMode}:${selState.validityStatus ?? ''}:${dqMeta.label}:${selMeta.propagator}:${headTexCheck?.status ?? ''}:${venusRadar}`;
     if (nextHeadKey !== lastInspectorHeadKey) {
       lastInspectorHeadKey = nextHeadKey;
       const selValBadge = selState.validityStatus
@@ -3030,6 +3039,7 @@ export function mountTimeflowView(
           <span class="bench-title">${escapeHtml(selMeta.name)}</span>
           <div class="btn-row">
             ${selValBadge}
+            ${surfChip}
             <span class="overlay-chip" style="border-color:${dqMeta.colorHex};color:${dqMeta.colorHex};">${escapeHtml(dqMeta.label)} · ${escapeHtml(selMeta.kind)}</span>
           </div>
         </div>

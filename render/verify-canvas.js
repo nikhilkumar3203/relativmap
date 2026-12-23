@@ -69,8 +69,8 @@ export function createVerifyRenderer(canvas, { onSelectExp } = {}) {
       ctx.lineTo(box.right, y);
       ctx.stroke();
       ctx.fillStyle = '#94A3B8';
-      ctx.font = '10px monospace';
-      ctx.fillText(String(d), 14, y + 3);
+      ctx.font = '11px monospace';
+      ctx.fillText(String(d), 14, y + 4);
     }
     for (const exp of [-2, -6, -10, -14, -16]) {
       const t = (-2 - exp) / 14;
@@ -80,8 +80,8 @@ export function createVerifyRenderer(canvas, { onSelectExp } = {}) {
       ctx.lineTo(x, box.bottom);
       ctx.stroke();
       ctx.fillStyle = '#94A3B8';
-      ctx.font = '10px monospace';
-      ctx.fillText(`10^${exp}`, Math.min(box.right - 34, x - 12), box.bottom + 14);
+      ctx.font = '11px monospace';
+      ctx.fillText(`10^${exp}`, Math.min(box.right - 40, x - 14), box.bottom + 15);
     }
   }
 
@@ -90,13 +90,16 @@ export function createVerifyRenderer(canvas, { onSelectExp } = {}) {
     const plotW = box.right - box.left;
     const plotH = box.bottom - box.top;
 
-    // Header banner inside canvas
+    // Header banner inside canvas + Epistemic tier badge
     ctx.fillStyle = '#E2E8F0';
-    ctx.font = 'bold 11px sans-serif';
+    ctx.font = 'bold 11.5px sans-serif';
     ctx.fillText('IEEE-754 FLOAT64 PRECISION (DIGITS RETAINED)', 14, 17);
+    ctx.fillStyle = '#2DD4BF';
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText('[L1 EXACT IDENTITY]', Math.max(14, width - 145), 17);
     ctx.fillStyle = '#94A3B8';
-    ctx.font = '10px monospace';
-    ctx.fillText(String(state.formula || '').slice(0, 56), 14, 30);
+    ctx.font = '11px monospace';
+    ctx.fillText(String(state.formula || '').slice(0, 52), 14, 31);
 
     drawGrid(box);
 
@@ -167,21 +170,24 @@ export function createVerifyRenderer(canvas, { onSelectExp } = {}) {
 
     // Legend pills bottom right
     ctx.fillStyle = '#2DD4BF';
-    ctx.font = 'bold 10px monospace';
-    ctx.fillText('● Safe Identity', Math.max(box.left + 8, box.right - 188), box.top + 12);
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText('● Safe Identity', Math.max(box.left + 8, box.right - 208), box.top + 13);
     ctx.fillStyle = '#F87171';
-    ctx.fillText('● Naive Cancel', Math.max(box.left + 8, box.right - 92), box.top + 12);
+    ctx.fillText('● Naive Cancel', Math.max(box.left + 8, box.right - 102), box.top + 13);
 
     ctx.fillStyle = '#94A3B8';
-    ctx.font = '10px sans-serif';
-    ctx.fillText('Digits (left)', 6, box.top - 4);
+    ctx.font = '11px sans-serif';
+    ctx.fillText('Digits (left)', 6, box.top - 5);
     ctx.fillText('Tap/drag x-axis to probe cancellation threshold', box.left + 4, height - 4);
   }
 
   function drawStatusMode() {
     ctx.fillStyle = '#E2E8F0';
-    ctx.font = 'bold 11px sans-serif';
+    ctx.font = 'bold 11.5px sans-serif';
     ctx.fillText('SCIENTIFIC VERIFICATION & BENCHMARK AUDIT', 14, 18);
+    ctx.fillStyle = '#38BDF8';
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText('[L1–L3 AUDIT]', Math.max(14, width - 106), 18);
 
     const sc = state.summaryCounts || {};
     const bars = [
@@ -198,7 +204,7 @@ export function createVerifyRenderer(canvas, { onSelectExp } = {}) {
     bars.forEach((b, idx) => {
       const y = 38 + idx * 24;
       ctx.fillStyle = '#CBD5E1';
-      ctx.font = 'bold 10px monospace';
+      ctx.font = 'bold 11px monospace';
       ctx.fillText(b.label, 14, y + 11);
 
       ctx.fillStyle = '#1E293B';
@@ -208,7 +214,7 @@ export function createVerifyRenderer(canvas, { onSelectExp } = {}) {
       ctx.fillRect(barLeft, y, fillW, 14);
 
       ctx.fillStyle = '#E2E8F0';
-      ctx.font = 'bold 10px monospace';
+      ctx.font = 'bold 11px monospace';
       ctx.fillText(String(b.count), barLeft + barW + 10, y + 11);
     });
 

@@ -108,7 +108,7 @@ export function createCosmosRenderer(canvas, cosmology) {
     const baseSpan = Math.min(width, height) * 0.36;
 
     // Header
-    ctx.font = '600 10px ui-monospace, monospace';
+    ctx.font = '600 11px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
     ctx.textAlign = 'left';
     ctx.fillText(
@@ -124,10 +124,10 @@ export function createCosmosRenderer(canvas, cosmology) {
     ctx.moveTo(width - 92, 14);
     ctx.lineTo(width - 22, 14);
     ctx.stroke();
-    ctx.fillStyle = '#64748B';
+    ctx.fillStyle = '#94A3B8';
     ctx.textAlign = 'right';
-    ctx.font = '600 8.5px ui-monospace, monospace';
-    ctx.fillText('fixed screen scale', width - 22, 26);
+    ctx.font = '600 10.5px ui-monospace, monospace';
+    ctx.fillText('L5 · fixed scale', width - 22, 27);
 
     // Expanding comoving lattice lines
     const cells = 3;
@@ -200,18 +200,18 @@ export function createCosmosRenderer(canvas, cosmology) {
     ctx.lineTo(photonX + waveLenPx, cy - 12);
     ctx.stroke();
 
-    ctx.font = '600 9.5px ui-monospace, monospace';
+    ctx.font = '600 11px ui-monospace, monospace';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#2DD4BF';
-    ctx.fillText('Observer', obsX, cy + 19);
+    ctx.fillText('Observer', obsX, cy + 20);
     ctx.fillStyle = '#F59E0B';
-    ctx.fillText(`Galaxy z=${z >= 100 ? z.toFixed(0) : z.toFixed(1)}`, targetX, cy + 19);
+    ctx.fillText(`Galaxy z=${z >= 100 ? z.toFixed(0) : z.toFixed(1)}`, targetX, cy + 20);
     ctx.fillStyle = '#38BDF8';
     ctx.fillText(p >= 0.99 ? 'Photon arrived (stretched 1+z)' : `Null geodesic χ(t)=${chiNorm.toFixed(2)}`, Math.max(70, Math.min(width - 70, photonX)), cy - 22);
 
-    ctx.fillStyle = visualClamped ? '#F59E0B' : '#7A8CA3';
+    ctx.fillStyle = visualClamped ? '#F59E0B' : '#94A3B8';
     ctx.textAlign = 'center';
-    ctx.font = '600 8.2px ui-monospace, monospace';
+    ctx.font = '600 10.5px ui-monospace, monospace';
     ctx.fillText(
       visualClamped
         ? `Visual grid clamped a_min≥0.18 (true a_emit=${aEmit.toFixed(4)}) · No explosion center · Observable ≠ entire universe`
@@ -248,7 +248,7 @@ export function createCosmosRenderer(canvas, cosmology) {
 
     lastPlot = { mode: 'distances', padL, padR, padT, padB, pw, ph, zMax, isLog };
 
-    ctx.font = '600 10px ui-monospace, monospace';
+    ctx.font = '600 11px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
     ctx.textAlign = 'left';
     ctx.fillText(
@@ -256,6 +256,10 @@ export function createCosmosRenderer(canvas, cosmology) {
       12,
       16,
     );
+    ctx.fillStyle = '#38BDF8';
+    ctx.textAlign = 'right';
+    ctx.font = '700 10.5px ui-monospace, monospace';
+    ctx.fillText('[L4 NUMERICAL]', width - 10, 16);
 
     // Subtle axes & Y grid
     ctx.strokeStyle = 'rgba(122, 140, 163, 0.16)';
@@ -267,9 +271,9 @@ export function createCosmosRenderer(canvas, cosmology) {
       ctx.moveTo(padL, py);
       ctx.lineTo(padL + pw, py);
       ctx.stroke();
-      ctx.fillStyle = '#64748B';
+      ctx.fillStyle = '#94A3B8';
       ctx.textAlign = 'right';
-      ctx.font = '600 8.5px ui-monospace, monospace';
+      ctx.font = '600 10.5px ui-monospace, monospace';
       ctx.fillText(`${yVal.toFixed(0)}`, padL - 5, py + 3);
     }
 
@@ -280,8 +284,8 @@ export function createCosmosRenderer(canvas, cosmology) {
         ? [0, 1, 2, 3, 4, 5, 6]
         : [0, 5, 10, 15, zMax];
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#64748B';
-    ctx.font = '600 8px ui-monospace, monospace';
+    ctx.fillStyle = '#94A3B8';
+    ctx.font = '600 10.5px ui-monospace, monospace';
     for (const tk of xTicks) {
       if (tk > zMax) continue;
       const tx = mapX(tk);
@@ -418,7 +422,7 @@ export function createCosmosRenderer(canvas, cosmology) {
 
     ctx.fillStyle = '#7A8CA3';
     ctx.textAlign = 'center';
-    ctx.font = '600 8.5px ui-monospace, monospace';
+    ctx.font = '600 10.5px ui-monospace, monospace';
     ctx.fillText(
       `Tap or drag curve horizontally to scrub z (0 → ${zMax})${isLog ? ' · log(1+z)' : ''}`,
       padL + pw / 2,
@@ -453,13 +457,17 @@ export function createCosmosRenderer(canvas, cosmology) {
 
     lastPlot = { mode: 'horizons', padL, padR, padT, padB, pw, ph, maxT, maxD, pts };
 
-    ctx.font = '600 10px ui-monospace, monospace';
+    ctx.font = '600 11px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
     ctx.textAlign = 'left';
     ctx.fillText('OBSERVABLE HORIZONS & PAST LIGHT CONE (Gly vs Gyr)', 12, 16);
+    ctx.fillStyle = '#38BDF8';
+    ctx.textAlign = 'right';
+    ctx.font = '700 10.5px ui-monospace, monospace';
+    ctx.fillText('[L4 NUMERICAL]', width - 10, 16);
 
     // Subtle Y age ticks
-    ctx.font = '600 8px ui-monospace, monospace';
+    ctx.font = '600 10.5px ui-monospace, monospace';
     ctx.textAlign = 'right';
     for (let i = 1; i <= 3; i += 1) {
       const tVal = (maxT * i) / 4;
@@ -470,7 +478,7 @@ export function createCosmosRenderer(canvas, cosmology) {
       ctx.moveTo(padL, ty);
       ctx.lineTo(padL + pw, ty);
       ctx.stroke();
-      ctx.fillStyle = '#64748B';
+      ctx.fillStyle = '#94A3B8';
       ctx.fillText(`${tVal.toFixed(0)}`, padL - 5, ty + 3);
     }
 
@@ -479,8 +487,8 @@ export function createCosmosRenderer(canvas, cosmology) {
     for (let i = 0; i <= 3; i += 1) {
       const dVal = (maxD * i) / 3;
       const dx = mapD(dVal);
-      ctx.fillStyle = '#64748B';
-      ctx.fillText(`${dVal.toFixed(0)}`, dx, padT + ph + 13);
+      ctx.fillStyle = '#94A3B8';
+      ctx.fillText(`${dVal.toFixed(0)}`, dx, padT + ph + 14);
     }
 
     ctx.strokeStyle = '#475569';
