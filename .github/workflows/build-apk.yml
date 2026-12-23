@@ -88,6 +88,10 @@ jobs:
           echo "$APK_FILES" | grep -q 'assets/public/core/transit-handoff.js'
           echo "$APK_FILES" | grep -q 'assets/public/render/voyage-canvas.js'
           echo "$APK_FILES" | grep -q 'assets/public/ui/transit-export.js'
+          echo "$APK_FILES" | grep -q 'assets/public/core/atlas-handoff.js'
+          echo "$APK_FILES" | grep -q 'assets/public/core/geo/atlas-challenges.js'
+          echo "$APK_FILES" | grep -q 'assets/public/render/geodesy-canvas.js'
+          echo "$APK_FILES" | grep -q 'assets/public/ui/atlas-export.js'
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v7
@@ -174,6 +178,10 @@ jobs:
           echo "$REL_FILES" | grep -q 'assets/public/core/transit-handoff.js'
           echo "$REL_FILES" | grep -q 'assets/public/render/voyage-canvas.js'
           echo "$REL_FILES" | grep -q 'assets/public/ui/transit-export.js'
+          echo "$REL_FILES" | grep -q 'assets/public/core/atlas-handoff.js'
+          echo "$REL_FILES" | grep -q 'assets/public/core/geo/atlas-challenges.js'
+          echo "$REL_FILES" | grep -q 'assets/public/render/geodesy-canvas.js'
+          echo "$REL_FILES" | grep -q 'assets/public/ui/atlas-export.js'
 
       - name: Upload Signed Release APK artifact
         if: steps.signing_check.outputs.enabled == 'true'

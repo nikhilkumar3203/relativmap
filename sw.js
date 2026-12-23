@@ -3,7 +3,7 @@
  * Bump CACHE_VERSION whenever static files change so clients update cleanly.
  */
 
-const CACHE_VERSION = 'relativmap-v6.4.0-alpha-1';
+const CACHE_VERSION = 'relativmap-v6.5.0-alpha-1';
 
 const PRECACHE_ASSETS = [
   './',
@@ -86,8 +86,11 @@ const PRECACHE_ASSETS = [
   './core/workspace-backup.js',
   './core/diagnostics.js',
   './core/geo/geodesics.js',
+  './core/geo/atlas-challenges.js',
+  './core/atlas-handoff.js',
   './render/projections.js',
   './render/globe-canvas.js',
+  './render/geodesy-canvas.js',
   './render/velocity-canvas.js',
   './render/light-clock-canvas.js',
   './render/doppler-canvas.js',
@@ -116,6 +119,7 @@ const PRECACHE_ASSETS = [
   './ui/badges.js',
   './ui/export-helper.js',
   './ui/storage-idb.js',
+  './ui/atlas-export.js',
   './ui/atlas-view.js',
   './ui/velocity-view.js',
   './ui/velocity-export.js',

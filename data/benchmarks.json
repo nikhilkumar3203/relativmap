@@ -952,6 +952,58 @@
       "comparisonMode": "exact-match",
       "note": "High-g finite hyperbolic Rindler turnaround (1000 g) differs from the ideal instant-kink traveler proper time (6.000 yr at 4 ly, β = 0.80) by ~0.00116 yr (< 0.005 yr).",
       "sourceRef": "Desloge & Philpott (1987); Rindler Hyperbolic Motion"
+    },
+    {
+      "id": "geo-wgs84-ecef-equator-radius",
+      "title": "WGS84 Equator Prime Meridian ECEF X Coordinate (h = 0)",
+      "category": "Geodesy",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 6378137,
+      "uncertainty": null,
+      "toleranceAbs": 1e-6,
+      "unit": "m",
+      "comparisonMode": "exact-match",
+      "note": "At geodetic latitude 0°, longitude 0°, height 0 m, ECEF X identically equals the WGS84 semi-major axis a = 6,378,137 m.",
+      "sourceRef": "NIMA TR8350.2 (WGS84)"
+    },
+    {
+      "id": "geo-wgs84-geocentric-offset-45",
+      "title": "WGS84 Peak Geodetic vs Geocentric Latitude Offset at φ = 45°",
+      "category": "Geodesy",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 11.545392958918086,
+      "uncertainty": null,
+      "toleranceAbs": 1e-7,
+      "unit": "arcmin",
+      "comparisonMode": "exact-match",
+      "note": "Because tan(ψ) = (1 − e²) tan(φ) at h = 0 on WGS84, φ − ψ reaches ~11.5454 arcmin near 45° latitude (~21.4 km surface plumb deflection).",
+      "sourceRef": "WGS84; Hofmann-Wellenhof & Moritz Physical Geodesy"
+    },
+    {
+      "id": "geo-wgs84-antipodal-ecef-diameter",
+      "title": "WGS84 Equatorial Antipodal 3D ECEF Euclidean Diameter",
+      "category": "Geodesy",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 12756274,
+      "uncertainty": null,
+      "toleranceAbs": 1e-5,
+      "unit": "m",
+      "comparisonMode": "exact-match",
+      "note": "Straight 3D ECEF Euclidean chord between (0°, 0°, 0 m) and (0°, 180°, 0 m) identically equals 2a = 12,756,274 m even where surface Vincenty reaches its antipodal limit.",
+      "sourceRef": "NIMA TR8350.2 (WGS84)"
+    },
+    {
+      "id": "geo-subsolar-solstice-declination",
+      "title": "Summer Solstice Solar Declination from Standish J2000 Ephemeris (2024-06-20)",
+      "category": "Geodesy+Astro",
+      "benchmarkOrigin": "theoretical-reference",
+      "publishedValue": 23.435546255479622,
+      "uncertainty": 0.02,
+      "toleranceAbs": 0.02,
+      "unit": "deg",
+      "comparisonMode": "exact-match",
+      "note": "J2000 Earth heliocentric vector transformed through IAU 1976 obliquity gives solar declination ~+23.44° at the June 2024 solstice.",
+      "sourceRef": "Standish J2000 Elements / IAU 1976 Obliquity"
     }
   ]
 }

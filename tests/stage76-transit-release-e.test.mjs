@@ -10,18 +10,16 @@ import { semverToVersionCode } from '../tools/configure-android-release.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-test('Transit Stage E: v6.4.0-alpha.1 (versionCode 60400), manual, SW precache & APK CI parity', () => {
+test('Transit Stage E: v6.4.0-alpha.1+ (versionCode >= 60400), manual, SW precache & APK CI parity', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '6.4.0-alpha.1');
-  assert.equal(MANUAL_VERSION, '6.4.0-alpha.1');
-  assert.equal(semverToVersionCode(pkg.version), 60400);
-  assert.ok(semverToVersionCode(pkg.version) > 60300, 'versionCode must exceed Cosmos v6.3.0-alpha.1 (60300)');
+  assert.equal(pkg.version, MANUAL_VERSION);
+  assert.ok(semverToVersionCode(pkg.version) >= 60400, 'versionCode must stay >= Transit v6.4.0-alpha.1 (60400)');
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  assert.ok(html.includes('>v6.4.0-alpha.1<'));
+  assert.ok(html.includes(`>v${pkg.version}<`));
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes("const CACHE_VERSION = 'relativmap-v6.4.0-alpha-1';"));
+  assert.match(sw, /const CACHE_VERSION = 'relativmap-v\d+\.\d+\.\d+-[a-z0-9-]+';/);
 
   const missing = [];
   for (const dir of ['core', 'render', 'ui', 'workers']) {
@@ -75,14 +73,15 @@ test('Transit Stage E: v6.4.0-alpha.1 (versionCode 60400), manual, SW precache &
   const release = fs.readFileSync(path.join(ROOT, 'RELEASE.md'), 'utf8');
   assert.ok(release.includes('v6.4.0-alpha.1') && release.includes('60400'));
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(readme.includes('v6.4.0-alpha.1') && readme.includes('60400'));
+  assert.match(readme, /v6\.\d+\.0-alpha\.\d+/);
+  assert.match(readme, /60\d{3}/);
 });
 
-test('Transit Stage E: 73/73 scientific benchmarks pass including 4 new SR Transit checks', () => {
+test('Transit Stage E: 73+ scientific benchmarks pass including 4 SR Transit checks', () => {
   const engine = createRelativEngine(loadDataBundleFromDisk());
   const report = engine.runBenchmarks();
-  assert.equal(report.total, 73);
-  assert.equal(report.passedCount, 73);
+  assert.ok(report.total >= 73);
+  assert.equal(report.passedCount, report.total);
   assert.equal(report.allPassed, true);
 
   const byId = Object.fromEntries(report.results.map((r) => [r.id, r]));

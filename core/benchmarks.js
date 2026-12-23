@@ -441,6 +441,27 @@ export function runAllBenchmarks(engine, benchmarksData) {
         result: highG,
       };
     },
+    'geo-wgs84-ecef-equator-radius': () => {
+      const res = geo.geodeticToGeocentricAndEcef({ lat: 0, lon: 0, height_m: 0 });
+      return { computed: res.value.x_m, result: res };
+    },
+    'geo-wgs84-geocentric-offset-45': () => {
+      const res = geo.geodeticToGeocentricAndEcef({ lat: 45, lon: 0, height_m: 0 });
+      return { computed: res.value.geodeticMinusGeocentricArcmin, result: res };
+    },
+    'geo-wgs84-antipodal-ecef-diameter': () => {
+      const res = geo.compareLocations3D(
+        { lat: 0, lon: 0, elevation_m: 0 },
+        { lat: 0, lon: 180, elevation_m: 0 },
+      );
+      return { computed: res.value.euclidean3D_m, result: res };
+    },
+    'geo-subsolar-solstice-declination': () => {
+      const res = geo.solarSubsolarPoint({
+        utcEpoch: { year: 2024, month: 6, day: 20, hour: 20, minute: 51, second: 0 },
+      });
+      return { computed: res.value.solarDeclinationDeg, result: res };
+    },
   };
 
   const results = (benchmarksData.benchmarks ?? []).map((spec) => {

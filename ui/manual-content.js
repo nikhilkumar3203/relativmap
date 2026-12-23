@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '6.4.0-alpha.1';
+export const MANUAL_VERSION = '6.5.0-alpha.1';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -132,60 +132,62 @@ export const MANUAL_CHAPTERS = Object.freeze([
   Object.freeze({
     id: 'atlas',
     label: 'Atlas',
-    title: 'Atlas — Earth Explorer',
+    title: 'Atlas — Earth Spatial & Geodesy Instrument',
     workspace: 'atlas',
     guidePoints: [
-      'Drag the globe to rotate; tap any city pin to set Destination (B). Zero GPS or location permission is ever used.',
-      'Use the + / − / Home buttons in the bottom-right corner of the canvas to zoom or re-center on Origin (A).',
+      'Explore 4 sub-tabs: Explorer & Layers (globe, solar terminator, Light vs Fiber, GPS Drift, Height & Spin), Coordinates (DD ↔ DMS ↔ WGS84 Geocentric ↔ ECEF XYZ), Geodesy (oblate ellipsoid meridian canvas, WHY Drawers & Challenges), and Distance & Orbits (3D chord vs surface arc & 4-place matrix).',
+      'Drag the globe to rotate; tap any pin OR Tap Anywhere on Earth to set Destination (B) without GPS permission, or use + / − / Home to zoom and glide back to Origin (A).',
     ],
     sections: [
       {
-        heading: 'Corridor & Map Projections',
+        heading: '1. Explorer & Spatial Layers',
         items: [
           {
             term: 'Origin (A), Destination (B) — Tap Anywhere & Swap A ↔ B',
-            detail: 'Choose from 30 built-in cities and physics observatories (CERN, LIGO, JILA, ALMA/EHT, Mauna Kea, Greenwich) plus custom entries, tap a pin, tap anywhere on empty land/ocean to drop a custom Pin (B) with editable elevation (m), or tap Swap A ↔ B.',
+            detail: 'Choose from 30+ built-in cities and observatories (CERN, LIGO, JILA, ALMA/EHT, Mauna Kea, Greenwich) or custom entries, tap a pin, Tap Anywhere on land or ocean to drop a custom Pin (B) with editable elevation (m), or tap Swap A ↔ B.',
           },
           {
-            term: 'Globe / Equal Earth / Mercator',
-            detail: 'Compare a 3D orthographic view, an area-preserving flat map (Equal Earth), and a conformal navigation map (Mercator).',
+            term: 'Globe / Equal Earth / Mercator & Tissot Shield',
+            detail: 'Compare a 3D orthographic view, equal-area map (Equal Earth), and conformal map (Mercator), with Tissot Shield (L5 Illustrative 5° circles) and lazy-loaded offline 50m detailed borders (241 regions). Note: visual globe projections are distinct from exact WGS84 geodesic computations.',
           },
           {
-            term: 'Tissot Shield',
-            detail: 'Draws equal-sized 5° spherical circles onto the map so polar stretching is clearly exposed as cartographic distortion — not physics.',
+            term: 'Solar Terminator & Reference Circles (Equator, Tropics, Polar Circles)',
+            detail: 'Toggle Political Borders (Dataset), Equator / Prime Meridian / Tropics (±23.44°) / Polar Circles (±66.56°) (Geometric), and live or UTC-stepped Day/Night Solar Terminator computed via J2000 Earth ephemeris + IAU ERA.',
           },
           {
-            term: '50m Map (Optional)',
-            detail: 'Starts with fast 110m offline borders (177 regions, 106 KB). Tap "50m Map" to lazy-load finer 241-region borders (739 KB raw) on demand.',
+            term: 'Light vs Fiber, GPS Drift, Height & Spin & Surface Isochrone Rings',
+            detail: 'Races vacuum light (c) vs silica fiber (~0.67c) inside concentric 10 ms, 20 ms, and 30 ms Surface Isochrone Rings centered on Origin (A), inspects uncorrected GPS clock drift (11.56 km/day) with Einstein OFF/ON, compares elevation clock shifts using exact inverse-square potential above 50 km, and bridges to Velocity, Gravity, Transit, Observatory, Cosmos, and Timeflow alongside Escape Speed Bridge and Export 1080×1920 Card.',
           },
         ],
       },
       {
-        heading: 'Active Physics Layers',
+        heading: '2. Coordinate Instrument & Pin Intelligence',
         items: [
           {
-            term: 'Light vs Fiber, WGS84 Vincenty & Surface Isochrone Rings',
-            detail: 'Races vacuum light (c, teal dot) against silica fiber (~0.67c, cyan dot) across concentric 10 ms, 20 ms, and 30 ms surface light-cone rings centered on Origin (A), computing true WGS84 ellipsoidal Vincenty geodesic distance alongside spherical Haversine delta, forward great-circle Azimuth bearing, and chord tunnel lag.',
+            term: 'Decimal Degrees (DD) ↔ DMS & Height Reference Surface (MSL vs h)',
+            detail: 'Enter manual latitude/longitude in Decimal Degrees or Degrees/Minutes/Seconds (DMS) and choose Orthometric MSL approximation vs WGS84 Ellipsoidal Height h (disclosing omitted offline EGM2008 undulation N up to ±106 m).',
           },
           {
-            term: 'GPS Drift',
-            detail: 'Shows why GPS clocks tick +38.574 µs/day faster vs the rotating geoid (W0): +45.787 µs/d GR gain minus 7.214 µs/d SR loss. Slide Days (1–30) and toggle Einstein OFF/ON to inspect the true-scale local range-error inset (11.56 km/day).',
+            term: 'WGS84 Geodetic vs Geocentric Latitude & ECEF Cartesian (X, Y, Z)',
+            detail: 'Computes geodetic φ, geocentric ψ (showing up to 11.545′ plumb deflection near 45°), curvature radii ν(φ) and ρ(φ), exact 3D ECEF coordinates, and structured site cards linked to Observatory and Gravity.',
           },
+        ],
+      },
+      {
+        heading: '3. Earth Geometry, Geodesy Lab & WHY Drawers',
+        items: [
           {
-            term: 'Height, Spin, Somigliana g(φ) & Escape Speed Bridge',
-            detail: 'Compares elevation clock shift (using g0·Δh/c² within ±50 km and exact inverse-square potential difference above 50 km) alongside latitude-dependent WGS84 Somigliana normal gravity g(φ), Earth spin speed (m/s), and local escape vs circular orbit speed.',
+            term: 'Oblate WGS84 Ellipsoid vs Mean Sphere, WHY Drawers & Geodesy Challenges',
+            detail: 'Interactive 48× exaggerated meridian cross-section (L5 Illustrative) illustrating Geodetic Normal vs Geocentric Radius, Somigliana gravity g(φ,h) (9.780 to 9.832 m/s²), expandable WHY Drawers (including sea-level W0 Geoid Paradox), and 4 live Predict-First Geodesy Challenges.',
           },
+        ],
+      },
+      {
+        heading: '4. Distance & Orbits (3D Compare & Matrix)',
+        items: [
           {
-            term: 'Earth-to-Space Orbital Reference (ISS / GPS / GEO)',
-            detail: 'Selects an orbital shell from the Gazetteer to draw its inclined sinusoidal ground-track overlay on the map and compare zenith vs horizon limb slant light lag and net orbital clock rate.',
-          },
-          {
-            term: 'Multi-Place Comparison Matrix (2–4 Locations)',
-            detail: 'Compares Origin (A), Destination (B), and Slots C & D side by side (WGS84 geodesic distance, 1-way light lag, Δh, clock shift Δt, Somigliana g(φ), and spin Δv) with quick presets and JSON export.',
-          },
-          {
-            term: 'Export 1080×1920 Card',
-            detail: 'Every science workspace (Atlas, Velocity, Gravity, and Transit) includes an Export 1080×1920 Card button to generate clean dark-mode PNG cards for Shorts or study notes.',
+            term: 'WGS84 Surface Geodesic vs Spherical Haversine vs 3D ECEF Chord',
+            detail: 'Compares sub-millimeter ellipsoidal Vincenty distance (forward & reverse Azimuth bearings) against spherical Haversine (~0.3–0.5% delta), exact 3D Euclidean interior chord ||r_B − r_A||, chord midpoint depth, Earth-to-Space Orbital Reference (ISS / GPS / GEO horizon footprints & clocks), Multi-Place Comparison Matrix (4 sites) with JSON export, and Terrestrial-to-Cosmic Scale Bridge.',
           },
         ],
       },
@@ -193,12 +195,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: 'Tips & Caveats',
         items: [
           {
-            term: 'Slowed Pulse Playback',
-            detail: 'Real Earth-crossing light takes milliseconds, so the pulse animation is deliberately slowed down for visual clarity.',
-          },
-          {
-            term: 'Single-Range GPS Error',
-            detail: 'The 11.56 km/day figure is c × Δt for an uncompensated clock; real GPS accuracy also depends on atmosphere, ephemeris, and satellite geometry.',
+            term: 'Slowed Pulse Playback & No GPS Permission',
+            detail: 'Earth-crossing light takes milliseconds so pulses slow for visibility; manual coordinate entry, IndexedDB snapshots, and LocalStorage gazetteer work 100% offline with zero location permission.',
           },
         ],
       },
