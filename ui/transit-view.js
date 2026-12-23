@@ -11,6 +11,10 @@ import { createMinkowskiRenderer } from '../render/minkowski-canvas.js';
 import { createSolarRenderer } from '../render/solar-canvas.js';
 import { exportVerticalCardPng } from '../render/card-exporter.js';
 import { buildCosmosIntentFromTransit } from '../core/cosmos-handoff.js';
+import { TRANSIT_SUBTABS, normalizeTransitHandoff } from '../core/transit-handoff.js';
+import { nextVelocityIntentSeq } from '../core/velocity-handoff.js';
+import { nextObservatoryIntentSeq } from '../core/observatory-handoff.js';
+import { buildTransitVoyageCardSpec, buildTransitTwinCardSpec, buildTransitPingCardSpec } from './transit-export.js';
 import { escapeHtml } from './badges.js';
 
 export function mountTransitView(container, { engine, inspector, toast, runsStore, exportDialog }) {
@@ -18,6 +22,13 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     <ul class="guide-points">
       <li><strong>Choose a Transit tool:</strong> Voyages (constant-<em>g</em> star trips + PNG card export), Twin Lab (Minkowski spacetime), Shapiro/Ping (solar delay &amp; Moon echo), or Saved runs (offline storage).</li>
     </ul>
+    <div id="tv-handoff-banner" class="scenario-banner" style="display:none;margin-bottom:8px;">
+      <div>
+        <strong id="tv-banner-title"></strong>
+        <div id="tv-banner-body" style="font-size:11.5px;margin-top:2px;"></div>
+      </div>
+      <button type="button" class="btn btn-sm tv-banner-close" id="tv-banner-dismiss">Dismiss</button>
+    </div>
     <div class="subtab-row" role="tablist" aria-label="Transit Lab modules">
       <button type="button" class="subtab-btn active" data-tsub="voyages">Voyages</button>
       <button type="button" class="subtab-btn" data-tsub="twin">Twin Lab</button>
@@ -27,19 +38,24 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
 
     <div id="t-panel-voyages" class="list-stack"></div>
     <div id="t-panel-twin" class="list-stack" style="display:none;">
-      <div class="canvas-stage spacetime-stage">
+      <div class="canvas-stage spacetime-stage pan-y-stage">
         <canvas id="minkowski-canvas" aria-label="Twin paradox Minkowski spacetime diagram"></canvas>
       </div>
       <div id="t-twin-controls" class="list-stack"></div>
     </div>
     <div id="t-panel-ping" class="list-stack" style="display:none;">
-      <div class="canvas-stage spacetime-stage">
+      <div class="canvas-stage spacetime-stage pan-y-stage">
         <canvas id="solar-canvas" aria-label="Earth-Sun-Mars conjunction and Moon ping diagram"></canvas>
       </div>
       <div id="t-ping-controls" class="list-stack"></div>
     </div>
     <div id="t-panel-saved" class="list-stack" style="display:none;"></div>
   `;
+
+  const handoffBanner = container.querySelector('#tv-handoff-banner');
+  const bannerTitle = container.querySelector('#tv-banner-title');
+  const bannerBody = container.querySelector('#tv-banner-body');
+  let lastIntentSeq = 0;
 
   const voyagesEl = container.querySelector('#t-panel-voyages');
   const twinPanel = container.querySelector('#t-panel-twin');
@@ -158,6 +174,8 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
         <button type="button" class="btn btn-primary" id="tv-save-btn">Save Snapshot</button>
         <button type="button" class="btn btn-sr" id="tv-export-card">Export 1080×1920 Card</button>
         <button type="button" class="btn" id="tv-share-card">Share / Preview</button>
+        <button type="button" class="btn" id="tv-velocity-btn">Peak &beta; in Velocity &rarr;</button>
+        <button type="button" class="btn" id="tv-obs-btn" style="display:none;">Target in Observatory &rarr;</button>
         <button type="button" class="btn" id="tv-cosmos-btn">Cosmos Horizons &rarr;</button>
       </div>
     </div>
@@ -288,8 +306,20 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       kind: 'voyage',
       tier: v.primaryRes.tier,
       summary: `Earth=${engine.units.formatDuration(v.coordTime_s)}, Ship=${engine.units.formatDuration(v.properTime_s)}, Light=${engine.units.formatDuration(v.light.value)}`,
-      context: { ...engine.bus.getSnapshot(), destId: v.dest.id },
-      metrics: { accelG, mode: v.mode, peakGamma: v.peakGamma, coordTime_s: v.coordTime_s, properTime_s: v.properTime_s },
+      context: {
+        ...engine.bus.getSnapshot(),
+        destId: v.dest.id,
+        customBridgeDest: selectedDestId === 'obs-bridge' && customBridgeDest ? { ...customBridgeDest } : null,
+      },
+      metrics: {
+        accelG,
+        mode: selectedTripMode,
+        maxCruiseBeta,
+        driveId: selectedDriveId,
+        peakGamma: v.peakGamma,
+        coordTime_s: v.coordTime_s,
+        properTime_s: v.properTime_s,
+      },
     });
     toast('Saved run to offline store');
     if (activeSub === 'saved') renderSaved();
@@ -298,22 +328,9 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   async function buildAndExportCard({ preferPreview = false } = {}) {
     try {
       const v = getSelectedVoyageData();
+      const spec = buildTransitVoyageCardSpec({ voyage: v, accelG, engine });
       const info = await exportVerticalCardPng({
-        title: v.mode === 'cruise' ? `${v.cruiseBeta.toFixed(2)}c Cruise to ${v.dest.name}` : `${accelG.toFixed(1)}g Voyage to ${v.dest.name}`,
-        subtitle: v.mode === 'cruise'
-          ? 'Inertial constant-speed SR flight vs vacuum light travel time'
-          : 'Flip-and-burn constant proper acceleration vs vacuum light travel time',
-        tierLabel: engine.accuracy.ACCURACY_TIER_META[v.primaryRes.tier].label,
-        tierColor: engine.accuracy.ACCURACY_TIER_META[v.primaryRes.tier].colorHex,
-        rows: [
-          { label: 'Earth Calendar Time', value: engine.units.formatDuration(v.coordTime_s), color: '#E6EDF5' },
-          { label: 'Ship Cabin Time (Proper)', value: engine.units.formatDuration(v.properTime_s), color: '#2DD4BF' },
-          { label: v.mode === 'cruise' ? 'Contracted Distance' : 'Peak Speed (Midpoint)', value: v.mode === 'cruise' ? engine.units.formatDistance(v.contractedDistance_m, { auM: engine.constants.AU.value, lyM: engine.constants.ly.value }) : engine.units.formatBetaFromRapidity(v.peakRapidity), color: '#38BDF8' },
-          { label: 'Peak Energy / kg (K)', value: `${(v.eq.value.tonnesTNT / 1e6).toExponential(2)} Mt TNT`, color: '#F59E0B' },
-        ],
-        footerNote: `Light alone takes ${engine.units.formatDuration(v.light.value)}. Omits propellant mass structure, dust drag, and cosmic expansion.`,
-        sourceText: `RelativMap · ${v.dest.source} · ${v.primaryRes.model}`,
-        filename: `relativmap-${v.dest.id}.png`,
+        ...spec,
         exporter: exportDialog
           ? (opts) => exportDialog.exportFile({ ...opts, preferPreview })
           : null,
@@ -330,8 +347,58 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     }
   }
 
+  function resolveObsBridgeTarget(destId) {
+    if (destId === 'proxima-centauri') return { targetSub: 'stars', objectId: 'proxima-centauri', label: 'Proxima Centauri' };
+    if (destId === 'vega') return { targetSub: 'stars', objectId: 'vega', label: 'Vega' };
+    if (destId === 'sgr-a-star') return { targetSub: 'extremes', objectId: 'sgr-a-star-ext', label: 'Sagittarius A*' };
+    if (destId === 'andromeda') return { targetSub: 'galaxies', objectId: 'andromeda-m31', label: 'Andromeda M31' };
+    if (destId === 'sun') return { targetSub: 'stars', objectId: 'sun', label: 'Sun' };
+    return null;
+  }
+
+  const tvObsBtn = voyagesEl.querySelector('#tv-obs-btn');
   voyagesEl.querySelector('#tv-export-card').addEventListener('click', () => buildAndExportCard());
   voyagesEl.querySelector('#tv-share-card').addEventListener('click', () => buildAndExportCard({ preferPreview: true }));
+  voyagesEl.querySelector('#tv-velocity-btn').addEventListener('click', () => {
+    const v = getSelectedVoyageData();
+    const eta = Math.max(0.01, Math.min(15, v.peakRapidity || 0.1));
+    const beta = Math.tanh(eta);
+    engine.bus.publish({
+      rapidity: eta,
+      activeWorkspace: 'velocity',
+      velocityIntent: {
+        seq: nextVelocityIntentSeq(),
+        sourceWorkspace: 'transit',
+        targetSub: 'motion',
+        subMode: 'MEASUREMENT',
+        rapidity: eta,
+        contextLabel: `From Transit: ${v.dest.name} Peak β = ${beta.toFixed(4)}c`,
+        caveatNote: 'Inspecting peak instantaneous SR speed from a flat-SR voyage profile; ignores launch/braking acceleration phases.',
+        provenance: 'Transit Voyage Board',
+      },
+    });
+  });
+  tvObsBtn?.addEventListener('click', () => {
+    const v = getSelectedVoyageData();
+    const match = resolveObsBridgeTarget(v.dest.id);
+    if (!match) return;
+    const patch = {
+      activeWorkspace: 'observatory',
+      observatoryIntent: {
+        seq: nextObservatoryIntentSeq(),
+        sourceWorkspace: 'transit',
+        targetSub: match.targetSub,
+        objectId: match.objectId,
+        contextLabel: `From Transit: Inspect ${match.label}`,
+        caveatNote: 'Observatory displays catalog/astrophysical parameters; Transit voyages assume flat SR without gravity wells or expansion.',
+        provenance: 'Transit Voyage Board',
+      },
+    };
+    if (match.targetSub === 'stars') patch.obsStarId = match.objectId;
+    if (match.targetSub === 'galaxies') patch.obsGalaxyId = match.objectId;
+    if (match.targetSub === 'extremes') patch.obsExtremeId = match.objectId;
+    engine.bus.publish(patch);
+  });
   voyagesEl.querySelector('#tv-cosmos-btn').addEventListener('click', () => {
     const v = getSelectedVoyageData();
     const cosmosIntent = buildCosmosIntentFromTransit({ destLabel: v?.dest?.name || 'Interstellar Target' });
@@ -348,6 +415,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     tvPhasesCard.style.display = v.mode === 'three-phase' ? 'block' : 'none';
 
     voyagesEl.querySelector('#tv-accel-lbl').textContent = v.mode === 'cruise' ? 'Coast (0 g)' : `${accelG.toFixed(2)} g`;
+    if (tvObsBtn) tvObsBtn.style.display = resolveObsBridgeTarget(dest.id) ? 'inline-flex' : 'none';
     const badgeSlot = voyagesEl.querySelector('#tv-badge');
     badgeSlot.innerHTML = '';
     const modeLabel = v.mode === 'cruise' ? `${v.cruiseBeta.toFixed(2)}c Cruise` : v.mode === 'three-phase' ? `3-Phase (≤${maxCruiseBeta.toFixed(2)}c)` : 'Brachistochrone';
@@ -539,23 +607,16 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   twinControls.querySelector('#tw-export-card').addEventListener('click', async () => {
     try {
       const res = engine.journeys.twinParadoxRoundTrip(twinDistLy * engine.constants.ly.value, twinBeta).value;
-      const earthYr = engine.units.sToYears(res.earthTime_s);
-      const shipYr = engine.units.sToYears(res.travelerTime_s);
-      const jumpYr = 2 * twinBeta * twinDistLy;
+      const spec = buildTransitTwinCardSpec({
+        twinDistLy,
+        beta: twinBeta,
+        earthYr: engine.units.sToYears(res.earthTime_s),
+        shipYr: engine.units.sToYears(res.travelerTime_s),
+        jumpYr: 2 * twinBeta * twinDistLy,
+        gamma: res.gamma,
+      });
       const info = await exportVerticalCardPng({
-        title: `Twin Paradox: ${twinDistLy.toFixed(1)} ly @ ${twinBeta.toFixed(3)}c`,
-        subtitle: 'Instant turnaround switches inertial frames and ages Earth vs Ship asymmetrically',
-        tierLabel: 'EXACT',
-        tierColor: '#2DD4BF',
-        rows: [
-          { label: 'Earth Calendar Time', value: `${earthYr.toFixed(3)} yr`, color: '#E6EDF5' },
-          { label: 'Ship Cabin Time (Proper)', value: `${shipYr.toFixed(3)} yr`, color: '#2DD4BF' },
-          { label: 'Final Age Gap', value: `${(earthYr - shipYr).toFixed(3)} yr`, color: '#38BDF8' },
-          { label: 'Now-Slice Jump (2*beta*D)', value: `+${jumpYr.toFixed(2)} yr`, color: '#F59E0B' },
-        ],
-        footerNote: `Lorentz gamma = ${res.gamma.toFixed(4)}. Proper time equals worldline geometric length.`,
-        sourceText: 'RelativMap · Flat Minkowski SR',
-        filename: 'relativmap-twin-paradox.png',
+        ...spec,
         exporter: exportDialog ? (opts) => exportDialog.exportFile(opts) : null,
       });
       if (info.method === 'download') toast(`Exported ${info.width}×${info.height} PNG`);
@@ -657,60 +718,8 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   });
   pingControls.querySelector('#tp-export-card').addEventListener('click', async () => {
     try {
-      let spec;
-      if (pingMode === 'moon') {
-        const lt = engine.journeys.lightTravelTime(384400000).value;
-        spec = {
-          title: 'Moon Radio Lag: Wait 2.56 Seconds',
-          subtitle: 'Exact finite light-speed round-trip delay at 384,400 km',
-          tierLabel: 'EXACT',
-          tierColor: '#2DD4BF',
-          rows: [
-            { label: 'Mean Earth–Moon Distance', value: '384,400 km', color: '#E6EDF5' },
-            { label: 'One-Way Light Travel', value: `${lt.toFixed(3)} s`, color: '#2DD4BF' },
-            { label: 'Round-Trip Radio Echo', value: `${(lt * 2).toFixed(3)} s`, color: '#38BDF8' },
-            { label: 'Signal Speed', value: '299,792.458 km/s', color: '#F59E0B' },
-          ],
-          footerNote: 'Every Apollo voice exchange carried this built-in 2.56-second pause.',
-          sourceText: 'RelativMap · NASA Earth Fact Sheet / SI 2019',
-          filename: 'relativmap-moon-ping.png',
-        };
-      } else if (pingMode === 'ladder') {
-        const target = RADIO_TARGETS.find((t) => t.id === ladderTargetId) ?? RADIO_TARGETS[0];
-        const lt = engine.journeys.lightTravelTime(target.distance_m).value;
-        spec = {
-          title: `Radio Lag: ${target.name}`,
-          subtitle: 'Finite speed of light communication delay across deep space',
-          tierLabel: 'EXACT',
-          tierColor: '#2DD4BF',
-          rows: [
-            { label: 'Signal Distance', value: engine.units.formatDistance(target.distance_m, { auM: AU_M, lyM: engine.constants.ly.value }), color: '#E6EDF5' },
-            { label: 'One-Way Command Lag', value: engine.units.formatDuration(lt), color: '#2DD4BF' },
-            { label: 'Round-Trip Reply Wait', value: engine.units.formatDuration(lt * 2), color: '#38BDF8' },
-            { label: 'Speed of Light c', value: '299,792,458 m/s', color: '#F59E0B' },
-          ],
-          footerNote: 'Even at c, live Mission Control joysticks become impossible beyond Earth orbit.',
-          sourceText: `RelativMap · ${target.source}`,
-          filename: `relativmap-lag-${target.id}.png`,
-        };
-      } else {
-        const mars = engine.gr.marsConjunctionState({ phaseDeg: marsPhaseDeg }).value;
-        spec = {
-          title: `Mars Conjunction (${marsPhaseDeg.toFixed(1)} deg)`,
-          subtitle: 'Shapiro gravitational time delay bends radio clocks near the Sun',
-          tierLabel: 'WEAK-FIELD',
-          tierColor: '#F59E0B',
-          rows: [
-            { label: 'Earth–Mars Distance', value: `${mars.dist_AU.toFixed(3)} AU`, color: '#E6EDF5' },
-            { label: '1-Way Light Time', value: `${(mars.lightOneWay_s / 60).toFixed(2)} min`, color: '#2DD4BF' },
-            { label: 'Impact Parameter b', value: `${mars.bOverRsun.toFixed(2)} R_sun`, color: '#38BDF8' },
-            { label: 'Shapiro GR Round-Trip', value: mars.shapiroRoundTrip_s !== null ? `+${(mars.shapiroRoundTrip_s * 1e6).toFixed(1)} us` : mars.passesSolarSide ? 'SOLAR BLACKOUT' : 'Same side (N/A)', color: '#F59E0B' },
-          ],
-          footerNote: 'Grazing signals near the solar limb pick up ~200+ us of extra spacetime delay.',
-          sourceText: 'RelativMap · Shapiro (1964) / Viking & Cassini Tests',
-          filename: 'relativmap-shapiro-mars.png',
-        };
-      }
+      const target = RADIO_TARGETS.find((t) => t.id === ladderTargetId) ?? RADIO_TARGETS[0];
+      const spec = buildTransitPingCardSpec({ pingMode, marsPhaseDeg, target, engine });
       const info = await exportVerticalCardPng({
         ...spec,
         exporter: exportDialog ? (opts) => exportDialog.exportFile(opts) : null,
@@ -839,13 +848,39 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
           </div>
         `;
         card.querySelector('[data-load]').addEventListener('click', () => {
-          if (r.context?.destId && engine.cosmicBodies.destinations.some((d) => d.id === r.context.destId)) {
+          if (r.context?.destId === 'obs-bridge' && r.context?.customBridgeDest?.distance_m > 0) {
+            customBridgeDest = { ...r.context.customBridgeDest };
+            let opt = tvDestSel.querySelector('option[value="obs-bridge"]');
+            if (!opt) {
+              opt = document.createElement('option');
+              opt.value = 'obs-bridge';
+              tvDestSel.appendChild(opt);
+            }
+            opt.textContent = `★ ${customBridgeDest.name}`;
+            selectedDestId = 'obs-bridge';
+            tvDestSel.value = 'obs-bridge';
+          } else if (r.context?.destId && engine.cosmicBodies.destinations.some((d) => d.id === r.context.destId)) {
             selectedDestId = r.context.destId;
             tvDestSel.value = selectedDestId;
           }
           if (typeof r.metrics?.accelG === 'number') {
             accelG = r.metrics.accelG;
             tvAccelInput.value = String(Math.round(accelG * 10));
+          }
+          if (typeof r.metrics?.mode === 'string') {
+            const validModes = ['brach', 'three-phase', 'cruise-50', 'cruise-80', 'cruise-95'];
+            if (validModes.includes(r.metrics.mode)) {
+              selectedTripMode = r.metrics.mode;
+              tvTripSel.value = selectedTripMode;
+            }
+          }
+          if (typeof r.metrics?.maxCruiseBeta === 'number' && Number.isFinite(r.metrics.maxCruiseBeta)) {
+            maxCruiseBeta = Math.max(0.05, Math.min(0.995, r.metrics.maxCruiseBeta));
+            tvVmaxInput.value = String(Math.round(maxCruiseBeta * 1000));
+          }
+          if (typeof r.metrics?.driveId === 'string' && DRIVES.some((d) => d.id === r.metrics.driveId)) {
+            selectedDriveId = r.metrics.driveId;
+            tvDriveSel.value = selectedDriveId;
           }
           switchSub('voyages');
           toast(`Loaded "${r.title}"`);
@@ -903,6 +938,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   }
 
   function switchSub(name) {
+    if (!TRANSIT_SUBTABS.includes(name)) return;
     activeSub = name;
     if (name !== 'twin') stopTwinAnim();
     if (name !== 'ping') solarRenderer.stopPing();
@@ -917,42 +953,108 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     else renderSaved();
   }
 
+  function showHandoffBanner(norm) {
+    if (!handoffBanner || !norm) return;
+    bannerTitle.textContent = norm.contextLabel || `From ${norm.sourceWorkspace}`;
+    bannerBody.textContent = norm.caveatNote || '';
+    handoffBanner.style.display = 'flex';
+  }
+
+  function setCustomBridgeDest(label, distance_m, sourceNote) {
+    const isCosmicScale = distance_m >= 1e15;
+    customBridgeDest = {
+      id: 'obs-bridge',
+      name: label,
+      distance_m,
+      source: sourceNote || (isCosmicScale ? 'Observatory catalog' : 'TIMEFLOW Ephemeris'),
+      category: isCosmicScale ? 'observatory' : 'timeflow',
+      note: isCosmicScale
+        ? 'Direct interstellar transfer distance bridged from RelativMap Observatory catalog.'
+        : 'Direct Solar System or cislunar light path bridged from RelativMap TIMEFLOW.',
+    };
+    let opt = tvDestSel.querySelector('option[value="obs-bridge"]');
+    if (!opt) {
+      opt = document.createElement('option');
+      opt.value = 'obs-bridge';
+      tvDestSel.appendChild(opt);
+    }
+    opt.textContent = `★ ${label}`;
+    selectedDestId = 'obs-bridge';
+    tvDestSel.value = 'obs-bridge';
+  }
+
+  function applyTransitIntent(rawIntent) {
+    let norm;
+    try {
+      norm = normalizeTransitHandoff(rawIntent);
+    } catch {
+      return;
+    }
+    if (!norm || norm.seq === lastIntentSeq) return;
+    lastIntentSeq = norm.seq;
+    showHandoffBanner(norm);
+    if (norm.targetSub === 'ping' && Number.isFinite(norm.marsPhaseDeg)) {
+      pingMode = 'mars';
+      marsPhaseDeg = norm.marsPhaseDeg;
+      tpPhase.value = String(Math.round(marsPhaseDeg * 10));
+      switchSub('ping');
+      return;
+    }
+    if (norm.targetSub === 'twin' && Number.isFinite(norm.rapidity)) {
+      const incomingBeta = Math.tanh(Math.min(15, Math.abs(norm.rapidity)));
+      twinBeta = Math.max(0.1, Math.min(0.99, incomingBeta));
+      twBeta.value = String(Math.round(twinBeta * 1000));
+      switchSub('twin');
+      return;
+    }
+    if (norm.destLabel && Number.isFinite(norm.distance_m) && norm.distance_m > 0) {
+      setCustomBridgeDest(norm.destLabel, norm.distance_m, norm.provenance);
+    }
+    if (norm.pingMode) pingMode = norm.pingMode;
+    switchSub(norm.targetSub);
+  }
+
+  container.querySelector('#tv-banner-dismiss')?.addEventListener('click', () => {
+    if (handoffBanner) handoffBanner.style.display = 'none';
+  });
+
   container.querySelectorAll('[data-tsub]').forEach((btn) => {
     btn.addEventListener('click', () => switchSub(btn.dataset.tsub));
   });
 
-  engine.bus.subscribe((snap, patch) => {
-    const bridgedPath =
-      'destLabel' in patch &&
-      'distance_m' in patch &&
-      (patch.activeWorkspace === 'transit' || snap.distance_m >= 1e12);
-    if ((bridgedPath || (('destLabel' in patch || 'distance_m' in patch) && snap.distance_m >= 1e12)) && snap.destLabel && Number.isFinite(snap.distance_m) && snap.distance_m > 0) {
-      const isCosmicScale = snap.distance_m >= 1e15;
-      customBridgeDest = {
-        id: 'obs-bridge',
-        name: snap.destLabel,
-        distance_m: snap.distance_m,
-        category: isCosmicScale ? 'observatory' : 'timeflow',
-        note: isCosmicScale
-          ? 'Direct interstellar transfer distance bridged from RelativMap Observatory catalog.'
-          : 'Direct Solar System or cislunar light path bridged from RelativMap TIMEFLOW.',
-      };
-      let opt = tvDestSel.querySelector('option[value="obs-bridge"]');
-      if (!opt) {
-        opt = document.createElement('option');
-        opt.value = 'obs-bridge';
-        tvDestSel.appendChild(opt);
-      }
-      opt.textContent = `★ ${snap.destLabel}`;
-      selectedDestId = 'obs-bridge';
-      tvDestSel.value = 'obs-bridge';
-      switchSub('voyages');
+  const onVisibilityChange = () => {
+    if (typeof document !== 'undefined' && document.hidden) {
+      stopTwinAnim();
+      solarRenderer.stopPing();
     }
+  };
+  const onPageHide = () => {
+    stopTwinAnim();
+    solarRenderer.stopPing();
+  };
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibilityChange);
+  if (typeof window !== 'undefined') window.addEventListener('pagehide', onPageHide);
+
+  const unsubBus = engine.bus.subscribe((snap, patch) => {
+    if ('transitIntent' in patch && snap.transitIntent) {
+      applyTransitIntent(snap.transitIntent);
+      return;
+    }
+    // Check Mars Shapiro BEFORE destLabel to eliminate double switchSub & spurious obs-bridge pollution!
     if ('tfMarsPhaseDeg' in patch && Number.isFinite(snap.tfMarsPhaseDeg)) {
       pingMode = 'mars';
       marsPhaseDeg = snap.tfMarsPhaseDeg;
       tpPhase.value = String(Math.round(marsPhaseDeg * 10));
       switchSub('ping');
+      return;
+    }
+    const bridgedPath =
+      'destLabel' in patch &&
+      'distance_m' in patch &&
+      (patch.activeWorkspace === 'transit' || snap.distance_m >= 1e12);
+    if ((bridgedPath || (('destLabel' in patch || 'distance_m' in patch) && snap.distance_m >= 1e12)) && snap.destLabel && Number.isFinite(snap.distance_m) && snap.distance_m > 0) {
+      setCustomBridgeDest(snap.destLabel, snap.distance_m, null);
+      switchSub('voyages');
     }
     if (patch.activeWorkspace === 'transit' && 'rapidity' in patch && Number.isFinite(snap.rapidity) && snap.rapidity > 0) {
       const incomingBeta = Math.tanh(Math.min(15, Math.abs(snap.rapidity)));
@@ -962,7 +1064,9 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     }
   });
 
-  renderVoyages();
+  const bootSnap = engine.bus.getSnapshot();
+  if (bootSnap.transitIntent) applyTransitIntent(bootSnap.transitIntent);
+  else renderVoyages();
 
   return {
     onShow() {
@@ -971,6 +1075,15 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     onHide() {
       stopTwinAnim();
       solarRenderer.stopPing();
+    },
+    destroy() {
+      stopTwinAnim();
+      solarRenderer.stopPing();
+      unsubBus();
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (typeof window !== 'undefined') window.removeEventListener('pagehide', onPageHide);
+      minkowskiRenderer.destroy();
+      solarRenderer.destroy();
     },
     onGazetteerChange() {},
   };

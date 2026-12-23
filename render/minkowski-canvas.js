@@ -11,13 +11,13 @@ export function createMinkowskiRenderer(canvas) {
   let state = {
     oneWayLy: 4,
     beta: 0.8,
-    progress: 0.5, // 0..1 across full round trip (proper time fraction)
+    progress: 0.5, // 0..1 across full round trip (coordinate time fraction)
   };
 
   function resize() {
     const rect = canvas.parentElement?.getBoundingClientRect();
     if (!rect || rect.width < 10 || rect.height < 10) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 2);
     width = rect.width;
     height = rect.height;
     canvas.width = Math.round(width * dpr);

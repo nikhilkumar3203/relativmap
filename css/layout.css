@@ -2418,6 +2418,13 @@ dialog.manual-dialog::backdrop {
   line-height: 1.38;
 }
 
+.tv-banner-close {
+  margin-left: 8px;
+  padding: 2px 8px;
+  font-size: 10.5px;
+  min-height: 24px;
+}
+
 
 
 

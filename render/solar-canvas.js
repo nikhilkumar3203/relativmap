@@ -21,14 +21,14 @@ export function createSolarRenderer(canvas) {
     roundTripLabel: '45.7 hr RT',
   };
 
-  const prefersReducedMotion =
-    typeof window !== 'undefined' &&
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  function isReducedMotion() {
+    return Boolean(typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  }
 
   function resize() {
     const rect = canvas.parentElement?.getBoundingClientRect();
     if (!rect || rect.width < 10 || rect.height < 10) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 2);
     width = rect.width;
     height = rect.height;
     canvas.width = Math.round(width * dpr);
@@ -38,15 +38,15 @@ export function createSolarRenderer(canvas) {
   }
 
   function stopPing() {
-    if (rafId !== null) {
+    if (rafId !== null && typeof cancelAnimationFrame === 'function') {
       cancelAnimationFrame(rafId);
-      rafId = null;
     }
+    rafId = null;
   }
 
   function triggerPing(durationMs = 1800, onDone = null) {
     stopPing();
-    if (prefersReducedMotion) {
+    if (isReducedMotion() || typeof requestAnimationFrame !== 'function') {
       state.pingFrac = 0.5;
       draw();
       if (onDone) onDone();
