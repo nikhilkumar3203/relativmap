@@ -2394,6 +2394,30 @@ dialog.manual-dialog::backdrop {
   }
 }
 
+.cos-omega-stage {
+  height: 128px;
+  min-height: 112px;
+  margin-top: 8px;
+}
+
+.cos-rip-note {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(244, 63, 94, 0.45);
+  background: rgba(244, 63, 94, 0.08);
+  font-size: 11px;
+  color: #fecdd3;
+  line-height: 1.4;
+}
+
+.cos-web-note {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.38;
+}
+
 
 
 

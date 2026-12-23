@@ -12,7 +12,7 @@ export function createCosmosRenderer(canvas, cosmology) {
   let rafId = null;
 
   let state = {
-    mode: 'grid', // 'grid' | 'distances' | 'horizons' | 'timeline' | 'compare'
+    mode: 'grid', // 'grid' | 'distances' | 'horizons' | 'timeline' | 'wedge' | 'filament' | 'compare'
     presetId: 'planck-2018',
     params: null,
     zTarget: 1.0,
@@ -31,7 +31,11 @@ export function createCosmosRenderer(canvas, cosmology) {
     hasFiniteParticleHorizon: true,
     hasFiniteEventHorizon: true,
     milestone: null,
+    wedgeGalaxies: [],
     comparison: null,
+    cmpMetric: 'dc', // 'dc' | 'da' | 'dl' | 'hz' | 'at'
+    cmpHistA: [],
+    cmpHistB: [],
   };
   let lastPlot = null;
 
@@ -687,9 +691,151 @@ export function createCosmosRenderer(canvas, cosmology) {
     ctx.fillText('Cosmic Time t (Gyr)  ·  Deceleration -> Dark-Energy Acceleration', padL + pw / 2, height - 10);
   }
 
+  function drawGalaxyWedge() {
+    const gals = Array.isArray(state.wedgeGalaxies) ? state.wedgeGalaxies : [];
+    const cx = width * 0.5;
+    const cy = height * 0.56;
+    const maxR = Math.max(60, Math.min(width * 0.44, height * 0.40));
+
+    ctx.font = '600 10px ui-monospace, monospace';
+    ctx.fillStyle = '#9FB0C4';
+    ctx.textAlign = 'left';
+    ctx.fillText(`REAL CATALOG REDSHIFT WEDGE (${gals.length} CURATED GALAXIES)`, 12, 16);
+
+    ctx.font = '700 8.5px ui-monospace, monospace';
+    ctx.fillStyle = '#2DD4BF';
+    ctx.textAlign = 'right';
+    ctx.fillText('NO SDSS/DESI BULK DATA · REAL ONLY', width - 12, 16);
+
+    // Log-distance rings: 1 Mly, 100 Mly, 1 Gly, 10 Gly, 40 Gly
+    const ringVals = [0.001, 0.1, 1, 10, 40];
+    const logMax = Math.log10(1 + 45);
+    const mapR = (gly) => Math.max(4, (Math.log10(1 + Math.max(0, gly)) / logMax) * maxR);
+
+    for (const rv of ringVals) {
+      const rr = mapR(rv);
+      ctx.strokeStyle = 'rgba(122, 140, 163, 0.2)';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rr, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#64748B';
+      ctx.font = '600 7.5px ui-monospace, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(rv < 1 ? `${Math.round(rv * 1000)} Mly` : `${rv} Gly`, cx + rr + 3, cy - 2);
+    }
+
+    // RA radial spokes (0h, 6h, 12h, 18h)
+    ctx.font = '600 8px ui-monospace, monospace';
+    ctx.fillStyle = '#64748B';
+    for (const [deg, lbl] of [[0, '0h'], [90, '6h'], [180, '12h'], [270, '18h']]) {
+      const th = (deg * Math.PI) / 180 - Math.PI / 2;
+      ctx.strokeStyle = 'rgba(122, 140, 163, 0.14)';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(th) * maxR, cy + Math.sin(th) * maxR);
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillText(lbl, cx + Math.cos(th) * (maxR + 12), cy + Math.sin(th) * (maxR + 12) + 3);
+    }
+
+    // Plot ONLY actual catalog galaxies
+    gals.forEach((g) => {
+      const distGly = Number.isFinite(g.distGly) ? Math.max(0, g.distGly) : 0;
+      const rr = mapR(distGly);
+      const th = ((Number(g.ra_deg) || 0) * Math.PI) / 180 - Math.PI / 2;
+      const px = cx + Math.cos(th) * rr;
+      const py = cy + Math.sin(th) * rr;
+      const isBlueshift = g.redshift < 0;
+      const color = g.redshift >= 1 ? '#F43F5E' : isBlueshift ? '#38BDF8' : g.id === 'milky-way' ? '#2DD4BF' : '#F59E0B';
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(px, py, g.id === 'milky-way' ? 4.2 : 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#070B14';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      if (['milky-way', 'andromeda-m31', 'm87-galaxy', 'ic-1101', 'quasar-3c273', 'gn-z11', 'jades-gs-z14-0'].includes(g.id)) {
+        ctx.font = '600 7.6px ui-monospace, monospace';
+        ctx.fillStyle = '#CBD5E1';
+        ctx.textAlign = px >= cx ? 'left' : 'right';
+        ctx.fillText(g.shortName || g.name.split(' (')[0], px >= cx ? px + 5 : px - 5, py + 3);
+      }
+    });
+
+    ctx.fillStyle = '#7A8CA3';
+    ctx.textAlign = 'center';
+    ctx.font = '600 8px ui-monospace, monospace';
+    ctx.fillText('Polar RA vs log(1+D_C) · Source: data/observatory-catalog.json · Blue=local z<0 peculiar motion', cx, height - 8);
+  }
+
+  function drawFilamentSchematic() {
+    const aRaw = Number(state.milestone?.a ?? 1.0);
+    const aVis = Math.max(0.35, Math.min(1.35, Math.pow(Math.max(0.05, aRaw), 0.32)));
+    const cx = width * 0.5;
+    const cy = height * 0.52;
+    const span = Math.min(width, height) * 0.36;
+
+    // Deterministic seeded procedural nodes (NEVER presented as survey data!)
+    const nodes = [];
+    let seed = 1337;
+    const nextRand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    for (let i = 0; i < 22; i += 1) {
+      const ang = nextRand() * Math.PI * 2;
+      const rad = (0.18 + 0.82 * Math.sqrt(nextRand())) * span;
+      nodes.push({
+        x: cx + Math.cos(ang) * rad * aVis,
+        y: cy + Math.sin(ang) * rad * aVis,
+        mass: 2 + nextRand() * 3.5,
+      });
+    }
+
+    ctx.font = '600 10px ui-monospace, monospace';
+    ctx.fillStyle = '#F59E0B';
+    ctx.textAlign = 'left';
+    ctx.fillText('L5 EDUCATIONAL_VISUAL — Procedural schematic (NOT SDSS/DESI)', 12, 16);
+
+    // Subtle filament edges between nearby nodes
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.24)';
+    ctx.lineWidth = 1.2;
+    const maxEdge = span * 0.62 * aVis;
+    for (let i = 0; i < nodes.length; i += 1) {
+      for (let j = i + 1; j < nodes.length; j += 1) {
+        const d = Math.hypot(nodes[i].x - nodes[j].x, nodes[i].y - nodes[j].y);
+        if (d < maxEdge) {
+          ctx.beginPath();
+          ctx.moveTo(nodes[i].x, nodes[i].y);
+          ctx.lineTo(nodes[j].x, nodes[j].y);
+          ctx.stroke();
+        }
+      }
+    }
+    for (const n of nodes) {
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.72)';
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, n.mass, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Unremovable bottom watermark badge
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.92)';
+    ctx.textAlign = 'center';
+    ctx.font = '700 8.5px ui-monospace, monospace';
+    ctx.fillText(
+      `WATERMARK: L5 EDUCATIONAL_VISUAL · Seeded filament illustration · a=${aRaw < 0.001 ? aRaw.toExponential(1) : aRaw.toFixed(3)} · NOT real survey data`,
+      cx,
+      height - 8,
+    );
+  }
+
   function drawComparisonCurves() {
     const cmp = state.comparison;
-    const padL = 46;
+    const metric = state.cmpMetric || 'dc';
+    const padL = 48;
     const padR = 16;
     const padT = 28;
     const padB = 34;
@@ -697,10 +843,19 @@ export function createCosmosRenderer(canvas, cosmology) {
     const ph = Math.max(80, height - padT - padB);
     const zMax = Math.max(1, cmp?.zMaxCurve || 6);
 
+    const metaMap = {
+      dc: { title: `COMOVING D_C(z) IN Gly (0..${zMax})`, key: 'dc_Gly', unit: 'Gly', yFmt: (v) => v.toFixed(0), xLabel: `Redshift z (0 -> ${zMax})` },
+      da: { title: `ANGULAR-DIAMETER D_A(z) IN Gly (0..${zMax})`, key: 'da_Gly', unit: 'Gly', yFmt: (v) => v.toFixed(1), xLabel: `Redshift z (0 -> ${zMax})` },
+      dl: { title: `LUMINOSITY D_L(z) IN Gly (0..${zMax})`, key: 'dl_Gly', unit: 'Gly', yFmt: (v) => v.toFixed(0), xLabel: `Redshift z (0 -> ${zMax})` },
+      hz: { title: `HUBBLE RATE H(z) IN km/s/Mpc (0..${zMax})`, key: 'H_km_s_Mpc', unit: 'km/s/Mpc', yFmt: (v) => v.toFixed(0), xLabel: `Redshift z (0 -> ${zMax})` },
+      at: { title: 'SCALE FACTOR EVOLUTION a(t) (Gyr)', key: 'a', unit: 'a', yFmt: (v) => v.toFixed(2), xLabel: 'Cosmic Time t (Gyr)' },
+    };
+    const meta = metaMap[metric] ?? metaMap.dc;
+
     ctx.font = '600 10px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
     ctx.textAlign = 'left';
-    ctx.fillText(`MODEL COMPARISON: COMOVING D_C(z) IN Gly (0..${zMax})`, 12, 16);
+    ctx.fillText(`MODEL COMPARISON: ${meta.title}`, 12, 16);
 
     ctx.strokeStyle = '#475569';
     ctx.lineWidth = 1.2;
@@ -710,80 +865,137 @@ export function createCosmosRenderer(canvas, cosmology) {
     ctx.lineTo(padL + pw, padT + ph);
     ctx.stroke();
 
-    const aCurve = cmp?.modelA?.valid ? cmp.modelA.curve : [];
-    const bCurve = cmp?.modelB?.valid ? cmp.modelB.curve : [];
-    if (!aCurve.length && !bCurve.length) {
-      ctx.fillStyle = '#F43F5E';
-      ctx.textAlign = 'center';
-      ctx.font = '600 11px ui-monospace, monospace';
-      ctx.fillText('Invalid FLRW parameter domain (H^2 <= 0 turnaround)', padL + pw / 2, padT + ph / 2);
-      return;
-    }
+    if (metric === 'at') {
+      const hA = (state.cmpHistA ?? []).filter((pt) => Number.isFinite(pt.age_Gyr) && Number.isFinite(pt.a));
+      const hB = (state.cmpHistB ?? []).filter((pt) => Number.isFinite(pt.age_Gyr) && Number.isFinite(pt.a));
+      if (!hA.length && !hB.length) {
+        ctx.fillStyle = '#F43F5E';
+        ctx.textAlign = 'center';
+        ctx.font = '600 11px ui-monospace, monospace';
+        ctx.fillText('No finite Big Bang age trajectory for selected models', padL + pw / 2, padT + ph / 2);
+        return;
+      }
+      const maxT = Math.max(15, ...hA.map((p) => p.age_Gyr), ...hB.map((p) => p.age_Gyr));
+      const maxA = Math.max(1.5, ...hA.map((p) => p.a), ...hB.map((p) => p.a));
+      const mapX = (t) => padL + (t / (maxT * 1.04)) * pw;
+      const mapY = (a) => padT + (1 - a / (maxA * 1.08)) * ph;
 
-    const maxY = Math.max(
-      1,
-      ...aCurve.map((pt) => pt.dc_Gly || 0),
-      ...bCurve.map((pt) => pt.dc_Gly || 0),
-    );
-    const mapX = (z) => padL + (z / zMax) * pw;
-    const mapY = (gly) => padT + (1 - gly / (maxY * 1.08)) * ph;
+      for (let i = 1; i <= 4; i += 1) {
+        const yVal = (maxA * i) / 4;
+        const py = mapY(yVal);
+        ctx.strokeStyle = 'rgba(122, 140, 163, 0.16)';
+        ctx.lineWidth = 0.7;
+        ctx.beginPath();
+        ctx.moveTo(padL, py);
+        ctx.lineTo(padL + pw, py);
+        ctx.stroke();
+        ctx.fillStyle = '#64748B';
+        ctx.textAlign = 'right';
+        ctx.font = '600 8.5px ui-monospace, monospace';
+        ctx.fillText(meta.yFmt(yVal), padL - 5, py + 3);
+      }
+      const strokeHist = (pts, color, dashed) => {
+        if (!pts.length) return;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.2;
+        if (dashed) ctx.setLineDash([5, 3]);
+        ctx.beginPath();
+        pts.forEach((pt, idx) => {
+          const px = mapX(pt.age_Gyr);
+          const py = mapY(pt.a);
+          if (idx === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+        ctx.setLineDash([]);
+      };
+      strokeHist(hB, '#F59E0B', true);
+      strokeHist(hA, '#2DD4BF', false);
+    } else {
+      const aCurve = cmp?.modelA?.valid ? cmp.modelA.curve : [];
+      const bCurve = cmp?.modelB?.valid ? cmp.modelB.curve : [];
+      if (!aCurve.length && !bCurve.length) {
+        ctx.fillStyle = '#F43F5E';
+        ctx.textAlign = 'center';
+        ctx.font = '600 11px ui-monospace, monospace';
+        ctx.fillText('Invalid FLRW parameter domain (H^2 <= 0 turnaround)', padL + pw / 2, padT + ph / 2);
+        return;
+      }
 
-    for (let i = 1; i <= 4; i += 1) {
-      const yVal = (maxY * i) / 4;
-      const py = mapY(yVal);
-      ctx.strokeStyle = 'rgba(122, 140, 163, 0.16)';
-      ctx.lineWidth = 0.7;
+      const maxY = Math.max(
+        1,
+        ...aCurve.map((pt) => pt[meta.key] || 0),
+        ...bCurve.map((pt) => pt[meta.key] || 0),
+      );
+      const mapX = (z) => padL + (z / zMax) * pw;
+      const mapY = (val) => padT + (1 - val / (maxY * 1.08)) * ph;
+
+      for (let i = 1; i <= 4; i += 1) {
+        const yVal = (maxY * i) / 4;
+        const py = mapY(yVal);
+        ctx.strokeStyle = 'rgba(122, 140, 163, 0.16)';
+        ctx.lineWidth = 0.7;
+        ctx.beginPath();
+        ctx.moveTo(padL, py);
+        ctx.lineTo(padL + pw, py);
+        ctx.stroke();
+        ctx.fillStyle = '#64748B';
+        ctx.textAlign = 'right';
+        ctx.font = '600 8.5px ui-monospace, monospace';
+        ctx.fillText(meta.yFmt(yVal), padL - 5, py + 3);
+      }
+
+      const strokeCurve = (pts, color, dashed = false) => {
+        if (!pts.length) return;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.2;
+        if (dashed) ctx.setLineDash([5, 3]);
+        ctx.beginPath();
+        pts.forEach((pt, idx) => {
+          const px = mapX(pt.z);
+          const py = mapY(pt[meta.key] || 0);
+          if (idx === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+        ctx.setLineDash([]);
+      };
+
+      strokeCurve(bCurve, '#F59E0B', true);
+      strokeCurve(aCurve, '#2DD4BF', false);
+
+      const zCur = Math.max(0, Math.min(zMax, state.zTarget));
+      const curX = mapX(zCur);
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
       ctx.beginPath();
-      ctx.moveTo(padL, py);
-      ctx.lineTo(padL + pw, py);
-      ctx.stroke();
-      ctx.fillStyle = '#64748B';
-      ctx.textAlign = 'right';
-      ctx.font = '600 8.5px ui-monospace, monospace';
-      ctx.fillText(`${yVal.toFixed(0)}`, padL - 5, py + 3);
-    }
-
-    const strokeCurve = (pts, color, dashed = false) => {
-      if (!pts.length) return;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 2.2;
-      if (dashed) ctx.setLineDash([5, 3]);
-      ctx.beginPath();
-      pts.forEach((pt, idx) => {
-        const px = mapX(pt.z);
-        const py = mapY(pt.dc_Gly);
-        if (idx === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      });
+      ctx.moveTo(curX, padT);
+      ctx.lineTo(curX, padT + ph);
       ctx.stroke();
       ctx.setLineDash([]);
-    };
 
-    strokeCurve(bCurve, '#F59E0B', true);
-    strokeCurve(aCurve, '#2DD4BF', false);
-
-    const zCur = Math.max(0, Math.min(zMax, state.zTarget));
-    const curX = mapX(zCur);
-    ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([3, 3]);
-    ctx.beginPath();
-    ctx.moveTo(curX, padT);
-    ctx.lineTo(curX, padT + ph);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    if (cmp?.modelA?.valid && zCur <= zMax) {
-      ctx.fillStyle = '#2DD4BF';
-      ctx.beginPath();
-      ctx.arc(curX, mapY(cmp.modelA.dist.comovingDistance_Gly), 4, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    if (cmp?.modelB?.valid && zCur <= zMax) {
-      ctx.fillStyle = '#F59E0B';
-      ctx.beginPath();
-      ctx.arc(curX, mapY(cmp.modelB.dist.comovingDistance_Gly), 4, 0, Math.PI * 2);
-      ctx.fill();
+      const valFromModel = (m) => {
+        if (!m?.valid) return null;
+        if (metric === 'da') return m.dist.angularDiameterDistance_Gly;
+        if (metric === 'dl') return m.dist.luminosityDistance_Gly;
+        if (metric === 'hz') return m.dist.H_km_s_Mpc;
+        return m.dist.comovingDistance_Gly;
+      };
+      const valA = valFromModel(cmp?.modelA);
+      const valB = valFromModel(cmp?.modelB);
+      if (Number.isFinite(valA) && zCur <= zMax) {
+        ctx.fillStyle = '#2DD4BF';
+        ctx.beginPath();
+        ctx.arc(curX, mapY(valA), 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (Number.isFinite(valB) && zCur <= zMax) {
+        ctx.fillStyle = '#F59E0B';
+        ctx.beginPath();
+        ctx.arc(curX, mapY(valB), 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     ctx.font = '600 9px ui-monospace, monospace';
@@ -797,7 +1009,7 @@ export function createCosmosRenderer(canvas, cosmology) {
 
     ctx.fillStyle = '#7A8CA3';
     ctx.textAlign = 'center';
-    ctx.fillText(`Redshift z (0 -> ${zMax})  ·  Compare H0, Ωm, ΩΛ & w0 trajectories`, padL + pw / 2, height - 10);
+    ctx.fillText(`${meta.xLabel}  ·  Compare H0, Ωm, ΩΛ & w0 trajectories`, padL + pw / 2, height - 10);
   }
 
   function mapPointerToTarget(localX, localY, { axis = 'tap', requireInside = true } = {}) {
@@ -847,6 +1059,8 @@ export function createCosmosRenderer(canvas, cosmology) {
     } else {
       lastPlot = null;
       if (state.mode === 'timeline') drawTimelineCurve();
+      else if (state.mode === 'wedge') drawGalaxyWedge();
+      else if (state.mode === 'filament') drawFilamentSchematic();
       else if (state.mode === 'compare') drawComparisonCurves();
       else drawExpandingGrid();
     }
@@ -861,4 +1075,129 @@ export function createCosmosRenderer(canvas, cosmology) {
   if (ro && canvas.parentElement) ro.observe(canvas.parentElement);
 
   return { resize, setState, startAnim, stopAnim, draw, mapPointerToTarget, destroy };
+}
+
+/**
+ * Bare-Node DPR-safe Canvas 2D stacked energy-density evolution chart:
+ * Ω_r(a), Ω_m(a), Ω_Λ(a), Ω_k(a) across log10(a) with transition epoch pins.
+ */
+export function drawOmegaHistoryChart(canvas, { points = [], transitions = null, activeA = 1.0 } = {}) {
+  if (!canvas || typeof canvas.getContext !== 'function') return false;
+  const rect = canvas.parentElement?.getBoundingClientRect?.();
+  const w = Math.max(180, rect?.width || canvas.width || 320);
+  const h = Math.max(90, rect?.height || canvas.height || 128);
+  const dpr = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 2);
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return false;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const valid = points.filter((p) => p.valid !== false && Number.isFinite(p.a) && p.a > 0);
+  const padL = 34;
+  const padR = 10;
+  const padT = 18;
+  const padB = 22;
+  const pw = Math.max(60, w - padL - padR);
+  const ph = Math.max(40, h - padT - padB);
+
+  ctx.font = '600 9px ui-monospace, monospace';
+  ctx.fillStyle = '#9FB0C4';
+  ctx.textAlign = 'left';
+  ctx.fillText('COMPOSITION Ω(a): Radiation · Matter · Λ · Curvature', 8, 12);
+
+  if (valid.length < 2) {
+    ctx.fillStyle = '#F43F5E';
+    ctx.textAlign = 'center';
+    ctx.fillText('Invalid Ω(a) domain', padL + pw / 2, padT + ph / 2);
+    return false;
+  }
+
+  const lMin = Math.log10(valid[0].a);
+  const lMax = Math.log10(valid[valid.length - 1].a);
+  const span = Math.max(1e-6, lMax - lMin);
+  const mapX = (a) => padL + ((Math.log10(Math.max(valid[0].a, Math.min(valid[valid.length - 1].a, a))) - lMin) / span) * pw;
+  const mapY = (frac) => padT + (1 - Math.max(0, Math.min(1, frac))) * ph;
+
+  // Compute normalized positive-stacked layers (for visual area stability)
+  const layers = [
+    { key: 'omegaR', color: 'rgba(236, 72, 153, 0.72)' },
+    { key: 'omegaM', color: 'rgba(56, 189, 248, 0.72)' },
+    { key: 'omegaLambda', color: 'rgba(45, 212, 191, 0.72)' },
+    { key: 'omegaK', color: 'rgba(245, 158, 11, 0.68)' },
+  ];
+  const totals = valid.map((p) => {
+    const s = Math.max(0, p.omegaR) + Math.max(0, p.omegaM) + Math.max(0, p.omegaLambda) + Math.max(0, Math.abs(p.omegaK));
+    return s > 0 ? s : 1;
+  });
+  const base = new Array(valid.length).fill(0);
+  for (const lyr of layers) {
+    const next = valid.map((p, idx) => {
+      const v = lyr.key === 'omegaK' ? Math.abs(p.omegaK) : Math.max(0, p[lyr.key]);
+      return base[idx] + v / totals[idx];
+    });
+    ctx.fillStyle = lyr.color;
+    ctx.beginPath();
+    for (let i = 0; i < valid.length; i += 1) {
+      const px = mapX(valid[i].a);
+      const py = mapY(next[i]);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    for (let i = valid.length - 1; i >= 0; i -= 1) {
+      ctx.lineTo(mapX(valid[i].a), mapY(base[i]));
+    }
+    ctx.closePath();
+    ctx.fill();
+    for (let i = 0; i < valid.length; i += 1) base[i] = next[i];
+  }
+
+  // Transition vertical markers
+  const markers = [
+    { z: transitions?.zEqMR, label: 'eq m-r', color: '#F9A8D4' },
+    { z: transitions?.zAcc, label: 'z_acc', color: '#FDE68A' },
+    { z: transitions?.zEqML, label: 'eq m-Λ', color: '#99F6E4' },
+  ];
+  ctx.font = '700 7.5px ui-monospace, monospace';
+  for (const m of markers) {
+    if (!Number.isFinite(m.z) || m.z < -0.99) continue;
+    const ma = 1 / (1 + m.z);
+    if (ma < valid[0].a || ma > valid[valid.length - 1].a) continue;
+    const mx = mapX(ma);
+    ctx.strokeStyle = m.color;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 2]);
+    ctx.beginPath();
+    ctx.moveTo(mx, padT);
+    ctx.lineTo(mx, padT + ph);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = m.color;
+    ctx.textAlign = 'center';
+    ctx.fillText(m.label, Math.max(padL + 16, Math.min(w - 18, mx)), padT + ph + 10);
+  }
+
+  // Active milestone cursor
+  if (Number.isFinite(activeA) && activeA > 0) {
+    const ax = mapX(activeA);
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(ax, padT);
+    ctx.lineTo(ax, padT + ph);
+    ctx.stroke();
+  }
+
+  // Axes ticks
+  ctx.fillStyle = '#64748B';
+  ctx.font = '600 7.5px ui-monospace, monospace';
+  ctx.textAlign = 'right';
+  ctx.fillText('100%', padL - 3, padT + 6);
+  ctx.fillText('50%', padL - 3, padT + ph / 2 + 3);
+  ctx.fillText('0%', padL - 3, padT + ph);
+  ctx.textAlign = 'center';
+  ctx.fillText('a=10⁻⁴', padL + 10, h - 2);
+  ctx.fillText('a=1', mapX(1), h - 2);
+  return true;
 }
