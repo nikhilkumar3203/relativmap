@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '6.2.0-alpha.1';
+export const MANUAL_VERSION = '6.3.0-alpha.1';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -475,24 +475,24 @@ export const MANUAL_CHAPTERS = Object.freeze([
     title: 'Cosmos — Cosmic Evolution & Expansion',
     workspace: 'cosmos',
     guidePoints: [
-      'Explore how FLRW spacetime expands between galaxies: choose a cosmology parameter set (Planck 2018, SH0ES 2022, Einstein–de Sitter, Milne, de Sitter) and slide redshift z.',
-      'Cosmological recession velocities above c reflect metric expansion between comoving coordinates — galaxies never break c locally!',
+      'Explore how FLRW spacetime expands between galaxies: choose a cosmology parameter set (Planck 2018, SH0ES 2022, Einstein–de Sitter, Milne, de Sitter) and slide redshift z (0–20 standard or 0–1100 extended CMB mode, plus z = 0 Today pill).',
+      'Cosmological recession velocities above c reflect metric expansion between comoving coordinates — galaxies never break c locally! Expansion has no center, and the observable universe is NOT the entire universe.',
     ],
     sections: [
       {
         heading: '1. Expansion & Comoving Grid',
         items: [
           {
-            term: 'Animate Comoving Grid & Photon Flight',
-            detail: 'Watch the comoving lattice stretch from emission scale factor a_emit = 1/(1+z) to today a = 1 while a photon crosses from galaxy to observer, showing why today’s proper distance D_now exceeds c · t_lookback.',
+            term: 'Animate Comoving Grid & Null-Geodesic Photon Flight',
+            detail: 'Watch the comoving lattice stretch from emission scale factor a_emit = 1/(1+z) to today a = 1 while a photon tracks the exact FLRW null geodesic χ(t) with zero G7-K15 quadratures per animation frame, a disclosed visual clamp above z ≈ 4.55 (a_min ≥ 0.18), and an Ω_r/Ω_m/Ω_Λ/Ω_k budget strip.',
           },
           {
             term: 'Planck 2018 vs SH0ES 2022 (Hubble Tension)',
             detail: 'Switch between Planck CMB flat ΛCDM (H0 = 67.36 ± 0.54 km/s/Mpc) and SH0ES 2022 local ladder (H0 = 73.04 ± 1.04 km/s/Mpc) to inspect how the ~8.4% tension shifts cosmic age (~13.8 vs 12.7 Gyr) and distances.',
           },
           {
-            term: 'Hubble Rate H(z), q(z), T_CMB(z) & Card Export',
-            detail: 'Inspect exact Friedmann H(z), deceleration parameter q(z), blackbody temperature T(z) = 2.72548·(1+z) K, and export a 1080×1920 vertical PNG card.',
+            term: 'Hubble Rate H(z), q(z), T_CMB(z) & 1080×1920 Card Exports',
+            detail: 'Inspect exact Friedmann H(z), deceleration parameter q(z), blackbody temperature T(z) = 2.72548·(1+z) K, and export context-aware 1080×1920 vertical PNG cards for all 5 sub-tabs.',
           },
         ],
       },
@@ -500,12 +500,12 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: '2. Cosmological Distance Calculator & Redshift Comparator',
         items: [
           {
-            term: 'Comoving D_C, Transverse D_M, Angular-Diameter D_A & Luminosity D_L',
-            detail: 'Adaptive G7-K15 FLRW integrals explain why D_A peaks near z ≈ 1.6 (distant early galaxies emitted light when closer to us) while D_L = (1+z)² D_A always obeys Etherington’s reciprocity theorem.',
+            term: 'Interactive D(z) Plot, D_A Peak Pin & 0–1100 (log) Range',
+            detail: 'Tap or drag horizontally on the D(z) chart (≤10 px scroll slop guard) to scrub redshift z across Auto (0–6), 0–20, or 0–1100 (log). Adaptive G7-K15 FLRW integrals pin the D_A turnaround peak near z ≈ 1.59 (5.85 Gly in Planck 2018) while D_L = (1+z)² D_A always obeys Etherington’s reciprocity theorem.',
           },
           {
-            term: 'Cosmological vs Doppler vs Gravitational Redshift',
-            detail: 'Pick Ly-α, H-β, 532 nm, or H-α to see FLRW scale stretching λ_obs = (1+z)λ_0 alongside what an equivalent flat-SR Doppler speed β_naive or static Schwarzschild radius r/r_s would look like — without equating the mechanisms.',
+            term: 'Cosmological vs Doppler vs Gravitational Redshift & EM Wavelength Strip',
+            detail: 'Pick Ly-α, H-β, 532 nm, or H-α to see the continuous EM Wavelength Strip shift rest λ₀ → observed λ_obs via FLRW metric expansion (1+z) and photon energy loss E/E₀ — explicitly distinct from flat-SR Doppler β_naive or static Schwarzschild r/r_s.',
           },
         ],
       },
@@ -514,29 +514,41 @@ export const MANUAL_CHAPTERS = Object.freeze([
         items: [
           {
             term: 'Particle Horizon, Event Horizon & Hubble Sphere (Never Confuse!)',
-            detail: 'Plots our Past Light-Cone teardrop alongside the Particle Horizon (past causal boundary ~46.1 Gly), Event Horizon (future causal limit ~16.7 Gly in Planck ΛCDM, or Unbounded ∞ without accelerated expansion), and the Hubble Sphere R_H = c/H(t) (recession v = c threshold, NOT a horizon!).',
+            detail: 'Plots our Past Light-Cone teardrop with independent toggles for Particle Horizon (past causal boundary ~46.1 Gly), Event Horizon (future causal limit ~16.7 Gly in Planck ΛCDM, or Unbounded ∞ without accelerated expansion), and Hubble Sphere R_H = c/H(t) (v_rec = c threshold, NOT a horizon!).',
+          },
+          {
+            term: 'Light-Cone Epoch Scrubber, Trace Photon & D_emit vs D_now',
+            detail: 'Scrub scale factor a = 0.04–1.40 (or tap/drag horizontally; press ▶ Trace Photon with prefers-reduced-motion support) to watch superluminal v_rec > c light emitted outside R_H still reach us, comparing emission proper distance D_emit against present D_now = D_C.',
           },
         ],
       },
       {
-        heading: '4. Cosmic Evolution Timeline',
+        heading: '4. Cosmic Evolution Timeline & Honest Cosmic Structure Scope',
         items: [
           {
-            term: 'BBN → Recombination (CMB) → First Stars → Solar System → Future',
-            detail: 'Scrub cosmic epochs across exact FLRW ages and CMB temperatures with explicit [OBSERVATIONAL] vs. [MODEL-DEPENDENT] vs. [THEORETICAL-EXTRAPOLATION] labels.',
+            term: 'Epoch Playback & Stacked Ω(a) Composition Chart',
+            detail: 'Use Play / Pause / Step / Reset to traverse BBN → Recombination (CMB) → First Stars → Solar System → Future alongside the stacked Ω_r/Ω_m/Ω_Λ/Ω_k(a) evolution chart marking z_eq(m-r), z_acc ≈ 0.631, and z_eq(m-Λ) with [OBSERVATIONAL] vs. [MODEL-DEPENDENT] vs. [THEORETICAL-EXTRAPOLATION] tags.',
+          },
+          {
+            term: 'Real 13-Galaxy Redshift Wedge vs. L5 Filament Schematic',
+            detail: 'Toggle between a(t), the Real 13-Galaxy Redshift Wedge (data/observatory-catalog.json only; Local Group blueshifts highlighted), and an explicitly watermarked L5 EDUCATIONAL_VISUAL — Procedural schematic (NOT SDSS/DESI) illustrating expansion.',
           },
         ],
       },
       {
-        heading: '5. Custom FLRW Comparison & Cross-Workspace Bridges',
+        heading: '5. Custom FLRW Comparison, Challenges & Cross-Workspace Bridges',
         items: [
           {
-            term: 'Custom H0, Ωm, ΩΛ, w0 & Flatness Toggle',
-            detail: 'Customize cosmological density parameters with constrained flatness (Ωk = 0 locks ΩΛ = 1−Ωm−Ωr) or free spatial curvature, halting safely if H² ≤ 0 produces an unphysical bounce/turnaround.',
+            term: 'Custom H0, Ωm, ΩΛ, w0, Overlay Metrics, Friedmann Equation & Big Rip',
+            detail: 'Jump with quick-diff chips (Planck vs SH0ES, Planck vs EdS, Open vs Closed, Phantom w = −1.3), switch overlay metrics (D_C, D_A, D_L, H(z), a(t)), expand the live substituted Friedmann equation, and inspect analytical Big Rip t_rip when w₀ < −1. Turnaround/bounce states (H² ≤ 0) halt safely.',
           },
           {
-            term: 'Velocity, Gravity (Hogg 1999 Lensing), Transit & Atlas Bridges',
-            detail: 'Test naive Minkowski Doppler velocity β_naive in Velocity, evaluate exact curved/expanding FLRW angular-diameter lensing D_A(zL, zS) in Gravity, compare Andromeda 1g voyages against the Event Horizon in Transit, and contrast Atlas Earth scales.',
+            term: '4 Predict-First Cosmology Challenges',
+            detail: 'Test intuition on D_A turnaround, acceleration onset z_acc, unbounded horizons, and Hubble-tension cosmic age with live proofs computed directly from cosmology.js.',
+          },
+          {
+            term: 'Velocity, Gravity (Hogg 1999 Lensing), Transit, Observatory & Atlas Bridges',
+            detail: 'Exchange typed cosmosIntent handoffs with Observatory, Gravity (curved/expanding FLRW lensing D_A(zL, zS)), Velocity (β_naive contrast), Transit (Andromeda 1g vs Event Horizon), and Atlas.',
           },
         ],
       },

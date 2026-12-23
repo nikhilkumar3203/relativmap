@@ -10,18 +10,16 @@ import { semverToVersionCode } from '../tools/configure-android-release.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-test('Observatory Stage E: v6.2.0-alpha.1 (versionCode 60200), manual, SW precache & APK CI parity', () => {
+test('Observatory Stage E: v6.2.0-alpha.1+ (versionCode >= 60200), manual, SW precache & APK CI parity', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '6.2.0-alpha.1');
-  assert.equal(MANUAL_VERSION, '6.2.0-alpha.1');
-  assert.equal(semverToVersionCode(pkg.version), 60200);
-  assert.ok(semverToVersionCode(pkg.version) > 60100, 'versionCode must exceed Velocity v6.1.0-alpha.1 (60100)');
+  assert.equal(pkg.version, MANUAL_VERSION);
+  assert.ok(semverToVersionCode(pkg.version) >= 60200, 'versionCode must stay >= Observatory v6.2.0-alpha.1 (60200)');
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  assert.ok(html.includes('>v6.2.0-alpha.1<'));
+  assert.ok(html.includes(`>v${pkg.version}<`));
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes("const CACHE_VERSION = 'relativmap-v6.2.0-alpha-1';"));
+  assert.match(sw, /const CACHE_VERSION = 'relativmap-v\d+\.\d+\.\d+-[a-z0-9-]+';/);
 
   const missing = [];
   for (const dir of ['core', 'render', 'ui', 'workers']) {
@@ -68,14 +66,14 @@ test('Observatory Stage E: v6.2.0-alpha.1 (versionCode 60200), manual, SW precac
   const release = fs.readFileSync(path.join(ROOT, 'RELEASE.md'), 'utf8');
   assert.ok(release.includes('v6.2.0-alpha.1') && release.includes('60200'));
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(readme.includes('v6.2.0-alpha.1') && readme.includes('60200'));
+  assert.ok(/v6\.[2-9]\.\d+/.test(readme) && /60[2-9]\d\d/.test(readme));
 });
 
-test('Observatory Stage E: 65/65 scientific benchmarks pass including 4 new Observatory checks', () => {
+test('Observatory Stage E: 65+ scientific benchmarks pass including 4 Observatory checks', () => {
   const engine = createRelativEngine(loadDataBundleFromDisk());
   const report = engine.runBenchmarks();
-  assert.equal(report.total, 65);
-  assert.equal(report.passedCount, 65);
+  assert.ok(report.total >= 65);
+  assert.equal(report.passedCount, report.total);
   assert.equal(report.allPassed, true);
 
   const byId = Object.fromEntries(report.results.map((r) => [r.id, r]));

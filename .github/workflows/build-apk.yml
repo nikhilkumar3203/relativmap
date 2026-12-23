@@ -83,6 +83,8 @@ jobs:
           echo "$APK_FILES" | grep -q 'assets/public/core/observatory-handoff.js'
           echo "$APK_FILES" | grep -q 'assets/public/render/exo-detection-canvas.js'
           echo "$APK_FILES" | grep -q 'assets/public/ui/observatory-export.js'
+          echo "$APK_FILES" | grep -q 'assets/public/core/cosmos-handoff.js'
+          echo "$APK_FILES" | grep -q 'assets/public/ui/cosmos-export.js'
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v7

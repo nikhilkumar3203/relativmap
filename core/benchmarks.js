@@ -377,6 +377,22 @@ export function runAllBenchmarks(engine, benchmarksData) {
       });
       return { computed: res.value.dL_pc / res.value.dA_pc, result: res };
     },
+    'cosmo-radiation-only-horizon': () => {
+      const res = cosmology.cosmicAgeAndHorizons(0, 'radiation-only');
+      return { computed: res.value.properParticleHorizon_Gly / res.value.hubbleRadius_Gly, result: res };
+    },
+    'cosmo-planck18-z-acc': () => {
+      const res = cosmology.findTransitionRedshifts('planck-2018');
+      return { computed: res.value.zAcc, result: res };
+    },
+    'cosmo-planck18-da-turnaround': () => {
+      const res = cosmology.findTransitionRedshifts('planck-2018');
+      return { computed: res.value.zTurn, result: res };
+    },
+    'cosmo-desitter-event-horizon': () => {
+      const res = cosmology.cosmicAgeAndHorizons(0, 'de-sitter');
+      return { computed: res.value.properEventHorizon_Gly / res.value.hubbleRadius_Gly, result: res };
+    },
   };
 
   const results = (benchmarksData.benchmarks ?? []).map((spec) => {
