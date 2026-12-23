@@ -1,28 +1,37 @@
 /**
  * HiDPI HTML5 Canvas 2D renderer for RelativMap's Atlas workspace.
- * Idle FPS = 0; requestAnimationFrame runs ONLY while light-pulse animation is active.
+ * Idle FPS = 0; requestAnimationFrame runs ONLY while light-pulse or focus-glide animation is active.
  */
 
 import {
   buildGeoCircle,
+  buildReferenceParallels,
+  buildSolarNightPolygon,
   buildTissotCircles,
   createProjection,
   invertProjectionPoint,
   isPointVisible,
 } from './projections.js';
 
-export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, onTapCoordinates } = {}) {
+export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, onTapCoordinates, onHoverCoordinates } = {}) {
   const ctx = canvas.getContext('2d');
   const d3 = globalThis.d3;
   const graticule = d3.geoGraticule10();
   const sphere = { type: 'Sphere' };
   const tissot = buildTissotCircles();
+  const refLines = buildReferenceParallels();
 
   let state = {
     mode: 'orthographic', // 'orthographic' | 'equalEarth' | 'mercator'
     rotation: [-86.18, -22.8, 0],
     zoom: 1,
+    showBoundaries: true,
+    showGrid: true,
+    showRefLines: true,
+    showTerminator: true,
+    showIsochrones: true,
     showTissot: false,
+    subsolar: null, // { lat, lon }
     layer: 'light', // 'light' | 'gps' | 'height'
     entries: [],
     homeId: null,
@@ -34,7 +43,7 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
     gpsDriftRadius_m: 11564,
     gpsDriftDays: 1,
     gpsEinsteinOff: true,
-    activeOrbit: null, // { id, name, inclinationDeg, orbital_radius_m, elevation_m }
+    activeOrbit: null, // { id, name, inclinationDeg, orbital_radius_m, elevation_m, horizonAngleDeg, phaseLonDeg }
     pulseProgress: 0, // 0..1 relative to fiberDuration
     pulseRunning: false,
   };
@@ -44,16 +53,22 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
   let dpr = 1;
   let currentProjection = null;
   let rafId = null;
+  let glideRafId = null;
   let pulseStartMs = 0;
 
-  const prefersReducedMotion =
+  const isReducedMotion = () =>
     typeof window !== 'undefined' &&
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
+  function getDpr() {
+    if (typeof window === 'undefined') return 1;
+    return Math.min(window.devicePixelRatio || 1, 2);
+  }
 
   function resize() {
     const rect = canvas.parentElement?.getBoundingClientRect();
     if (!rect || rect.width < 10 || rect.height < 10) return false;
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    dpr = getDpr();
     width = rect.width;
     height = rect.height;
     canvas.width = Math.round(width * dpr);
@@ -63,17 +78,24 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
     return true;
   }
 
-  function stopPulse() {
-    if (rafId !== null) {
-      cancelAnimationFrame(rafId);
-      rafId = null;
+  function stopGlide() {
+    if (glideRafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(glideRafId);
     }
+    glideRafId = null;
+  }
+
+  function stopPulse() {
+    if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(rafId);
+    }
+    rafId = null;
     state.pulseRunning = false;
   }
 
   function replayPulse() {
     stopPulse();
-    if (prefersReducedMotion || state.layer !== 'light') {
+    if (isReducedMotion() || state.layer !== 'light' || typeof requestAnimationFrame !== 'function') {
       state.pulseProgress = 0.65;
       draw();
       return;
@@ -98,9 +120,45 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
     rafId = requestAnimationFrame(tick);
   }
 
-  function focusOn(lon, lat) {
-    state.rotation = [-lon, -lat, 0];
-    draw();
+  function shortestLonDelta(fromLon, toLon) {
+    let d = toLon - fromLon;
+    while (d > 180) d -= 360;
+    while (d < -180) d += 360;
+    return d;
+  }
+
+  function focusOn(lon, lat, { instant = false } = {}) {
+    stopGlide();
+    const targetRot = [-lon, Math.max(-85, Math.min(85, -lat)), 0];
+    if (instant || isReducedMotion() || typeof requestAnimationFrame !== 'function') {
+      state.rotation = targetRot;
+      draw();
+      return;
+    }
+    const startRot = [...state.rotation];
+    const dLon = shortestLonDelta(startRot[0], targetRot[0]);
+    const dLat = targetRot[1] - startRot[1];
+    if (Math.hypot(dLon, dLat) < 0.25) {
+      state.rotation = targetRot;
+      draw();
+      return;
+    }
+    const startMs = performance.now();
+    const durMs = 420;
+    const step = (now) => {
+      const t = Math.min(1, (now - startMs) / durMs);
+      const ease = 1 - (1 - t) ** 3;
+      state.rotation = [startRot[0] + dLon * ease, startRot[1] + dLat * ease, 0];
+      draw();
+      if (t < 1 && glideRafId !== null) {
+        glideRafId = requestAnimationFrame(step);
+      } else {
+        state.rotation = targetRot;
+        glideRafId = null;
+        draw();
+      }
+    };
+    glideRafId = requestAnimationFrame(step);
   }
 
   function setState(patch) {
@@ -113,6 +171,16 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
     draw();
   }
 
+  function roundRect(context, x, y, w, h, r) {
+    context.beginPath();
+    context.moveTo(x + r, y);
+    context.arcTo(x + w, y, x + w, y + h, r);
+    context.arcTo(x + w, y + h, x, y + h, r);
+    context.arcTo(x, y + h, x, y, r);
+    context.arcTo(x, y, x + w, y, r);
+    context.closePath();
+  }
+
   function drawGpsInset(projection) {
     if (state.layer !== 'gps' || !state.origin) return;
     const insetSize = Math.min(118, width * 0.34);
@@ -122,7 +190,6 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
     const cx = x0 + insetSize / 2;
     const cy = y0 + insetSize / 2;
 
-    // Choose honest scale radius so ring stays visible from 1 day (11.56 km) to 30 days (347 km)
     const driftKm = state.gpsDriftRadius_m / 1000;
     const maxScaleKm = Math.max(25, Math.ceil((driftKm * 1.35) / 5) * 5);
     const pxPerKm = (insetSize * 0.41) / maxScaleKm;
@@ -135,7 +202,6 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
     ctx.fill();
     ctx.stroke();
 
-    // Scale rings
     ctx.strokeStyle = 'rgba(122, 140, 163, 0.25)';
     ctx.beginPath();
     ctx.arc(cx, cy, maxScaleKm * pxPerKm, 0, Math.PI * 2);
@@ -144,7 +210,6 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
     ctx.arc(cx, cy, (maxScaleKm / 2) * pxPerKm, 0, Math.PI * 2);
     ctx.stroke();
 
-    // True-scale drift ring
     if (state.gpsEinsteinOff && driftKm > 0) {
       const rPx = Math.max(2, driftKm * pxPerKm);
       ctx.fillStyle = 'rgba(244, 63, 94, 0.20)';
@@ -161,13 +226,11 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
       ctx.fill();
     }
 
-    // Center dot
     ctx.fillStyle = '#E6EDF5';
     ctx.beginPath();
     ctx.arc(cx, cy, 2.2, 0, Math.PI * 2);
     ctx.fill();
 
-    // Labels
     ctx.font = '600 9px ui-monospace, monospace';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#9FB0C4';
@@ -182,14 +245,20 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
     void projection;
   }
 
-  function roundRect(context, x, y, w, h, r) {
-    context.beginPath();
-    context.moveTo(x + r, y);
-    context.arcTo(x + w, y, x + w, y + h, r);
-    context.arcTo(x + w, y + h, x, y + h, r);
-    context.arcTo(x, y + h, x, y, r);
-    context.arcTo(x, y, x + w, y, r);
-    context.closePath();
+  function drawArcDot(projection, frac, color, tag) {
+    const idx = Math.min(state.arcPoints.length - 1, Math.max(0, Math.round(frac * (state.arcPoints.length - 1))));
+    const pt = state.arcPoints[idx];
+    if (!pt || !isPointVisible(projection, state.mode, pt.lon, pt.lat)) return;
+    const xy = projection([pt.lon, pt.lat]);
+    if (!xy) return;
+    ctx.beginPath();
+    ctx.arc(xy[0], xy[1], 5, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.font = '700 9.5px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#E6EDF5';
+    ctx.fillText(tag, xy[0], xy[1] - 8);
   }
 
   function draw() {
@@ -200,7 +269,6 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
     currentProjection = projection;
     const path = d3.geoPath(projection, ctx);
 
-    // Clip Mercator vertically so poles stay neat
     ctx.save();
     if (state.mode === 'mercator') {
       ctx.beginPath();
@@ -217,23 +285,92 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
     ctx.lineWidth = 1.2;
     ctx.stroke();
 
-    // Graticule
-    ctx.beginPath();
-    path(graticule);
-    ctx.strokeStyle = 'rgba(122, 140, 163, 0.17)';
-    ctx.lineWidth = 0.65;
-    ctx.stroke();
+    // Base graticule
+    if (state.showGrid) {
+      ctx.beginPath();
+      path(graticule);
+      ctx.strokeStyle = 'rgba(122, 140, 163, 0.16)';
+      ctx.lineWidth = 0.65;
+      ctx.stroke();
+    }
 
-    // Countries
-    ctx.beginPath();
-    path(countriesGeoJson);
-    ctx.fillStyle = '#182436';
-    ctx.fill();
-    ctx.strokeStyle = '#334B69';
-    ctx.lineWidth = 0.65;
-    ctx.stroke();
+    // Countries (Political boundary dataset 110m / 50m)
+    if (state.showBoundaries && countriesGeoJson) {
+      ctx.beginPath();
+      path(countriesGeoJson);
+      ctx.fillStyle = '#182436';
+      ctx.fill();
+      ctx.strokeStyle = '#334B69';
+      ctx.lineWidth = 0.65;
+      ctx.stroke();
+    }
 
-    // Tissot's indicatrix (Projection Misconception Shield)
+    // Solar Day / Night Terminator (calculated from Earth ephemeris + IAU ERA)
+    if (state.showTerminator && state.subsolar && Number.isFinite(state.subsolar.lat) && Number.isFinite(state.subsolar.lon)) {
+      const nightPoly = buildSolarNightPolygon(state.subsolar.lat, state.subsolar.lon);
+      if (nightPoly) {
+        ctx.beginPath();
+        path(nightPoly);
+        ctx.fillStyle = 'rgba(3, 6, 14, 0.44)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.48)';
+        ctx.lineWidth = 1.05;
+        ctx.setLineDash([4, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      if (isPointVisible(projection, state.mode, state.subsolar.lon, state.subsolar.lat)) {
+        const sunXY = projection([state.subsolar.lon, state.subsolar.lat]);
+        if (sunXY) {
+          ctx.fillStyle = 'rgba(245, 158, 11, 0.22)';
+          ctx.beginPath();
+          ctx.arc(sunXY[0], sunXY[1], 9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#F59E0B';
+          ctx.beginPath();
+          ctx.arc(sunXY[0], sunXY[1], 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.font = '700 8.5px ui-monospace, monospace';
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#F59E0B';
+          ctx.fillText('Subsolar', sunXY[0] + 7, sunXY[1] + 3);
+        }
+      }
+    }
+
+    // Geographic Reference Parallels & Meridians (Equator, Tropics, Polar Circles, Prime Meridian)
+    if (state.showRefLines) {
+      ctx.beginPath();
+      path(refLines.equator);
+      ctx.strokeStyle = 'rgba(45, 212, 191, 0.48)';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+
+      ctx.beginPath();
+      path(refLines.primeMeridian);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.44)';
+      ctx.lineWidth = 1.05;
+      ctx.stroke();
+
+      ctx.beginPath();
+      path(refLines.tropicNorth);
+      path(refLines.tropicSouth);
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.34)';
+      ctx.lineWidth = 0.8;
+      ctx.setLineDash([4, 4]);
+      ctx.stroke();
+
+      ctx.beginPath();
+      path(refLines.arcticCircle);
+      path(refLines.antarcticCircle);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.34)';
+      ctx.lineWidth = 0.8;
+      ctx.setLineDash([2, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Tissot's indicatrix (Projection Misconception Shield - L5 ILLUSTRATIVE)
     if (state.showTissot) {
       ctx.beginPath();
       path(tissot);
@@ -257,7 +394,7 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
       ctx.stroke();
     }
 
-    // Optional Earth-to-Space Orbital Ground-Track Shell Overlay
+    // Optional Earth-to-Space Orbital Ground-Track Shell + Horizon Cap Overlay
     if (state.activeOrbit && typeof state.activeOrbit.inclinationDeg === 'number') {
       const inc = state.activeOrbit.inclinationDeg;
       const trackCoords = [];
@@ -272,20 +409,48 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
       ctx.setLineDash([5, 4]);
       ctx.stroke();
       ctx.setLineDash([]);
+
+      const satLon = Number.isFinite(state.activeOrbit.phaseLonDeg) ? state.activeOrbit.phaseLonDeg : (state.origin?.lon ?? 0);
+      const satLat = inc === 0 ? 0 : inc * Math.sin((satLon * Math.PI) / 180);
+      if (Number.isFinite(state.activeOrbit.horizonAngleDeg) && state.activeOrbit.horizonAngleDeg > 1) {
+        const footprint = buildGeoCircle(satLon, satLat, Math.min(89, state.activeOrbit.horizonAngleDeg));
+        ctx.beginPath();
+        path(footprint);
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
+        ctx.lineWidth = 0.9;
+        ctx.setLineDash([3, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      if (isPointVisible(projection, state.mode, satLon, satLat)) {
+        const satXY = projection([satLon, satLat]);
+        if (satXY) {
+          ctx.fillStyle = '#38BDF8';
+          ctx.fillRect(satXY[0] - 3.5, satXY[1] - 3.5, 7, 7);
+          ctx.font = '700 8.5px ui-monospace, monospace';
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#38BDF8';
+          ctx.fillText(state.activeOrbit.shortTag || 'SAT', satXY[0] + 6, satXY[1] + 3);
+        }
+      }
     }
 
     // Layer: Light-cone wavefront + vacuum light vs fiber pulse + 10/20/30 ms isochrones
     if (state.layer === 'light' && state.origin && state.dest && state.arcPoints.length > 1) {
-      for (const isoMs of [10, 20, 30]) {
-        const deg = ((isoMs * 1e-3 * 299792458) / 6371000) * (180 / Math.PI);
-        const isoCircle = buildGeoCircle(state.origin.lon, state.origin.lat, deg);
-        ctx.beginPath();
-        path(isoCircle);
-        ctx.strokeStyle = 'rgba(45, 212, 191, 0.20)';
-        ctx.lineWidth = 0.85;
-        ctx.setLineDash([2, 5]);
-        ctx.stroke();
-        ctx.setLineDash([]);
+      if (state.showIsochrones) {
+        for (const isoMs of [10, 20, 30]) {
+          const deg = ((isoMs * 1e-3 * 299792458) / 6371000) * (180 / Math.PI);
+          const isoCircle = buildGeoCircle(state.origin.lon, state.origin.lat, deg);
+          ctx.beginPath();
+          path(isoCircle);
+          ctx.strokeStyle = 'rgba(45, 212, 191, 0.22)';
+          ctx.lineWidth = 0.85;
+          ctx.setLineDash([2, 5]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
       }
 
       const tFiber = Math.max(1e-9, state.fiberDuration_s);
@@ -293,7 +458,6 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
       const lightFrac = Math.min(1, (state.pulseProgress * tFiber) / tLight);
       const fiberFrac = Math.min(1, state.pulseProgress);
 
-      // Expanding circular wavefront around origin (angular radius = distance * lightFrac)
       const totalDeg =
         d3.geoDistance([state.origin.lon, state.origin.lat], [state.dest.lon, state.dest.lat]) *
         (180 / Math.PI);
@@ -308,7 +472,6 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
         ctx.setLineDash([]);
       }
 
-      // Draw pulse dots
       drawArcDot(projection, fiberFrac, '#38BDF8', 'fiber');
       drawArcDot(projection, lightFrac, '#2DD4BF', 'c');
     }
@@ -374,57 +537,56 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
 
     ctx.restore();
 
-    // True-scale local inset for GPS drift layer
     drawGpsInset(projection);
+
+    // Clear visual vs geodetic distinction footer inside canvas
+    ctx.save();
+    ctx.font = '600 9px ui-monospace, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(159, 176, 196, 0.78)';
+    ctx.fillText('VISUAL SPHERICAL PROJECTION · METRICS USE WGS84 ELLIPSOID', 10, height - 8);
+    ctx.restore();
   }
 
-  function drawArcDot(projection, frac, color, tag) {
-    const idx = Math.min(state.arcPoints.length - 1, Math.max(0, Math.round(frac * (state.arcPoints.length - 1))));
-    const pt = state.arcPoints[idx];
-    if (!pt || !isPointVisible(projection, state.mode, pt.lon, pt.lat)) return;
-    const xy = projection([pt.lon, pt.lat]);
-    if (!xy) return;
-    ctx.beginPath();
-    ctx.arc(xy[0], xy[1], 5, 0, Math.PI * 2);
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.font = '700 9.5px ui-monospace, monospace';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#E6EDF5';
-    ctx.fillText(tag, xy[0], xy[1] - 8);
-  }
-
-  // Pointer drag + tap picking
   let dragging = false;
   let startX = 0;
   let startY = 0;
   let startRot = null;
   let moved = 0;
 
-  canvas.addEventListener('pointerdown', (e) => {
+  const onPointerDown = (e) => {
+    stopGlide();
     dragging = true;
     moved = 0;
     startX = e.clientX;
     startY = e.clientY;
     startRot = [...state.rotation];
     canvas.setPointerCapture?.(e.pointerId);
-  });
+  };
 
-  canvas.addEventListener('pointermove', (e) => {
-    if (!dragging || !startRot) return;
-    const dx = e.clientX - startX;
-    const dy = e.clientY - startY;
-    moved = Math.hypot(dx, dy);
-    const sensitivity = 0.35 / Math.max(0.6, state.zoom);
-    state.rotation = [
-      startRot[0] + dx * sensitivity,
-      Math.max(-85, Math.min(85, startRot[1] - dy * sensitivity)),
-      0,
-    ];
-    draw();
-  });
+  const onPointerMove = (e) => {
+    if (dragging && startRot) {
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      moved = Math.hypot(dx, dy);
+      const sensitivity = 0.35 / Math.max(0.6, state.zoom);
+      state.rotation = [
+        startRot[0] + dx * sensitivity,
+        Math.max(-85, Math.min(85, startRot[1] - dy * sensitivity)),
+        0,
+      ];
+      draw();
+      return;
+    }
+    if (!dragging && currentProjection && typeof onHoverCoordinates === 'function') {
+      const rect = canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      onHoverCoordinates(invertProjectionPoint(currentProjection, state.mode, width, height, px, py));
+    }
+  };
 
-  canvas.addEventListener('pointerup', (e) => {
+  const onPointerUp = (e) => {
     if (!dragging) return;
     dragging = false;
     if (moved < 8 && currentProjection) {
@@ -451,11 +613,25 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
         if (coords) onTapCoordinates(coords);
       }
     }
-  });
+  };
 
-  canvas.addEventListener('pointercancel', () => {
+  const onPointerCancel = () => {
     dragging = false;
-  });
+  };
+
+  const onWheel = (e) => {
+    if (!Number.isFinite(e.deltaY) || e.deltaY === 0) return;
+    e.preventDefault?.();
+    const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+    state.zoom = Math.max(0.75, Math.min(6, state.zoom * factor));
+    draw();
+  };
+
+  canvas.addEventListener('pointerdown', onPointerDown);
+  canvas.addEventListener('pointermove', onPointerMove);
+  canvas.addEventListener('pointerup', onPointerUp);
+  canvas.addEventListener('pointercancel', onPointerCancel);
+  canvas.addEventListener('wheel', onWheel, { passive: false });
 
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => resize()) : null;
   if (ro && canvas.parentElement) ro.observe(canvas.parentElement);
@@ -468,19 +644,26 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
     replayPulse,
     stopPulse,
     zoomBy(mult) {
-      state.zoom = Math.max(0.75, Math.min(5, state.zoom * mult));
+      state.zoom = Math.max(0.75, Math.min(6, state.zoom * mult));
       draw();
     },
     resetView() {
       state.zoom = 1;
       if (state.origin) {
-        state.rotation = [-state.origin.lon, -state.origin.lat, 0];
+        focusOn(state.origin.lon, state.origin.lat);
+      } else {
+        draw();
       }
-      draw();
     },
     destroy() {
       stopPulse();
+      stopGlide();
       ro?.disconnect();
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerup', onPointerUp);
+      canvas.removeEventListener('pointercancel', onPointerCancel);
+      canvas.removeEventListener('wheel', onWheel);
     },
   };
 }

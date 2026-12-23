@@ -58,6 +58,38 @@ export function buildGeoCircle(lon, lat, angularRadiusDeg) {
   return globalThis.d3.geoCircle().center([lon, lat]).radius(angularRadiusDeg)();
 }
 
+export function buildSolarNightPolygon(subsolarLat, subsolarLon) {
+  if (!Number.isFinite(subsolarLat) || !Number.isFinite(subsolarLon)) return null;
+  const antiLat = -subsolarLat;
+  let antiLon = subsolarLon + 180;
+  if (antiLon > 180) antiLon -= 360;
+  if (antiLon < -180) antiLon += 360;
+  return buildGeoCircle(antiLon, antiLat, 90);
+}
+
+export function buildReferenceParallels() {
+  const sampleParallel = (lat) => {
+    const coords = [];
+    for (let lon = -180; lon <= 180; lon += 4) coords.push([lon, lat]);
+    return { type: 'LineString', coordinates: coords };
+  };
+  const sampleMeridian = (lon) => {
+    const coords = [];
+    for (let lat = -88; lat <= 88; lat += 4) coords.push([lon, lat]);
+    return { type: 'LineString', coordinates: coords };
+  };
+  const obliquity = 23.439291;
+  return {
+    equator: sampleParallel(0),
+    tropicNorth: sampleParallel(obliquity),
+    tropicSouth: sampleParallel(-obliquity),
+    arcticCircle: sampleParallel(90 - obliquity),
+    antarcticCircle: sampleParallel(-(90 - obliquity)),
+    primeMeridian: sampleMeridian(0),
+    antiMeridian: sampleMeridian(180),
+  };
+}
+
 export function isPointVisible(projection, mode, lon, lat) {
   if (mode !== 'orthographic') return true;
   const d3 = globalThis.d3;
