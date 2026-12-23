@@ -111,8 +111,8 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 32px;
-  padding: 0 9px;
+  min-height: 40px;
+  padding: 0 11px;
   border-radius: 999px;
   border: 1px solid var(--color-sr);
   background: var(--tint-sr);
@@ -303,8 +303,8 @@ body.clean-ui .guide-points {
 }
 
 .icon-btn {
-  min-width: 38px;
-  min-height: 38px;
+  min-width: 42px;
+  min-height: 42px;
   padding: 0 10px;
   border-radius: 10px;
   border: 1px solid var(--border-strong);
@@ -328,8 +328,8 @@ body.clean-ui .guide-points {
 }
 
 .pill-btn {
-  min-height: 36px;
-  padding: 6px 11px;
+  min-height: 42px;
+  padding: 6px 12px;
   border-radius: 999px;
   border: 1px solid var(--border-strong);
   background: var(--bg-input);
@@ -404,9 +404,19 @@ body.clean-ui .guide-points {
 }
 
 .btn-sm {
-  min-height: 36px;
-  padding: 4px 10px;
+  min-height: 40px;
+  padding: 6px 12px;
   font-size: 12px;
+}
+
+.btn:focus-visible,
+.pill-btn:focus-visible,
+.icon-btn:focus-visible,
+.subtab-btn:focus-visible,
+.manual-trigger-btn:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--color-sr);
+  outline-offset: 2px;
 }
 
 /* Form controls */
@@ -1010,8 +1020,8 @@ input:focus-visible,
 }
 
 .subtab-btn {
-  min-height: 38px;
-  padding: 4px 4px;
+  min-height: 42px;
+  padding: 6px 6px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
   background: var(--bg-panel);
@@ -1693,9 +1703,9 @@ dialog.manual-dialog::backdrop {
 }
 
 .tf-ff-btn {
-  min-width: 62px;
-  min-height: 34px;
-  padding: 4px 8px;
+  min-width: 64px;
+  min-height: 40px;
+  padding: 6px 10px;
   border-radius: 8px;
   border: 1px solid var(--border-strong);
   background: rgba(8, 12, 22, 0.72);
@@ -1762,9 +1772,9 @@ dialog.manual-dialog::backdrop {
     height: 30px;
   }
   .tf-ff-btn {
-    min-width: 56px;
-    min-height: 32px;
-    font-size: 10px;
+    min-width: 58px;
+    min-height: 38px;
+    font-size: 10.5px;
   }
 }
 
@@ -1781,7 +1791,7 @@ dialog.manual-dialog::backdrop {
 .tf-exp-travel-row select {
   flex: 1 1 130px;
   min-width: 120px;
-  min-height: 34px;
+  min-height: 40px;
   font-size: 12px;
 }
 
@@ -2098,9 +2108,10 @@ dialog.manual-dialog::backdrop {
   font-size: 11.5px;
   font-weight: 600;
   color: var(--text-secondary);
-  min-height: 28px;
+  min-height: 40px;
   display: flex;
   align-items: center;
+  padding: 4px 2px;
 }
 
 .eq-details .eq-body {
@@ -2575,6 +2586,11 @@ dialog.manual-dialog::backdrop {
   cursor: pointer;
   color: var(--text-primary);
   font-weight: 600;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
 }
 
 .ver-why-grid {
