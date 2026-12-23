@@ -249,6 +249,75 @@ export function createSrModule(constants) {
   }
 
   /**
+   * Cancellation-free collinear velocity composition strictly in rapidity space.
+   * Exact identity: eta_w = eta_u + eta_v avoids near-c subtraction in 1 + u*v.
+   */
+  function velocityAdditionRapidity(etaU, etaV) {
+    assertRapidity(etaU, 'etaU', false);
+    assertRapidity(etaV, 'etaV', false);
+    const etaW = etaU + etaV;
+    const absEta = Math.abs(etaW);
+    const expNeg2 = Math.exp(-2 * absEta);
+    const oneMinusAbsBeta = (2 * expNeg2) / (1 + expNeg2);
+    const beta = Math.tanh(etaW);
+    const gamma = Math.cosh(etaW);
+    return createScienceResult({
+      value: {
+        etaW,
+        beta,
+        oneMinusAbsBeta,
+        gamma,
+        speed_ms: beta * c,
+      },
+      unit: 'dimensionless',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      scientificLevel: 1,
+      model: 'sr-velocity-add-rapidity',
+      validRange: '|etaU|, |etaV| <= 20 (exact rapidity additivity)',
+      approximationNote: 'Composes boosts via eta_w = eta_u + eta_v with cancellation-free 1 - |beta|.',
+      sourceRef: 'Einstein (1905); Taylor & Wheeler Spacetime Physics',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
+  /**
+   * Dual-frame Light Clock bounce kinematics between parallel mirrors separated by height_m.
+   */
+  function lightClockProfile({ height_m = 1, beta = 0 } = {}) {
+    assertPositive(height_m, 'height_m');
+    assertSpeedBeta(beta, 'beta');
+    const eta = Math.atanh(beta);
+    const gamma = Math.cosh(eta);
+    const tau0_s = (2 * height_m) / c;
+    const coordTick_s = gamma * tau0_s;
+    const diagLeg_m = gamma * height_m;
+    const mirrorShift_m = 2 * height_m * Math.sinh(eta);
+    const halfShift = mirrorShift_m / 2;
+    const pythResidual_m = Math.abs(Math.hypot(height_m, halfShift) - diagLeg_m);
+    return createScienceResult({
+      value: {
+        height_m,
+        beta,
+        eta,
+        gamma,
+        tau0_s,
+        coordTick_s,
+        diagLeg_m,
+        mirrorShift_m,
+        pythResidual_m,
+      },
+      unit: 's',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      scientificLevel: 1,
+      model: 'sr-light-clock',
+      validRange: 'height_m > 0, 0 <= beta < 1, rigid ideal flat mirrors in vacuum',
+      approximationNote: 'Round-trip proper period tau0 = 2L/c extends to coordTick = gamma*tau0 because light follows the longer diagonal path at constant c.',
+      sourceRef: 'Einstein (1905); Minkowski Flat Spacetime',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
+  /**
    * Relativistic longitudinal Doppler effect.
    * Convention: beta > 0 means source APPROACHING observer (blueshift, factor > 1);
    * beta < 0 means source RECEDING (redshift, factor < 1).
@@ -682,6 +751,8 @@ export function createSrModule(constants) {
     lengthContraction,
     simultaneityShift,
     velocityAddition1D,
+    velocityAdditionRapidity,
+    lightClockProfile,
     relativisticDoppler,
     dopplerWavelengthShift,
     dopplerSpectrumFromRapidity,

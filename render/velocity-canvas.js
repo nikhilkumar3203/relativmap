@@ -15,12 +15,17 @@ export function createVelocityRenderer(canvas) {
     baselineLabel: 'Baseline',
     restLabel: '12,661.54 km',
     contractedLabel: '12,661.54 km',
+    framePerspective: 'lab', // 'lab' | 'ship'
   };
+
+  function getDpr() {
+    return Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2);
+  }
 
   function resize() {
     const rect = canvas.parentElement?.getBoundingClientRect();
     if (!rect || rect.width < 10 || rect.height < 10) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = getDpr();
     width = rect.width;
     height = rect.height;
     canvas.width = Math.round(width * dpr);
@@ -40,15 +45,19 @@ export function createVelocityRenderer(canvas) {
 
     const padX = 16;
     const barW = Math.max(80, width - padX * 2);
+    const isShip = state.framePerspective === 'ship';
 
-    // Top section: Ruler-Frame Corridor Comparison
+    // Top section: Symmetric Ruler-Frame Coordinate Measurement
     ctx.font = '600 10px ui-monospace, monospace';
     ctx.fillStyle = '#7A8CA3';
     ctx.textAlign = 'left';
-    ctx.fillText(`RULER-FRAME MEASUREMENT  ·  ${state.baselineLabel}`, padX, 18);
+    ctx.fillText(
+      `MEASUREMENT (${isShip ? 'SHIP FRAME' : 'LAB FRAME'})  ·  ${state.baselineLabel}`,
+      padX,
+      18,
+    );
 
-    // Rest frame L0 ruler
-    const yRest = 36;
+    const yRest = 34;
     ctx.strokeStyle = '#7A8CA3';
     ctx.lineWidth = 1.5;
     ctx.setLineDash([5, 4]);
@@ -57,7 +66,6 @@ export function createVelocityRenderer(canvas) {
     ctx.lineTo(padX + barW, yRest + 12);
     ctx.stroke();
     ctx.setLineDash([]);
-    // End ticks
     for (let i = 0; i <= 10; i++) {
       const tx = padX + (barW * i) / 10;
       ctx.beginPath();
@@ -66,22 +74,25 @@ export function createVelocityRenderer(canvas) {
       ctx.stroke();
     }
     ctx.fillStyle = '#9FB0C4';
-    ctx.fillText(`L0 (rest): ${state.restLabel}`, padX, yRest + 29);
+    ctx.fillText(
+      `${isShip ? 'Ship rest L0 (your frame)' : 'Lab rest L0 (your frame)'}: ${state.restLabel}`,
+      padX,
+      yRest + 29,
+    );
 
-    // Moving frame contracted ruler L = L0 / gamma
-    const yMov = 82;
-    const contractedW = Math.max(4, barW / state.gamma);
+    // Contracted ruler of the OTHER moving object (symmetric!)
+    const yMov = 78;
+    const contractedW = Math.max(4, barW / Math.max(1, state.gamma));
     const xStart = padX + (barW - contractedW) / 2;
 
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+    ctx.fillStyle = isShip ? 'rgba(45, 212, 191, 0.22)' : 'rgba(56, 189, 248, 0.22)';
     ctx.fillRect(xStart, yMov + 2, contractedW, 18);
-    ctx.strokeStyle = '#38BDF8';
+    ctx.strokeStyle = isShip ? '#2DD4BF' : '#38BDF8';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(xStart, yMov + 11);
     ctx.lineTo(xStart + contractedW, yMov + 11);
     ctx.stroke();
-    // Moving end caps
     ctx.beginPath();
     ctx.moveTo(xStart, yMov + 2);
     ctx.lineTo(xStart, yMov + 20);
@@ -89,16 +100,21 @@ export function createVelocityRenderer(canvas) {
     ctx.lineTo(xStart + contractedW, yMov + 20);
     ctx.stroke();
 
-    ctx.fillStyle = '#38BDF8';
-    ctx.fillText(`L = L0 / gamma: ${state.contractedLabel}  (${(100 / state.gamma).toFixed(2)}%)`, padX, yMov + 34);
+    ctx.fillStyle = isShip ? '#2DD4BF' : '#38BDF8';
+    ctx.fillText(
+      `${isShip ? 'Lab corridor' : 'Moving ship'} L = L0/γ: ${state.contractedLabel} (${(100 / Math.max(1, state.gamma)).toFixed(2)}%)`,
+      padX,
+      yMov + 34,
+    );
 
-    // Bottom section: Lorentz factor gamma(beta) curve
-    const gx = padX + 26;
-    const gy = 132;
+    // Bottom section: Cancellation-free gamma(eta) / gamma(beta) curve
+    // Switch cleanly to gamma(eta) log-y mode when gamma > 50 so ultra-relativistic speeds never clamp flat!
+    const useEtaAxis = state.gamma > 50;
+    const gx = padX + 34;
+    const gy = 128;
     const gw = width - gx - padX;
     const gh = Math.max(54, height - gy - 22);
 
-    // Axes
     ctx.strokeStyle = '#334155';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -107,33 +123,51 @@ export function createVelocityRenderer(canvas) {
     ctx.lineTo(gx + gw, gy + gh);
     ctx.stroke();
 
-    // Asymptote at beta = 1
-    ctx.strokeStyle = 'rgba(244, 63, 94, 0.45)';
-    ctx.setLineDash([3, 3]);
-    ctx.beginPath();
-    ctx.moveTo(gx + gw, gy);
-    ctx.lineTo(gx + gw, gy + gh);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    if (!useEtaAxis) {
+      // Asymptote at beta = 1
+      ctx.strokeStyle = 'rgba(244, 63, 94, 0.45)';
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(gx + gw, gy);
+      ctx.lineTo(gx + gw, gy + gh);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
 
-    const maxPlotGamma = Math.max(10, Math.min(200, state.gamma * 1.15));
-    const mapY = (g) => gy + gh - Math.min(1, (Math.log10(g) / Math.log10(maxPlotGamma))) * gh;
+    const maxEtaPlot = useEtaAxis ? Math.max(6, Math.min(15.5, state.eta * 1.15)) : 4.7;
+    const maxPlotGamma = useEtaAxis ? Math.cosh(maxEtaPlot) : Math.max(10, Math.min(100, state.gamma * 1.25));
+    const logMax = Math.log10(Math.max(10, maxPlotGamma));
+    const mapY = (g) => gy + gh - Math.min(1, Math.log10(Math.max(1, g)) / logMax) * gh;
 
     ctx.strokeStyle = '#38BDF8';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
-    for (let i = 0; i <= 120; i++) {
-      const b = (i / 120) * 0.9999;
-      const g = 1 / Math.sqrt(1 - b * b);
-      const px = gx + b * gw;
-      const py = mapY(g);
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+    const samples = 140;
+    if (useEtaAxis) {
+      for (let i = 0; i <= samples; i++) {
+        const e = (i / samples) * maxEtaPlot;
+        const px = gx + (e / maxEtaPlot) * gw;
+        const py = mapY(Math.cosh(e));
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+    } else {
+      // Sample uniformly in rapidity up to acosh(maxPlotGamma) so curve reaches exact top axis (no γ=70.7 gap!)
+      const etaCap = Math.acosh(maxPlotGamma);
+      for (let i = 0; i <= samples; i++) {
+        const e = (i / samples) * etaCap;
+        const b = Math.tanh(e);
+        const px = gx + b * gw;
+        const py = mapY(Math.cosh(e));
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
     }
     ctx.stroke();
 
-    // Active dot
-    const dotX = gx + Math.min(0.9999, state.beta) * gw;
+    const dotX = useEtaAxis
+      ? gx + Math.min(1, state.eta / maxEtaPlot) * gw
+      : gx + Math.min(1, state.beta) * gw;
     const dotY = mapY(state.gamma);
     ctx.fillStyle = '#2DD4BF';
     ctx.beginPath();
@@ -145,12 +179,13 @@ export function createVelocityRenderer(canvas) {
     ctx.textAlign = 'left';
     ctx.fillText('0', gx, gy + gh + 12);
     ctx.textAlign = 'center';
-    ctx.fillText('beta (v/c)', gx + gw / 2, gy + gh + 12);
+    ctx.fillText(useEtaAxis ? 'rapidity η (log-γ scale)' : 'beta (v/c) · sampled in η', gx + gw / 2, gy + gh + 12);
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#F43F5E';
-    ctx.fillText('c', gx + gw, gy + gh + 12);
+    ctx.fillStyle = useEtaAxis ? '#38BDF8' : '#F43F5E';
+    ctx.fillText(useEtaAxis ? `η=${maxEtaPlot.toFixed(1)}` : 'c', gx + gw, gy + gh + 12);
     ctx.fillStyle = '#7A8CA3';
-    ctx.fillText(`${Math.round(maxPlotGamma)}`, gx - 4, gy + 7);
+    const topLabel = maxPlotGamma >= 1000 ? maxPlotGamma.toExponential(0) : `${Math.round(maxPlotGamma)}`;
+    ctx.fillText(topLabel, gx - 4, gy + 7);
     ctx.fillText('1', gx - 4, gy + gh + 2);
   }
 
@@ -160,6 +195,7 @@ export function createVelocityRenderer(canvas) {
   return {
     resize,
     setState,
+    draw,
     destroy() {
       ro?.disconnect();
     },

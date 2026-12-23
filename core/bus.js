@@ -6,6 +6,7 @@
 import { deepFreeze } from './accuracy.js';
 import { PhysicsValidationError } from './errors.js';
 import { validateGravityIntent, gravityIntentsEqual } from './gravity-handoff.js';
+import { validateVelocityIntent, velocityIntentsEqual } from './velocity-handoff.js';
 
 export const WORKSPACES = Object.freeze(['atlas', 'velocity', 'gravity', 'transit', 'cosmos', 'observatory', 'timeflow', 'verify']);
 export const REFERENCE_CLOCKS = Object.freeze(['geoid', 'infinity']);
@@ -48,6 +49,7 @@ const ALLOWED_KEYS = new Set([
   'tfSyncStatus',
   'tfMarsPhaseDeg',
   'gravityIntent',
+  'velocityIntent',
 ]);
 
 export function createExperimentBus(initialOverrides = {}) {
@@ -86,6 +88,7 @@ export function createExperimentBus(initialOverrides = {}) {
     tfSyncStatus: 'LIVE',
     tfMarsPhaseDeg: null,
     gravityIntent: null,
+    velocityIntent: null,
     ...initialOverrides,
   };
 
@@ -200,6 +203,9 @@ export function createExperimentBus(initialOverrides = {}) {
       if (key === 'gravityIntent') {
         validateGravityIntent(value);
       }
+      if (key === 'velocityIntent') {
+        validateVelocityIntent(value);
+      }
       if (['distance_m', 'altA_m', 'altB_m', 'rapidity', 'mass_kg', 'radius_m'].includes(key)) {
         if (typeof value !== 'number' || !Number.isFinite(value)) {
           throw new PhysicsValidationError('NON_FINITE_NUMBER', `${key} must be a finite number`, {
@@ -239,6 +245,10 @@ export function createExperimentBus(initialOverrides = {}) {
         changed = true;
       } else if (key === 'gravityIntent') {
         if (gravityIntentsEqual(next[key], value)) continue;
+        next[key] = value ? structuredClone(value) : null;
+        changed = true;
+      } else if (key === 'velocityIntent') {
+        if (velocityIntentsEqual(next[key], value)) continue;
         next[key] = value ? structuredClone(value) : null;
         changed = true;
       } else if (next[key] !== value) {
