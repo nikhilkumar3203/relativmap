@@ -696,6 +696,80 @@ export function createSrModule(constants) {
   }
 
   /**
+   * Cancellation-free continuous-angle relativistic Doppler shift via half-angle identity:
+   *   delta = exp(+eta) * cos^2(theta_emit / 2) + exp(-eta) * sin^2(theta_emit / 2)
+   * Explicitly separates:
+   *   - Source emission angle theta_emit = 90 deg -> delta = gamma (BLUESHIFTED, aberrated forward)
+   *   - Observer angle theta_obs = 90 deg       -> delta = 1/gamma (transverse REDSHIFT, lambda = gamma*lambda0)
+   */
+  function dopplerAtAngle({ eta = 0, thetaEmitDeg = 90, restWavelength_nm = 532 } = {}) {
+    assertRapidity(eta, 'eta', false);
+    assertFinite(thetaEmitDeg, 'thetaEmitDeg');
+    if (thetaEmitDeg < 0 || thetaEmitDeg > 180) {
+      throw new PhysicsValidationError(
+        'OUT_OF_RANGE',
+        `thetaEmitDeg must be in [0, 180] (received ${thetaEmitDeg})`,
+        { field: 'thetaEmitDeg', value: thetaEmitDeg, constraint: '[0, 180]' },
+      );
+    }
+    assertPositive(restWavelength_nm, 'restWavelength_nm');
+
+    const absEta = Math.abs(eta);
+    const gamma = Math.cosh(absEta);
+    const beta = Math.tanh(eta);
+    const half = ((thetaEmitDeg * Math.PI) / 180) / 2;
+    const cHalf = Math.cos(half);
+    const sHalf = Math.sin(half);
+    // For eta >= 0: +x approaching (0 deg = blueshift exp(+eta), 180 deg = redshift exp(-eta))
+    const dopplerFactor = Math.exp(eta) * (cHalf * cHalf) + Math.exp(-eta) * (sHalf * sHalf);
+    const observedAngleRad =
+      thetaEmitDeg === 180
+        ? Math.PI
+        : thetaEmitDeg === 0
+          ? 0
+          : 2 * Math.atan(Math.exp(-eta) * Math.tan(half));
+    const observedAngleDeg = (observedAngleRad * 180) / Math.PI;
+    const observedWavelength_nm = restWavelength_nm / dopplerFactor;
+    const obsMeta = classifyEmBandAndHex(observedWavelength_nm);
+    const restMeta = classifyEmBandAndHex(restWavelength_nm);
+    const approachingWavelength_nm = restWavelength_nm * Math.exp(-absEta);
+    const recedingWavelength_nm = restWavelength_nm * Math.exp(absEta);
+    const source90Wavelength_nm = restWavelength_nm / gamma; // theta_emit = 90 deg (blueshift)
+    const obs90Wavelength_nm = restWavelength_nm * gamma;    // theta_obs = 90 deg (transverse redshift)
+    const headlightConeDeg = (2 * Math.atan(Math.exp(-absEta)) * 180) / Math.PI;
+
+    return createScienceResult({
+      value: {
+        eta,
+        beta,
+        gamma,
+        thetaEmitDeg,
+        observedAngleDeg,
+        dopplerFactor,
+        restWavelength_nm,
+        restBand: restMeta.band,
+        restColorHex: restMeta.colorHex,
+        observedWavelength_nm,
+        observedBand: obsMeta.band,
+        observedColorHex: obsMeta.colorHex,
+        approachingWavelength_nm,
+        recedingWavelength_nm,
+        source90Wavelength_nm,
+        obs90Wavelength_nm,
+        headlightConeDeg,
+      },
+      unit: 'nm',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      scientificLevel: 1,
+      model: 'sr-doppler-at-angle',
+      validRange: '|eta| <= 20, 0 <= thetaEmitDeg <= 180, lambda0 > 0',
+      approximationNote: 'Uses exp(+eta)cos^2(theta/2)+exp(-eta)sin^2(theta/2) so ultra-relativistic receding limits never cancel. theta_emit=90° blueshifts by γ; theta_obs=90° redshifts by γ.',
+      sourceRef: 'Einstein (1905); Ives-Stilwell (1938); Rybicki & Lightman (1979)',
+      representation: REPRESENTATIONS.OPTICAL,
+    });
+  }
+
+  /**
    * Boosted Minkowski (x', ct') basis axes & invariant unit hyperbola samples
    * rendered on the interactive 1+1D spacetime diagram.
    */
@@ -756,6 +830,7 @@ export function createSrModule(constants) {
     relativisticDoppler,
     dopplerWavelengthShift,
     dopplerSpectrumFromRapidity,
+    dopplerAtAngle,
     aberrationAndBeaming,
     minkowskiBoostGrid,
     kineticEnergy,

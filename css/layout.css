@@ -2115,6 +2115,10 @@ dialog.manual-dialog::backdrop {
   height: clamp(235px, 34dvh, 320px);
 }
 
+.doppler-stage {
+  height: clamp(255px, 38dvh, 340px);
+}
+
 .vel-vadd-track {
   margin-top: 10px;
   padding: 8px 10px;

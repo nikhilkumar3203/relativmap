@@ -13,6 +13,7 @@ import { createTerrellRenderer } from '../render/terrell-canvas.js';
 import { createAndromedaRenderer } from '../render/andromeda-canvas.js';
 import { createBoostRenderer } from '../render/boost-canvas.js';
 import { createLightClockRenderer } from '../render/light-clock-canvas.js';
+import { createDopplerRenderer } from '../render/doppler-canvas.js';
 import { exportVerticalCardPng } from '../render/card-exporter.js';
 import { buildVelocityCardSpec } from './velocity-export.js';
 import {
@@ -101,25 +102,39 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
         <div id="v-panel-doppler" class="list-stack" style="display:none;">
           <ul class="guide-points">
             <li><strong>Critical 90&deg; distinction:</strong> light emitted at <span class="mono">&theta;<sub>emit</sub>=90&deg;</span> in the <em>source</em> frame arrives bent forward and <strong>blueshifted (&gamma;)</strong>; light observed at <span class="mono">&theta;<sub>obs</sub>=90&deg;</span> in the <em>observer</em> frame is <strong>transverse-redshifted (&gamma;&lambda;<sub>0</sub>)</strong>.</li>
+            <li><strong>Drag the circular angle handle</strong> on the polar arc (or tap <strong>Lock Canvas Drag</strong>) to sweep <span class="mono">0&deg;&ndash;180&deg;</span> while watching the continuous spectrum strip and <span class="mono">1/&gamma;</span> headlight cone.</li>
           </ul>
-          <div class="vel-note-banner">
-            <strong>Stage C preview:</strong> Live continuous EM spectrum strip and draggable polar headlight cone canvas are scheduled next in Stage C; exact spectral swatches and aberration readouts remain live in the cards below.
+          <div class="drag-lock-row">
+            <button type="button" class="pill-btn" id="vel-dop-lock">Lock Canvas Drag</button>
+          </div>
+          <div class="canvas-stage doppler-stage pan-y-stage" id="vel-doppler-stage">
+            <canvas id="doppler-canvas" aria-label="Continuous EM Doppler spectrum and polar headlight aberration cone"></canvas>
           </div>
         </div>
 
         <!-- SUB-TAB: SPACETIME (Minkowski Boost + Andromeda Paradox) -->
         <div id="v-panel-spacetime" class="list-stack" style="display:none;">
           <ul class="guide-points">
-            <li><strong>Minkowski Boost (x, ct):</strong> watch primed axes (<span class="mono">x&prime;, ct&prime;</span>) scissor symmetrically around the 45&deg; light cone while your Causal Light-Cone event stays plotted.</li>
+            <li><strong>Minkowski Boost (x, ct):</strong> drag <strong>Event A</strong> directly on the diagram (or toggle <strong>Lock Canvas Drag</strong>) — projection lines hit the true <em>primed</em> <span class="mono">ct&prime;</span> and <span class="mono">x&prime;</span> axes. Flip boost direction (<span class="mono">&plusmn;&beta;</span>), switch to <strong>S&prime; Upright</strong>, or pin up to 3 events!</li>
             <li><strong>Andromeda Paradox:</strong> stroll at <span class="mono">&plusmn;1.4 m/s</span> and watch your tilted &ldquo;Now&rdquo; plane jump by <strong>&plusmn;4.33 days</strong> across 2.537 Mly.</li>
           </ul>
           <div class="pill-row" role="group" aria-label="Spacetime diagram mode">
             <button type="button" class="pill-btn active active-sr" id="vel-mode-boost">Minkowski Boost (x, ct)</button>
             <button type="button" class="pill-btn" id="vel-mode-andromeda">Andromeda Paradox (Simultaneity)</button>
           </div>
+          <div id="vel-boost-toolbar" class="drag-lock-row">
+            <button type="button" class="pill-btn" id="vel-boost-lock">Lock Canvas Drag</button>
+            <button type="button" class="pill-btn active active-exact" id="vel-boost-dir-pos">+β Right</button>
+            <button type="button" class="pill-btn" id="vel-boost-dir-neg">&minus;β Left</button>
+            <button type="button" class="pill-btn active active-sr" id="vel-boost-view-lab">Lab Upright</button>
+            <button type="button" class="pill-btn" id="vel-boost-view-mov">S&prime; Upright</button>
+            <button type="button" class="pill-btn" id="vel-boost-pin">Pin Event</button>
+            <button type="button" class="pill-btn" id="vel-boost-clear">Clear Pins</button>
+          </div>
           <div class="canvas-stage velocity-stage pan-y-stage" id="vel-boost-stage">
             <canvas id="boost-canvas" aria-label="Interactive Minkowski Lorentz boost axes and light cone"></canvas>
           </div>
+          <div id="vel-pin-summary" class="vel-note-banner" style="display:none;"></div>
           <div class="canvas-stage velocity-stage pan-y-stage" id="vel-andromeda-stage" style="display:none;">
             <canvas id="andromeda-canvas" aria-label="Andromeda Paradox simultaneity slice across cosmic distances"></canvas>
           </div>
@@ -355,6 +370,18 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   const andromedaCanvas = container.querySelector('#andromeda-canvas');
   const boostCanvas = container.querySelector('#boost-canvas');
   const lcCanvas = container.querySelector('#light-clock-canvas');
+  const dopplerCanvas = container.querySelector('#doppler-canvas');
+  const dopplerStage = container.querySelector('#vel-doppler-stage');
+  const dopLockBtn = container.querySelector('#vel-dop-lock');
+  const boostToolbar = container.querySelector('#vel-boost-toolbar');
+  const boostLockBtn = container.querySelector('#vel-boost-lock');
+  const boostDirPosBtn = container.querySelector('#vel-boost-dir-pos');
+  const boostDirNegBtn = container.querySelector('#vel-boost-dir-neg');
+  const boostViewLabBtn = container.querySelector('#vel-boost-view-lab');
+  const boostViewMovBtn = container.querySelector('#vel-boost-view-mov');
+  const boostPinBtn = container.querySelector('#vel-boost-pin');
+  const boostClearBtn = container.querySelector('#vel-boost-clear');
+  const pinSummaryEl = container.querySelector('#vel-pin-summary');
 
   const measStage = container.querySelector('#vel-meas-stage');
   const optStage = container.querySelector('#vel-opt-stage');
@@ -442,6 +469,11 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   let beamAngleDeg = 90;
   let lcHeight_m = 1;
   let lcPerspective = 'lab-watches-ship';
+  let dopDragLocked = false;
+  let boostDragLocked = false;
+  let boostSign = 1; // +1 or -1 (keeps bus.rapidity >= 0 for Transit compatibility)
+  let boostViewFrame = 'lab'; // 'lab' | 'moving'
+  let pinnedEvents = []; // max 2 extra pins (B, C) alongside active Event A
   let lastIntentSeq = 0;
   let lastCausalInfo = null;
   let lastAndromedaDays = 0;
@@ -532,7 +564,23 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   const renderer = createVelocityRenderer(canvas);
   const terrellRenderer = createTerrellRenderer(terrellCanvas, engine.terrell);
   const andromedaRenderer = createAndromedaRenderer(andromedaCanvas);
-  const boostRenderer = createBoostRenderer(boostCanvas);
+  const boostRenderer = createBoostRenderer(boostCanvas, {
+    onEventDrag({ normX, normT }) {
+      const maxRef = Math.max(causalDt_ms * 1e-3 * engine.constants.c.value, causalDx_km * 1000, 1e6);
+      causalDx_km = Math.max(500, Math.min(40000, Math.round(((Math.abs(normX) / 1.5) * maxRef) / 1000 / 500) * 500));
+      causalDt_ms = Math.max(0, Math.min(100, Math.round(((Math.max(0, normT) / 1.5) * maxRef / engine.constants.c.value) * 1000 * 2) / 2));
+      const eta = Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0));
+      syncBoostDiagram(eta, renderCausality(eta));
+    },
+  });
+  const dopplerRenderer = createDopplerRenderer(dopplerCanvas, {
+    onAngleChange(deg) {
+      beamAngleDeg = deg;
+      const eta = Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0));
+      renderSpectrum(eta);
+      renderBeaming(eta);
+    },
+  });
   const lightClockRenderer = createLightClockRenderer(lcCanvas, {
     onStop() {
       lcPlayBtn.innerHTML = '&#9654; Start Clock';
@@ -660,18 +708,37 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
 
   function renderSpectrum(eta) {
     const res = engine.sr.dopplerSpectrumFromRapidity(eta, restWavelength_nm);
+    const angRes = engine.sr.dopplerAtAngle({ eta, thetaEmitDeg: beamAngleDeg, restWavelength_nm });
     const s = res.value;
+    const a = angRes.value;
     container.querySelectorAll('#vel-spec-pills [data-nm]').forEach((btn) => {
       btn.className = `pill-btn ${Math.abs(Number(btn.dataset.nm) - restWavelength_nm) < 0.2 ? 'active active-exact' : ''}`;
     });
     specBadgeEl.innerHTML = '';
-    specBadgeEl.appendChild(inspector.makeBadgeButton(res, 'Optical Doppler Spectrum Shift'));
+    specBadgeEl.appendChild(inspector.makeBadgeButton(angRes, 'Continuous-Angle Relativistic Doppler'));
     patchMetrics(specSwatchesEl, [
       { label: 'Approaching (0°)', valueText: formatWavelengthNm(s.approachingWavelength_nm), subText: s.approachingBand, borderHex: s.approachingColorHex, valColor: s.approachingColorHex },
-      { label: 'Rest Emitter', valueText: formatWavelengthNm(s.restWavelength_nm), subText: s.restBand, borderHex: s.restColorHex, valColor: s.restColorHex },
-      { label: 'Transverse (θ_obs=90°)', valueText: formatWavelengthNm(s.transverseWavelength_nm), subText: s.transverseBand, borderHex: s.transverseColorHex, valColor: s.transverseColorHex },
+      { label: 'Source θ_emit=90°', valueText: formatWavelengthNm(a.source90Wavelength_nm), subText: 'Blueshift λ₀/γ (aberrated!)', borderHex: '#38BDF8', valColor: '#38BDF8' },
+      { label: 'Observer θ_obs=90°', valueText: formatWavelengthNm(s.transverseWavelength_nm), subText: 'Redshift γ·λ₀ (time dilation)', borderHex: s.transverseColorHex, valColor: s.transverseColorHex },
       { label: 'Receding (180°)', valueText: formatWavelengthNm(s.recedingWavelength_nm), subText: s.recedingBand, borderHex: s.recedingColorHex, valColor: s.recedingColorHex },
     ]);
+    dopplerRenderer.setState({
+      eta,
+      beta: a.beta,
+      gamma: a.gamma,
+      thetaEmitDeg: beamAngleDeg,
+      observedAngleDeg: a.observedAngleDeg,
+      dopplerFactor: a.dopplerFactor,
+      restWavelength_nm,
+      restColorHex: a.restColorHex,
+      observedWavelength_nm: a.observedWavelength_nm,
+      observedColorHex: a.observedColorHex,
+      approachingWavelength_nm: a.approachingWavelength_nm,
+      recedingWavelength_nm: a.recedingWavelength_nm,
+      source90Wavelength_nm: a.source90Wavelength_nm,
+      obs90Wavelength_nm: a.obs90Wavelength_nm,
+      headlightConeDeg: a.headlightConeDeg,
+    });
   }
 
   function renderLightClock(eta) {
@@ -704,20 +771,54 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
     ]);
   }
 
-  function syncBoostDiagram(eta, causalRes) {
-    const boostGrid = engine.sr.minkowskiBoostGrid(eta).value;
+  function getCurrentEventNorm() {
     const c = engine.constants.c.value;
     const cDt = causalDt_ms * 1e-3 * c;
     const dx = causalDx_km * 1000;
     const maxRef = Math.max(cDt, dx, 1e6);
-    boostRenderer.setState({
-      beta: Math.tanh(eta),
-      eta,
-      boostGrid,
-      eventNormX: (dx / maxRef) * 1.5,
-      eventNormT: (cDt / maxRef) * 1.5,
-      classification: causalRes?.value?.classification ?? 'TIMELIKE',
+    return { x: (dx / maxRef) * 1.5, ct: (cDt / maxRef) * 1.5 };
+  }
+
+  function renderPinSummary(signedEta) {
+    if (pinnedEvents.length === 0 || activeSubTab !== 'spacetime' || spacetimeMode !== 'boost') {
+      pinSummaryEl.style.display = 'none';
+      return;
+    }
+    const evA = getCurrentEventNorm();
+    const etaPlot = Math.max(-3.0, Math.min(3.0, signedEta));
+    const lines = pinnedEvents.map((p) => {
+      const dx = evA.x - p.x;
+      const dt = evA.ct - p.ct;
+      const s2 = dt * dt - dx * dx;
+      const cls = Math.abs(s2) < 1e-4 ? 'LIGHTLIKE' : s2 > 0 ? 'TIMELIKE' : 'SPACELIKE';
+      const dtPrime = Math.cosh(etaPlot) * dt - Math.sinh(etaPlot) * dx;
+      const flip = dt !== 0 && dtPrime !== 0 && Math.sign(dt) !== Math.sign(dtPrime);
+      return `${p.label}↔A: ${cls}${flip ? ' (order FLIPPED in S′!)' : ''}`;
     });
+    pinSummaryEl.textContent = `Pinned Events (${pinnedEvents.length}/2): ${lines.join('  ·  ')}`;
+    pinSummaryEl.style.display = 'block';
+  }
+
+  function syncBoostDiagram(eta, causalRes) {
+    const signedEta = boostSign * Math.max(0, eta);
+    const boostGrid = engine.sr.minkowskiBoostGrid(signedEta).value;
+    const ev = getCurrentEventNorm();
+    boostDirPosBtn.className = `pill-btn ${boostSign > 0 ? 'active active-exact' : ''}`;
+    boostDirNegBtn.className = `pill-btn ${boostSign < 0 ? 'active active-gr' : ''}`;
+    boostViewLabBtn.className = `pill-btn ${boostViewFrame === 'lab' ? 'active active-sr' : ''}`;
+    boostViewMovBtn.className = `pill-btn ${boostViewFrame === 'moving' ? 'active active-exact' : ''}`;
+    boostRenderer.setState({
+      beta: Math.tanh(signedEta),
+      eta,
+      signedEta,
+      viewFrame: boostViewFrame,
+      boostGrid,
+      eventNormX: ev.x,
+      eventNormT: ev.ct,
+      classification: causalRes?.value?.classification ?? 'TIMELIKE',
+      pinnedEvents,
+    });
+    renderPinSummary(signedEta);
   }
 
   function getActiveBaseline() {
@@ -755,6 +856,8 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
       terrellRenderer.resize();
     } else if (name === 'lightclock') {
       lightClockRenderer.resize();
+    } else if (name === 'doppler') {
+      dopplerRenderer.resize();
     } else if (name === 'spacetime') {
       boostRenderer.resize();
       andromedaRenderer.resize();
@@ -841,6 +944,7 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
     optStage.style.display = showOpt ? 'block' : 'none';
     frameRow.style.display = showMeas ? 'flex' : 'none';
     shapeRow.style.display = showOpt ? 'flex' : 'none';
+    boostToolbar.style.display = isBoost ? 'flex' : 'none';
     boostStage.style.display = isBoost ? 'block' : 'none';
     andromedaStage.style.display = isAndromeda ? 'block' : 'none';
 
@@ -1082,13 +1186,68 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   });
   beamAngleSlider.addEventListener('input', () => {
     beamAngleDeg = Number(beamAngleSlider.value);
-    renderBeaming(Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0)));
+    const eta = Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0));
+    renderSpectrum(eta);
+    renderBeaming(eta);
   });
   container.querySelectorAll('[data-bdeg]').forEach((btn) => {
     btn.addEventListener('click', () => {
       beamAngleDeg = Number(btn.dataset.bdeg);
-      renderBeaming(Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0)));
+      const eta = Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0));
+      renderSpectrum(eta);
+      renderBeaming(eta);
     });
+  });
+
+  dopLockBtn.addEventListener('click', () => {
+    dopDragLocked = !dopDragLocked;
+    dopLockBtn.className = `pill-btn ${dopDragLocked ? 'active active-exact' : ''}`;
+    dopLockBtn.textContent = dopDragLocked ? 'Canvas Drag Locked' : 'Lock Canvas Drag';
+    dopplerStage.classList.toggle('drag-locked', dopDragLocked);
+    dopplerStage.classList.toggle('pan-y-stage', !dopDragLocked);
+    dopplerRenderer.setDragLocked(dopDragLocked);
+  });
+
+  boostLockBtn.addEventListener('click', () => {
+    boostDragLocked = !boostDragLocked;
+    boostLockBtn.className = `pill-btn ${boostDragLocked ? 'active active-exact' : ''}`;
+    boostLockBtn.textContent = boostDragLocked ? 'Canvas Drag Locked' : 'Lock Canvas Drag';
+    boostStage.classList.toggle('drag-locked', boostDragLocked);
+    boostStage.classList.toggle('pan-y-stage', !boostDragLocked);
+    boostRenderer.setDragLocked(boostDragLocked);
+  });
+  boostDirPosBtn.addEventListener('click', () => {
+    boostSign = 1;
+    const eta = Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0));
+    syncBoostDiagram(eta, renderCausality(eta));
+  });
+  boostDirNegBtn.addEventListener('click', () => {
+    boostSign = -1;
+    const eta = Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0));
+    syncBoostDiagram(eta, renderCausality(eta));
+  });
+  boostViewLabBtn.addEventListener('click', () => {
+    boostViewFrame = 'lab';
+    const eta = Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0));
+    syncBoostDiagram(eta, renderCausality(eta));
+  });
+  boostViewMovBtn.addEventListener('click', () => {
+    boostViewFrame = 'moving';
+    const eta = Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0));
+    syncBoostDiagram(eta, renderCausality(eta));
+  });
+  boostPinBtn.addEventListener('click', () => {
+    const ev = getCurrentEventNorm();
+    const label = pinnedEvents.length === 0 ? 'B' : 'C';
+    if (pinnedEvents.length >= 2) pinnedEvents = pinnedEvents.slice(1);
+    pinnedEvents = [...pinnedEvents, { label, x: ev.x, ct: ev.ct, classification: lastCausalInfo?.classification ?? 'TIMELIKE' }];
+    const eta = Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0));
+    syncBoostDiagram(eta, renderCausality(eta));
+  });
+  boostClearBtn.addEventListener('click', () => {
+    pinnedEvents = [];
+    const eta = Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0));
+    syncBoostDiagram(eta, renderCausality(eta));
   });
 
   sendTransitBtn.addEventListener('click', () => {
@@ -1130,6 +1289,8 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
         restWavelength_nm,
         beamAngleDeg,
         frameLabel: framePerspective === 'ship' ? 'Ship Frame' : 'Lab Frame',
+        boostSign,
+        pinCount: pinnedEvents.length,
       });
       const info = await exportVerticalCardPng({
         ...cardSpec,
@@ -1178,6 +1339,7 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
       andromedaRenderer.resize();
       boostRenderer.resize();
       lightClockRenderer.resize();
+      dopplerRenderer.resize();
       update();
     },
     onHide() {
@@ -1195,6 +1357,7 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
       terrellRenderer.destroy();
       andromedaRenderer.destroy();
       lightClockRenderer.destroy();
+      dopplerRenderer.destroy();
       boostRenderer.destroy?.();
     },
   };

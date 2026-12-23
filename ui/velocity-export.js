@@ -19,6 +19,8 @@ export function buildVelocityCardSpec({
   restWavelength_nm = 532,
   beamAngleDeg = 90,
   frameLabel = 'Lab Frame',
+  boostSign = 1,
+  pinCount = 0,
 }) {
   const safeEta = Math.max(0, Math.min(15, eta || 0));
   const c = engine.constants.c.value;
@@ -47,15 +49,16 @@ export function buildVelocityCardSpec({
   }
 
   if (activeSubTab === 'spacetime') {
-    const bg = engine.sr.minkowskiBoostGrid(safeEta).value;
+    const signedEta = boostSign * safeEta;
+    const bg = engine.sr.minkowskiBoostGrid(signedEta).value;
     const cls = causalInfo?.classification ?? 'TIMELIKE';
     return {
       title: 'Minkowski Boost & Causality',
-      subtitle: `Primed axes (x', ct') scissor ±${bg.axisTiltDeg.toFixed(1)}° around the invariant 45° light cone`,
+      subtitle: `Primed axes (x', ct') scissor ±${bg.axisTiltDeg.toFixed(1)}° around 45° light cone (${pinCount} pinned)`,
       tierLabel: 'EXACT',
       tierColor: '#38BDF8',
       rows: [
-        { label: 'Boost Speed / γ', value: `${speedText} · γ=${gamma >= 1e4 ? gamma.toExponential(2) : gamma.toFixed(3)}`, color: '#38BDF8' },
+        { label: 'Boost Speed / γ', value: `${boostSign < 0 ? '-' : '+'}${speedText} · γ=${gamma >= 1e4 ? gamma.toExponential(2) : gamma.toFixed(3)}`, color: '#38BDF8' },
         { label: 'Interval Class (s²)', value: cls, color: cls === 'TIMELIKE' ? '#2DD4BF' : cls === 'SPACELIKE' ? '#F43F5E' : '#38BDF8' },
         { label: 'Scissors Opening Angle', value: `${bg.scissorsAngleDeg.toFixed(1)}°`, color: '#F59E0B' },
         { label: 'Boosted Δt′', value: causalInfo ? `${(causalInfo.dtPrime_s * 1000).toFixed(2)} ms` : '—', color: causalInfo?.orderReversed ? '#F43F5E' : '#E6EDF5' },
@@ -87,17 +90,17 @@ export function buildVelocityCardSpec({
   }
 
   if (activeSubTab === 'doppler') {
-    const spec = engine.sr.dopplerSpectrumFromRapidity(safeEta, restWavelength_nm).value;
+    const ang = engine.sr.dopplerAtAngle({ eta: safeEta, thetaEmitDeg: beamAngleDeg, restWavelength_nm }).value;
     const beam = engine.sr.aberrationAndBeaming(beamAngleDeg, Math.min(0.999999999, beta)).value;
     return {
       title: 'Relativistic Doppler & Beaming',
-      subtitle: `Rest line ${restWavelength_nm} nm at ${speedText}, emission θ = ${Math.round(beamAngleDeg)}°`,
+      subtitle: `Rest ${restWavelength_nm} nm at ${speedText}, θ_emit=${Math.round(beamAngleDeg)}° → θ_obs=${ang.observedAngleDeg.toFixed(1)}°`,
       tierLabel: 'OPTICAL',
       tierColor: '#2DD4BF',
       rows: [
-        { label: 'Approaching (0°)', value: `${spec.approachingWavelength_nm.toFixed(1)} nm (${spec.approachingBand})`, color: '#38BDF8' },
-        { label: 'Transverse (θ_obs=90°)', value: `${spec.transverseWavelength_nm.toFixed(1)} nm`, color: '#F59E0B' },
-        { label: 'Receding (180°)', value: `${spec.recedingWavelength_nm.toFixed(1)} nm (${spec.recedingBand})`, color: '#F43F5E' },
+        { label: `Observed λ(θ_emit=${Math.round(beamAngleDeg)}°)`, value: `${ang.observedWavelength_nm.toFixed(1)} nm (${ang.observedBand})`, color: ang.observedColorHex },
+        { label: 'Source θ_emit=90° (Blueshift)', value: `${ang.source90Wavelength_nm.toFixed(1)} nm`, color: '#38BDF8' },
+        { label: 'Observer θ_obs=90° (Redshift)', value: `${ang.obs90Wavelength_nm.toFixed(1)} nm`, color: '#F59E0B' },
         { label: 'Headlight Cone (1/γ)', value: `${beam.headlightConeDeg.toFixed(2)}° · δ⁴=${beam.beamingBolometric >= 1e3 ? beam.beamingBolometric.toExponential(1) : beam.beamingBolometric.toFixed(2)}×`, color: '#2DD4BF' },
       ],
       footerNote: 'Source θ_emit=90° blueshifts by γ; observer θ_obs=90° redshifts by γ (pure time dilation).',

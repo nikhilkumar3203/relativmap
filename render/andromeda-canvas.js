@@ -20,7 +20,7 @@ export function createAndromedaRenderer(canvas) {
   function resize() {
     const rect = canvas.parentElement?.getBoundingClientRect();
     if (!rect || rect.width < 10 || rect.height < 10) return false;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2);
     width = rect.width;
     height = rect.height;
     canvas.width = Math.round(width * dpr);

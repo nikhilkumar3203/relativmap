@@ -687,6 +687,15 @@ export const MODEL_PROVENANCE = Object.freeze({
     numericalMethod: 'Direct product',
     uncertainty: 'Order-of-magnitude single-pseudorange scale indicator.',
   },
+  'sr-doppler-at-angle': {
+    scientificLevel: 1,
+    formula: 'delta = exp(+eta)*cos^2(theta_emit/2) + exp(-eta)*sin^2(theta_emit/2); lambda_obs = lambda_0 / delta',
+    variables: 'eta = rapidity, theta_emit = source emission angle [0,180 deg], lambda_0 = rest wavelength (nm)',
+    constantsUsed: 'None (exact dimensionless factor)',
+    assumptions: 'Flat Minkowski SR vacuum dispersion; clearly distinguishes theta_emit=90 deg (blueshift gamma) from theta_obs=90 deg (transverse redshift gamma).',
+    numericalMethod: 'Cancellation-free half-angle exponential decomposition',
+    uncertainty: EXACT_FLOAT,
+  },
   'sr-aberration-and-beaming': {
     scientificLevel: 1,
     formula: "tan(theta'/2) = exp(-eta)*tan(theta/2); delta = gamma*(1 + beta*cos(theta)); I'/I = delta^4",
