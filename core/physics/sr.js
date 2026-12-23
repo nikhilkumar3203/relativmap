@@ -975,6 +975,7 @@ export function createSrModule(constants) {
     dopplerWavelengthShift,
     dopplerSpectrumFromRapidity,
     dopplerAtAngle,
+    classifyEmBandAndHex,
     aberrationAndBeaming,
     minkowskiBoostGrid,
     kineticEnergy,

@@ -116,7 +116,13 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
             </div>
             <ul class="guide-points">
               <li><strong>Why 4 distances differ at high z:</strong> <em>Angular-Diameter (<span class="mono">D<sub>A</sub></span>)</em> peaks near <span class="mono">z &approx; 1.6</span> because ancient galaxies emitted light when they were much closer to us, while <em>Luminosity (<span class="mono">D<sub>L</sub></span>)</em> grows as <span class="mono">(1+z)&sup2; D<sub>A</sub></span>.</li>
+              <li><strong>Interactive D(z) plot:</strong> tap or drag horizontally on the chart to scrub redshift <span class="mono">z</span> directly (vertical swipes still scroll the page).</li>
             </ul>
+            <div class="pill-row" id="cos-dist-range-pills" style="margin-bottom:8px;">
+              <button type="button" class="pill-btn active active-exact" data-drange="auto">Auto (0&ndash;6)</button>
+              <button type="button" class="pill-btn" data-drange="20">0&ndash;20</button>
+              <button type="button" class="pill-btn" data-drange="log1100">0&ndash;1100 (log)</button>
+            </div>
             <div class="metric-grid" id="cos-dist-metrics"></div>
           </div>
 
@@ -127,6 +133,7 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
             </div>
             <ul class="guide-points">
               <li><strong>Same spectral shift (<span class="mono">1+z</span>), three distinct mechanisms:</strong> pick an emission line below to see photon wavelength stretching and compare what an equivalent flat-SR Doppler speed (<span class="mono">&beta;<sub>naive</sub></span>) or static Schwarzschild radius (<span class="mono">r/r<sub>s</sub></span>) would be.</li>
+              <li><strong>EM Wavelength Strip:</strong> tracks rest <span class="mono">&lambda;<sub>0</sub></span> &rarr; observed <span class="mono">&lambda;<sub>obs</sub></span> band across UV, Visible, IR, and Microwave/Radio &mdash; caused by FLRW metric expansion, NOT SR motion.</li>
             </ul>
             <div class="pill-row" id="cos-line-pills">
               <button type="button" class="pill-btn active active-exact" data-cnm="121.6">121.6 nm Ly-&alpha;</button>
@@ -134,6 +141,7 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
               <button type="button" class="pill-btn" data-cnm="532">532 nm Ref</button>
               <button type="button" class="pill-btn" data-cnm="656.3">656.3 nm H-&alpha;</button>
             </div>
+            <div class="cos-em-strip" id="cos-em-strip" aria-label="Electromagnetic wavelength cosmological redshift strip"></div>
             <div class="metric-grid" id="cos-red-metrics" style="margin-top:10px;"></div>
           </div>
         </div>
@@ -146,8 +154,31 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
             </div>
             <ul class="guide-points">
               <li><strong>Three distinct boundaries (never interchangeable):</strong> <em>Particle Horizon</em> = furthest past causal signal; <em>Event Horizon</em> = future signals that can still reach us (infinite if expansion never accelerates); <em>Hubble Sphere</em> (<span class="mono">v<sub>rec</sub>=c</span>) is NOT a horizon!</li>
+              <li><strong>Interactive light cone:</strong> toggle each boundary independently below, drag the epoch slider (or tap/drag the chart horizontally) across <span class="mono">a = 0.04&ndash;1.40</span>, or press <em>&#9654; Trace Photon</em> to watch superluminal light cross <span class="mono">R<sub>H</sub></span>.</li>
             </ul>
+            <div class="pill-row" style="margin-bottom:8px;">
+              <label class="toggle-chip" style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;">
+                <input id="cos-hor-toggle-ph" type="checkbox" checked />
+                <span>Particle Horizon</span>
+              </label>
+              <label class="toggle-chip" style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;">
+                <input id="cos-hor-toggle-eh" type="checkbox" checked />
+                <span>Event Horizon</span>
+              </label>
+              <label class="toggle-chip" style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;">
+                <input id="cos-hor-toggle-rh" type="checkbox" checked />
+                <span>Hubble Sphere</span>
+              </label>
+            </div>
+            <div class="field" style="margin-bottom:8px;">
+              <label for="cos-hor-epoch-slider">Light-Cone Epoch: <span id="cos-hor-epoch-lbl" class="mono" style="color:var(--color-exact);">a=0.500 &middot; z=1.00</span></label>
+              <div class="btn-row" style="align-items:center;">
+                <input id="cos-hor-epoch-slider" type="range" min="40" max="1400" step="10" value="500" style="flex:1 1 130px;" />
+                <button type="button" class="btn btn-sm btn-primary" id="cos-hor-play-btn">&#9654; Trace Photon</button>
+              </div>
+            </div>
             <div class="metric-grid" id="cos-hor-metrics"></div>
+            <div id="cos-hor-dcompare"></div>
             <div class="callout" id="cos-hor-callout" style="margin-top:10px;"></div>
           </div>
         </div>
@@ -271,11 +302,25 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
   const custFlat = container.querySelector('#cos-cust-flat');
   const custRad = container.querySelector('#cos-cust-rad');
   const visualCallout = container.querySelector('#cos-visual-callout');
+  const horTogglePh = container.querySelector('#cos-hor-toggle-ph');
+  const horToggleEh = container.querySelector('#cos-hor-toggle-eh');
+  const horToggleRh = container.querySelector('#cos-hor-toggle-rh');
+  const horEpochSlider = container.querySelector('#cos-hor-epoch-slider');
+  const horEpochLbl = container.querySelector('#cos-hor-epoch-lbl');
+  const horPlayBtn = container.querySelector('#cos-hor-play-btn');
+  const horDCompareEl = container.querySelector('#cos-hor-dcompare');
+  const emStripEl = container.querySelector('#cos-em-strip');
 
   let activeSub = 'expansion'; // 'expansion' | 'distances' | 'horizons' | 'timeline' | 'compare'
   let simProgress = 1.0;
   let restWavelength_nm = 121.6;
   let animating = false;
+  let horAnimating = false;
+  let distRangeMode = 'auto'; // 'auto' | '20' | 'log1100'
+  let horizonLayers = { ph: true, eh: true, rh: true };
+  let horScrubA = null;
+  let internalBusPublish = false;
+  let pointerState = null;
   let milestoneIdx = Math.max(0, milestones.findIndex((m) => m.id === 'recombination'));
   let compareModelBId = 'shoes-2022';
   let extendedZ = false;
@@ -284,6 +329,8 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
   let cachedCore = null;
   let cachedCurveKey = '';
   let cachedCurves = null;
+  let cachedTransKey = '';
+  let cachedTransitions = null;
   let cachedHistKey = '';
   let cachedHorHist = null;
   let cachedTlHist = null;
@@ -370,13 +417,18 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
   }
 
   function buildCurveSamples(p, zTarget) {
-    const zMaxCurve = zTarget > 6 && zTarget <= 25 ? Math.ceil(zTarget + 1) : 6;
-    const key = `${p.modelId}|${p.H0_km_s_Mpc}|${p.omegaM}|${p.omegaLambda}|${p.w0}|${p.includeRadiation}|${p.enforceFlatness}|${zMaxCurve}`;
+    const isLog = distRangeMode === 'log1100';
+    const zMaxCurve = isLog
+      ? 1100
+      : distRangeMode === '20'
+        ? 20
+        : (zTarget > 6 && zTarget <= 25 ? Math.ceil(zTarget + 1) : 6);
+    const key = `${p.modelId}|${p.H0_km_s_Mpc}|${p.omegaM}|${p.omegaLambda}|${p.w0}|${p.includeRadiation}|${p.enforceFlatness}|${distRangeMode}|${zMaxCurve}`;
     if (key === cachedCurveKey && cachedCurves) return cachedCurves;
-    const steps = 48;
+    const steps = isLog ? 56 : 48;
     const pts = [];
     for (let i = 0; i <= steps; i += 1) {
-      const z = (zMaxCurve * i) / steps;
+      const z = isLog ? Math.pow(1 + zMaxCurve, i / steps) - 1 : (zMaxCurve * i) / steps;
       const d = engine.cosmology.cosmologicalDistances(z, p).value;
       pts.push({
         z,
@@ -391,6 +443,129 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
     return cachedCurves;
   }
 
+  function fmtWavelengthShort(nm) {
+    if (nm >= 1e9) return `${(nm / 1e9).toExponential(2)} m`;
+    if (nm >= 1e6) return `${(nm / 1e6).toFixed(2)} mm`;
+    if (nm >= 2000) return `${(nm / 1000).toFixed(2)} µm`;
+    return `${nm.toFixed(1)} nm`;
+  }
+
+  function renderEmStrip(red) {
+    if (!emStripEl || !red) return;
+    const restMeta = engine.sr.classifyEmBandAndHex(red.restWavelength_nm);
+    const obsMeta = engine.sr.classifyEmBandAndHex(red.observedWavelength_nm);
+    const logMin = Math.log10(50);
+    const logMax = Math.log10(1e7);
+    const posPct = (nm) => {
+      const u = (Math.log10(Math.max(50, Math.min(1e7, nm))) - logMin) / (logMax - logMin);
+      return Math.max(2, Math.min(98, u * 100));
+    };
+    const restPos = posPct(red.restWavelength_nm);
+    const obsPos = posPct(red.observedWavelength_nm);
+    emStripEl.innerHTML = `
+      <div class="cos-em-rail">
+        <div class="cos-em-marker is-rest" style="left:${restPos.toFixed(2)}%;background:${restMeta.colorHex};" title="Rest wavelength">
+          <span class="cos-em-marker-lbl mono" style="color:${restMeta.colorHex};">Rest ${escapeHtml(fmtWavelengthShort(red.restWavelength_nm))}</span>
+        </div>
+        <div class="cos-em-marker is-obs" style="left:${obsPos.toFixed(2)}%;background:${obsMeta.colorHex};" title="Observed wavelength">
+          <span class="cos-em-marker-lbl mono" style="color:${obsMeta.colorHex};">Obs ${escapeHtml(fmtWavelengthShort(red.observedWavelength_nm))}</span>
+        </div>
+      </div>
+      <div class="cos-em-ticks mono">
+        <span>50 nm UV</span>
+        <span>400–750 nm Vis</span>
+        <span>10 µm IR</span>
+        <span>10 mm Radio</span>
+      </div>
+      <div class="cos-em-summary">
+        <span><strong>${escapeHtml(restMeta.band)}</strong> &rarr; <strong style="color:${obsMeta.colorHex};">${escapeHtml(obsMeta.band)}</strong></span>
+        <span class="mono">Stretch &times;${red.stretchFactor.toFixed(3)} &middot; E/E<sub>0</sub>=${(red.photonEnergyRatio * 100).toFixed(2)}%</span>
+        <span class="muted-note" style="font-size:10px;">FLRW metric stretch (not SR Doppler)</span>
+      </div>
+    `;
+  }
+
+  function interpolateHorHist(pts, aVal) {
+    if (!Array.isArray(pts) || pts.length === 0) return null;
+    const valid = pts.filter((pt) => Number.isFinite(pt.age_Gyr));
+    if (valid.length === 0) return null;
+    if (valid.length === 1) return valid[0];
+    const clamped = Math.max(valid[0].a, Math.min(valid[valid.length - 1].a, aVal));
+    let i = 0;
+    while (i < valid.length - 2 && valid[i + 1].a < clamped) i += 1;
+    const p0 = valid[i];
+    const p1 = valid[i + 1];
+    const t = p1.a > p0.a ? (clamped - p0.a) / (p1.a - p0.a) : 0;
+    const lerp = (u, v) => (Number.isFinite(u) && Number.isFinite(v) ? u + (v - u) * t : null);
+    const a = clamped;
+    const z = 1 / a - 1;
+    const age_Gyr = lerp(p0.age_Gyr, p1.age_Gyr);
+    const hubbleRadius_Gly = lerp(p0.hubbleRadius_Gly, p1.hubbleRadius_Gly);
+    const dEmit_Gly = a <= 1.0001 ? lerp(p0.lightConeProper_Gly, p1.lightConeProper_Gly) : null;
+    const dNow_Gly = dEmit_Gly !== null ? dEmit_Gly / Math.max(1e-6, a) : null;
+    return {
+      a,
+      z,
+      age_Gyr,
+      hubbleRadius_Gly,
+      properParticleHorizon_Gly: lerp(p0.properParticleHorizon_Gly, p1.properParticleHorizon_Gly),
+      properEventHorizon_Gly: lerp(p0.properEventHorizon_Gly, p1.properEventHorizon_Gly),
+      dEmit_Gly,
+      dNow_Gly,
+      isSuperluminal: a <= 1.0001 && Number.isFinite(dEmit_Gly) && Number.isFinite(hubbleRadius_Gly) && dEmit_Gly > hubbleRadius_Gly,
+    };
+  }
+
+  function renderHorCompare(pt, horFallback, distFallback, zFallback) {
+    if (!horDCompareEl) return;
+    if (pt && pt.a > 1.001) {
+      const rhStr = Number.isFinite(pt.hubbleRadius_Gly) ? fmtLenGly(pt.hubbleRadius_Gly) : '—';
+      const ehStr = Number.isFinite(pt.properEventHorizon_Gly) ? fmtLenGly(pt.properEventHorizon_Gly) : 'Unbounded (∞)';
+      horDCompareEl.innerHTML = `
+        <div class="cos-dcompare-grid">
+          <div class="cos-dcompare-box">
+            <div class="cos-dcompare-title">Future Epoch (a=${pt.a.toFixed(2)})</div>
+            <div class="cos-dcompare-val mono" style="color:#CBD5E1;">t = ${fmtAge(pt.age_Gyr)}</div>
+            <div class="cos-dcompare-sub">Beyond today&rsquo;s past light cone (a &gt; 1)</div>
+          </div>
+          <div class="cos-dcompare-box">
+            <div class="cos-dcompare-title">Future Boundaries</div>
+            <div class="cos-dcompare-val mono" style="color:#F59E0B;">R_H = ${escapeHtml(rhStr)}</div>
+            <div class="cos-dcompare-sub">Event Horizon: ${escapeHtml(ehStr)}</div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+    const a = pt ? pt.a : 1 / (1 + zFallback);
+    const z = pt ? Math.max(0, pt.z) : zFallback;
+    const dEmit = pt && Number.isFinite(pt.dEmit_Gly)
+      ? pt.dEmit_Gly
+      : (distFallback ? distFallback.comovingDistance_Gly / (1 + zFallback) : 0);
+    const dNow = pt && Number.isFinite(pt.dNow_Gly)
+      ? pt.dNow_Gly
+      : (distFallback ? distFallback.comovingDistance_Gly : 0);
+    const rh = pt && Number.isFinite(pt.hubbleRadius_Gly)
+      ? pt.hubbleRadius_Gly
+      : (horFallback ? horFallback.hubbleRadius_Gly : 0);
+    const vEmitOverC = rh > 0 ? dEmit / rh : 0;
+    const superluminal = vEmitOverC > 1;
+    horDCompareEl.innerHTML = `
+      <div class="cos-dcompare-grid">
+        <div class="cos-dcompare-box">
+          <div class="cos-dcompare-title">At Emission (D_emit &middot; a=${a.toFixed(3)})</div>
+          <div class="cos-dcompare-val mono" style="color:${superluminal ? '#F43F5E' : '#38BDF8'};">${escapeHtml(fmtLenGly(dEmit))}</div>
+          <div class="cos-dcompare-sub">${superluminal ? `v_rec=${vEmitOverC.toFixed(2)}c &gt; c (outside R_H=${escapeHtml(fmtLenGly(rh))} — still reaches us!)` : `Inside Hubble Sphere R_H=${escapeHtml(fmtLenGly(rh))}`}</div>
+        </div>
+        <div class="cos-dcompare-box">
+          <div class="cos-dcompare-title">Today (D_now = D_C &middot; z=${z.toFixed(2)})</div>
+          <div class="cos-dcompare-val mono" style="color:#2DD4BF;">${escapeHtml(fmtLenGly(dNow))}</div>
+          <div class="cos-dcompare-sub">Space stretched ${(1 / Math.max(1e-6, a)).toFixed(2)}&times; during photon flight</div>
+        </div>
+      </div>
+    `;
+  }
+
   function prefersReducedMotion() {
     return Boolean(typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   }
@@ -398,7 +573,9 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
   function stopGridAnim() {
     renderer.stopAnim();
     animating = false;
+    horAnimating = false;
     playBtn.innerHTML = '&#9654; Animate';
+    if (horPlayBtn) horPlayBtn.innerHTML = '&#9654; Trace Photon';
   }
 
   function renderOmegaBar(hub) {
@@ -755,10 +932,27 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
         makeMetricCard('Naive SR Doppler β', `${red.naiveDopplerBeta.toFixed(5)} c`, `If misattributed to velocity (γ=${red.naiveDopplerGamma.toFixed(2)})`, 'sr', redRes),
         makeMetricCard('Equiv. Gravity r/r_s', red.equivalentGravityROverRs !== null ? `${red.equivalentGravityROverRs.toFixed(4)} r_s` : '∞ (flat)', 'Static well depth for same 1+z', 'warn', redRes),
       );
+      container.querySelectorAll('#cos-dist-range-pills [data-drange]').forEach((btn) => {
+        btn.className = `pill-btn ${btn.dataset.drange === distRangeMode ? 'active active-exact' : ''}`;
+      });
+      renderEmStrip(red);
+      if (pKey !== cachedTransKey || !cachedTransitions) {
+        cachedTransKey = pKey;
+        cachedTransitions = engine.cosmology.findTransitionRedshifts(presetObj).value;
+      }
       const { curves, zMaxCurve } = buildCurveSamples(presetObj, z);
       visualCallout.className = 'callout sr';
       visualCallout.innerHTML = `<strong>Distance Divergence (${escapeHtml(presetObj.name)}):</strong> At <span class="mono">z = ${zLabels(z)}</span>, present proper separation is <strong>${fmtLenGly(dist.comovingDistance_Gly)}</strong> while light only crossed <strong>${fmtLenGly(dist.lightTravelDistance_Gly)}</strong> in lookback time.`;
-      renderer.setState({ mode: 'distances', params: presetObj, zTarget: z, curves, zMaxCurve });
+      renderer.setState({
+        mode: 'distances',
+        params: presetObj,
+        zTarget: z,
+        curves,
+        zMaxCurve,
+        distRangeMode,
+        transitions: cachedTransitions,
+        activeDist: dist,
+      });
     } else if (activeSub === 'horizons') {
       const horBadgeEl = container.querySelector('#cos-hor-badge');
       horBadgeEl.innerHTML = '';
@@ -771,16 +965,50 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
         makeMetricCard('Hubble Sphere R_H', fmtLenGly(hor.hubbleRadius_Gly), 'v_rec = c threshold (NOT a horizon)', 'gr', horRes),
         makeMetricCard('Past Light Cone R_lc', fmtLenGly(dist.angularDiameterDistance_Gly), `Proper emit dist at t=${fmtAge(hor.ageAtZ_Gyr)}`, 'sr', distRes),
       );
-      container.querySelector('#cos-hor-callout').innerHTML = hor.hasFiniteEventHorizon
-        ? `<strong>Cosmological Event Horizon Active:</strong> Signals emitted today beyond comoving <strong>${fmtLenGly(engine.cosmology.cosmicAgeAndHorizons(0, presetObj).value.comovingEventHorizon_Gly)}</strong> (now <span class="mono">z ≈ 1.8</span> in Planck ΛCDM) can never reach Earth, even though high-<span class="mono">z</span> past light outside <span class="mono">R<sub>H</sub></span> did reach us! <em>(Observable universe ≠ entire universe.)</em>`
-        : `<strong>Unbounded Event Horizon:</strong> Without sustained accelerated expansion (<span class="mono">w &lt; −1/3</span>), light from arbitrarily distant galaxies can eventually reach us given infinite future time.`;
       if (pKey !== cachedHistKey || !cachedHorHist) {
         cachedHistKey = pKey;
         cachedHorHist = engine.cosmology.sampleExpansionHistory({ aMin: 0.04, aMax: 1.4, steps: 34, rawParams: presetObj }).value.points;
       }
+      const activeA = horScrubA !== null ? horScrubA : Math.max(0.04, Math.min(1.0, hub.a));
+      const activePt = horScrubA !== null
+        ? interpolateHorHist(cachedHorHist, activeA)
+        : (Number.isFinite(hor.ageAtZ_Gyr)
+          ? {
+            a: hub.a,
+            z,
+            age_Gyr: hor.ageAtZ_Gyr,
+            dEmit_Gly: z === 0 ? 0 : dist.comovingDistance_Gly / (1 + z),
+            dNow_Gly: dist.comovingDistance_Gly,
+            hubbleRadius_Gly: hor.hubbleRadius_Gly,
+            properParticleHorizon_Gly: hor.properParticleHorizon_Gly,
+            properEventHorizon_Gly: hor.properEventHorizon_Gly,
+            isSuperluminal: z > 0 && (dist.comovingDistance_Gly / (1 + z)) > hor.hubbleRadius_Gly,
+          }
+          : null);
+      if (horEpochSlider) horEpochSlider.value = String(Math.round(activeA * 1000));
+      if (horEpochLbl) {
+        horEpochLbl.textContent = activeA > 1.001
+          ? `a=${activeA.toFixed(3)} · Future`
+          : `a=${activeA.toFixed(3)} · z=${Math.max(0, 1 / activeA - 1).toFixed(2)}`;
+      }
+      renderHorCompare(activePt, hor, dist, z);
+      container.querySelector('#cos-hor-callout').innerHTML = hor.hasFiniteEventHorizon
+        ? `<strong>Cosmological Event Horizon Active:</strong> Signals emitted today beyond comoving <strong>${fmtLenGly(engine.cosmology.cosmicAgeAndHorizons(0, presetObj).value.comovingEventHorizon_Gly)}</strong> (now <span class="mono">z ≈ 1.8</span> in Planck ΛCDM) can never reach Earth, even though high-<span class="mono">z</span> past light outside <span class="mono">R<sub>H</sub></span> did reach us! <em>(Observable universe ≠ entire universe.)</em>`
+        : `<strong>Unbounded Event Horizon:</strong> Without sustained accelerated expansion (<span class="mono">w &lt; −1/3</span>), light from arbitrarily distant galaxies can eventually reach us given infinite future time.`;
       visualCallout.className = 'callout gr';
       visualCallout.innerHTML = `<strong>Past Light-Cone Teardrop (${escapeHtml(presetObj.name)}):</strong> Light cone <span class="mono">D<sub>lc</sub>(t)</span> turns around precisely where it crosses the Hubble Sphere <span class="mono">R<sub>H</sub>(t)</span>, while the Particle Horizon encloses all light emitted since <span class="mono">t=0</span>.`;
-      renderer.setState({ mode: 'horizons', params: presetObj, zTarget: z, history: cachedHorHist, presentAge_Gyr: hor.presentAge_Gyr });
+      renderer.setState({
+        mode: 'horizons',
+        params: presetObj,
+        zTarget: z,
+        history: cachedHorHist,
+        presentAge_Gyr: hor.presentAge_Gyr,
+        horizonLayers: { ...horizonLayers },
+        horScrubA: activeA,
+        horActivePt: activePt,
+        hasFiniteParticleHorizon: hor.hasFiniteParticleHorizon,
+        hasFiniteEventHorizon: hor.hasFiniteEventHorizon,
+      });
     } else if (activeSub === 'timeline') {
       if (pKey !== cachedTlKey || !cachedTlHist || !cachedMsList) {
         cachedTlKey = pKey;
@@ -843,7 +1071,7 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
   function switchSub(sub) {
     if (!COSMOS_SUBTABS.includes(sub)) return;
     activeSub = sub;
-    if (sub !== 'expansion' && animating) stopGridAnim();
+    if ((sub !== 'expansion' && animating) || (sub !== 'horizons' && horAnimating)) stopGridAnim();
     container.querySelectorAll('[data-csub]').forEach((b) => b.classList.toggle('active', b.dataset.csub === sub));
     expPanel.style.display = sub === 'expansion' ? 'flex' : 'none';
     distPanel.style.display = sub === 'distances' ? 'flex' : 'none';
@@ -980,6 +1208,155 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
     });
   });
 
+  container.querySelectorAll('#cos-dist-range-pills [data-drange]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      distRangeMode = btn.dataset.drange;
+      update();
+    });
+  });
+
+  const syncHorizonLayers = () => {
+    horizonLayers = {
+      ph: Boolean(horTogglePh?.checked),
+      eh: Boolean(horToggleEh?.checked),
+      rh: Boolean(horToggleRh?.checked),
+    };
+    renderer.setState({ horizonLayers: { ...horizonLayers } });
+  };
+  [horTogglePh, horToggleEh, horToggleRh].forEach((chk) => {
+    chk?.addEventListener('change', syncHorizonLayers);
+  });
+
+  function setHorEpochFast(aVal) {
+    const a = Math.max(0.04, Math.min(1.4, aVal));
+    horScrubA = a;
+    if (horEpochSlider) horEpochSlider.value = String(Math.round(a * 1000));
+    if (horEpochLbl) {
+      horEpochLbl.textContent = a > 1.001
+        ? `a=${a.toFixed(3)} · Future`
+        : `a=${a.toFixed(3)} · z=${Math.max(0, 1 / a - 1).toFixed(2)}`;
+    }
+    const activePt = interpolateHorHist(cachedHorHist, a);
+    renderHorCompare(activePt, cachedCore?.horRes?.value ?? null, cachedCore?.distRes?.value ?? null, Math.max(0, Number(engine.bus.getSnapshot().cosmoRedshift ?? 1.0)));
+    renderer.setState({
+      horScrubA: a,
+      horActivePt: activePt,
+      horizonLayers: { ...horizonLayers },
+    });
+  }
+
+  function publishRedshiftInternal(zVal) {
+    internalBusPublish = true;
+    try {
+      engine.bus.publish({ cosmoRedshift: Math.max(0, zVal) });
+    } finally {
+      internalBusPublish = false;
+    }
+  }
+
+  horEpochSlider?.addEventListener('input', () => {
+    if (horAnimating) stopGridAnim();
+    setHorEpochFast(Number(horEpochSlider.value) / 1000);
+  });
+  horEpochSlider?.addEventListener('change', () => {
+    const a = Number(horEpochSlider.value) / 1000;
+    if (a <= 1.0) publishRedshiftInternal(1 / a - 1);
+  });
+
+  horPlayBtn?.addEventListener('click', () => {
+    if (horAnimating) {
+      stopGridAnim();
+      return;
+    }
+    if (prefersReducedMotion()) {
+      setHorEpochFast(horScrubA !== null && horScrubA >= 0.99 ? 0.08 : 1.0);
+      toast?.('Reduced motion active: jumped to endpoint.');
+      return;
+    }
+    horAnimating = true;
+    horPlayBtn.textContent = 'Pause';
+    const ok = renderer.startAnim(
+      (p) => {
+        animFrames += 1;
+        setHorEpochFast(0.05 + p * 0.95);
+      },
+      () => {
+        stopGridAnim();
+        setHorEpochFast(1.0);
+      },
+      5500,
+    );
+    if (!ok) {
+      stopGridAnim();
+      setHorEpochFast(1.0);
+    }
+  });
+
+  // Direct tap/horizontal-scrub on D(z) & Horizons canvas with <= 10 px vertical scroll slop guard
+  const TAP_SLOP_PX = 10;
+  const onCanvasPointerDown = (e) => {
+    if (activeSub !== 'distances' && activeSub !== 'horizons') return;
+    pointerState = {
+      x: e.clientX,
+      y: e.clientY,
+      id: e.pointerId,
+      dragging: false,
+      cancelled: false,
+    };
+  };
+  const onCanvasPointerMove = (e) => {
+    if (!pointerState || pointerState.cancelled) return;
+    if (pointerState.id !== undefined && e.pointerId !== pointerState.id) return;
+    const dx = e.clientX - pointerState.x;
+    const dy = e.clientY - pointerState.y;
+    if (!pointerState.dragging) {
+      if (Math.hypot(dx, dy) <= TAP_SLOP_PX) return;
+      if (Math.abs(dy) > Math.abs(dx)) {
+        pointerState.cancelled = true;
+        return;
+      }
+      pointerState.dragging = true;
+      if (activeSub === 'horizons' && horAnimating) stopGridAnim();
+    }
+    const rect = canvas.getBoundingClientRect();
+    const hit = renderer.mapPointerToTarget(e.clientX - rect.left, e.clientY - rect.top, { axis: 'dragX', requireInside: false });
+    if (!hit) return;
+    if (hit.mode === 'distances') {
+      engine.bus.publish({ cosmoRedshift: hit.z });
+    } else if (hit.mode === 'horizons') {
+      setHorEpochFast(hit.a);
+    }
+  };
+  const onCanvasPointerUp = (e) => {
+    const ps = pointerState;
+    pointerState = null;
+    if (!ps || ps.cancelled) return;
+    if (ps.id !== undefined && e.pointerId !== ps.id) return;
+    const dx = e.clientX - ps.x;
+    const dy = e.clientY - ps.y;
+    if (!ps.dragging && Math.hypot(dx, dy) <= TAP_SLOP_PX) {
+      const rect = canvas.getBoundingClientRect();
+      const hit = renderer.mapPointerToTarget(e.clientX - rect.left, e.clientY - rect.top, { axis: 'tap', requireInside: true });
+      if (!hit) return;
+      if (hit.mode === 'distances') {
+        engine.bus.publish({ cosmoRedshift: hit.z });
+      } else if (hit.mode === 'horizons') {
+        if (horAnimating) stopGridAnim();
+        setHorEpochFast(hit.a);
+        if (hit.a <= 1.0) publishRedshiftInternal(1 / hit.a - 1);
+      }
+    } else if (ps.dragging && activeSub === 'horizons' && horScrubA !== null && horScrubA <= 1.0) {
+      publishRedshiftInternal(1 / horScrubA - 1);
+    }
+  };
+  const onCanvasPointerCancel = () => {
+    pointerState = null;
+  };
+  canvas.addEventListener('pointerdown', onCanvasPointerDown);
+  canvas.addEventListener('pointermove', onCanvasPointerMove);
+  canvas.addEventListener('pointerup', onCanvasPointerUp);
+  canvas.addEventListener('pointercancel', onCanvasPointerCancel);
+
   tlSlider.addEventListener('input', () => {
     milestoneIdx = Number(tlSlider.value);
     update();
@@ -1035,10 +1412,12 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
 
   const unsubBus = engine.bus.subscribe((snap, patch) => {
     if ('cosmosIntent' in patch && snap.cosmosIntent) {
+      horScrubA = null;
       applyCosmosIntent(snap.cosmosIntent);
       return;
     }
     if ('cosmoModelId' in patch || 'cosmoRedshift' in patch || 'cosmoCustomParams' in patch) {
+      if (!internalBusPublish) horScrubA = null;
       update();
     }
   });
@@ -1058,6 +1437,10 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
     destroy() {
       stopGridAnim();
       unsubBus();
+      canvas.removeEventListener('pointerdown', onCanvasPointerDown);
+      canvas.removeEventListener('pointermove', onCanvasPointerMove);
+      canvas.removeEventListener('pointerup', onCanvasPointerUp);
+      canvas.removeEventListener('pointercancel', onCanvasPointerCancel);
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibilityChange);
       if (typeof window !== 'undefined') window.removeEventListener('pagehide', onPageHide);
       renderer.destroy();

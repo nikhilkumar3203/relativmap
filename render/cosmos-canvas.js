@@ -12,7 +12,7 @@ export function createCosmosRenderer(canvas, cosmology) {
   let rafId = null;
 
   let state = {
-    mode: 'grid', // 'grid' | 'distances' | 'horizons' | 'timeline'
+    mode: 'grid', // 'grid' | 'distances' | 'horizons' | 'timeline' | 'compare'
     presetId: 'planck-2018',
     params: null,
     zTarget: 1.0,
@@ -20,11 +20,20 @@ export function createCosmosRenderer(canvas, cosmology) {
     photonTraj: null,
     curves: [],
     zMaxCurve: 6,
+    distRangeMode: 'auto', // 'auto' | '6' | '20' | 'log1100'
+    transitions: null,
+    activeDist: null,
     history: [],
     presentAge_Gyr: 13.8,
+    horizonLayers: { ph: true, eh: true, rh: true },
+    horScrubA: null,
+    horActivePt: null,
+    hasFiniteParticleHorizon: true,
+    hasFiniteEventHorizon: true,
     milestone: null,
     comparison: null,
   };
+  let lastPlot = null;
 
   function resize() {
     const rect = canvas.parentElement?.getBoundingClientRect();
@@ -213,29 +222,42 @@ export function createCosmosRenderer(canvas, cosmology) {
     const padL = 46;
     const padR = 16;
     const padT = 28;
-    const padB = 34;
+    const padB = 38;
     const pw = Math.max(80, width - padL - padR);
     const ph = Math.max(80, height - padT - padB);
     const zMax = Math.max(1, state.zMaxCurve || 6);
+    const isLog = state.distRangeMode === 'log1100';
 
     const maxY = Math.max(
       1,
-      ...curves.map((pt) => Math.max(pt.dl_Gly || 0, pt.dc_Gly || 0, pt.lt_Gly || 0)),
+      ...curves.map((pt) => Math.max(pt.dl_Gly || 0, pt.dc_Gly || 0, pt.lt_Gly || 0, pt.da_Gly || 0)),
     );
+    const yCap = isLog ? Math.max(10, ...curves.map((pt) => Math.max(pt.dc_Gly || 0, pt.lt_Gly || 0, pt.da_Gly || 0))) * 1.15 : maxY * 1.08;
 
-    const mapX = (z) => padL + (z / zMax) * pw;
-    const mapY = (gly) => padT + (1 - gly / (maxY * 1.08)) * ph;
+    const logDenom = Math.log10(1 + zMax);
+    const mapX = (z) => {
+      const zClamped = Math.max(0, Math.min(zMax, z));
+      if (isLog) return padL + (Math.log10(1 + zClamped) / logDenom) * pw;
+      return padL + (zClamped / zMax) * pw;
+    };
+    const mapY = (gly) => padT + (1 - Math.min(yCap, Math.max(0, gly)) / yCap) * ph;
+
+    lastPlot = { mode: 'distances', padL, padR, padT, padB, pw, ph, zMax, isLog };
 
     ctx.font = '600 10px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
     ctx.textAlign = 'left';
-    ctx.fillText(`COSMOLOGICAL DISTANCES vs REDSHIFT (Gly, 0..${zMax})`, 12, 16);
+    ctx.fillText(
+      `COSMOLOGICAL DISTANCES vs REDSHIFT (Gly, ${isLog ? 'log 0..1100' : `0..${zMax}`})`,
+      12,
+      16,
+    );
 
-    // Subtle axes & grid
+    // Subtle axes & Y grid
     ctx.strokeStyle = 'rgba(122, 140, 163, 0.16)';
     ctx.lineWidth = 0.7;
     for (let i = 1; i <= 4; i += 1) {
-      const yVal = (maxY * i) / 4;
+      const yVal = (yCap * i) / 4;
       const py = mapY(yVal);
       ctx.beginPath();
       ctx.moveTo(padL, py);
@@ -245,6 +267,27 @@ export function createCosmosRenderer(canvas, cosmology) {
       ctx.textAlign = 'right';
       ctx.font = '600 8.5px ui-monospace, monospace';
       ctx.fillText(`${yVal.toFixed(0)}`, padL - 5, py + 3);
+    }
+
+    // X-axis ticks
+    const xTicks = isLog
+      ? [0, 1, 2, 6, 20, 100, 1090]
+      : zMax <= 7
+        ? [0, 1, 2, 3, 4, 5, 6]
+        : [0, 5, 10, 15, zMax];
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#64748B';
+    ctx.font = '600 8px ui-monospace, monospace';
+    for (const tk of xTicks) {
+      if (tk > zMax) continue;
+      const tx = mapX(tk);
+      ctx.strokeStyle = 'rgba(122, 140, 163, 0.18)';
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.moveTo(tx, padT + ph);
+      ctx.lineTo(tx, padT + ph + 4);
+      ctx.stroke();
+      ctx.fillText(`${tk}`, tx, padT + ph + 13);
     }
 
     ctx.strokeStyle = '#475569';
@@ -261,13 +304,21 @@ export function createCosmosRenderer(canvas, cosmology) {
       ctx.lineWidth = 2;
       if (dashed) ctx.setLineDash([4, 3]);
       ctx.beginPath();
-      curves.forEach((pt, idx) => {
+      let started = false;
+      for (const pt of curves) {
+        const val = pt[key];
+        if (!Number.isFinite(val)) continue;
+        if (isLog && key === 'dl_Gly' && val > yCap * 1.05) continue;
         const px = mapX(pt.z);
-        const py = mapY(pt[key]);
-        if (idx === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      });
-      ctx.stroke();
+        const py = mapY(val);
+        if (!started) {
+          ctx.moveTo(px, py);
+          started = true;
+        } else {
+          ctx.lineTo(px, py);
+        }
+      }
+      if (started) ctx.stroke();
       ctx.setLineDash([]);
     };
 
@@ -276,11 +327,46 @@ export function createCosmosRenderer(canvas, cosmology) {
     drawSeries('lt_Gly', '#94A3B8', true);
     drawSeries('da_Gly', '#38BDF8', false);
 
+    // Pin D_A turnaround peak from transitions helper (exact golden-section peak)
+    const tr = state.transitions;
+    if (tr && Number.isFinite(tr.zTurn) && Number.isFinite(tr.dAMaxGly) && tr.zTurn <= zMax) {
+      const pkX = mapX(tr.zTurn);
+      const pkY = mapY(tr.dAMaxGly);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath();
+      ctx.moveTo(pkX, pkY);
+      ctx.lineTo(pkX, padT + ph);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Diamond pin
+      ctx.fillStyle = '#38BDF8';
+      ctx.strokeStyle = '#070B14';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(pkX, pkY - 5.5);
+      ctx.lineTo(pkX + 5.5, pkY);
+      ctx.lineTo(pkX, pkY + 5.5);
+      ctx.lineTo(pkX - 5.5, pkY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      const pinLbl = `D_A peak z=${tr.zTurn.toFixed(2)} (${tr.dAMaxGly.toFixed(2)} Gly)`;
+      ctx.font = '700 8.5px ui-monospace, monospace';
+      ctx.fillStyle = '#7DD3FC';
+      const placeRight = pkX < padL + pw * 0.56;
+      ctx.textAlign = placeRight ? 'left' : 'right';
+      ctx.fillText(pinLbl, placeRight ? pkX + 8 : pkX - 8, Math.max(padT + 26, pkY - 8));
+    }
+
     // Highlight current zTarget
     const zCur = Math.max(0, Math.min(zMax, state.zTarget));
     const curX = mapX(zCur);
-    ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.45)';
+    ctx.lineWidth = 1.1;
     ctx.setLineDash([3, 3]);
     ctx.beginPath();
     ctx.moveTo(curX, padT);
@@ -288,50 +374,61 @@ export function createCosmosRenderer(canvas, cosmology) {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    if (cosmology && state.params) {
-      const curD = cosmology.cosmologicalDistances(zCur, state.params).value;
+    const curD = state.activeDist
+      ?? (cosmology && state.params ? cosmology.cosmologicalDistances(zCur, state.params).value : null);
+    if (curD) {
       const markers = [
-        { val: curD.luminosityDistance_Gly, color: '#F59E0B' },
-        { val: curD.comovingDistance_Gly, color: '#2DD4BF' },
-        { val: curD.lightTravelDistance_Gly, color: '#94A3B8' },
-        { val: curD.angularDiameterDistance_Gly, color: '#38BDF8' },
+        { val: curD.luminosityDistance_Gly, color: '#F59E0B', clip: isLog && curD.luminosityDistance_Gly > yCap },
+        { val: curD.comovingDistance_Gly, color: '#2DD4BF', clip: false },
+        { val: curD.lightTravelDistance_Gly, color: '#94A3B8', clip: false },
+        { val: curD.angularDiameterDistance_Gly, color: '#38BDF8', clip: false },
       ];
       for (const m of markers) {
+        if (m.clip || !Number.isFinite(m.val)) continue;
         ctx.fillStyle = m.color;
         ctx.beginPath();
-        ctx.arc(curX, mapY(m.val), 3.6, 0, Math.PI * 2);
+        ctx.arc(curX, mapY(m.val), 3.8, 0, Math.PI * 2);
         ctx.fill();
+        ctx.strokeStyle = '#070B14';
+        ctx.lineWidth = 1;
+        ctx.stroke();
       }
     }
 
     // Legend
     const legend = [
-      { label: 'D_L (Lum)', color: '#F59E0B' },
+      { label: isLog ? 'D_L (clipped)' : 'D_L (Lum)', color: '#F59E0B' },
       { label: 'D_C (Now)', color: '#2DD4BF' },
       { label: 'c·t_L', color: '#94A3B8' },
       { label: 'D_A (Ang)', color: '#38BDF8' },
     ];
-    ctx.font = '600 9px ui-monospace, monospace';
+    ctx.font = '600 8.5px ui-monospace, monospace';
     ctx.textAlign = 'left';
-    let lx = padL + 8;
+    let lx = padL + 6;
     for (const item of legend) {
       ctx.fillStyle = item.color;
       ctx.fillRect(lx, padT + 6, 8, 3);
       ctx.fillText(item.label, lx + 11, padT + 10);
-      lx += 66;
+      lx += isLog ? 76 : 66;
     }
 
     ctx.fillStyle = '#7A8CA3';
     ctx.textAlign = 'center';
-    ctx.fillText(`Redshift z (0 → ${zMax})  ·  D_A peaks near z≈1.6!`, padL + pw / 2, height - 10);
+    ctx.font = '600 8.5px ui-monospace, monospace';
+    ctx.fillText(
+      `Tap or drag curve horizontally to scrub z (0 → ${zMax})${isLog ? ' · log(1+z)' : ''}`,
+      padL + pw / 2,
+      height - 8,
+    );
   }
 
   function drawHorizonsCone() {
     const pts = (state.history ?? []).filter((pt) => Number.isFinite(pt.age_Gyr));
+    const layers = state.horizonLayers || { ph: true, eh: true, rh: true };
     const padL = 44;
     const padR = 16;
     const padT = 28;
-    const padB = 34;
+    const padB = 38;
     const pw = Math.max(80, width - padL - padR);
     const ph = Math.max(80, height - padT - padB);
 
@@ -339,16 +436,48 @@ export function createCosmosRenderer(canvas, cosmology) {
     const maxT = Math.max(tNow * 1.15, ...pts.map((p) => p.age_Gyr || 0), 1);
     const maxD = Math.max(
       10,
-      ...pts.map((p) => Math.max(p.properParticleHorizon_Gly || 0, p.properEventHorizon_Gly || 0, p.hubbleRadius_Gly || 0, p.lightConeProper_Gly || 0)),
+      ...pts.map((p) => Math.max(
+        layers.ph ? (p.properParticleHorizon_Gly || 0) : 0,
+        layers.eh ? (p.properEventHorizon_Gly || 0) : 0,
+        layers.rh ? (p.hubbleRadius_Gly || 0) : 0,
+        p.lightConeProper_Gly || 0,
+      )),
     );
 
     const mapD = (d) => padL + (d / (maxD * 1.05)) * pw;
     const mapT = (t) => padT + (1 - t / (maxT * 1.04)) * ph;
 
+    lastPlot = { mode: 'horizons', padL, padR, padT, padB, pw, ph, maxT, maxD, pts };
+
     ctx.font = '600 10px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
     ctx.textAlign = 'left';
     ctx.fillText('OBSERVABLE HORIZONS & PAST LIGHT CONE (Gly vs Gyr)', 12, 16);
+
+    // Subtle Y age ticks
+    ctx.font = '600 8px ui-monospace, monospace';
+    ctx.textAlign = 'right';
+    for (let i = 1; i <= 3; i += 1) {
+      const tVal = (maxT * i) / 4;
+      const ty = mapT(tVal);
+      ctx.strokeStyle = 'rgba(122, 140, 163, 0.14)';
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.moveTo(padL, ty);
+      ctx.lineTo(padL + pw, ty);
+      ctx.stroke();
+      ctx.fillStyle = '#64748B';
+      ctx.fillText(`${tVal.toFixed(0)}`, padL - 5, ty + 3);
+    }
+
+    // Subtle X distance ticks
+    ctx.textAlign = 'center';
+    for (let i = 0; i <= 3; i += 1) {
+      const dVal = (maxD * i) / 3;
+      const dx = mapD(dVal);
+      ctx.fillStyle = '#64748B';
+      ctx.fillText(`${dVal.toFixed(0)}`, dx, padT + ph + 13);
+    }
 
     ctx.strokeStyle = '#475569';
     ctx.lineWidth = 1.2;
@@ -370,6 +499,7 @@ export function createCosmosRenderer(canvas, cosmology) {
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.fillStyle = '#94A3B8';
+      ctx.textAlign = 'left';
       ctx.font = '600 8.5px ui-monospace, monospace';
       ctx.fillText(`Now (${tNow.toFixed(1)} Gyr)`, padL + 6, yNow - 4);
     }
@@ -396,40 +526,83 @@ export function createCosmosRenderer(canvas, cosmology) {
       ctx.setLineDash([]);
     };
 
-    drawCurve((p) => p.properParticleHorizon_Gly, '#2DD4BF', false);
-    drawCurve((p) => p.hubbleRadius_Gly, '#F59E0B', false);
-    drawCurve((p) => p.properEventHorizon_Gly, '#F43F5E', true);
+    if (layers.ph) drawCurve((p) => p.properParticleHorizon_Gly, '#2DD4BF', false);
+    if (layers.rh) drawCurve((p) => p.hubbleRadius_Gly, '#F59E0B', false);
+    if (layers.eh) drawCurve((p) => p.properEventHorizon_Gly, '#F43F5E', true);
     drawCurve((p) => (p.a <= 1.0001 ? p.lightConeProper_Gly : null), '#38BDF8', false);
 
-    // Plot active target z emission point on the past light cone
-    if (cosmology && state.params) {
+    // Highlight active scrubbed epoch / emission point on past light cone
+    let markerPt = state.horActivePt;
+    if (!markerPt && cosmology && state.params) {
       const zCur = Math.max(0, state.zTarget);
       const d = cosmology.cosmologicalDistances(zCur, state.params).value;
-      const dEmitGly = (d.properDistanceAtEmission_Mpc / d.comovingDistance_Mpc || 0) * d.comovingDistance_Gly;
+      const dEmitGly = zCur === 0 ? 0 : d.comovingDistance_Gly / (1 + zCur);
+      const hubVal = cosmology.hubbleAtRedshift(zCur, state.params).value;
       if (d.ageAtZ_Gyr !== null && Number.isFinite(dEmitGly)) {
-        const ex = mapD(zCur === 0 ? 0 : dEmitGly);
-        const ey = mapT(d.ageAtZ_Gyr);
-        ctx.fillStyle = '#38BDF8';
+        markerPt = {
+          a: 1 / (1 + zCur),
+          z: zCur,
+          age_Gyr: d.ageAtZ_Gyr,
+          dEmit_Gly: dEmitGly,
+          hubbleRadius_Gly: hubVal.hubbleRadius_Gly,
+          isSuperluminal: dEmitGly > hubVal.hubbleRadius_Gly,
+        };
+      }
+    }
+    if (markerPt && Number.isFinite(markerPt.age_Gyr)) {
+      const ey = mapT(markerPt.age_Gyr);
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath();
+      ctx.moveTo(padL, ey);
+      ctx.lineTo(padL + pw, ey);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      if (layers.rh && Number.isFinite(markerPt.hubbleRadius_Gly)) {
+        const rhX = mapD(markerPt.hubbleRadius_Gly);
+        ctx.fillStyle = '#F59E0B';
         ctx.beginPath();
-        ctx.arc(ex, ey, 4.5, 0, Math.PI * 2);
+        ctx.arc(rhX, ey, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (markerPt.a <= 1.0001 && Number.isFinite(markerPt.dEmit_Gly)) {
+        const ex = mapD(markerPt.dEmit_Gly);
+        ctx.fillStyle = markerPt.isSuperluminal ? '#F43F5E' : '#38BDF8';
+        ctx.beginPath();
+        ctx.arc(ex, ey, 5, 0, Math.PI * 2);
         ctx.fill();
         ctx.strokeStyle = '#070B14';
-        ctx.lineWidth = 1.4;
+        ctx.lineWidth = 1.5;
         ctx.stroke();
+
+        ctx.font = '700 8.5px ui-monospace, monospace';
+        ctx.textAlign = ex < padL + pw * 0.65 ? 'left' : 'right';
+        ctx.fillStyle = markerPt.isSuperluminal ? '#FDA4AF' : '#7DD3FC';
+        const lbl = markerPt.isSuperluminal
+          ? `a=${markerPt.a.toFixed(2)} · v_rec>c (outside R_H)`
+          : `a=${markerPt.a.toFixed(2)} · D_emit=${markerPt.dEmit_Gly.toFixed(1)} Gly`;
+        ctx.fillText(lbl, ex < padL + pw * 0.65 ? ex + 8 : ex - 8, Math.max(padT + 24, ey - 6));
+      } else {
+        ctx.font = '700 8.5px ui-monospace, monospace';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#CBD5E1';
+        ctx.fillText(`Future a=${markerPt.a.toFixed(2)} (t=${markerPt.age_Gyr.toFixed(1)} Gyr)`, padL + 8, Math.max(padT + 24, ey - 6));
       }
     }
 
     const leg = [
-      { label: 'Particle H.', color: '#2DD4BF' },
-      { label: 'Light Cone', color: '#38BDF8' },
-      { label: 'Hubble R_H', color: '#F59E0B' },
-      { label: 'Event H.', color: '#F43F5E' },
+      { label: state.hasFiniteParticleHorizon === false ? 'Particle ∞' : 'Particle H.', color: '#2DD4BF', on: layers.ph },
+      { label: 'Light Cone', color: '#38BDF8', on: true },
+      { label: 'Hubble R_H', color: '#F59E0B', on: layers.rh },
+      { label: state.hasFiniteEventHorizon === false ? 'Event ∞' : 'Event H.', color: '#F43F5E', on: layers.eh },
     ];
-    ctx.font = '600 9px ui-monospace, monospace';
+    ctx.font = '600 8.5px ui-monospace, monospace';
     ctx.textAlign = 'left';
-    let lx = padL + 6;
+    let lx = padL + 4;
     for (const it of leg) {
-      ctx.fillStyle = it.color;
+      ctx.fillStyle = it.on ? it.color : 'rgba(100, 116, 139, 0.45)';
       ctx.fillRect(lx, padT + 5, 8, 3);
       ctx.fillText(it.label, lx + 11, padT + 9);
       lx += 70;
@@ -437,7 +610,8 @@ export function createCosmosRenderer(canvas, cosmology) {
 
     ctx.fillStyle = '#7A8CA3';
     ctx.textAlign = 'center';
-    ctx.fillText('Proper Distance (Gly)  ·  Light cone peaks right on R_H!', padL + pw / 2, height - 10);
+    ctx.font = '600 8.5px ui-monospace, monospace';
+    ctx.fillText('Proper Distance (Gly) · Tap epoch or drag horizontally to scrub a', padL + pw / 2, height - 8);
   }
 
   function drawTimelineCurve() {
@@ -626,14 +800,56 @@ export function createCosmosRenderer(canvas, cosmology) {
     ctx.fillText(`Redshift z (0 -> ${zMax})  ·  Compare H0, Ωm, ΩΛ & w0 trajectories`, padL + pw / 2, height - 10);
   }
 
+  function mapPointerToTarget(localX, localY, { axis = 'tap', requireInside = true } = {}) {
+    if (!lastPlot) return null;
+    const { mode, padL, padT, pw, ph } = lastPlot;
+    if (requireInside) {
+      if (localX < padL - 10 || localX > padL + pw + 10 || localY < padT - 10 || localY > padT + ph + 10) {
+        return null;
+      }
+    }
+    if (mode === 'distances') {
+      const u = Math.max(0, Math.min(1, (localX - padL) / pw));
+      const zVal = lastPlot.isLog ? Math.pow(1 + lastPlot.zMax, u) - 1 : u * lastPlot.zMax;
+      return { mode: 'distances', z: zVal };
+    }
+    if (mode === 'horizons' && Array.isArray(lastPlot.pts) && lastPlot.pts.length >= 2) {
+      const pts = lastPlot.pts;
+      if (axis === 'dragX') {
+        const u = Math.max(0, Math.min(1, (localX - padL) / pw));
+        const aMin = pts[0].a;
+        const aMax = pts[pts.length - 1].a;
+        return { mode: 'horizons', a: aMin + u * (aMax - aMin) };
+      }
+      const uT = 1 - Math.max(0, Math.min(1, (localY - padT) / ph));
+      const tVal = uT * (lastPlot.maxT * 1.04);
+      let best = pts[0];
+      let bestDiff = Math.abs(pts[0].age_Gyr - tVal);
+      for (let i = 1; i < pts.length; i += 1) {
+        const diff = Math.abs(pts[i].age_Gyr - tVal);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          best = pts[i];
+        }
+      }
+      return { mode: 'horizons', a: best.a };
+    }
+    return null;
+  }
+
   function draw() {
     if (width < 10 || height < 10) return;
     ctx.clearRect(0, 0, width, height);
-    if (state.mode === 'distances') drawDistanceCurves();
-    else if (state.mode === 'horizons') drawHorizonsCone();
-    else if (state.mode === 'timeline') drawTimelineCurve();
-    else if (state.mode === 'compare') drawComparisonCurves();
-    else drawExpandingGrid();
+    if (state.mode === 'distances') {
+      drawDistanceCurves();
+    } else if (state.mode === 'horizons') {
+      drawHorizonsCone();
+    } else {
+      lastPlot = null;
+      if (state.mode === 'timeline') drawTimelineCurve();
+      else if (state.mode === 'compare') drawComparisonCurves();
+      else drawExpandingGrid();
+    }
   }
 
   function destroy() {
@@ -644,5 +860,5 @@ export function createCosmosRenderer(canvas, cosmology) {
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => resize()) : null;
   if (ro && canvas.parentElement) ro.observe(canvas.parentElement);
 
-  return { resize, setState, startAnim, stopAnim, draw, destroy };
+  return { resize, setState, startAnim, stopAnim, draw, mapPointerToTarget, destroy };
 }
