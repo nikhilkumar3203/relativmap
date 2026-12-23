@@ -275,11 +275,20 @@ export const MODEL_PROVENANCE = Object.freeze({
   },
   'sr-twin-paradox-ideal-turnaround': {
     scientificLevel: 1,
-    formula: 'T_earth = 2D/(beta*c), T_ship = T_earth/gamma, Jump = 2*beta*D/c',
-    variables: 'D = one-way rest distance (m), beta = cruise/c',
+    formula: 'T_earth = D*(1/beta_out + 1/beta_in)/c; T_ship = sum(dt_leg/gamma_leg); Jump = (beta_out + beta_in)*D/c',
+    variables: 'D = one-way rest distance (m), beta_out & beta_in = outbound/inbound cruise/c',
     constantsUsed: 'c',
     assumptions: 'Flat Minkowski geometry, instantaneous velocity reversal at turnaround.',
-    numericalMethod: 'Closed-form Float64',
+    numericalMethod: 'Closed-form Float64 + annual light-cone ping conservation',
+    uncertainty: EXACT_FLOAT,
+  },
+  'sr-twin-paradox-rindler': {
+    scientificLevel: 1,
+    formula: 't_turn = D/(beta*c) + (c/a)*(sinh(eta) - (cosh(eta)-1)/beta); tau_brake = (c/a)*eta',
+    variables: 'D = turnaround apex (m), a = turnAccelG * g0, beta_out & beta_in in (0, 1)',
+    constantsUsed: 'c, g0',
+    assumptions: 'Flat Minkowski geometry with finite proper acceleration during turnaround; clamps to pure Rindler leg when braking distance > D.',
+    numericalMethod: 'Closed-form hyperbolic Rindler turn segments with cancellation-free rawGammaMinusOneFromRapidity',
     uncertainty: EXACT_FLOAT,
   },
   'sr-vacuum-light-time': {

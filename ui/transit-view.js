@@ -77,6 +77,14 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   let customCruiseBeta = 0.9;
   let selectedDriveId = 'photon';
   let twinDistLy = 4.0;
+  let twinBetaIn = 0.8;
+  let twinSymmetric = true;
+  let twinTurnMode = 'instant'; // 'instant' | 'rindler'
+  let twinTurnAccelG = 10.0;
+  let cachedTwinKey = '';
+  let cachedTwinRes = null;
+  let twinEvals = 0;
+  let twinPointer = null;
   let voyageViewMode = 'track'; // 'track' | 'profile'
   let voyageAxis = 'coord'; // 'coord' | 'proper'
   let voyageProgress = 0;
@@ -270,6 +278,13 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       </div>
       <div class="list-stack" id="tv-all-list"></div>
     </div>
+    <details class="card eq-details">
+      <summary>Quick Spaceflight Challenges (Predict-First &middot; 4 Live-Verified Prompts)</summary>
+      <ul class="guide-points" style="margin-top:8px;">
+        <li><strong>Predict before checking:</strong> pick an answer first — each explanation is verified live from <span class="mono">journeys.js</span> and <span class="mono">gr.js</span>.</li>
+      </ul>
+      <div class="list-stack" id="tv-challenges-list" style="margin-top:8px;"></div>
+    </details>
   `;
 
   const distOpts = { auM: engine.constants.AU.value, lyM: engine.constants.ly.value };
@@ -765,23 +780,44 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
         </div>
       </div>
       <ul class="guide-points">
-        <li><strong>Scrub Trip Progress or tap Animate Trip:</strong> watch the dashed amber line (<em>Earth &ldquo;Now&rdquo; slice</em>) jump forward abruptly at the red turnaround kink!</li>
-        <li><strong>45&deg; teal dashed rays:</strong> annual light pings sent from Earth showing slow redshifted pings outbound and fast blueshifted pings inbound.</li>
+        <li><strong>Scrub Trip Progress or tap Animate Trip:</strong> watch the dashed amber line (<em>Earth &ldquo;Now&rdquo; slice</em>) jump or swing forward as the traveler switches inertial frames! Tap or drag horizontally on the canvas (<span class="mono">&le;10 px</span> scroll slop).</li>
+        <li><strong>Frame switch vs. finite acceleration:</strong> toggle <em>Instant Kink</em> (isolated frame switch, matching three-twin triplets!) vs. <em>Finite Rindler Turn</em> (continuous <span class="mono">a<sub>turn</sub></span> hyperbolic bend) and unlock asymmetric outbound/inbound speeds.</li>
+        <li><strong>45&deg; teal dashed rays:</strong> annual Earth radio pings received by the traveler &mdash; slow outbound, fast inbound, summing identically to Earth&rsquo;s total calendar years!</li>
       </ul>
+      <div class="pill-row" id="tw-turn-pills" style="margin-bottom:8px;">
+        <button type="button" class="pill-btn active active-exact" data-tturn="instant">Instant Kink</button>
+        <button type="button" class="pill-btn" data-tturn="rindler">Finite Rindler Turn</button>
+        <label class="toggle-chip" style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;">
+          <input id="tw-sym-chk" type="checkbox" checked />
+          <span>Symmetric &beta;<sub>in</sub> = &beta;<sub>out</sub></span>
+        </label>
+      </div>
       <div class="field-grid">
         <div class="field">
           <label for="tw-dist">One-Way Star: <span id="tw-dist-lbl" class="mono">4.0 ly</span></label>
           <input id="tw-dist" type="range" min="1" max="20" step="0.5" value="4" />
         </div>
         <div class="field">
-          <label for="tw-beta">Cruise β: <span id="tw-beta-lbl" class="mono">0.800c</span></label>
+          <label for="tw-beta">Outbound &beta;<sub>out</sub>: <span id="tw-beta-lbl" class="mono">0.800c</span></label>
           <input id="tw-beta" type="range" min="100" max="990" step="5" value="800" />
         </div>
       </div>
+      <div class="field-grid" style="margin-top:8px;">
+        <div class="field" id="tw-beta-in-wrap" style="display:none;">
+          <label for="tw-beta-in">Inbound &beta;<sub>in</sub>: <span id="tw-beta-in-lbl" class="mono">0.800c</span></label>
+          <input id="tw-beta-in" type="range" min="100" max="990" step="5" value="800" />
+        </div>
+        <div class="field" id="tw-turn-accel-wrap" style="display:none;">
+          <label for="tw-turn-accel">Turnaround Accel: <span id="tw-turn-accel-lbl" class="mono">10.0 g</span></label>
+          <input id="tw-turn-accel" type="range" min="5" max="500" step="5" value="100" />
+        </div>
+      </div>
       <div class="field" style="margin-top:8px;">
-        <label for="tw-prog">Trip Progress (scrub across turnaround kink!): <span id="tw-prog-lbl" class="mono">45%</span></label>
+        <label for="tw-prog">Trip Progress (scrub across turnaround!): <span id="tw-prog-lbl" class="mono">45%</span></label>
         <input id="tw-prog" type="range" min="0" max="100" step="1" value="45" />
       </div>
+      <div class="tv-clock-pair" id="tw-live-tally"></div>
+      <div id="tw-clamp-note" class="callout warn" style="display:none;margin-top:8px;"></div>
       <div class="metric-grid" id="tw-metrics" style="margin-top:10px;"></div>
       <div class="callout gr" id="tw-callout" style="margin-top:10px;"></div>
       <div class="btn-row" style="margin-top:10px;">
@@ -791,8 +827,16 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   `;
   const twDist = twinControls.querySelector('#tw-dist');
   const twBeta = twinControls.querySelector('#tw-beta');
+  const twBetaInWrap = twinControls.querySelector('#tw-beta-in-wrap');
+  const twBetaIn = twinControls.querySelector('#tw-beta-in');
+  const twSymChk = twinControls.querySelector('#tw-sym-chk');
+  const twTurnAccelWrap = twinControls.querySelector('#tw-turn-accel-wrap');
+  const twTurnAccel = twinControls.querySelector('#tw-turn-accel');
   const twProg = twinControls.querySelector('#tw-prog');
   const twPlayBtn = twinControls.querySelector('#tw-play-btn');
+  const twLiveTally = twinControls.querySelector('#tw-live-tally');
+  const twClampNote = twinControls.querySelector('#tw-clamp-note');
+  const minkCanvas = container.querySelector('#minkowski-canvas');
   let twinRafId = null;
   let twinAnimating = false;
   let twinAnimStartMs = 0;
@@ -838,23 +882,147 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     twinRafId = requestAnimationFrame(tick);
   }
 
+  function ensureTwinProfile() {
+    const effIn = twinSymmetric ? twinBeta : twinBetaIn;
+    const key = `${twinDistLy}|${twinBeta}|${effIn}|${twinTurnMode}|${twinTurnAccelG}`;
+    if (key === cachedTwinKey && cachedTwinRes) return cachedTwinRes;
+    cachedTwinKey = key;
+    twinEvals += 1;
+    cachedTwinRes = engine.journeys.twinParadoxProfile({
+      oneWayDistance_m: twinDistLy * engine.constants.ly.value,
+      betaOut: twinBeta,
+      betaIn: effIn,
+      turnMode: twinTurnMode,
+      turnAccelG: twinTurnAccelG,
+      steps: 64,
+    });
+    return cachedTwinRes;
+  }
+
+  function updateTwinFast(progFrac) {
+    twinProgress = Math.max(0, Math.min(1, progFrac));
+    twProg.value = String(Math.round(twinProgress * 100));
+    twinControls.querySelector('#tw-prog-lbl').textContent = `${Math.round(twinProgress * 100)}%`;
+    const profRes = ensureTwinProfile();
+    const prof = profRes.value;
+    minkowskiRenderer.setState({ oneWayLy: twinDistLy, beta: prof.betaOut, progress: twinProgress, profile: prof });
+    const cur = minkowskiRenderer.interpolateProfile(prof, twinProgress);
+    if (cur && twLiveTally) {
+      const shipYrCur = engine.units.sToYears(cur.tau_s);
+      const earthYrCur = engine.units.sToYears(cur.t_s);
+      const earthNowCur = engine.units.sToYears(cur.tEarthNow_s);
+      twLiveTally.innerHTML = `
+        <div class="tv-clock-box">
+          <div class="tv-clock-lbl">Running Ship &tau; vs Earth t</div>
+          <div class="tv-clock-val mono" style="color:#2DD4BF;">&tau;=${shipYrCur.toFixed(2)} yr &middot; t=${earthYrCur.toFixed(2)} yr</div>
+          <div class="muted-note mono" style="font-size:10px;">Earth &ldquo;Now&rdquo; slice: ${earthNowCur.toFixed(2)} yr</div>
+        </div>
+        <div class="tv-clock-box">
+          <div class="tv-clock-lbl">Earth Annual Pings Received</div>
+          <div class="tv-clock-val mono" style="color:#38BDF8;">${cur.earthPingsRec.toFixed(2)} / ${prof.totalPings.toFixed(2)}</div>
+          <div class="muted-note mono" style="font-size:10px;">Out=${prof.outboundPings.toFixed(2)} + In=${prof.inboundPings.toFixed(2)}</div>
+        </div>
+      `;
+    }
+  }
+
   twPlayBtn.addEventListener('click', () => {
     if (twinAnimating) stopTwinAnim();
     else startTwinAnim();
   });
+  twinControls.querySelectorAll('#tw-turn-pills [data-tturn]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      twinTurnMode = btn.dataset.tturn;
+      renderTwin();
+    });
+  });
+  twSymChk?.addEventListener('change', () => {
+    twinSymmetric = twSymChk.checked;
+    if (twinSymmetric) {
+      twinBetaIn = twinBeta;
+      if (twBetaIn) twBetaIn.value = String(Math.round(twinBetaIn * 1000));
+    }
+    renderTwin();
+  });
   twDist.addEventListener('input', () => { twinDistLy = Number(twDist.value); renderTwin(); });
-  twBeta.addEventListener('input', () => { twinBeta = Number(twBeta.value) / 1000; renderTwin(); });
-  twProg.addEventListener('input', () => { stopTwinAnim(); twinProgress = Number(twProg.value) / 100; renderTwin(); });
+  twBeta.addEventListener('input', () => {
+    twinBeta = Number(twBeta.value) / 1000;
+    if (twinSymmetric) twinBetaIn = twinBeta;
+    renderTwin();
+  });
+  twBetaIn?.addEventListener('input', () => {
+    twinSymmetric = false;
+    if (twSymChk) twSymChk.checked = false;
+    twinBetaIn = Number(twBetaIn.value) / 1000;
+    renderTwin();
+  });
+  twTurnAccel?.addEventListener('input', () => {
+    twinTurnAccelG = Number(twTurnAccel.value) / 10;
+    renderTwin();
+  });
+  twProg.addEventListener('input', () => {
+    stopTwinAnim();
+    updateTwinFast(Number(twProg.value) / 100);
+  });
+
+  // Tap/horizontal-scrub on Minkowski canvas with <= 10 px vertical scroll slop guard
+  const TW_SLOP_PX = 10;
+  const onMinkPointerDown = (e) => {
+    twinPointer = { x: e.clientX, y: e.clientY, id: e.pointerId, dragging: false, cancelled: false };
+  };
+  const onMinkPointerMove = (e) => {
+    if (!twinPointer || twinPointer.cancelled) return;
+    if (twinPointer.id !== undefined && e.pointerId !== twinPointer.id) return;
+    const dx = e.clientX - twinPointer.x;
+    const dy = e.clientY - twinPointer.y;
+    if (!twinPointer.dragging) {
+      if (Math.hypot(dx, dy) <= TW_SLOP_PX) return;
+      if (Math.abs(dy) > Math.abs(dx)) {
+        twinPointer.cancelled = true;
+        return;
+      }
+      twinPointer.dragging = true;
+      stopTwinAnim();
+    }
+    const rect = minkCanvas.getBoundingClientRect();
+    const prog = minkowskiRenderer.mapPointerToProgress(e.clientX - rect.left, e.clientY - rect.top, { axis: 'dragX', requireInside: false });
+    if (prog !== null) updateTwinFast(prog);
+  };
+  const onMinkPointerUp = (e) => {
+    const ps = twinPointer;
+    twinPointer = null;
+    if (!ps || ps.cancelled) return;
+    if (ps.id !== undefined && e.pointerId !== ps.id) return;
+    const dx = e.clientX - ps.x;
+    const dy = e.clientY - ps.y;
+    if (!ps.dragging && Math.hypot(dx, dy) <= TW_SLOP_PX) {
+      const rect = minkCanvas.getBoundingClientRect();
+      const prog = minkowskiRenderer.mapPointerToProgress(e.clientX - rect.left, e.clientY - rect.top, { axis: 'tap', requireInside: true });
+      if (prog !== null) {
+        stopTwinAnim();
+        updateTwinFast(prog);
+      }
+    }
+  };
+  const onMinkPointerCancel = () => {
+    twinPointer = null;
+  };
+  minkCanvas?.addEventListener('pointerdown', onMinkPointerDown);
+  minkCanvas?.addEventListener('pointermove', onMinkPointerMove);
+  minkCanvas?.addEventListener('pointerup', onMinkPointerUp);
+  minkCanvas?.addEventListener('pointercancel', onMinkPointerCancel);
+
   twinControls.querySelector('#tw-export-card').addEventListener('click', async () => {
     try {
-      const res = engine.journeys.twinParadoxRoundTrip(twinDistLy * engine.constants.ly.value, twinBeta).value;
+      const res = ensureTwinProfile().value;
       const spec = buildTransitTwinCardSpec({
         twinDistLy,
-        beta: twinBeta,
+        beta: res.betaOut,
+        betaIn: res.betaIn,
         earthYr: engine.units.sToYears(res.earthTime_s),
         shipYr: engine.units.sToYears(res.travelerTime_s),
-        jumpYr: 2 * twinBeta * twinDistLy,
-        gamma: res.gamma,
+        jumpYr: engine.units.sToYears(res.nowSliceJump_s),
+        gamma: res.gammaOut,
       });
       const info = await exportVerticalCardPng({
         ...spec,
@@ -867,31 +1035,51 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   });
 
   function renderTwin() {
-    const res = engine.journeys.twinParadoxRoundTrip(twinDistLy * engine.constants.ly.value, twinBeta);
-    const earthYr = engine.units.sToYears(res.value.earthTime_s);
-    const shipYr = engine.units.sToYears(res.value.travelerTime_s);
-    const jumpYr = 2 * twinBeta * twinDistLy;
-    const dopRec = Math.sqrt((1 - twinBeta) / (1 + twinBeta));
-    const dopApp = Math.sqrt((1 + twinBeta) / (1 - twinBeta));
+    const res = ensureTwinProfile();
+    const prof = res.value;
+    const earthYr = engine.units.sToYears(prof.earthTime_s);
+    const shipYr = engine.units.sToYears(prof.travelerTime_s);
+    const jumpYr = engine.units.sToYears(prof.nowSliceJump_s);
+    const dopRec = Math.sqrt((1 - prof.betaOut) / (1 + prof.betaOut));
+    const dopApp = Math.sqrt((1 + prof.betaIn) / (1 - prof.betaIn));
 
-    minkowskiRenderer.setState({ oneWayLy: twinDistLy, beta: twinBeta, progress: twinProgress });
+    twinControls.querySelectorAll('#tw-turn-pills [data-tturn]').forEach((b) => {
+      b.className = `pill-btn ${b.dataset.tturn === twinTurnMode ? 'active active-exact' : ''}`;
+    });
+    if (twBetaInWrap) twBetaInWrap.style.display = twinSymmetric ? 'none' : 'block';
+    if (twTurnAccelWrap) twTurnAccelWrap.style.display = twinTurnMode === 'rindler' ? 'block' : 'none';
+    if (twClampNote) {
+      if (prof.clampedToBrach) {
+        twClampNote.style.display = 'block';
+        twClampNote.innerHTML = `<strong>Braking Distance Clamped:</strong> At <span class="mono">${twinTurnAccelG.toFixed(1)} g</span>, braking distance exceeds <span class="mono">${twinDistLy.toFixed(1)} ly</span> &mdash; speed capped to pure Rindler peak <span class="mono">${prof.betaOut.toFixed(3)}c</span>.`;
+      } else {
+        twClampNote.style.display = 'none';
+      }
+    }
+
+    updateTwinFast(twinProgress);
     twinControls.querySelector('#tw-dist-lbl').textContent = `${twinDistLy.toFixed(1)} ly`;
     twinControls.querySelector('#tw-beta-lbl').textContent = `${twinBeta.toFixed(3)}c`;
-    twinControls.querySelector('#tw-prog-lbl').textContent = `${Math.round(twinProgress * 100)}%`;
+    const betaInLbl = twinControls.querySelector('#tw-beta-in-lbl');
+    if (betaInLbl) betaInLbl.textContent = `${prof.betaIn.toFixed(3)}c`;
+    const turnAccLbl = twinControls.querySelector('#tw-turn-accel-lbl');
+    if (turnAccLbl) turnAccLbl.textContent = `${twinTurnAccelG.toFixed(1)} g`;
 
     const badgeSlot = twinControls.querySelector('#tw-badge');
     badgeSlot.innerHTML = '';
-    badgeSlot.appendChild(inspector.makeBadgeButton(res, 'Twin Paradox Round Trip'));
+    badgeSlot.appendChild(inspector.makeBadgeButton(res, prof.turnMode === 'rindler' ? 'Finite-Accel Rindler Twin' : 'Twin Paradox Round Trip'));
 
     const metrics = twinControls.querySelector('#tw-metrics');
     metrics.innerHTML = '';
     metrics.append(
-      makeMetricCard('Earth Total', `${earthYr.toFixed(3)} yr`, `γ = ${res.value.gamma.toFixed(4)}`, '', res),
+      makeMetricCard('Earth Total', `${earthYr.toFixed(3)} yr`, `γ_out=${prof.gammaOut.toFixed(3)} · γ_in=${prof.gammaIn.toFixed(3)}`, '', res),
       makeMetricCard('Ship Total (τ)', `${shipYr.toFixed(3)} yr`, `Age gap: ${(earthYr - shipYr).toFixed(3)} yr`, 'exact', res),
-      makeMetricCard('Now-Slice Jump', `+${jumpYr.toFixed(2)} yr`, 'At turnaround kink (2βD)', 'gr', res),
-      makeMetricCard('Earth Ping Rate', `${twinProgress <= 0.5 ? dopRec.toFixed(3) : dopApp.toFixed(3)}x`, twinProgress <= 0.5 ? 'Outbound redshift' : 'Inbound blueshift', 'sr', engine.sr.relativisticDoppler(twinProgress <= 0.5 ? -twinBeta : twinBeta)),
+      makeMetricCard('Now-Slice Jump', `+${jumpYr.toFixed(2)} yr`, prof.turnMode === 'rindler' ? `Smooth ${prof.turnAccelG}g bend` : 'At turnaround ((β_out+β_in)D)', 'gr', res),
+      makeMetricCard('Earth Ping Rate', `${twinProgress <= 0.5 ? dopRec.toFixed(3) : dopApp.toFixed(3)}x`, twinProgress <= 0.5 ? 'Outbound redshift' : 'Inbound blueshift', 'sr', engine.sr.relativisticDoppler(twinProgress <= 0.5 ? -prof.betaOut : prof.betaIn)),
     );
-    twinControls.querySelector('#tw-callout').innerHTML = `<strong>No Paradox:</strong> Switching inertial frames at <span class="mono">x = ${twinDistLy.toFixed(1)} ly</span> flips the amber simultaneity line forward by <strong>${jumpYr.toFixed(2)} Earth years</strong>. Total proper time equals the geometric length of each worldline.`;
+    twinControls.querySelector('#tw-callout').innerHTML = prof.turnMode === 'rindler'
+      ? `<strong>Smooth Rindler Turnaround:</strong> Finite acceleration (<span class="mono">${twinTurnAccelG.toFixed(1)} g</span>) curves the turnaround cleanly; Earth pings sum identically to <strong>${earthYr.toFixed(2)} yr</strong> and the age deficit persists even in the high-<span class="mono">g</span> Triplets frame-switch limit.`
+      : `<strong>No Paradox:</strong> Switching inertial frames at <span class="mono">x = ${twinDistLy.toFixed(1)} ly</span> rotates Earth&rsquo;s simultaneity slice by <strong>+${jumpYr.toFixed(2)} yr</strong> (not acceleration alone — Triplets passing a baton match this exact proper-time gap).`;
   }
 
   // --- Sub-tab 3: Shapiro Mars Conjunction & Moon Ping ---
@@ -1312,6 +1500,79 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     }
   });
 
+  function renderTransitChallenges() {
+    const slot = voyagesEl.querySelector('#tv-challenges-list');
+    if (!slot) return;
+    const proxM = engine.cosmicBodies.destinations.find((d) => d.id === 'proxima-centauri').distance_m;
+    const brProx = engine.journeys.brachistochroneJourney(proxM, engine.constants.g0.value).value;
+    const rkChem = engine.journeys.relativisticRocketRatio(2 * brProx.peakRapidity, 4500).value;
+    const twin4 = engine.journeys.twinParadoxRoundTrip(4 * engine.constants.ly.value, 0.8).value;
+    const marsConj = engine.gr.marsConjunctionState({ phaseDeg: 179 }).value;
+
+    const prompts = [
+      {
+        id: 'tv-ch-prox',
+        q: 'On a 1 g Flip-and-Burn voyage to Proxima Centauri (4.2465 ly), how do Ship τ and Earth t compare?',
+        options: ['Ship τ = 5.87 yr, Earth = 3.54 yr', `Ship τ = ${engine.units.sToYears(brProx.properTime_s).toFixed(2)} yr, Earth = ${engine.units.sToYears(brProx.coordTime_s).toFixed(2)} yr`, 'Both age equally'],
+        answerIdx: 1,
+        proof: `Ship cabin experiences τ=${engine.units.sToYears(brProx.properTime_s).toFixed(2)} yr vs Earth t=${engine.units.sToYears(brProx.coordTime_s).toFixed(2)} yr (peak β=${brProx.peakBeta.toFixed(3)}c, γ=${brProx.peakGamma.toFixed(2)}).`,
+      },
+      {
+        id: 'tv-ch-chem',
+        q: 'Can a chemical rocket (exhaust 4.5 km/s) fuel a 1 g relativistic flip-and-burn to Proxima Centauri?',
+        options: ['Yes, with ~100:1 staging', `No — M0/Mf ≈ 10^${Math.round(rkChem.log10MassRatio).toLocaleString('en-US')}`, 'Only in empty space'],
+        answerIdx: 1,
+        proof: `By Ackeret's SR rocket equation exp(Δη/β_e), chemical exhaust requires mass ratio 10^${Math.round(rkChem.log10MassRatio).toLocaleString('en-US')}:1 — exceeding atoms in the observable universe.`,
+      },
+      {
+        id: 'tv-ch-twin',
+        q: 'In the Twin Paradox (4 ly at 0.80c), what explains the 4.0-year age gap?',
+        options: ['Switching inertial frames rotates simultaneity (+2βD)', 'Time only slows near stars', 'Optical Doppler is symmetric'],
+        answerIdx: 0,
+        proof: `Earth sees ${engine.units.sToYears(twin4.earthTime_s).toFixed(1)} yr vs Ship τ=${engine.units.sToYears(twin4.travelerTime_s).toFixed(1)} yr: changing frames at turnaround jumps "Earth Now" by +6.40 yr (exact Minkowski worldline gap).`,
+      },
+      {
+        id: 'tv-ch-mars',
+        q: 'Near 179° Mars superior conjunction, how much extra GR Shapiro delay does the Sun add to the round-trip ping?',
+        options: ['~2 seconds', `~${(marsConj.shapiroRoundTrip_s * 1e6).toFixed(0)} µs`, 'Zero delay in vacuum'],
+        answerIdx: 1,
+        proof: `Solar gravity stretches optical path near impact parameter b=${marsConj.bOverRsun.toFixed(2)} R☉ by +${(marsConj.shapiroRoundTrip_s * 1e6).toFixed(1)} µs atop the ${(marsConj.lightRoundTrip_s / 60).toFixed(1)} min vacuum echo.`,
+      },
+    ];
+
+    slot.innerHTML = '';
+    prompts.forEach((p) => {
+      const box = document.createElement('div');
+      box.className = 'callout';
+      box.style.margin = '0';
+      const title = document.createElement('div');
+      title.innerHTML = `<strong>${escapeHtml(p.q)}</strong>`;
+      const row = document.createElement('div');
+      row.className = 'pill-row';
+      row.style.marginTop = '6px';
+      const out = document.createElement('div');
+      out.className = 'muted-note';
+      out.style.marginTop = '6px';
+      out.style.display = 'none';
+      p.options.forEach((opt, i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'pill-btn';
+        btn.dataset.tvch = `${p.id}-${i}`;
+        btn.textContent = opt;
+        btn.addEventListener('click', () => {
+          const ok = i === p.answerIdx;
+          out.style.display = 'block';
+          out.innerHTML = `<strong style="color:${ok ? 'var(--color-exact)' : 'var(--color-warn)'};">${ok ? '✓ Correct:' : '✕ Not quite:'}</strong> ${escapeHtml(p.proof)}`;
+        });
+        row.appendChild(btn);
+      });
+      box.append(title, row, out);
+      slot.appendChild(box);
+    });
+  }
+  renderTransitChallenges();
+
   const bootSnap = engine.bus.getSnapshot();
   if (bootSnap.transitIntent) applyTransitIntent(bootSnap.transitIntent);
   else renderVoyages();
@@ -1330,6 +1591,10 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       stopTwinAnim();
       solarRenderer.stopPing();
       unsubBus();
+      minkCanvas?.removeEventListener('pointerdown', onMinkPointerDown);
+      minkCanvas?.removeEventListener('pointermove', onMinkPointerMove);
+      minkCanvas?.removeEventListener('pointerup', onMinkPointerUp);
+      minkCanvas?.removeEventListener('pointercancel', onMinkPointerCancel);
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibilityChange);
       if (typeof window !== 'undefined') window.removeEventListener('pagehide', onPageHide);
       voyageRenderer.destroy();
@@ -1337,7 +1602,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       solarRenderer.destroy();
     },
     getEvalStats() {
-      return { trajEvals };
+      return { trajEvals, twinEvals };
     },
     onGazetteerChange() {},
   };

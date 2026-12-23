@@ -494,12 +494,199 @@ export function createJourneysModule(constants, srModule) {
     });
   }
 
+  /**
+   * Generalized Twin Paradox round-trip profile supporting asymmetric outbound/inbound
+   * speeds AND optional finite-acceleration smooth Rindler turnaround (decel + re-accel).
+   * Tracks cumulative Earth annual pings received via exact light-cone intercept t_e = t - x/c.
+   */
+  function twinParadoxProfile({
+    oneWayDistance_m,
+    betaOut = 0.8,
+    betaIn = betaOut,
+    turnMode = 'instant',
+    turnAccelG = 1.0,
+    steps = 64,
+  } = {}) {
+    assertPositive(oneWayDistance_m, 'oneWayDistance_m');
+    assertFinite(betaOut, 'betaOut');
+    assertFinite(betaIn, 'betaIn');
+    if (betaOut <= 0 || betaOut >= 1 || betaIn <= 0 || betaIn >= 1) {
+      throw new PhysicsValidationError(
+        betaOut >= 1 || betaIn >= 1 ? 'SUPERLUMINAL_BETA' : 'NON_POSITIVE_BETA',
+        'betaOut and betaIn must satisfy 0 < beta < 1',
+        { betaOut, betaIn },
+      );
+    }
+    assertRange(steps, 4, 240, 'steps', 'OUT_OF_RANGE');
+
+    const yrS = constants.julian_year_s?.value ?? 31557600;
+    const isRindler = turnMode === 'rindler';
+    let a = g0;
+    if (isRindler) {
+      assertPositive(turnAccelG, 'turnAccelG');
+      a = turnAccelG * g0;
+    }
+
+    const etaOutWanted = Math.atanh(betaOut);
+    const etaInWanted = Math.atanh(betaIn);
+
+    let clampedToBrach = false;
+    let dBrakeOut = 0;
+    let dAccIn = 0;
+    let etaOut = etaOutWanted;
+    let etaIn = etaInWanted;
+
+    if (isRindler) {
+      const dOutNeed = (c2 / a) * rawGammaMinusOneFromRapidity(etaOutWanted);
+      const dInNeed = (c2 / a) * rawGammaMinusOneFromRapidity(etaInWanted);
+      if (dOutNeed > oneWayDistance_m) {
+        clampedToBrach = true;
+        dBrakeOut = oneWayDistance_m;
+        etaOut = acoshOnePlus((a * oneWayDistance_m) / c2);
+      } else {
+        dBrakeOut = dOutNeed;
+      }
+      if (dInNeed > oneWayDistance_m) {
+        clampedToBrach = true;
+        dAccIn = oneWayDistance_m;
+        etaIn = acoshOnePlus((a * oneWayDistance_m) / c2);
+      } else {
+        dAccIn = dInNeed;
+      }
+    }
+
+    const betaOutEff = Math.tanh(etaOut);
+    const betaInEff = Math.tanh(etaIn);
+    const gammaOut = Math.cosh(etaOut);
+    const gammaIn = Math.cosh(etaIn);
+
+    const dCoastOut = Math.max(0, oneWayDistance_m - dBrakeOut);
+    const dCoastIn = Math.max(0, oneWayDistance_m - dAccIn);
+
+    const t1 = dCoastOut / (betaOutEff * c);
+    const tau1 = t1 / gammaOut;
+    const t2 = isRindler ? (c / a) * Math.sinh(etaOut) : 0;
+    const tau2 = isRindler ? (c / a) * etaOut : 0;
+    const tTurn = t1 + t2;
+    const tauTurn = tau1 + tau2;
+
+    const t3 = isRindler ? (c / a) * Math.sinh(etaIn) : 0;
+    const tau3 = isRindler ? (c / a) * etaIn : 0;
+    const t4 = dCoastIn / (betaInEff * c);
+    const tau4 = t4 / gammaIn;
+
+    const earthTime_s = tTurn + t3 + t4;
+    const travelerTime_s = tauTurn + tau3 + tau4;
+    const ageDifference_s = earthTime_s - travelerTime_s;
+    const nowSliceJump_s = ((betaOutEff + betaInEff) * oneWayDistance_m) / c;
+    const outboundPings = (tTurn - oneWayDistance_m / c) / yrS;
+    const inboundPings = (earthTime_s - (tTurn - oneWayDistance_m / c)) / yrS;
+
+    const evalAtCoordTime = (t) => {
+      if (t <= 0) {
+        return { t_s: 0, x_m: 0, tau_s: 0, betaSigned: betaOutEff, gamma: gammaOut, phase: 'outbound' };
+      }
+      if (t >= earthTime_s) {
+        return { t_s: earthTime_s, x_m: 0, tau_s: travelerTime_s, betaSigned: -betaInEff, gamma: gammaIn, phase: 'inbound' };
+      }
+      if (t <= t1) {
+        const x = betaOutEff * c * t;
+        return { t_s: t, x_m: x, tau_s: t / gammaOut, betaSigned: betaOutEff, gamma: gammaOut, phase: 'outbound' };
+      }
+      if (isRindler && t <= tTurn) {
+        const remT = tTurn - t;
+        const eta = Math.asinh((a * remT) / c);
+        const xRem = (c2 / a) * rawGammaMinusOneFromRapidity(eta);
+        const tauRem = (c / a) * eta;
+        return {
+          t_s: t,
+          x_m: oneWayDistance_m - xRem,
+          tau_s: tauTurn - tauRem,
+          betaSigned: Math.tanh(eta),
+          gamma: Math.cosh(eta),
+          phase: 'turnaround',
+        };
+      }
+      if (isRindler && t <= tTurn + t3) {
+        const dt = t - tTurn;
+        const eta = Math.asinh((a * dt) / c);
+        const dx = (c2 / a) * rawGammaMinusOneFromRapidity(eta);
+        return {
+          t_s: t,
+          x_m: oneWayDistance_m - dx,
+          tau_s: tauTurn + (c / a) * eta,
+          betaSigned: -Math.tanh(eta),
+          gamma: Math.cosh(eta),
+          phase: 'turnaround',
+        };
+      }
+      const dt = t - (tTurn + t3);
+      const x = Math.max(0, dCoastIn - betaInEff * c * dt);
+      return {
+        t_s: t,
+        x_m: x,
+        tau_s: tauTurn + tau3 + dt / gammaIn,
+        betaSigned: -betaInEff,
+        gamma: gammaIn,
+        phase: 'inbound',
+      };
+    };
+
+    const samples = [];
+    for (let i = 0; i <= steps; i += 1) {
+      const frac = i / steps;
+      const st = evalAtCoordTime(frac * earthTime_s);
+      const tEarthNow_s = st.t_s - (st.betaSigned * st.x_m) / c;
+      const earthPingsRec = Math.max(0, (st.t_s - st.x_m / c) / yrS);
+      samples.push({
+        frac,
+        ...st,
+        tEarthNow_s,
+        earthPingsRec,
+      });
+    }
+
+    return createScienceResult({
+      value: {
+        oneWayDistance_m,
+        turnMode: isRindler ? 'rindler' : 'instant',
+        turnAccelG: isRindler ? turnAccelG : null,
+        clampedToBrach,
+        betaOut: betaOutEff,
+        betaIn: betaInEff,
+        gammaOut,
+        gammaIn,
+        earthTime_s,
+        travelerTime_s,
+        ageDifference_s,
+        tTurn_s: tTurn,
+        tauTurn_s: tauTurn,
+        nowSliceJump_s,
+        outboundPings,
+        inboundPings,
+        totalPings: earthTime_s / yrS,
+        samples,
+      },
+      unit: 's',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      scientificLevel: 1,
+      model: isRindler ? 'sr-twin-paradox-rindler' : 'sr-twin-paradox-ideal-turnaround',
+      validRange: '0 < betaOut, betaIn < 1, flat Minkowski spacetime',
+      approximationNote: isRindler
+        ? 'Smooth hyperbolic Rindler turnaround decelerates at -a to apex D and re-accelerates inward; omits propellant and gravity.'
+        : 'Asymmetric instant turnaround idealization; proper-time deficit reflects inertial frame switch across 2-leg worldline.',
+      sourceRef: 'Taylor & Wheeler Spacetime Physics / Rindler Hyperbolic Motion',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
   return Object.freeze({
     constantSpeedJourney,
     brachistochroneJourney,
     threePhaseJourney,
     sampleJourneyTrajectory,
     twinParadoxRoundTrip,
+    twinParadoxProfile,
     lightTravelTime,
     fiberTravelTime,
     energyEquivalency,
