@@ -2265,6 +2265,27 @@ dialog.manual-dialog::backdrop {
   height: clamp(190px, 28dvh, 250px);
 }
 
+.cos-banner-close {
+  margin-left: 8px;
+  padding: 2px 8px;
+  font-size: 10.5px;
+  min-height: 24px;
+}
+
+.cos-omega-bar {
+  display: flex;
+  height: 12px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(148, 163, 184, 0.14);
+  border: 1px solid var(--border-subtle);
+  margin-top: 6px;
+}
+
+.cos-omega-seg {
+  height: 100%;
+}
+
 
 
 

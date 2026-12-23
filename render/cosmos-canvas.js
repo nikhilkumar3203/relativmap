@@ -17,6 +17,7 @@ export function createCosmosRenderer(canvas, cosmology) {
     params: null,
     zTarget: 1.0,
     progress: 1.0, // 0 = emission (a_emit), 1 = today (a = 1)
+    photonTraj: null,
     curves: [],
     zMaxCurve: 6,
     history: [],
@@ -28,7 +29,7 @@ export function createCosmosRenderer(canvas, cosmology) {
   function resize() {
     const rect = canvas.parentElement?.getBoundingClientRect();
     if (!rect || rect.width < 10 || rect.height < 10) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 2);
     width = rect.width;
     height = rect.height;
     canvas.width = Math.round(width * dpr);
@@ -71,10 +72,23 @@ export function createCosmosRenderer(canvas, cosmology) {
     const p = Math.max(0, Math.min(1, state.progress));
     const z = Math.max(0, state.zTarget);
     const aEmit = 1 / (1 + z);
-    // Display scale factor smoothly expands from aDisplayEmit -> 1.0 (clamped visually so z>10 still renders cleanly)
+    // Display scale factor smoothly expands from aDisplayEmit -> 1.0 (disclosed clamp for z > 4.55)
+    const visualClamped = aEmit < 0.18;
     const visualMinScale = Math.max(0.18, aEmit);
-    const aCur = visualMinScale + (1 - visualMinScale) * p;
-    const actualA = aEmit + (1 - aEmit) * p;
+    let actualA = aEmit + (1 - aEmit) * p;
+    let chiNorm = 1 - p;
+    if (Array.isArray(state.photonTraj) && state.photonTraj.length >= 2) {
+      const idx = p * (state.photonTraj.length - 1);
+      const i0 = Math.floor(idx);
+      const i1 = Math.min(state.photonTraj.length - 1, i0 + 1);
+      const t = idx - i0;
+      const s0 = state.photonTraj[i0];
+      const s1 = state.photonTraj[i1];
+      actualA = s0.a + (s1.a - s0.a) * t;
+      chiNorm = s0.chiNorm + (s1.chiNorm - s0.chiNorm) * t;
+    }
+    const aNorm = aEmit < 1 ? Math.max(0, Math.min(1, (actualA - aEmit) / (1 - aEmit))) : 1;
+    const aCur = visualMinScale + (1 - visualMinScale) * aNorm;
 
     const cx = width * 0.5;
     const cy = height * 0.52;
@@ -159,8 +173,8 @@ export function createCosmosRenderer(canvas, cosmology) {
     ctx.arc(obsX, cy, 5.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Photon wavepacket traveling from Target (chi=2) -> Observer (chi=0) across expanding grid
-    const photonX = targetX + (obsX - targetX) * p;
+    // Photon wavepacket traveling along FLRW null geodesic chi(t) across expanding grid
+    const photonX = obsX + chiNorm * (targetX - obsX);
     const waveLenPx = 4 + 9 * p; // Illustrative wavelength stretching along flight
     ctx.fillStyle = '#38BDF8';
     ctx.beginPath();
@@ -178,14 +192,20 @@ export function createCosmosRenderer(canvas, cosmology) {
     ctx.fillStyle = '#2DD4BF';
     ctx.fillText('Observer', obsX, cy + 19);
     ctx.fillStyle = '#F59E0B';
-    ctx.fillText(`Galaxy z=${z.toFixed(1)}`, targetX, cy + 19);
+    ctx.fillText(`Galaxy z=${z >= 100 ? z.toFixed(0) : z.toFixed(1)}`, targetX, cy + 19);
     ctx.fillStyle = '#38BDF8';
-    ctx.fillText(p >= 0.99 ? 'Photon arrived (stretched 1+z)' : 'Photon in transit', Math.max(60, Math.min(width - 60, photonX)), cy - 22);
+    ctx.fillText(p >= 0.99 ? 'Photon arrived (stretched 1+z)' : `Null geodesic χ(t)=${chiNorm.toFixed(2)}`, Math.max(70, Math.min(width - 70, photonX)), cy - 22);
 
-    ctx.fillStyle = '#7A8CA3';
+    ctx.fillStyle = visualClamped ? '#F59E0B' : '#7A8CA3';
     ctx.textAlign = 'center';
-    ctx.font = '600 9px ui-monospace, monospace';
-    ctx.fillText('Grid stretches behind & ahead of light -> D_now > c * t_lookback', cx, height - 10);
+    ctx.font = '600 8.2px ui-monospace, monospace';
+    ctx.fillText(
+      visualClamped
+        ? `Visual grid clamped a_min≥0.18 (true a_emit=${aEmit.toFixed(4)}) · No explosion center · Observable ≠ entire universe`
+        : 'No explosion center · Observable ≠ entire universe · Grid stretches behind & ahead of light',
+      cx,
+      height - 10,
+    );
   }
 
   function drawDistanceCurves() {
@@ -270,8 +290,6 @@ export function createCosmosRenderer(canvas, cosmology) {
 
     if (cosmology && state.params) {
       const curD = cosmology.cosmologicalDistances(zCur, state.params).value;
-      const Gly = 1 / 0.3066013938; // Mpc -> Gly factor via curD fields directly:
-      void Gly;
       const markers = [
         { val: curD.luminosityDistance_Gly, color: '#F59E0B' },
         { val: curD.comovingDistance_Gly, color: '#2DD4BF' },
@@ -618,8 +636,13 @@ export function createCosmosRenderer(canvas, cosmology) {
     else drawExpandingGrid();
   }
 
+  function destroy() {
+    stopAnim();
+    ro?.disconnect();
+  }
+
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => resize()) : null;
   if (ro && canvas.parentElement) ro.observe(canvas.parentElement);
 
-  return { resize, setState, startAnim, stopAnim, draw };
+  return { resize, setState, startAnim, stopAnim, draw, destroy };
 }

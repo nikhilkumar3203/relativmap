@@ -865,6 +865,217 @@ export function createCosmologyModule(constants, presetsData = {}) {
     });
   }
 
+  /**
+   * Key cosmological transition epochs: acceleration onset z_acc (q=0),
+   * matter-Lambda equality z_eq(m-L), matter-radiation equality z_eq(m-r),
+   * angular-diameter turnaround peak z_turn, and analytical phantom Big Rip estimate (w0 < -1).
+   */
+  function findTransitionRedshifts(rawParams = {}) {
+    const p = normalizeCosmologyParams(rawParams);
+    const qOfZ = (z) => {
+      const o = 1 + z;
+      const rP = p.omegaR * Math.pow(o, 4);
+      const mP = p.omegaM * Math.pow(o, 3);
+      const kP = p.omegaK * o * o;
+      const lP = p.omegaLambda * Math.pow(o, 3 * (1 + p.w0));
+      const e2 = rP + mP + kP + lP;
+      if (!Number.isFinite(e2) || e2 <= 0) return NaN;
+      return (0.5 * mP + rP + 0.5 * (1 + 3 * p.w0) * lP) / e2;
+    };
+    const bisect = (fn, lo, hi) => {
+      let flo = fn(lo);
+      let fhi = fn(hi);
+      if (!Number.isFinite(flo) || !Number.isFinite(fhi) || flo * fhi > 0) return null;
+      let a = lo;
+      let b = hi;
+      for (let i = 0; i < 48; i += 1) {
+        const mid = 0.5 * (a + b);
+        const fm = fn(mid);
+        if (!Number.isFinite(fm)) return null;
+        if (Math.abs(fm) < 1e-12) return mid;
+        if (flo * fm <= 0) {
+          b = mid;
+          fhi = fm;
+        } else {
+          a = mid;
+          flo = fm;
+        }
+      }
+      return 0.5 * (a + b);
+    };
+
+    const zAcc = bisect(qOfZ, 0, 12);
+    const zEqML = p.omegaM > 0 && p.omegaLambda > 0 && p.w0 < 0
+      ? bisect((z) => {
+          const o = 1 + z;
+          return p.omegaM * Math.pow(o, 3) - p.omegaLambda * Math.pow(o, 3 * (1 + p.w0));
+        }, 0, 20)
+      : null;
+    const zEqMR = p.omegaM > 0 && p.omegaR > 0 ? Math.max(0, p.omegaM / p.omegaR - 1) : null;
+
+    // Golden-section search for D_A(z) peak on [0.1, 8.0]
+    let zTurn = null;
+    let dAMaxGly = null;
+    try {
+      const phi = (Math.sqrt(5) - 1) / 2;
+      let a = 0.1;
+      let b = 8.0;
+      let cPt = b - phi * (b - a);
+      let dPt = a + phi * (b - a);
+      const daOf = (z) => cosmologicalDistances(z, p).value.angularDiameterDistance_Gly;
+      let fc = daOf(cPt);
+      let fd = daOf(dPt);
+      for (let i = 0; i < 24; i += 1) {
+        if (fc < fd) {
+          a = cPt;
+          cPt = dPt;
+          fc = fd;
+          dPt = a + phi * (b - a);
+          fd = daOf(dPt);
+        } else {
+          b = dPt;
+          dPt = cPt;
+          fd = fc;
+          cPt = b - phi * (b - a);
+          fc = daOf(cPt);
+        }
+      }
+      const zPeak = 0.5 * (a + b);
+      const daPeak = daOf(zPeak);
+      if (zPeak > 0.12 && zPeak < 7.95 && Number.isFinite(daPeak)) {
+        zTurn = zPeak;
+        dAMaxGly = daPeak;
+      }
+    } catch {
+      zTurn = null;
+      dAMaxGly = null;
+    }
+
+    const phantomRipTime_Gyr = p.w0 < -1 && p.omegaLambda > 0
+      ? (2 / (3 * Math.abs(1 + p.w0) * Math.sqrt(p.omegaLambda))) * p.tH_Gyr
+      : null;
+
+    return createScienceResult({
+      value: {
+        zAcc,
+        zEqML,
+        zEqMR,
+        zTurn,
+        dAMaxGly,
+        phantomRipTime_Gyr,
+        params: p,
+      },
+      unit: 'z',
+      tier: ACCURACY_TIERS.NUMERICAL_SIM,
+      scientificLevel: 4,
+      model: 'cosmo-transitions',
+      validRange: `0 <= z <= 20 homogeneous FLRW (${p.modelName})`,
+      approximationNote: 'Bisection locates q(z_acc)=0 and matter–dark-energy equality; golden-section locates D_A peak; phantom rip time uses Λ-dominated asymptote when w0 < -1.',
+      sourceRef: p.sourceRef,
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
+  /**
+   * Pure algebraic energy-density budget Ω_r(a), Ω_m(a), Ω_Λ(a), Ω_k(a) across log-spaced scale factors.
+   */
+  function densityHistory(rawParams = {}, { aMin = 1e-4, aMax = 2.5, steps = 48 } = {}) {
+    assertPositive(aMin, 'aMin');
+    assertPositive(aMax, 'aMax');
+    assertRange(steps, 4, 240, 'steps', 'OUT_OF_RANGE');
+    const p = normalizeCosmologyParams(rawParams);
+    const lMin = Math.log10(aMin);
+    const lMax = Math.log10(aMax);
+    const points = [];
+    for (let i = 0; i <= steps; i += 1) {
+      const a = Math.pow(10, lMin + ((lMax - lMin) * i) / steps);
+      const invA = 1 / a;
+      const rP = p.omegaR * Math.pow(invA, 4);
+      const mP = p.omegaM * Math.pow(invA, 3);
+      const kP = p.omegaK * invA * invA;
+      const lP = p.omegaLambda === 0 ? 0 : p.omegaLambda * Math.pow(a, -3 * (1 + p.w0));
+      const e2 = rP + mP + kP + lP;
+      if (!Number.isFinite(e2) || e2 <= 0) {
+        points.push({ a, z: invA - 1, valid: false, omegaR: 0, omegaM: 0, omegaLambda: 0, omegaK: 0 });
+      } else {
+        points.push({
+          a,
+          z: invA - 1,
+          valid: true,
+          omegaR: rP / e2,
+          omegaM: mP / e2,
+          omegaLambda: lP / e2,
+          omegaK: kP / e2,
+        });
+      }
+    }
+    return createScienceResult({
+      value: { params: p, points },
+      unit: 'fraction',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      scientificLevel: 2,
+      model: 'cosmo-density-history',
+      validRange: `${aMin} <= a <= ${aMax} exact Friedmann density fractions`,
+      approximationNote: 'Closed-form Ω_i(a) budget summing identically to 1.0 across cosmic epochs.',
+      sourceRef: p.sourceRef,
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
+  /**
+   * FLRW null-geodesic photon trajectory from emission (zTarget, p=0) to observer (z=0, p=1)
+   * sampled linearly in cosmic time so comoving chi(t) and scale factor a(t) move physically.
+   */
+  function photonFlightTrajectory(zTarget = 1.0, rawParams = {}, steps = 40) {
+    assertNonNegative(zTarget, 'zTarget');
+    assertRange(steps, 4, 120, 'steps', 'OUT_OF_RANGE');
+    const p = normalizeCosmologyParams(rawParams);
+    if (zTarget === 0) {
+      return [
+        { p: 0, a: 1, chiNorm: 0 },
+        { p: 1, a: 1, chiNorm: 0 },
+      ];
+    }
+    const aEmit = 1 / (1 + zTarget);
+    const nGrid = Math.max(steps * 2, 64);
+    const laMin = Math.log(aEmit);
+    const raw = [{ a: aEmit, t: 0, chi: 0 }];
+    let tAcc = 0;
+    let chiAcc = 0;
+    for (let i = 1; i <= nGrid; i += 1) {
+      const a0 = Math.exp(laMin + ((0 - laMin) * (i - 1)) / nGrid);
+      const a1 = Math.exp(laMin + ((0 - laMin) * i) / nGrid);
+      const aMid = 0.5 * (a0 + a1);
+      const e0 = assertValidExpansionAtA(a0, p, 'photon geodesic');
+      const eMid = assertValidExpansionAtA(aMid, p, 'photon geodesic');
+      const e1 = assertValidExpansionAtA(a1, p, 'photon geodesic');
+      const da = a1 - a0;
+      tAcc += (da / 6) * (1 / (a0 * e0) + 4 / (aMid * eMid) + 1 / (a1 * e1));
+      chiAcc += (da / 6) * (1 / (a0 * a0 * e0) + 4 / (aMid * aMid * eMid) + 1 / (a1 * a1 * e1));
+      raw.push({ a: a1, t: tAcc, chi: chiAcc });
+    }
+    const tTot = Math.max(1e-18, tAcc);
+    const chiTot = Math.max(1e-18, chiAcc);
+    const out = [];
+    let j = 0;
+    for (let s = 0; s <= steps; s += 1) {
+      const frac = s / steps;
+      const tWant = frac * tTot;
+      while (j < raw.length - 2 && raw[j + 1].t < tWant) j += 1;
+      const r0 = raw[j];
+      const r1 = raw[Math.min(raw.length - 1, j + 1)];
+      const alpha = r1.t > r0.t ? (tWant - r0.t) / (r1.t - r0.t) : 0;
+      const aCur = r0.a + (r1.a - r0.a) * alpha;
+      const chiDone = r0.chi + (r1.chi - r0.chi) * alpha;
+      out.push({
+        p: frac,
+        a: aCur,
+        chiNorm: Math.max(0, Math.min(1, 1 - chiDone / chiTot)),
+      });
+    }
+    return out;
+  }
+
   return Object.freeze({
     presets: PRESETS,
     milestones: MILESTONES,
@@ -879,6 +1090,9 @@ export function createCosmologyModule(constants, presetsData = {}) {
     sampleExpansionHistory,
     compareCosmologies,
     cosmologicalEinsteinLens,
+    findTransitionRedshifts,
+    densityHistory,
+    photonFlightTrajectory,
     _math: Object.freeze({
       adaptiveGaussKronrod,
       eSquaredOfA,

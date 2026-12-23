@@ -13,6 +13,8 @@ import { escapeHtml } from './badges.js';
 import { buildGravityIntentFromCosmos } from '../core/gravity-handoff.js';
 import { buildVelocityIntentFromCosmos } from '../core/velocity-handoff.js';
 import { buildObservatoryIntentFromCosmos } from '../core/observatory-handoff.js';
+import { COSMOS_SUBTABS, normalizeCosmosHandoff } from '../core/cosmos-handoff.js';
+import { buildCosmosCardSpec } from './cosmos-export.js';
 
 const Z_SLIDER_MAX = 20;
 
@@ -25,6 +27,13 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
     <ul class="guide-points">
       <li><strong>Choose a Cosmos tool:</strong> <em>Expansion</em> (comoving grid), <em>Distances</em> (6 FLRW measures &amp; redshift contrast), <em>Horizons</em> (Particle vs Event vs Hubble sphere), <em>Timeline</em> (cosmic epochs), or <em>Compare &amp; Bridges</em> (custom FLRW + Velocity/Gravity/Transit links).</li>
     </ul>
+    <div id="cos-handoff-banner" class="scenario-banner" style="display:none;margin-bottom:8px;">
+      <div>
+        <strong id="cos-banner-title"></strong>
+        <div id="cos-banner-body" style="font-size:11.5px;margin-top:2px;"></div>
+      </div>
+      <button type="button" class="btn btn-sm cos-banner-close" id="cos-banner-dismiss">Dismiss</button>
+    </div>
     <div class="subtab-row wrap-5" role="tablist" aria-label="Cosmos Lab modules">
       <button type="button" class="subtab-btn active" data-csub="expansion">Expansion</button>
       <button type="button" class="subtab-btn" data-csub="distances">Distances</button>
@@ -38,7 +47,7 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
         <ul class="guide-points">
           <li><strong>Expansion View:</strong> press <em>&#9654; Animate</em> or scrub progress to watch comoving grid cells stretch from <span class="mono">a<sub>emit</sub></span> to <span class="mono">1</span> as a photon crosses — proving why <span class="mono">D<sub>now</sub> &gt; c&middot;t<sub>lookback</sub></span>.</li>
         </ul>
-        <div class="canvas-stage spacetime-stage">
+        <div class="canvas-stage spacetime-stage pan-y-stage">
           <canvas id="cosmos-canvas" aria-label="Interactive FLRW comoving expansion grid and cosmological distance curves"></canvas>
         </div>
         <div class="callout" id="cos-visual-callout" style="margin-top:8px;"></div>
@@ -64,6 +73,13 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
               <input id="cos-z-slider" type="range" min="0" max="1000" step="1" value="301" />
             </div>
           </div>
+          <div class="pill-row" style="margin-top:6px;">
+            <button type="button" class="pill-btn" id="cos-z-zero-pill">z = 0 (Today)</button>
+            <label class="toggle-chip" style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;">
+              <input id="cos-z-ext" type="checkbox" />
+              <span>Extended z slider (0&ndash;1100 CMB)</span>
+            </label>
+          </div>
           <div class="pill-row" id="cos-target-pills" style="margin-top:8px;"></div>
         </div>
 
@@ -84,6 +100,11 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
               <input id="cos-prog" type="range" min="0" max="100" step="1" value="100" />
             </div>
             <div class="metric-grid" id="cos-exp-metrics" style="margin-top:10px;"></div>
+            <ul class="guide-points" style="margin-top:10px;">
+              <li><strong>Energy Budget at z:</strong> share of critical density (<span class="mono">&Omega;<sub>r</sub></span> radiation, <span class="mono">&Omega;<sub>m</sub></span> matter, <span class="mono">&Omega;<sub>&Lambda;</sub></span> dark energy, <span class="mono">&Omega;<sub>k</sub></span> curvature). Not an explosion into pre-existing space; the observable universe is NOT the entire universe.</li>
+            </ul>
+            <div class="cos-omega-bar" id="cos-exp-omega-bar" aria-label="Energy density fractions at active redshift"></div>
+            <div class="muted-note mono" id="cos-exp-omega-lbl" style="font-size:10.5px;margin-top:4px;"></div>
           </div>
         </div>
 
@@ -203,7 +224,7 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
           <div class="card">
             <div class="card-header">
               <h2 class="card-title">Cross-Workspace Physics Bridges</h2>
-              <span class="badge-btn badge-EXACT_MODEL" style="pointer-events:none;">INTEGRATED</span>
+              <span class="badge-btn badge-EXACT_MODEL">INTEGRATED</span>
             </div>
             <ul class="guide-points">
               <li><strong>Jump without losing scientific boundaries:</strong> send the active redshift&rsquo;s naive SR velocity to <em>Velocity</em>, test Hogg (1999) FLRW lensing distances in <em>Gravity</em>, contrast Andromeda <span class="mono">1g</span> trips in <em>Transit</em>, or compare Earth scale in <em>Atlas</em>.</li>
@@ -225,6 +246,10 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
   const presetSel = container.querySelector('#cos-preset');
   const zSlider = container.querySelector('#cos-z-slider');
   const zLbl = container.querySelector('#cos-z-lbl');
+  const zExtChk = container.querySelector('#cos-z-ext');
+  const handoffBanner = container.querySelector('#cos-handoff-banner');
+  const bannerTitle = container.querySelector('#cos-banner-title');
+  const bannerBody = container.querySelector('#cos-banner-body');
   const targetPillsEl = container.querySelector('#cos-target-pills');
   const progSlider = container.querySelector('#cos-prog');
   const progLbl = container.querySelector('#cos-prog-lbl');
@@ -253,9 +278,28 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
   let animating = false;
   let milestoneIdx = Math.max(0, milestones.findIndex((m) => m.id === 'recombination'));
   let compareModelBId = 'shoes-2022';
+  let extendedZ = false;
+  let lastIntentSeq = 0;
+  let cachedCoreKey = '';
+  let cachedCore = null;
+  let cachedCurveKey = '';
+  let cachedCurves = null;
+  let cachedHistKey = '';
+  let cachedHorHist = null;
+  let cachedTlHist = null;
+  let cachedTlKey = '';
+  let cachedMsList = null;
+  let cachedCmpKey = '';
+  let cachedCmp = null;
+  let cachedTrajKey = '';
+  let cachedTraj = null;
+  let cachedBridgeKey = '';
+  let coreEvals = 0;
+  let animFrames = 0;
 
-  const sliderToZ = (s) => Z_SLIDER_MAX * Math.pow(s / 1000, 2.5);
-  const zToSlider = (z) => Math.round(1000 * Math.pow(Math.max(0, Math.min(Z_SLIDER_MAX, z)) / Z_SLIDER_MAX, 1 / 2.5));
+  const getZMax = () => (extendedZ ? 1100 : Z_SLIDER_MAX);
+  const sliderToZ = (s) => getZMax() * Math.pow(s / 1000, extendedZ ? 3.5 : 2.5);
+  const zToSlider = (z) => Math.round(1000 * Math.pow(Math.max(0, Math.min(getZMax(), z)) / getZMax(), 1 / (extendedZ ? 3.5 : 2.5)));
 
   presetSel.innerHTML = `${presets
     .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`)
@@ -327,6 +371,8 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
 
   function buildCurveSamples(p, zTarget) {
     const zMaxCurve = zTarget > 6 && zTarget <= 25 ? Math.ceil(zTarget + 1) : 6;
+    const key = `${p.modelId}|${p.H0_km_s_Mpc}|${p.omegaM}|${p.omegaLambda}|${p.w0}|${p.includeRadiation}|${p.enforceFlatness}|${zMaxCurve}`;
+    if (key === cachedCurveKey && cachedCurves) return cachedCurves;
     const steps = 48;
     const pts = [];
     for (let i = 0; i <= steps; i += 1) {
@@ -340,7 +386,36 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
         da_Gly: d.angularDiameterDistance_Gly,
       });
     }
-    return { curves: pts, zMaxCurve };
+    cachedCurveKey = key;
+    cachedCurves = { curves: pts, zMaxCurve };
+    return cachedCurves;
+  }
+
+  function prefersReducedMotion() {
+    return Boolean(typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  function stopGridAnim() {
+    renderer.stopAnim();
+    animating = false;
+    playBtn.innerHTML = '&#9654; Animate';
+  }
+
+  function renderOmegaBar(hub) {
+    const barEl = container.querySelector('#cos-exp-omega-bar');
+    const lblEl = container.querySelector('#cos-exp-omega-lbl');
+    if (!barEl || !lblEl) return;
+    const wR = Math.max(0, hub.omegaR_z) * 100;
+    const wM = Math.max(0, hub.omegaM_z) * 100;
+    const wL = Math.max(0, hub.omegaLambda_z) * 100;
+    const wK = Math.max(0, Math.abs(hub.omegaK_z)) * 100;
+    barEl.innerHTML = `
+      <span class="cos-omega-seg" style="width:${wR.toFixed(2)}%;background:#EC4899;" title="Radiation"></span>
+      <span class="cos-omega-seg" style="width:${wM.toFixed(2)}%;background:#38BDF8;" title="Matter"></span>
+      <span class="cos-omega-seg" style="width:${wL.toFixed(2)}%;background:#2DD4BF;" title="Dark Energy"></span>
+      <span class="cos-omega-seg" style="width:${wK.toFixed(2)}%;background:#F59E0B;" title="Curvature"></span>
+    `;
+    lblEl.textContent = `Ω_r=${(hub.omegaR_z * 100).toFixed(2)}% · Ω_m=${(hub.omegaM_z * 100).toFixed(1)}% · Ω_Λ=${(hub.omegaLambda_z * 100).toFixed(1)}% · Ω_k=${(hub.omegaK_z * 100).toFixed(1)}%`;
   }
 
   function resolveActiveSpec(snap) {
@@ -368,6 +443,105 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
     container.querySelector('#cos-cust-om-lbl').textContent = p.omegaM.toFixed(3);
     container.querySelector('#cos-cust-ol-lbl').textContent = p.omegaLambda.toFixed(3);
     container.querySelector('#cos-cust-w0-lbl').textContent = p.w0.toFixed(2);
+  }
+
+  function renderBridgeCards(rawSpecA, presetObjA, z, distResA, horResA, redResA) {
+    const bridgesEl = container.querySelector('#cos-bridge-list');
+    if (!bridgesEl) return;
+    bridgesEl.innerHTML = '';
+    if (!distResA || !horResA || !redResA) return;
+    const distA = distResA.value;
+    const horA = horResA.value;
+    const redA = redResA.value;
+    const snap = engine.bus.getSnapshot();
+    const zSourceLens = Math.max(0.8, Math.min(10, z || 1.5));
+    const zLens = Math.min(0.5, zSourceLens * 0.45);
+    const lensBridge = engine.cosmology.cosmologicalEinsteinLens(zLens, zSourceLens, {
+      lensSolarMass: 1e12,
+      rawParams: rawSpecA,
+    });
+    const andrDist_m = engine.cosmicBodies.destinations.find((d) => d.id === 'andromeda')?.distance_m ?? 2.537e6 * engine.constants.ly.value;
+    const andr1g = engine.journeys.brachistochroneJourney(andrDist_m, engine.constants.g0.value).value;
+    const atlasKm = (snap.distance_m || 12661540) / 1000;
+    const ratioOrders = Math.log10((distA.comovingDistance_Mpc * engine.constants.Mpc.value) / Math.max(1, snap.distance_m || 12661540));
+
+    const bridgeSpecs = [
+      {
+        title: 'Velocity Bridge · Doppler Mechanism Contrast',
+        summary: `Cosmological stretch 1+z=${redA.stretchFactor.toFixed(3)} matches naive Minkowski speed β_naive = ${redA.naiveDopplerBeta.toFixed(5)}c (γ=${redA.naiveDopplerGamma.toFixed(2)}) — test this speed in SR while remembering cosmic redshift is cumulative metric expansion.`,
+        btnLabel: `Test β=${redA.naiveDopplerBeta.toFixed(3)}c in Velocity →`,
+        onClick: () => engine.bus.publish({
+          activeWorkspace: 'velocity',
+          rapidity: Math.atanh(Math.min(0.999999, redA.naiveDopplerBeta)),
+          velocityIntent: buildVelocityIntentFromCosmos({
+            z,
+            naiveBeta: redA.naiveDopplerBeta,
+            modelId: snap.cosmoModelId || 'planck-2018',
+          }),
+        }),
+      },
+      {
+        title: 'Gravity Bridge · Hogg (1999) FLRW Lensing',
+        summary: `A 10¹² M☉ galaxy at z=${zLens.toFixed(2)} lensing a z=${zSourceLens.toFixed(2)} source yields D_LS = ${lensBridge.value.dLS_Mpc.toFixed(1)} Mpc (vs naive D_S−D_L = ${(lensBridge.value.dSource_Mpc - lensBridge.value.dLens_Mpc).toFixed(1)} Mpc) and Einstein ring θ_E = ${lensBridge.value.thetaE_arcsec.toFixed(3)}".`,
+        btnLabel: 'Open Lensing Lab in Gravity →',
+        onClick: () => engine.bus.publish({
+          activeWorkspace: 'gravity',
+          gravityIntent: buildGravityIntentFromCosmos({
+            zLens,
+            zSource: zSourceLens,
+            lensSolarMass: 1e12,
+            modelId: snap.cosmoModelId || 'planck-2018',
+          }),
+        }),
+      },
+      {
+        title: 'Transit Bridge · 1g Ships vs. Event Horizon',
+        summary: `A 1g ship reaches Andromeda (2.54 Mly) in ${engine.units.sToYears(andr1g.properTime_s).toFixed(1)} yr ship time, yet z=${zLabels(z)} is ${fmtLenGly(distA.comovingDistance_Gly)} away (${horA.hasFiniteEventHorizon ? `Event Horizon limit ${fmtLenGly(engine.cosmology.cosmicAgeAndHorizons(0, presetObjA).value.properEventHorizon_Gly)}` : 'Unbounded horizon'}).`,
+        btnLabel: 'Open 1g Voyages in Transit →',
+        onClick: () => engine.bus.publish({ activeWorkspace: 'transit' }),
+      },
+      {
+        title: 'Atlas Bridge · Earth Corridor vs. Cosmic Scale',
+        summary: `Your active Atlas geodesic (${atlasKm.toFixed(0)} km, ${((snap.distance_m || 12661540) / engine.constants.c.value * 1000).toFixed(1)} light-ms) spans 10^${ratioOrders.toFixed(1)}× smaller scale than Proper Distance D_C(z=${zLabels(z)}) = ${fmtLenGly(distA.comovingDistance_Gly)}.`,
+        btnLabel: 'Return to Atlas Globe →',
+        onClick: () => engine.bus.publish({ activeWorkspace: 'atlas' }),
+      },
+      {
+        title: 'Observatory Bridge · Nearest Catalog Galaxy',
+        summary: `Compare z=${zLabels(z)} against the closest curated galaxy in the Observatory catalog using your active ${snap.cosmoModelId || 'planck-2018'} cosmology.`,
+        btnLabel: 'Inspect Nearest Galaxy in Observatory →',
+        onClick: () => {
+          const observatoryIntent = buildObservatoryIntentFromCosmos({
+            z,
+            modelId: snap.cosmoModelId || 'planck-2018',
+            galaxies: engine.astrophysics?.galaxies ?? [],
+          });
+          engine.bus.publish({
+            obsGalaxyId: observatoryIntent.objectId,
+            observatoryIntent,
+            activeWorkspace: 'observatory',
+          });
+        },
+      },
+    ];
+
+    for (const b of bridgeSpecs) {
+      const card = document.createElement('div');
+      card.className = 'bench-row';
+      card.innerHTML = `
+        <div class="bench-top">
+          <span class="bench-title">${escapeHtml(b.title)}</span>
+        </div>
+        <div class="muted-note">${escapeHtml(b.summary)}</div>
+        <div class="btn-row" style="margin-top:6px;">
+          <button type="button" class="btn btn-sm btn-sr"></button>
+        </div>
+      `;
+      const btn = card.querySelector('button');
+      btn.textContent = b.btnLabel;
+      btn.addEventListener('click', b.onClick);
+      bridgesEl.appendChild(card);
+    }
   }
 
   function renderCompareAndBridges(rawSpecA, z, hubResA, distResA, horResA, redResA) {
@@ -429,103 +603,10 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
       cmpCallout.className = 'callout exact';
       cmpCallout.innerHTML = `<strong>Model Delta Summary:</strong> Shifting cosmology from <strong>${escapeHtml(b.params.modelName)}</strong> to <strong>${escapeHtml(a.params.modelName)}</strong> changes today&rsquo;s distance at <span class="mono">z=${zLabels(z)}</span> by <strong>${d.dcDiff_Gly >= 0 ? '+' : ''}${d.dcDiff_Gly.toFixed(3)} Gly</strong> and luminosity distance <span class="mono">D<sub>L</sub></span> by <strong>${d.dlDiff_Gly >= 0 ? '+' : ''}${d.dlDiff_Gly.toFixed(3)} Gly</strong>.`;
     }
-
-    // Cross-Workspace Bridges
-    const bridgesEl = container.querySelector('#cos-bridge-list');
-    bridgesEl.innerHTML = '';
     if (cmp.modelA.valid && distResA && horResA && redResA) {
-      const distA = distResA.value;
-      const horA = horResA.value;
-      const redA = redResA.value;
-      const snap = engine.bus.getSnapshot();
-      const zSourceLens = Math.max(0.8, Math.min(10, z || 1.5));
-      const zLens = Math.min(0.5, zSourceLens * 0.45);
-      const lensBridge = engine.cosmology.cosmologicalEinsteinLens(zLens, zSourceLens, {
-        lensSolarMass: 1e12,
-        rawParams: rawSpecA,
-      });
-      const andrDist_m = engine.cosmicBodies.destinations.find((d) => d.id === 'andromeda')?.distance_m ?? 2.537e6 * engine.constants.ly.value;
-      const andr1g = engine.journeys.brachistochroneJourney(andrDist_m, engine.constants.g0.value).value;
-      const atlasKm = (snap.distance_m || 12661540) / 1000;
-      const ratioOrders = Math.log10((distA.comovingDistance_Mpc * engine.constants.Mpc.value) / Math.max(1, snap.distance_m || 12661540));
-
-      const bridgeSpecs = [
-        {
-          title: 'Velocity Bridge · Doppler Mechanism Contrast',
-          summary: `Cosmological stretch 1+z=${redA.stretchFactor.toFixed(3)} matches naive Minkowski speed β_naive = ${redA.naiveDopplerBeta.toFixed(5)}c (γ=${redA.naiveDopplerGamma.toFixed(2)}) — test this speed in SR while remembering cosmic redshift is cumulative metric expansion.`,
-          btnLabel: `Test β=${redA.naiveDopplerBeta.toFixed(3)}c in Velocity →`,
-          onClick: () => engine.bus.publish({
-            activeWorkspace: 'velocity',
-            rapidity: Math.atanh(Math.min(0.999999, redA.naiveDopplerBeta)),
-            velocityIntent: buildVelocityIntentFromCosmos({
-              z,
-              naiveBeta: redA.naiveDopplerBeta,
-              modelId: snap.cosmoModelId || 'planck-2018',
-            }),
-          }),
-        },
-        {
-          title: 'Gravity Bridge · Hogg (1999) FLRW Lensing',
-          summary: `A 10¹² M☉ galaxy at z=${zLens.toFixed(2)} lensing a z=${zSourceLens.toFixed(2)} source yields D_LS = ${lensBridge.value.dLS_Mpc.toFixed(1)} Mpc (vs naive D_S−D_L = ${(lensBridge.value.dSource_Mpc - lensBridge.value.dLens_Mpc).toFixed(1)} Mpc) and Einstein ring θ_E = ${lensBridge.value.thetaE_arcsec.toFixed(3)}".`,
-          btnLabel: 'Open Lensing Lab in Gravity →',
-          onClick: () => engine.bus.publish({
-            activeWorkspace: 'gravity',
-            gravityIntent: buildGravityIntentFromCosmos({
-              zLens,
-              zSource: zSourceLens,
-              lensSolarMass: 1e12,
-              modelId: snap.cosmoModelId || 'planck-2018',
-            }),
-          }),
-        },
-        {
-          title: 'Transit Bridge · 1g Ships vs. Event Horizon',
-          summary: `A 1g ship reaches Andromeda (2.54 Mly) in ${engine.units.sToYears(andr1g.properTime_s).toFixed(1)} yr ship time, yet z=${zLabels(z)} is ${fmtLenGly(distA.comovingDistance_Gly)} away (${horA.hasFiniteEventHorizon ? `Event Horizon limit ${fmtLenGly(engine.cosmology.cosmicAgeAndHorizons(0, cmp.modelA.params).value.properEventHorizon_Gly)}` : 'Unbounded horizon'}).`,
-          btnLabel: 'Open 1g Voyages in Transit →',
-          onClick: () => engine.bus.publish({ activeWorkspace: 'transit' }),
-        },
-        {
-          title: 'Atlas Bridge · Earth Corridor vs. Cosmic Scale',
-          summary: `Your active Atlas geodesic (${atlasKm.toFixed(0)} km, ${((snap.distance_m || 12661540) / engine.constants.c.value * 1000).toFixed(1)} light-ms) spans 10^${ratioOrders.toFixed(1)}× smaller scale than Proper Distance D_C(z=${zLabels(z)}) = ${fmtLenGly(distA.comovingDistance_Gly)}.`,
-          btnLabel: 'Return to Atlas Globe →',
-          onClick: () => engine.bus.publish({ activeWorkspace: 'atlas' }),
-        },
-        {
-          title: 'Observatory Bridge · Nearest Catalog Galaxy',
-          summary: `Compare z=${zLabels(z)} against the closest curated galaxy in the Observatory catalog using your active ${snap.cosmoModelId || 'planck-2018'} cosmology.`,
-          btnLabel: 'Inspect Nearest Galaxy in Observatory →',
-          onClick: () => {
-            const observatoryIntent = buildObservatoryIntentFromCosmos({
-              z,
-              modelId: snap.cosmoModelId || 'planck-2018',
-              galaxies: engine.astrophysics?.galaxies ?? [],
-            });
-            engine.bus.publish({
-              obsGalaxyId: observatoryIntent.objectId,
-              observatoryIntent,
-              activeWorkspace: 'observatory',
-            });
-          },
-        },
-      ];
-
-      for (const b of bridgeSpecs) {
-        const card = document.createElement('div');
-        card.className = 'bench-row';
-        card.innerHTML = `
-          <div class="bench-top">
-            <span class="bench-title">${escapeHtml(b.title)}</span>
-          </div>
-          <div class="muted-note">${escapeHtml(b.summary)}</div>
-          <div class="btn-row" style="margin-top:6px;">
-            <button type="button" class="btn btn-sm btn-sr"></button>
-          </div>
-        `;
-        const btn = card.querySelector('button');
-        btn.textContent = b.btnLabel;
-        btn.addEventListener('click', b.onClick);
-        bridgesEl.appendChild(card);
-      }
+      renderBridgeCards(rawSpecA, cmp.modelA.params, z, distResA, horResA, redResA);
+    } else {
+      renderBridgeCards(rawSpecA, null, z, null, null, null);
     }
     return cmp;
   }
@@ -555,18 +636,28 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
       btn.className = `pill-btn ${Math.abs(tz - z) / Math.max(0.01, tz) < 0.01 ? 'active active-exact' : ''}`;
     });
 
+    const coreKey = `${presetObj.modelId}|${presetObj.H0_km_s_Mpc}|${presetObj.omegaM}|${presetObj.omegaLambda}|${presetObj.w0}|${presetObj.includeRadiation}|${presetObj.enforceFlatness}|${z.toFixed(6)}|${restWavelength_nm}`;
     let hubRes;
     let distRes;
     let horRes;
     let redRes;
     if (!modelError) {
-      try {
-        hubRes = engine.cosmology.hubbleAtRedshift(z, presetObj);
-        distRes = engine.cosmology.cosmologicalDistances(z, presetObj);
-        horRes = engine.cosmology.cosmicAgeAndHorizons(z, presetObj);
-        redRes = engine.cosmology.redshiftComparisons(z, { restWavelength_nm, rawParams: presetObj });
-      } catch (err) {
-        modelError = err;
+      if (coreKey === cachedCoreKey && cachedCore) {
+        ({ hubRes, distRes, horRes, redRes } = cachedCore);
+      } else {
+        try {
+          hubRes = engine.cosmology.hubbleAtRedshift(z, presetObj);
+          distRes = engine.cosmology.cosmologicalDistances(z, presetObj);
+          horRes = engine.cosmology.cosmicAgeAndHorizons(z, presetObj);
+          redRes = engine.cosmology.redshiftComparisons(z, { restWavelength_nm, rawParams: presetObj });
+          cachedCoreKey = coreKey;
+          cachedCore = { hubRes, distRes, horRes, redRes };
+          coreEvals += 1;
+        } catch (err) {
+          modelError = err;
+          cachedCoreKey = '';
+          cachedCore = null;
+        }
       }
     }
 
@@ -591,167 +682,157 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
     const mainBadge = container.querySelector('#cos-main-badge');
     mainBadge.innerHTML = '';
     mainBadge.appendChild(inspector.makeBadgeButton(hubRes, `Friedmann Model: ${presetObj.name}`));
-
-    // Visual badge for comoving grid metaphor
-    const gridVisualBadge = engine.accuracy.createScienceResult({
-      value: dist.comovingDistance_Gly,
-      unit: 'Gly',
-      tier: engine.accuracy.ACCURACY_TIERS.EDUCATIONAL_VISUAL,
-      model: 'cosmo-comoving-grid-visual',
-      validRange: `0 <= z <= 1200 visual scale factor progression (${presetObj.name})`,
-      approximationNote: '2D comoving lattice visually scales cosmic Gly onto screen pixels; quantitative distances come from FLRW numerical quadrature.',
-      sourceRef: presetObj.sourceRef,
-      representation: engine.accuracy.REPRESENTATIONS.GEOMETRIC,
-      exaggerationFactor: 1,
-    });
-    const gridBadgeEl = container.querySelector('#cos-grid-badge');
-    gridBadgeEl.innerHTML = '';
-    gridBadgeEl.appendChild(inspector.makeBadgeButton(gridVisualBadge, 'Comoving Expansion Grid Metaphor'));
-
-    const distBadgeEl = container.querySelector('#cos-dist-badge');
-    distBadgeEl.innerHTML = '';
-    distBadgeEl.appendChild(inspector.makeBadgeButton(distRes, `FLRW Distances (${presetObj.name})`));
-
-    const redBadgeEl = container.querySelector('#cos-red-badge');
-    redBadgeEl.innerHTML = '';
-    redBadgeEl.appendChild(inspector.makeBadgeButton(redRes, 'Cosmological vs Doppler vs Gravity Redshift'));
-
     progLbl.textContent = `${Math.round(simProgress * 100)}% (${simProgress >= 0.99 ? 'Today a=1' : `a=${(hub.a + (1 - hub.a) * simProgress).toFixed(3)}`})`;
     progSlider.value = String(Math.round(simProgress * 100));
 
-    // Sub-tab 1 metrics: Expansion & Grid
-    const expMetrics = container.querySelector('#cos-exp-metrics');
-    expMetrics.innerHTML = '';
-    expMetrics.append(
-      makeMetricCard('Hubble Rate H(z)', `${hub.H_km_s_Mpc.toFixed(1)} km/s/Mpc`, `E(z)=${hub.E.toFixed(3)} · H0=${hub.params.H0_km_s_Mpc}`, 'sr', hubRes),
-      makeMetricCard('Scale Factor a', `${hub.a.toFixed(5)}`, `1+z = ${(1 + z).toFixed(3)}x stretch`, 'exact', hubRes),
-      makeMetricCard('Recession v_rec (Now)', `${dist.recessionVelocityNow_overC.toFixed(3)} c`, dist.recessionVelocityNow_overC > 1 ? 'v_rec = H0·Dc > c (space expands, not local motion!)' : 'Below Hubble radius c/H0', dist.recessionVelocityNow_overC > 1 ? 'warn' : 'exact', distRes),
-      makeMetricCard('Proper Now vs c·t_L', fmtLenGly(dist.comovingDistance_Gly), `Light travel c·t_L = ${fmtLenGly(dist.lightTravelDistance_Gly)}`, 'exact', distRes),
-      makeMetricCard('CMB Temp T(z)', hub.Tcmb_K >= 1000 ? `${Math.round(hub.Tcmb_K).toLocaleString('en-US')} K` : `${hub.Tcmb_K.toFixed(2)} K`, `Deceleration q(z) = ${hub.decelerationQ.toFixed(3)}`, hub.isAccelerating ? 'exact' : 'gr', hubRes),
-      makeMetricCard('Age at Emission t(z)', fmtAge(dist.ageAtZ_Gyr), `Today t0 = ${fmtAge(dist.presentAge_Gyr)}`, 'gr', distRes),
-    );
+    const pKey = `${presetObj.modelId}|${presetObj.H0_km_s_Mpc}|${presetObj.omegaM}|${presetObj.omegaLambda}|${presetObj.w0}|${presetObj.includeRadiation}|${presetObj.enforceFlatness}`;
 
-    // Sub-tab 2 metrics: Distances
-    const distMetrics = container.querySelector('#cos-dist-metrics');
-    distMetrics.innerHTML = '';
-    distMetrics.append(
-      makeMetricCard('Comoving / Proper Now (D_C)', `${dist.comovingDistance_Mpc.toFixed(1)} Mpc`, fmtLenGly(dist.comovingDistance_Gly), 'exact', distRes),
-      makeMetricCard('Angular-Diameter (D_A)', `${dist.angularDiameterDistance_Mpc.toFixed(1)} Mpc`, `Proper @ emit: ${(dist.properDistanceAtEmission_Mpc).toFixed(1)} Mpc`, 'sr', distRes),
-      makeMetricCard('Luminosity Distance (D_L)', `${dist.luminosityDistance_Mpc.toFixed(1)} Mpc`, `Distance mod μ = ${dist.distanceModulus !== null ? dist.distanceModulus.toFixed(2) : '—'} mag`, 'gr', distRes),
-      makeMetricCard('Lookback Time t_L', `${dist.lookbackTime_Gyr.toFixed(4)} Gyr`, `Light-travel dist: ${fmtLenGly(dist.lightTravelDistance_Gly)}`, '', distRes),
-      makeMetricCard('Transverse Comoving (D_M)', `${dist.transverseComoving_Mpc.toFixed(1)} Mpc`, `Geometry: ${hub.params.geometry} (Ωk=${hub.params.omegaK.toFixed(4)})`, 'sr', distRes),
-      makeMetricCard('Etherington D_L/((1+z)²D_A)', dist.etheringtonRatio.toFixed(6), 'Exact reciprocity invariant = 1', 'exact', distRes),
-    );
-
-    // Sub-tab 2 metrics: Redshift comparator
-    container.querySelectorAll('#cos-line-pills [data-cnm]').forEach((btn) => {
-      btn.className = `pill-btn ${Math.abs(Number(btn.dataset.cnm) - restWavelength_nm) < 0.2 ? 'active active-exact' : ''}`;
-    });
-    const redMetrics = container.querySelector('#cos-red-metrics');
-    redMetrics.innerHTML = '';
-    redMetrics.append(
-      makeMetricCard('Observed λ_obs', red.observedWavelength_nm >= 1e6 ? `${(red.observedWavelength_nm / 1e6).toFixed(2)} mm` : red.observedWavelength_nm >= 2000 ? `${(red.observedWavelength_nm / 1000).toFixed(3)} µm` : `${red.observedWavelength_nm.toFixed(1)} nm`, `Stretch (1+z) = ${red.stretchFactor.toFixed(3)}x`, 'exact', redRes),
-      makeMetricCard('Photon Energy E/E0', `${(red.photonEnergyRatio * 100).toFixed(3)}%`, 'Energy lost to spacetime expansion', 'gr', redRes),
-      makeMetricCard('Naive SR Doppler β', `${red.naiveDopplerBeta.toFixed(5)} c`, `If misattributed to velocity (γ=${red.naiveDopplerGamma.toFixed(2)})`, 'sr', redRes),
-      makeMetricCard('Equiv. Gravity r/r_s', red.equivalentGravityROverRs !== null ? `${red.equivalentGravityROverRs.toFixed(4)} r_s` : '∞ (flat)', 'Static well depth for same 1+z', 'warn', redRes),
-    );
-
-    // Sub-tab 3: Horizons & Cone
-    const horBadgeEl = container.querySelector('#cos-hor-badge');
-    horBadgeEl.innerHTML = '';
-    horBadgeEl.appendChild(inspector.makeBadgeButton(horRes, `FLRW Horizons at z=${zLabels(z)}`));
-    const horMetrics = container.querySelector('#cos-hor-metrics');
-    horMetrics.innerHTML = '';
-    horMetrics.append(
-      makeMetricCard(
-        'Particle Horizon D_ph',
-        hor.hasFiniteParticleHorizon ? fmtLenGly(hor.properParticleHorizon_Gly) : 'Unbounded (∞)',
-        hor.hasFiniteParticleHorizon ? `Comoving: ${fmtLenGly(hor.comovingParticleHorizon_Gly)}` : 'No particle horizon in empty/de Sitter model',
-        hor.hasFiniteParticleHorizon ? 'exact' : 'warn',
-        horRes,
-      ),
-      makeMetricCard(
-        'Event Horizon D_eh',
-        hor.hasFiniteEventHorizon ? fmtLenGly(hor.properEventHorizon_Gly) : 'Unbounded (∞)',
-        hor.hasFiniteEventHorizon ? `Comoving: ${fmtLenGly(hor.comovingEventHorizon_Gly)}` : 'All galaxies eventually visible (no Λ acceleration)',
-        hor.hasFiniteEventHorizon ? 'warn' : 'sr',
-        horRes,
-      ),
-      makeMetricCard('Hubble Sphere R_H', fmtLenGly(hor.hubbleRadius_Gly), 'v_rec = c threshold (NOT a horizon)', 'gr', horRes),
-      makeMetricCard('Past Light Cone R_lc', fmtLenGly(dist.angularDiameterDistance_Gly), `Proper emit dist at t=${fmtAge(hor.ageAtZ_Gyr)}`, 'sr', distRes),
-    );
-    container.querySelector('#cos-hor-callout').innerHTML = hor.hasFiniteEventHorizon
-      ? `<strong>Cosmological Event Horizon Active:</strong> Signals emitted today beyond comoving <strong>${fmtLenGly(engine.cosmology.cosmicAgeAndHorizons(0, presetObj).value.comovingEventHorizon_Gly)}</strong> (now <span class="mono">z ≈ 1.8</span> in Planck ΛCDM) can never reach Earth, even though high-<span class="mono">z</span> past light outside <span class="mono">R<sub>H</sub></span> did reach us!`
-      : `<strong>Unbounded Event Horizon:</strong> Without sustained accelerated expansion (<span class="mono">w &lt; −1/3</span>), light from arbitrarily distant galaxies can eventually reach us given infinite future time.`;
-
-    // Sub-tab 4: Timeline
-    const ms = milestones[milestoneIdx] ?? milestones[0];
-    if (ms) {
-      tlSlider.value = String(milestoneIdx);
-      tlNameEl.textContent = ms.name;
-      tlPillsEl.querySelectorAll('button').forEach((b) => {
-        b.className = `pill-btn ${Number(b.dataset.midx) === milestoneIdx ? 'active active-gr' : ''}`;
-      });
-      const msHubRes = engine.cosmology.hubbleAtRedshift(ms.redshift, presetObj);
-      const msHorRes = engine.cosmology.cosmicAgeAndHorizons(ms.redshift, presetObj);
-      const msH = msHubRes.value;
-      const msHor = msHorRes.value;
-      const tlBadgeEl = container.querySelector('#cos-tl-badge');
-      tlBadgeEl.innerHTML = '';
-      tlBadgeEl.appendChild(inspector.makeBadgeButton(msHorRes, ms.name));
-      const tlMetrics = container.querySelector('#cos-tl-metrics');
-      tlMetrics.innerHTML = '';
-      tlMetrics.append(
-        makeMetricCard('Cosmic Age t', fmtAge(msHor.ageAtZ_Gyr), `Redshift z = ${ms.redshift >= 1000 ? ms.redshift.toExponential(2) : ms.redshift}`, 'exact', msHorRes),
-        makeMetricCard('Scale Factor a', msH.a < 1e-3 ? msH.a.toExponential(2) : msH.a.toFixed(4), `Classification: ${ms.classification}`, 'sr', msHubRes),
-        makeMetricCard('CMB Temp T(z)', msH.Tcmb_K >= 1000 ? `${msH.Tcmb_K.toExponential(2)} K` : `${msH.Tcmb_K.toFixed(2)} K`, `H = ${msH.H_km_s_Mpc >= 1e5 ? msH.H_km_s_Mpc.toExponential(2) : msH.H_km_s_Mpc.toFixed(1)} km/s/Mpc`, 'gr', msHubRes),
-        makeMetricCard('Hubble Sphere R_H', msHor.hubbleRadius_Gly < 0.001 ? `${(msHor.hubbleRadius_Gly * 1e6).toExponential(2)} kly` : fmtLenGly(msHor.hubbleRadius_Gly), msHor.hasFiniteParticleHorizon ? `D_ph = ${msHor.properParticleHorizon_Gly < 0.001 ? `${(msHor.properParticleHorizon_Gly * 1e6).toExponential(2)} kly` : fmtLenGly(msHor.properParticleHorizon_Gly)}` : 'D_ph unbounded', '', msHorRes),
-      );
-      container.querySelector('#cos-tl-callout').innerHTML = `<strong>[${escapeHtml(ms.classification.toUpperCase())}]</strong> ${escapeHtml(ms.summary)}<br /><span class="muted-note">Ref: ${escapeHtml(ms.sourceRef)}</span>`;
-      tlJumpBtn.disabled = ms.redshift < 0;
+    // Keep lightweight bridge buttons in sync on coreKey change (NOT on rAF frames!)
+    if (activeSub !== 'compare' && coreKey !== cachedBridgeKey) {
+      renderBridgeCards(rawSpec, presetObj, z, distRes, horRes, redRes);
+      cachedBridgeKey = coreKey;
     }
 
-    const cmp = renderCompareAndBridges(rawSpec, z, hubRes, distRes, horRes, redRes);
-
-    if (activeSub === 'distances') {
+    // Active-subtab-only computation & rendering (eliminates ~70 G7-K15 calls/frame!)
+    if (activeSub === 'expansion') {
+      const gridVisualBadge = engine.accuracy.createScienceResult({
+        value: dist.comovingDistance_Gly,
+        unit: 'Gly',
+        tier: engine.accuracy.ACCURACY_TIERS.EDUCATIONAL_VISUAL,
+        model: 'cosmo-comoving-grid-visual',
+        validRange: `0 <= z <= 1200 visual scale factor progression (${presetObj.name})`,
+        approximationNote: '2D comoving lattice visually scales cosmic Gly onto screen pixels; photon tracks FLRW null geodesic chi(t).',
+        sourceRef: presetObj.sourceRef,
+        representation: engine.accuracy.REPRESENTATIONS.GEOMETRIC,
+        exaggerationFactor: 1,
+      });
+      const gridBadgeEl = container.querySelector('#cos-grid-badge');
+      gridBadgeEl.innerHTML = '';
+      gridBadgeEl.appendChild(inspector.makeBadgeButton(gridVisualBadge, 'Comoving Expansion Grid Metaphor'));
+      const expMetrics = container.querySelector('#cos-exp-metrics');
+      expMetrics.innerHTML = '';
+      expMetrics.append(
+        makeMetricCard('Hubble Rate H(z)', `${hub.H_km_s_Mpc.toFixed(1)} km/s/Mpc`, `E(z)=${hub.E.toFixed(3)} · H0=${hub.params.H0_km_s_Mpc}`, 'sr', hubRes),
+        makeMetricCard('Scale Factor a', `${hub.a.toFixed(5)}`, `1+z = ${(1 + z).toFixed(3)}x stretch`, 'exact', hubRes),
+        makeMetricCard('Recession v_rec (Now)', `${dist.recessionVelocityNow_overC.toFixed(3)} c`, dist.recessionVelocityNow_overC > 1 ? 'v_rec = H0·Dc > c (space expands, not local motion!)' : 'Below Hubble radius c/H0', dist.recessionVelocityNow_overC > 1 ? 'warn' : 'exact', distRes),
+        makeMetricCard('Proper Now vs c·t_L', fmtLenGly(dist.comovingDistance_Gly), `Light travel c·t_L = ${fmtLenGly(dist.lightTravelDistance_Gly)}`, 'exact', distRes),
+        makeMetricCard('CMB Temp T(z)', hub.Tcmb_K >= 1000 ? `${Math.round(hub.Tcmb_K).toLocaleString('en-US')} K` : `${hub.Tcmb_K.toFixed(2)} K`, `Deceleration q(z) = ${hub.decelerationQ.toFixed(3)}`, hub.isAccelerating ? 'exact' : 'gr', hubRes),
+        makeMetricCard('Age at Emission t(z)', fmtAge(dist.ageAtZ_Gyr), `Today t0 = ${fmtAge(dist.presentAge_Gyr)}`, 'gr', distRes),
+      );
+      renderOmegaBar(hub);
+      if (coreKey !== cachedTrajKey || !cachedTraj) {
+        cachedTrajKey = coreKey;
+        cachedTraj = engine.cosmology.photonFlightTrajectory(z, presetObj, 48);
+      }
+      visualCallout.className = dist.recessionVelocityNow_overC > 1 ? 'callout warn' : 'callout exact';
+      visualCallout.innerHTML = `<strong>Cosmological Recession vs. Local SR:</strong> Hubble velocity <span class="mono">v<sub>rec</sub> = H<sub>0</sub>&middot;D<sub>C</sub> = ${dist.recessionVelocityNow_overC.toFixed(3)}c</span> reflects cumulative expansion between comoving coordinates — galaxies never break <span class="mono">c</span> locally!`;
+      renderer.setState({ mode: 'grid', params: presetObj, zTarget: z, progress: simProgress, photonTraj: cachedTraj });
+    } else if (activeSub === 'distances') {
+      const distBadgeEl = container.querySelector('#cos-dist-badge');
+      distBadgeEl.innerHTML = '';
+      distBadgeEl.appendChild(inspector.makeBadgeButton(distRes, `FLRW Distances (${presetObj.name})`));
+      const redBadgeEl = container.querySelector('#cos-red-badge');
+      redBadgeEl.innerHTML = '';
+      redBadgeEl.appendChild(inspector.makeBadgeButton(redRes, 'Cosmological vs Doppler vs Gravity Redshift'));
+      const distMetrics = container.querySelector('#cos-dist-metrics');
+      distMetrics.innerHTML = '';
+      distMetrics.append(
+        makeMetricCard('Comoving / Proper Now (D_C)', `${dist.comovingDistance_Mpc.toFixed(1)} Mpc`, fmtLenGly(dist.comovingDistance_Gly), 'exact', distRes),
+        makeMetricCard('Angular-Diameter (D_A)', `${dist.angularDiameterDistance_Mpc.toFixed(1)} Mpc`, `Proper @ emit: ${(dist.properDistanceAtEmission_Mpc).toFixed(1)} Mpc`, 'sr', distRes),
+        makeMetricCard('Luminosity Distance (D_L)', `${dist.luminosityDistance_Mpc.toFixed(1)} Mpc`, `Distance mod μ = ${dist.distanceModulus !== null ? dist.distanceModulus.toFixed(2) : '—'} mag`, 'gr', distRes),
+        makeMetricCard('Lookback Time t_L', `${dist.lookbackTime_Gyr.toFixed(4)} Gyr`, `Light-travel dist: ${fmtLenGly(dist.lightTravelDistance_Gly)}`, '', distRes),
+        makeMetricCard('Transverse Comoving (D_M)', `${dist.transverseComoving_Mpc.toFixed(1)} Mpc`, `Geometry: ${hub.params.geometry} (Ωk=${hub.params.omegaK.toFixed(4)})`, 'sr', distRes),
+        makeMetricCard('Etherington D_L/((1+z)²D_A)', dist.etheringtonRatio.toFixed(6), 'Exact reciprocity invariant = 1', 'exact', distRes),
+      );
+      container.querySelectorAll('#cos-line-pills [data-cnm]').forEach((btn) => {
+        btn.className = `pill-btn ${Math.abs(Number(btn.dataset.cnm) - restWavelength_nm) < 0.2 ? 'active active-exact' : ''}`;
+      });
+      const redMetrics = container.querySelector('#cos-red-metrics');
+      redMetrics.innerHTML = '';
+      redMetrics.append(
+        makeMetricCard('Observed λ_obs', red.observedWavelength_nm >= 1e6 ? `${(red.observedWavelength_nm / 1e6).toFixed(2)} mm` : red.observedWavelength_nm >= 2000 ? `${(red.observedWavelength_nm / 1000).toFixed(3)} µm` : `${red.observedWavelength_nm.toFixed(1)} nm`, `Stretch (1+z) = ${red.stretchFactor.toFixed(3)}x`, 'exact', redRes),
+        makeMetricCard('Photon Energy E/E0', `${(red.photonEnergyRatio * 100).toFixed(3)}%`, 'Energy lost to spacetime expansion', 'gr', redRes),
+        makeMetricCard('Naive SR Doppler β', `${red.naiveDopplerBeta.toFixed(5)} c`, `If misattributed to velocity (γ=${red.naiveDopplerGamma.toFixed(2)})`, 'sr', redRes),
+        makeMetricCard('Equiv. Gravity r/r_s', red.equivalentGravityROverRs !== null ? `${red.equivalentGravityROverRs.toFixed(4)} r_s` : '∞ (flat)', 'Static well depth for same 1+z', 'warn', redRes),
+      );
       const { curves, zMaxCurve } = buildCurveSamples(presetObj, z);
       visualCallout.className = 'callout sr';
       visualCallout.innerHTML = `<strong>Distance Divergence (${escapeHtml(presetObj.name)}):</strong> At <span class="mono">z = ${zLabels(z)}</span>, present proper separation is <strong>${fmtLenGly(dist.comovingDistance_Gly)}</strong> while light only crossed <strong>${fmtLenGly(dist.lightTravelDistance_Gly)}</strong> in lookback time.`;
       renderer.setState({ mode: 'distances', params: presetObj, zTarget: z, curves, zMaxCurve });
     } else if (activeSub === 'horizons') {
-      const histRes = engine.cosmology.sampleExpansionHistory({ aMin: 0.04, aMax: 1.4, steps: 34, rawParams: presetObj });
+      const horBadgeEl = container.querySelector('#cos-hor-badge');
+      horBadgeEl.innerHTML = '';
+      horBadgeEl.appendChild(inspector.makeBadgeButton(horRes, `FLRW Horizons at z=${zLabels(z)}`));
+      const horMetrics = container.querySelector('#cos-hor-metrics');
+      horMetrics.innerHTML = '';
+      horMetrics.append(
+        makeMetricCard('Particle Horizon D_ph', hor.hasFiniteParticleHorizon ? fmtLenGly(hor.properParticleHorizon_Gly) : 'Unbounded (∞)', hor.hasFiniteParticleHorizon ? `Comoving: ${fmtLenGly(hor.comovingParticleHorizon_Gly)}` : 'No particle horizon in empty/de Sitter model', hor.hasFiniteParticleHorizon ? 'exact' : 'warn', horRes),
+        makeMetricCard('Event Horizon D_eh', hor.hasFiniteEventHorizon ? fmtLenGly(hor.properEventHorizon_Gly) : 'Unbounded (∞)', hor.hasFiniteEventHorizon ? `Comoving: ${fmtLenGly(hor.comovingEventHorizon_Gly)}` : 'All galaxies eventually visible (no Λ acceleration)', hor.hasFiniteEventHorizon ? 'warn' : 'sr', horRes),
+        makeMetricCard('Hubble Sphere R_H', fmtLenGly(hor.hubbleRadius_Gly), 'v_rec = c threshold (NOT a horizon)', 'gr', horRes),
+        makeMetricCard('Past Light Cone R_lc', fmtLenGly(dist.angularDiameterDistance_Gly), `Proper emit dist at t=${fmtAge(hor.ageAtZ_Gyr)}`, 'sr', distRes),
+      );
+      container.querySelector('#cos-hor-callout').innerHTML = hor.hasFiniteEventHorizon
+        ? `<strong>Cosmological Event Horizon Active:</strong> Signals emitted today beyond comoving <strong>${fmtLenGly(engine.cosmology.cosmicAgeAndHorizons(0, presetObj).value.comovingEventHorizon_Gly)}</strong> (now <span class="mono">z ≈ 1.8</span> in Planck ΛCDM) can never reach Earth, even though high-<span class="mono">z</span> past light outside <span class="mono">R<sub>H</sub></span> did reach us! <em>(Observable universe ≠ entire universe.)</em>`
+        : `<strong>Unbounded Event Horizon:</strong> Without sustained accelerated expansion (<span class="mono">w &lt; −1/3</span>), light from arbitrarily distant galaxies can eventually reach us given infinite future time.`;
+      if (pKey !== cachedHistKey || !cachedHorHist) {
+        cachedHistKey = pKey;
+        cachedHorHist = engine.cosmology.sampleExpansionHistory({ aMin: 0.04, aMax: 1.4, steps: 34, rawParams: presetObj }).value.points;
+      }
       visualCallout.className = 'callout gr';
       visualCallout.innerHTML = `<strong>Past Light-Cone Teardrop (${escapeHtml(presetObj.name)}):</strong> Light cone <span class="mono">D<sub>lc</sub>(t)</span> turns around precisely where it crosses the Hubble Sphere <span class="mono">R<sub>H</sub>(t)</span>, while the Particle Horizon encloses all light emitted since <span class="mono">t=0</span>.`;
-      renderer.setState({
-        mode: 'horizons',
-        params: presetObj,
-        zTarget: z,
-        history: histRes.value.points,
-        presentAge_Gyr: hor.presentAge_Gyr,
-      });
+      renderer.setState({ mode: 'horizons', params: presetObj, zTarget: z, history: cachedHorHist, presentAge_Gyr: hor.presentAge_Gyr });
     } else if (activeSub === 'timeline') {
-      const histRes = engine.cosmology.sampleExpansionHistory({ aMin: 0.04, aMax: 2.0, steps: 34, rawParams: presetObj });
-      const activeMs = milestones[milestoneIdx] ?? milestones[0];
-      const msAge = activeMs ? engine.cosmology.cosmicAgeAndHorizons(activeMs.redshift, presetObj).value.ageAtZ_Gyr : 0;
-      const msA = activeMs ? 1 / (1 + activeMs.redshift) : 1;
-      visualCallout.className = 'callout exact';
-      visualCallout.innerHTML = `<strong>Expansion Trajectory <span class="mono">a(t)</span>:</strong> Gravity brakes expansion early on (<span class="mono">q &gt; 0</span>) until <span class="mono">&Lambda;</span> drives cosmic acceleration (<span class="mono">q &lt; 0</span>) at late epochs.`;
-      renderer.setState({
-        mode: 'timeline',
-        params: presetObj,
-        zTarget: z,
-        history: histRes.value.points,
-        presentAge_Gyr: hor.presentAge_Gyr,
-        milestone: activeMs ? { age_Gyr: msAge, a: msA, shortLabel: activeMs.name.split(' (')[0] } : null,
-      });
+      if (pKey !== cachedTlKey || !cachedTlHist || !cachedMsList) {
+        cachedTlKey = pKey;
+        cachedTlHist = engine.cosmology.sampleExpansionHistory({ aMin: 0.04, aMax: 2.0, steps: 34, rawParams: presetObj }).value.points;
+        cachedMsList = milestones.map((m) => ({
+          hubRes: engine.cosmology.hubbleAtRedshift(m.redshift, presetObj),
+          horRes: engine.cosmology.cosmicAgeAndHorizons(m.redshift, presetObj),
+        }));
+      }
+      const ms = milestones[milestoneIdx] ?? milestones[0];
+      const msPair = cachedMsList[milestoneIdx] ?? cachedMsList[0];
+      if (ms && msPair) {
+        tlSlider.value = String(milestoneIdx);
+        tlNameEl.textContent = ms.name;
+        tlPillsEl.querySelectorAll('button').forEach((b) => {
+          b.className = `pill-btn ${Number(b.dataset.midx) === milestoneIdx ? 'active active-gr' : ''}`;
+        });
+        const msH = msPair.hubRes.value;
+        const msHor = msPair.horRes.value;
+        const tlBadgeEl = container.querySelector('#cos-tl-badge');
+        tlBadgeEl.innerHTML = '';
+        tlBadgeEl.appendChild(inspector.makeBadgeButton(msPair.horRes, ms.name));
+        const tlMetrics = container.querySelector('#cos-tl-metrics');
+        tlMetrics.innerHTML = '';
+        tlMetrics.append(
+          makeMetricCard('Cosmic Age t', fmtAge(msHor.ageAtZ_Gyr), `Redshift z = ${ms.redshift >= 1000 ? ms.redshift.toExponential(2) : ms.redshift}`, 'exact', msPair.horRes),
+          makeMetricCard('Scale Factor a', msH.a < 1e-3 ? msH.a.toExponential(2) : msH.a.toFixed(4), `Classification: ${ms.classification}`, 'sr', msPair.hubRes),
+          makeMetricCard('CMB Temp T(z)', msH.Tcmb_K >= 1000 ? `${msH.Tcmb_K.toExponential(2)} K` : `${msH.Tcmb_K.toFixed(2)} K`, `H = ${msH.H_km_s_Mpc >= 1e5 ? msH.H_km_s_Mpc.toExponential(2) : msH.H_km_s_Mpc.toFixed(1)} km/s/Mpc`, 'gr', msPair.hubRes),
+          makeMetricCard('Hubble Sphere R_H', msHor.hubbleRadius_Gly < 0.001 ? `${(msHor.hubbleRadius_Gly * 1e6).toExponential(2)} kly` : fmtLenGly(msHor.hubbleRadius_Gly), msHor.hasFiniteParticleHorizon ? `D_ph = ${msHor.properParticleHorizon_Gly < 0.001 ? `${(msHor.properParticleHorizon_Gly * 1e6).toExponential(2)} kly` : fmtLenGly(msHor.properParticleHorizon_Gly)}` : 'D_ph unbounded', '', msPair.horRes),
+        );
+        container.querySelector('#cos-tl-callout').innerHTML = `<strong>[${escapeHtml(ms.classification.toUpperCase())}]</strong> ${escapeHtml(ms.summary)}<br /><span class="muted-note">Ref: ${escapeHtml(ms.sourceRef)}</span>`;
+        tlJumpBtn.disabled = ms.redshift < 0;
+        visualCallout.className = 'callout exact';
+        visualCallout.innerHTML = `<strong>Expansion Trajectory <span class="mono">a(t)</span>:</strong> Gravity brakes expansion early on (<span class="mono">q &gt; 0</span>) until <span class="mono">&Lambda;</span> drives cosmic acceleration (<span class="mono">q &lt; 0</span>) at late epochs.`;
+        renderer.setState({
+          mode: 'timeline',
+          params: presetObj,
+          zTarget: z,
+          history: cachedTlHist,
+          presentAge_Gyr: hor.presentAge_Gyr,
+          milestone: { age_Gyr: msHor.ageAtZ_Gyr, a: 1 / (1 + ms.redshift), shortLabel: ms.name.split(' (')[0] },
+        });
+      }
     } else if (activeSub === 'compare') {
+      const cKey = `${coreKey}|${compareModelBId}`;
+      if (cKey !== cachedCmpKey || !cachedCmp) {
+        cachedCmp = renderCompareAndBridges(rawSpec, z, hubRes, distRes, horRes, redRes);
+        cachedCmpKey = cKey;
+      }
       visualCallout.className = 'callout sr';
-      visualCallout.innerHTML = `<strong>Dual-Model FLRW Overlay:</strong> Teal curve shows active <strong>${escapeHtml(presetObj.modelName)}</strong> (<span class="mono">H<sub>0</sub>=${presetObj.H0_km_s_Mpc.toFixed(1)}</span>) against dashed amber <strong>${escapeHtml(cmp.modelB.params?.modelName ?? 'Reference')}</strong>.`;
-      renderer.setState({ mode: 'compare', params: presetObj, zTarget: z, comparison: cmp });
-    } else {
-      visualCallout.className = dist.recessionVelocityNow_overC > 1 ? 'callout warn' : 'callout exact';
-      visualCallout.innerHTML = `<strong>Cosmological Recession vs. Local SR:</strong> Hubble velocity <span class="mono">v<sub>rec</sub> = H<sub>0</sub>&middot;D<sub>C</sub> = ${dist.recessionVelocityNow_overC.toFixed(3)}c</span> reflects cumulative expansion between comoving coordinates — galaxies never break <span class="mono">c</span> locally!`;
-      renderer.setState({ mode: 'grid', params: presetObj, zTarget: z, progress: simProgress });
+      visualCallout.innerHTML = `<strong>Dual-Model FLRW Overlay:</strong> Teal curve shows active <strong>${escapeHtml(presetObj.modelName)}</strong> (<span class="mono">H<sub>0</sub>=${presetObj.H0_km_s_Mpc.toFixed(1)}</span>) against dashed amber <strong>${escapeHtml(cachedCmp?.modelB?.params?.modelName ?? 'Reference')}</strong>.`;
+      renderer.setState({ mode: 'compare', params: presetObj, zTarget: z, comparison: cachedCmp });
     }
   }
 
@@ -760,12 +841,9 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
   }
 
   function switchSub(sub) {
+    if (!COSMOS_SUBTABS.includes(sub)) return;
     activeSub = sub;
-    if (sub !== 'expansion' && animating) {
-      renderer.stopAnim();
-      animating = false;
-      playBtn.innerHTML = '&#9654; Animate';
-    }
+    if (sub !== 'expansion' && animating) stopGridAnim();
     container.querySelectorAll('[data-csub]').forEach((b) => b.classList.toggle('active', b.dataset.csub === sub));
     expPanel.style.display = sub === 'expansion' ? 'flex' : 'none';
     distPanel.style.display = sub === 'distances' ? 'flex' : 'none';
@@ -774,6 +852,44 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
     cmpPanel.style.display = sub === 'compare' ? 'flex' : 'none';
     update();
   }
+
+  function showHandoffBanner(norm) {
+    if (!handoffBanner || !norm) return;
+    bannerTitle.textContent = norm.contextLabel || `From ${norm.sourceWorkspace}`;
+    bannerBody.textContent = norm.caveatNote || '';
+    handoffBanner.style.display = 'flex';
+  }
+
+  function applyCosmosIntent(rawIntent) {
+    let norm;
+    try {
+      norm = normalizeCosmosHandoff(rawIntent);
+    } catch {
+      return;
+    }
+    if (!norm || norm.seq === lastIntentSeq) return;
+    lastIntentSeq = norm.seq;
+    showHandoffBanner(norm);
+    const patch = {};
+    if (norm.modelId && engine.cosmology.getPreset(norm.modelId)) {
+      patch.cosmoModelId = norm.modelId;
+      patch.cosmoCustomParams = null;
+    }
+    if (Number.isFinite(norm.redshift)) patch.cosmoRedshift = Math.max(0, norm.redshift);
+    if (Object.keys(patch).length > 0) engine.bus.publish(patch);
+    switchSub(norm.targetSub);
+  }
+
+  container.querySelector('#cos-banner-dismiss')?.addEventListener('click', () => {
+    if (handoffBanner) handoffBanner.style.display = 'none';
+  });
+  container.querySelector('#cos-z-zero-pill')?.addEventListener('click', () => {
+    engine.bus.publish({ cosmoRedshift: 0 });
+  });
+  zExtChk?.addEventListener('change', () => {
+    extendedZ = zExtChk.checked;
+    zSlider.value = String(zToSlider(Math.max(0, Number(engine.bus.getSnapshot().cosmoRedshift ?? 1.0))));
+  });
 
   container.querySelectorAll('[data-csub]').forEach((btn) => {
     btn.addEventListener('click', () => switchSub(btn.dataset.csub));
@@ -815,41 +931,45 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
     engine.bus.publish({ cosmoRedshift: sliderToZ(Number(zSlider.value)) });
   });
 
+  function setProgressFast(p) {
+    simProgress = Math.max(0, Math.min(1, p));
+    progSlider.value = String(Math.round(simProgress * 100));
+    const aEmit = cachedCore?.hubRes?.value?.a ?? 0.5;
+    progLbl.textContent = `${Math.round(simProgress * 100)}% (${simProgress >= 0.99 ? 'Today a=1' : `a=${(aEmit + (1 - aEmit) * simProgress).toFixed(3)}`})`;
+    renderer.setState({ progress: simProgress, photonTraj: cachedTraj });
+  }
+
   progSlider.addEventListener('input', () => {
-    renderer.stopAnim();
-    animating = false;
-    playBtn.innerHTML = '&#9654; Animate';
-    simProgress = Number(progSlider.value) / 100;
-    update();
+    stopGridAnim();
+    setProgressFast(Number(progSlider.value) / 100);
   });
 
   playBtn.addEventListener('click', () => {
     if (animating) {
-      renderer.stopAnim();
-      animating = false;
-      playBtn.innerHTML = '&#9654; Animate';
+      stopGridAnim();
+      return;
+    }
+    if (prefersReducedMotion()) {
+      setProgressFast(simProgress >= 0.99 ? 0 : 1.0);
+      toast?.('Reduced motion active: jumped to endpoint.');
       return;
     }
     animating = true;
     playBtn.textContent = 'Pause';
     const ok = renderer.startAnim(
       (p) => {
-        simProgress = p;
-        update();
+        animFrames += 1;
+        setProgressFast(p);
       },
       () => {
-        animating = false;
-        playBtn.innerHTML = '&#9654; Animate';
-        simProgress = 1.0;
-        update();
+        stopGridAnim();
+        setProgressFast(1.0);
       },
       5500,
     );
     if (!ok) {
-      animating = false;
-      playBtn.innerHTML = '&#9654; Animate';
-      simProgress = 1.0;
-      update();
+      stopGridAnim();
+      setProgressFast(1.0);
     }
   });
 
@@ -880,20 +1000,22 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
       const z = Math.max(0, Number(snap.cosmoRedshift ?? 1.0));
       const d = engine.cosmology.cosmologicalDistances(z, presetObj).value;
       const h = engine.cosmology.hubbleAtRedshift(z, presetObj).value;
+      const hor = engine.cosmology.cosmicAgeAndHorizons(z, presetObj).value;
+      const ms = milestones[milestoneIdx] ?? milestones[0];
+      const spec = buildCosmosCardSpec({
+        activeSub,
+        presetObj,
+        z,
+        hub: h,
+        dist: d,
+        hor,
+        milestone: ms,
+        msHub: activeSub === 'timeline' && ms ? engine.cosmology.hubbleAtRedshift(ms.redshift, presetObj).value : null,
+        msHor: activeSub === 'timeline' && ms ? engine.cosmology.cosmicAgeAndHorizons(ms.redshift, presetObj).value : null,
+        cmp: activeSub === 'compare' ? cachedCmp : null,
+      });
       const info = await exportVerticalCardPng({
-        title: `Expanding Universe (z = ${zLabels(z)})`,
-        subtitle: `${presetObj.name} · H0 = ${h.params.H0_km_s_Mpc} km/s/Mpc`,
-        tierLabel: 'NUMERICAL',
-        tierColor: '#38BDF8',
-        rows: [
-          { label: 'Proper Distance Today', value: fmtLenGly(d.comovingDistance_Gly), color: '#2DD4BF' },
-          { label: 'Lookback / Light Time', value: `${d.lookbackTime_Gyr.toFixed(3)} Gyr`, color: '#E6EDF5' },
-          { label: 'Luminosity Distance D_L', value: `${d.luminosityDistance_Mpc.toFixed(0)} Mpc`, color: '#F59E0B' },
-          { label: 'Recession Rate v_rec', value: `${d.recessionVelocityNow_overC.toFixed(3)} c`, color: d.recessionVelocityNow_overC > 1 ? '#F43F5E' : '#38BDF8' },
-        ],
-        footerNote: `Scale factor a=${h.a.toFixed(4)} (${(1 + z).toFixed(2)}x wavelength stretch). D_now exceeds c*t_L because space expands during photon transit.`,
-        sourceText: `RelativMap · ${presetObj.sourceRef}`,
-        filename: `relativmap-cosmos-z${z.toFixed(2)}.png`,
+        ...spec,
         exporter: exportDialog ? (opts) => exportDialog.exportFile(opts) : null,
       });
       if (info.method === 'download') {
@@ -904,13 +1026,26 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
     }
   });
 
-  engine.bus.subscribe((_, patch) => {
+  const onVisibilityChange = () => {
+    if (typeof document !== 'undefined' && document.hidden) stopGridAnim();
+  };
+  const onPageHide = () => stopGridAnim();
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibilityChange);
+  if (typeof window !== 'undefined') window.addEventListener('pagehide', onPageHide);
+
+  const unsubBus = engine.bus.subscribe((snap, patch) => {
+    if ('cosmosIntent' in patch && snap.cosmosIntent) {
+      applyCosmosIntent(snap.cosmosIntent);
+      return;
+    }
     if ('cosmoModelId' in patch || 'cosmoRedshift' in patch || 'cosmoCustomParams' in patch) {
       update();
     }
   });
 
-  update();
+  const bootSnap = engine.bus.getSnapshot();
+  if (bootSnap.cosmosIntent) applyCosmosIntent(bootSnap.cosmosIntent);
+  else update();
 
   return {
     onShow() {
@@ -918,9 +1053,17 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
       update();
     },
     onHide() {
-      renderer.stopAnim();
-      animating = false;
-      playBtn.innerHTML = '&#9654; Animate';
+      stopGridAnim();
+    },
+    destroy() {
+      stopGridAnim();
+      unsubBus();
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (typeof window !== 'undefined') window.removeEventListener('pagehide', onPageHide);
+      renderer.destroy();
+    },
+    getEvalStats() {
+      return { coreEvals, animFrames };
     },
   };
 }
