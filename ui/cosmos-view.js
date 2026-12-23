@@ -12,6 +12,7 @@ import { exportVerticalCardPng } from '../render/card-exporter.js';
 import { escapeHtml } from './badges.js';
 import { buildGravityIntentFromCosmos } from '../core/gravity-handoff.js';
 import { buildVelocityIntentFromCosmos } from '../core/velocity-handoff.js';
+import { buildObservatoryIntentFromCosmos } from '../core/observatory-handoff.js';
 
 const Z_SLIDER_MAX = 20;
 
@@ -488,6 +489,23 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
           summary: `Your active Atlas geodesic (${atlasKm.toFixed(0)} km, ${((snap.distance_m || 12661540) / engine.constants.c.value * 1000).toFixed(1)} light-ms) spans 10^${ratioOrders.toFixed(1)}× smaller scale than Proper Distance D_C(z=${zLabels(z)}) = ${fmtLenGly(distA.comovingDistance_Gly)}.`,
           btnLabel: 'Return to Atlas Globe →',
           onClick: () => engine.bus.publish({ activeWorkspace: 'atlas' }),
+        },
+        {
+          title: 'Observatory Bridge · Nearest Catalog Galaxy',
+          summary: `Compare z=${zLabels(z)} against the closest curated galaxy in the Observatory catalog using your active ${snap.cosmoModelId || 'planck-2018'} cosmology.`,
+          btnLabel: 'Inspect Nearest Galaxy in Observatory →',
+          onClick: () => {
+            const observatoryIntent = buildObservatoryIntentFromCosmos({
+              z,
+              modelId: snap.cosmoModelId || 'planck-2018',
+              galaxies: engine.astrophysics?.galaxies ?? [],
+            });
+            engine.bus.publish({
+              obsGalaxyId: observatoryIntent.objectId,
+              observatoryIntent,
+              activeWorkspace: 'observatory',
+            });
+          },
         },
       ];
 

@@ -14,6 +14,7 @@ import { createMuonRenderer } from '../render/muon-canvas.js';
 import { exportVerticalCardPng } from '../render/card-exporter.js';
 import { buildGravityCardSpec } from './gravity-export.js';
 import { normalizeGravityHandoff, resolveLegacyGravityPatch } from '../core/gravity-handoff.js';
+import { buildObservatoryIntentFromGravity } from '../core/observatory-handoff.js';
 import { escapeHtml } from './badges.js';
 
 const LADDER_PRESETS = [
@@ -830,6 +831,9 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         </div>
       </div>
       <div class="callout gr" id="st-callout" style="margin-top:10px;"></div>
+      <div class="btn-row" id="st-obs-wrap" style="margin-top:8px;display:none;">
+        <button type="button" class="btn btn-sm" id="st-obs-btn">Inspect Object Data in Observatory &rarr;</button>
+      </div>
     </div>
   `;
   const stBodyPills = spacetimeControls.querySelector('#st-body-pills');
@@ -858,6 +862,24 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   const stCustomLbl = spacetimeControls.querySelector('#st-custom-mass-lbl');
   const stModeFlammBtn = spacetimeControls.querySelector('#st-mode-flamm');
   const stModeShadowBtn = spacetimeControls.querySelector('#st-mode-shadow');
+  const stObsWrap = spacetimeControls.querySelector('#st-obs-wrap');
+  const stObsBtn = spacetimeControls.querySelector('#st-obs-btn');
+  const OBS_MATCH_IDS = new Set(['sgr-a-star', 'm87-star', 'white-dwarf-ref', 'neutron-star-ref', 'custom-bh']);
+  stObsBtn?.addEventListener('click', () => {
+    const body = getActiveSpacetimeBody();
+    const massSolar = body.id === 'custom-bh' ? customBhMassSolar : (body.gm_m3s2 / engine.constants.GM_sun.value);
+    const observatoryIntent = buildObservatoryIntentFromGravity({
+      bodyId: body.id,
+      bodyName: body.name,
+      mass_solar: massSolar,
+    });
+    engine.bus.publish({
+      obsExtremeId: observatoryIntent.objectId,
+      observatoryIntent,
+      activeWorkspace: 'observatory',
+    });
+    toast?.(`Opened ${body.name} in Observatory Extremes`);
+  });
   const stDragLockBtn = spacetimeControls.querySelector('#st-drag-lock');
   const stSwirlBtn = spacetimeControls.querySelector('#st-swirl-btn');
   const spacetimeStageEl = container.querySelector('#spacetime-canvas').parentElement;
@@ -921,6 +943,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   function renderSpacetime() {
     const body = getActiveSpacetimeBody();
     stCustomWrap.style.display = body.id === 'custom-bh' ? 'flex' : 'none';
+    if (stObsWrap) stObsWrap.style.display = OBS_MATCH_IDS.has(body.id) ? 'flex' : 'none';
     stCustomLbl.textContent =
       customBhMassSolar >= 1e3
         ? `${customBhMassSolar.toExponential(2)} Msun`

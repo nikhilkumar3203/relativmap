@@ -22,6 +22,7 @@ import { createExplorationHud } from './exploration-hud.js';
 import { createMoonSystemExplorer } from './moon-system-explorer.js';
 import { buildGravityIntentFromTimeflow } from '../core/gravity-handoff.js';
 import { buildVelocityIntentFromTimeflow } from '../core/velocity-handoff.js';
+import { buildObservatoryIntentFromTimeflow } from '../core/observatory-handoff.js';
 
 const SESSION_STORAGE_KEY = 'relativmap.timeflow.session.v1';
 const GFX_STORAGE_KEY = 'relativmap.timeflow.gfx.v1';
@@ -3769,8 +3770,18 @@ export function mountTimeflowView(
   });
 
   container.querySelector('#tf-obs-btn').addEventListener('click', () => {
-    engine.bus.publish({ obsStarId: 'sun', activeWorkspace: 'observatory' });
-    toast('Opened Solar evolution & properties in Observatory');
+    const ep = accumulator.getEpoch();
+    const { mainRes } = evaluateActiveGeometry(ep);
+    const sel = getBodyMetaSafe(selectedId, mainRes.value);
+    const observatoryIntent = buildObservatoryIntentFromTimeflow({
+      bodyMeta: sel ?? { id: selectedId, name: selectedId },
+    });
+    engine.bus.publish({
+      obsStarId: observatoryIntent.objectId || 'sun',
+      observatoryIntent,
+      activeWorkspace: 'observatory',
+    });
+    toast(observatoryIntent.contextLabel || 'Opened Solar evolution & properties in Observatory');
   });
 
   async function saveCurrentBookmark(titleStr) {
