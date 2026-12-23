@@ -21,6 +21,7 @@ import { createExplorationControls } from './exploration-controls.js';
 import { createExplorationHud } from './exploration-hud.js';
 import { createMoonSystemExplorer } from './moon-system-explorer.js';
 import { buildGravityIntentFromTimeflow } from '../core/gravity-handoff.js';
+import { buildVelocityIntentFromTimeflow } from '../core/velocity-handoff.js';
 
 const SESSION_STORAGE_KEY = 'relativmap.timeflow.session.v1';
 const GFX_STORAGE_KEY = 'relativmap.timeflow.gfx.v1';
@@ -538,6 +539,7 @@ export function mountTimeflowView(
         <div class="btn-row" style="margin-top:10px;">
           <button id="tf-transit-btn" class="btn btn-sm" type="button">&rarr; Light Lag in Transit</button>
           <button id="tf-gravity-btn" class="btn btn-sm" type="button">&rarr; Speed / Orbit in Gravity</button>
+          <button id="tf-velocity-btn" class="btn btn-sm" type="button">&rarr; Speed in Velocity</button>
           <button id="tf-obs-btn" class="btn btn-sm" type="button">&rarr; Sun / Star in Observatory</button>
         </div>
         </div>
@@ -3744,6 +3746,26 @@ export function mountTimeflowView(
       activeWorkspace: 'gravity',
     });
     toast(`Linked ${sel?.name ?? selectedId} in Gravity${parentBody ? ` (parent: ${parentBody.name})` : ''}`);
+  });
+
+  container.querySelector('#tf-velocity-btn').addEventListener('click', () => {
+    const ep = accumulator.getEpoch();
+    const { mainRes } = evaluateActiveGeometry(ep);
+    const sel = getBodyMetaSafe(selectedId, mainRes.value);
+    const st = mainRes.value.bodies[selectedId];
+    const rawSpeed = Number.isFinite(st?.speed_ms) && st.speed_ms >= 0 ? st.speed_ms : 0;
+    const velocityIntent = buildVelocityIntentFromTimeflow({
+      bodyMeta: sel ?? { id: selectedId, name: selectedId },
+      speed_ms: rawSpeed,
+      c_ms: constants.c.value,
+      targetSub: 'motion',
+    });
+    engine.bus.publish({
+      rapidity: Math.abs(velocityIntent.rapidity ?? 0),
+      velocityIntent,
+      activeWorkspace: 'velocity',
+    });
+    toast(`Loaded ${sel?.name ?? selectedId} (${(rawSpeed / 1000).toFixed(2)} km/s) into Velocity`);
   });
 
   container.querySelector('#tf-obs-btn').addEventListener('click', () => {

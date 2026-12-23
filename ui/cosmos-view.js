@@ -11,6 +11,7 @@ import { createCosmosRenderer } from '../render/cosmos-canvas.js';
 import { exportVerticalCardPng } from '../render/card-exporter.js';
 import { escapeHtml } from './badges.js';
 import { buildGravityIntentFromCosmos } from '../core/gravity-handoff.js';
+import { buildVelocityIntentFromCosmos } from '../core/velocity-handoff.js';
 
 const Z_SLIDER_MAX = 20;
 
@@ -452,7 +453,15 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
           title: 'Velocity Bridge · Doppler Mechanism Contrast',
           summary: `Cosmological stretch 1+z=${redA.stretchFactor.toFixed(3)} matches naive Minkowski speed β_naive = ${redA.naiveDopplerBeta.toFixed(5)}c (γ=${redA.naiveDopplerGamma.toFixed(2)}) — test this speed in SR while remembering cosmic redshift is cumulative metric expansion.`,
           btnLabel: `Test β=${redA.naiveDopplerBeta.toFixed(3)}c in Velocity →`,
-          onClick: () => engine.bus.publish({ activeWorkspace: 'velocity', rapidity: Math.atanh(Math.min(0.999999, redA.naiveDopplerBeta)) }),
+          onClick: () => engine.bus.publish({
+            activeWorkspace: 'velocity',
+            rapidity: Math.atanh(Math.min(0.999999, redA.naiveDopplerBeta)),
+            velocityIntent: buildVelocityIntentFromCosmos({
+              z,
+              naiveBeta: redA.naiveDopplerBeta,
+              modelId: snap.cosmoModelId || 'planck-2018',
+            }),
+          }),
         },
         {
           title: 'Gravity Bridge · Hogg (1999) FLRW Lensing',

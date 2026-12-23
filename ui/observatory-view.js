@@ -12,6 +12,7 @@ import { createObservatoryRenderer } from '../render/observatory-canvas.js';
 import { exportVerticalCardPng } from '../render/card-exporter.js';
 import { escapeHtml } from './badges.js';
 import { buildGravityIntentFromObservatory } from '../core/gravity-handoff.js';
+import { buildVelocityIntentFromObservatory } from '../core/velocity-handoff.js';
 
 export function mountObservatoryView(container, { engine, inspector, toast, runsStore, exportDialog }) {
   const stars = engine.astrophysics.stars;
@@ -228,6 +229,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
             <div class="callout" id="obs-gal-note" style="margin-top:10px;"></div>
             <div class="btn-row" style="margin-top:10px;">
               <button type="button" class="btn btn-primary" id="obs-gal-cosmos-btn">Inspect Redshift in Cosmos &rarr;</button>
+              <button type="button" class="btn" id="obs-gal-velocity-btn">Doppler Contrast in Velocity &rarr;</button>
             </div>
             <ul class="guide-points" style="margin-top:12px;">
               <li><strong>Galaxy A vs. Galaxy B Comparison:</strong> compare intrinsic diameter, luminosity distance, and apparent sky span.</li>
@@ -1369,6 +1371,18 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       return;
     }
     engine.bus.publish({ activeWorkspace: 'cosmos', cosmoRedshift: gA.redshift });
+  });
+
+  container.querySelector('#obs-gal-velocity-btn').addEventListener('click', () => {
+    const gA = engine.astrophysics.getGalaxy(engine.bus.getSnapshot().obsGalaxyId) ?? galaxies[0];
+    if (!gA) return;
+    const velocityIntent = buildVelocityIntentFromObservatory({ galaxy: gA, c_ms: engine.constants.c.value });
+    engine.bus.publish({
+      rapidity: Math.abs(velocityIntent.rapidity ?? 0),
+      velocityIntent,
+      activeWorkspace: 'velocity',
+    });
+    toast?.(`Opened ${gA.name} Doppler contrast in Velocity`);
   });
 
   container.querySelectorAll('#obs-obs-ap-pills [data-ap]').forEach((btn) => {

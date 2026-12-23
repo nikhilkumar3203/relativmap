@@ -951,6 +951,12 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       tpPhase.value = String(Math.round(marsPhaseDeg * 10));
       switchSub('ping');
     }
+    if (patch.activeWorkspace === 'transit' && 'rapidity' in patch && Number.isFinite(snap.rapidity) && snap.rapidity > 0) {
+      const incomingBeta = Math.tanh(Math.min(15, Math.abs(snap.rapidity)));
+      twinBeta = Math.max(0.1, Math.min(0.99, incomingBeta));
+      twBeta.value = String(Math.round(twinBeta * 1000));
+      switchSub('twin');
+    }
   });
 
   renderVoyages();
