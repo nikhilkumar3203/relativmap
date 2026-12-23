@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '6.3.0-alpha.1';
+export const MANUAL_VERSION = '6.4.0-alpha.1';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -403,40 +403,44 @@ export const MANUAL_CHAPTERS = Object.freeze([
   Object.freeze({
     id: 'transit',
     label: 'Transit',
-    title: 'Transit — Voyages, Twins & Pings',
+    title: 'Transit — Voyages, Twin Lab, Pings & Challenges',
     workspace: 'transit',
     guidePoints: [
-      'Explore 4 sub-tabs: Voyages (constant-g star trips), Twin Lab (Minkowski diagram), Shapiro/Ping (solar delay & live Moon echo), and Saved (offline IndexedDB snapshots).',
-      'Export any Voyage as a 1080×1920 vertical PNG poster card ready for sharing or explainer videos.',
+      'Explore 4 sub-tabs: Voyages (Dual-Frame Track, β & γ Profile, Earth t / Ship τ clocks, and 4 Predict-First Spaceflight Challenges), Twin Lab (Instant Kink vs Finite Rindler Turnaround with asymmetric β_out / β_in & annual Bondi Doppler ping tally), Shapiro / Ping (solar delay & live Moon echo), and Saved Runs (full offline IndexedDB restore).',
+      'Export any of the 4 Transit sub-tabs as a 1080×1920 vertical PNG summary card ready for sharing or explainer videos, or hand off parameters between Velocity, Observatory, Timeflow, and Cosmos.',
     ],
     sections: [
       {
-        heading: '1. Voyages (Brachistochrone Mission Board)',
+        heading: '1. Voyages (Brachistochrone Mission Board & Spaceflight Simulator)',
         items: [
           {
-            term: 'Flip-and-Burn, 3-Phase Accel/Coast/Brake, Constant Cruise & Ackeret Propulsion Ratios',
-            detail: 'Select any of 10 cosmic targets (Moon → Andromeda Galaxy), switch Trajectory Profile between Flip-and-Burn, 3-Phase (Accel → Coast at v_max → Brake with automatic short-trip triangle fallback and leg-by-leg timeline), or Steady Constant Cruise Speed (0.50c–0.95c with Lorentz-contracted ship distance), and inspect exponential Ackeret fuel-to-payload mass ratios M0/Mf = exp(Δη / β_exhaust).',
+            term: 'Dual-Frame Track & β & γ Profile Canvas',
+            detail: 'Inspect Earth coordinate distance vs Lorentz-contracted Ship axis alongside synchronized Earth t and Ship τ clocks, scrub progress directly, or Play/Pause playback. Clearly marks VISUAL PLAYBACK ≠ PHYSICAL SPEED with pre-sampled trajectories (0 physics evals per scrub or animation frame).',
+          },
+          {
+            term: 'Flip-and-Burn, 3-Phase Accel/Coast/Brake, Custom Cruise (0.05c–0.999c) & Ackeret Propulsion Ratios',
+            detail: 'Select any of 10 cosmic targets (Moon → Andromeda Galaxy) plus 5 hypothetical drive presets, tune proper acceleration from 0.01g–10g or Steady Constant Cruise across 0.05c–0.999c (cancellation-safe acoshOnePlus kinematics), and inspect exponential Ackeret fuel-to-payload mass ratios M0/Mf = exp(Δη / β_exhaust) and 3-Phase leg timelines.',
+          },
+          {
+            term: 'Predict-First Spaceflight Challenges & FLAT SR LIMIT',
+            detail: 'Solve 4 live Predict-First Spaceflight Challenges inside Voyages before revealing physics answers. Missions ≥ 1 Mly (Andromeda) trigger a mandatory FLAT SR LIMIT honesty banner disclosing neglected cosmic expansion, gravitational lensing, dust erosion, and tank mass.',
           },
           {
             term: 'Save Snapshot, Export & Share Card',
-            detail: 'Save runs locally into IndexedDB, download a 1080×1920 PNG summary card with tier label and energy sanity check, or tap "Share / Preview" to share or long-press save reliably inside Android APKs.',
-          },
-          {
-            term: 'Sanity Warning',
-            detail: 'Brachistochrone journeys carry a HYPOTHETICAL badge: while kinematics and Ackeret ratios are exact in flat SR, interstellar missions omit tank mass, shielding, dust impact, and cosmic expansion.',
+            detail: 'Save full Voyage configurations locally into IndexedDB, download a context-aware 1080×1920 PNG summary card across all 4 Transit tabs with accuracy checks and energy sanity check, or tap "Share / Preview" inside Android APKs.',
           },
         ],
       },
       {
-        heading: '2. Twin Lab (Minkowski Diagram)',
+        heading: '2. Twin Lab (Minkowski Spacetime & Rindler Turnaround)',
         items: [
           {
-            term: 'Distance, Cruise β & Animate Trip',
-            detail: 'Scrub Trip Progress manually OR tap "▶ Animate Trip" to watch the dashed amber "Earth Now" simultaneity slice leap forward by 2βD at the turnaround kink. Includes a dedicated 1080×1920 PNG card export.',
+            term: 'Instant Kink vs Finite Rindler Turn & Asymmetric β_out / β_in',
+            detail: 'Switch between Instant Kink and Finite Rindler Turn (1–500 g with automatic brachistochrone clamp), uncheck Symmetric β_in = β_out to vary outbound and inbound speeds independently, scrub or drag the Minkowski canvas directly (0 profile evals per scrub), or tap Animate Trip to observe the Earth-Now simultaneity sweep (β_out + β_in) D / c.',
           },
           {
-            term: '45° Light Pings',
-            detail: 'Teal dashed diagonals show annual light pulses from Earth: redshifted slow pings outbound and blueshifted fast pings inbound.',
+            term: '45° Light Pings & Annual Bondi Doppler Tally',
+            detail: 'Teal dashed diagonals trace annual Bondi k-calculus light pulses emitted by Earth: the live tally verifies outbound redshifted pings + inbound blueshifted pings conserve 100% of Earth coordinate years at reunion.',
           },
         ],
       },
@@ -445,11 +449,11 @@ export const MANUAL_CHAPTERS = Object.freeze([
         items: [
           {
             term: 'Mars Conjunction (Shapiro Delay)',
-            detail: 'Slide Earth–Sun–Mars angle toward 175°–179.5° to see extra GR round-trip light delay (~215–240 µs) or solar-limb blackout when rays hit the Sun.',
+            detail: 'Slide Earth–Sun–Mars angle toward 175°–179.5° to see extra GR round-trip light delay (~215–240 µs) or solar-limb blackout when rays hit the Sun, plus Timeflow elliptical conjunction handoffs.',
           },
           {
             term: 'Moon Real-Time Ping (2.56 s), Solar Radio Lag & Card Export',
-            detail: 'Tap Send Ping to watch a live 1:1 real-time Moon echo (2.564 s), OR switch to Solar Radio Lag (DSN) to explore command-to-reply waits out to Mars, Jupiter, Neptune, and Voyager-scale 165 AU (~45.7 hr RT), with 1080×1920 PNG card export for all three modes.',
+            detail: 'Tap Send Ping to watch a live 1:1 real-time Moon echo (2.564 s), OR switch to Solar Radio Lag (DSN) to explore command-to-reply waits out to Mars, Jupiter, Neptune, and Voyager-scale 165 AU (~45.7 hr RT), with 1080×1920 PNG card export.',
           },
         ],
       },
@@ -457,8 +461,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: '4. Saved Runs (IndexedDB Offline Store)',
         items: [
           {
-            term: 'Load / Delete',
-            detail: 'Tap Load on any saved voyage to restore its exact destination and acceleration in Voyages, or Delete to clear it.',
+            term: 'Full State Load / Delete',
+            detail: 'Tap Load on any saved voyage to restore its complete configuration (target, trajectory mode, acceleration, coast β, custom Cruise β, and exhaust drive) directly into Voyages, or Delete to clear it.',
           },
           {
             term: 'Export / Preview / Import Runs JSON',

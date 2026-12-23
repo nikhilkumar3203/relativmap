@@ -900,6 +900,58 @@
       "comparisonMode": "exact-match",
       "note": "In pure cosmological-constant exponential expansion (Ω_Λ = 1, w0 = -1), the proper event horizon equals the constant Hubble radius R_H = c/H0 (~14.516 Gly).",
       "sourceRef": "de Sitter (1917); Davis & Lineweaver (2004), PASA 21, 97"
+    },
+    {
+      "id": "sr-rindler-moon-1g-time",
+      "title": "Moon 1 g Flip-and-Burn Coordinate Duration (Exact acoshOnePlus)",
+      "category": "SR",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 12521.643923685715,
+      "uncertainty": null,
+      "toleranceAbs": 1e-5,
+      "unit": "s",
+      "comparisonMode": "exact-match",
+      "note": "Closed-form flat-SR brachistochrone coordinate duration for Earth–Moon mean distance (384,400 km) at 1 g0 evaluated with cancellation-safe acoshOnePlus(x).",
+      "sourceRef": "Misner, Thorne & Wheeler (1973), Ch. 6; Relativistic Rocket Kinematics"
+    },
+    {
+      "id": "sr-twin-asymmetric-jump",
+      "title": "Asymmetric Twin Paradox Earth-Now Simultaneity Jump ((β_out + β_in) D / c)",
+      "category": "SR",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 5.6,
+      "uncertainty": null,
+      "toleranceAbs": 1e-11,
+      "unit": "yr",
+      "comparisonMode": "exact-match",
+      "note": "For D = 4 ly, β_out = 0.80, and β_in = 0.60, Earth's line of simultaneity sweeps forward by (β_out + β_in) D / c = 5.6 yr across the turnaround.",
+      "sourceRef": "Mermin (2005); Taylor & Wheeler, Spacetime Physics"
+    },
+    {
+      "id": "sr-twin-ping-conservation",
+      "title": "Twin Paradox Annual Doppler Ping Conservation Ratio ((N_out + N_in) / N_total)",
+      "category": "SR",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 1.0,
+      "uncertainty": null,
+      "toleranceAbs": 1e-12,
+      "unit": "ratio",
+      "comparisonMode": "exact-match",
+      "note": "For D = 4 ly at β = 0.80, Bondi k-calculus guarantees outbound + inbound annual pings (1 + 9 = 10) equal total Earth coordinate years emitted before reunion.",
+      "sourceRef": "Bondi (1964), Relativity and Common Sense"
+    },
+    {
+      "id": "sr-rindler-converges-kink",
+      "title": "Finite 1000 g Rindler Turnaround Convergence to Instant Kink (|Δτ|)",
+      "category": "SR",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 0.0011597695017,
+      "uncertainty": null,
+      "toleranceAbs": 1e-5,
+      "unit": "yr",
+      "comparisonMode": "exact-match",
+      "note": "High-g finite hyperbolic Rindler turnaround (1000 g) differs from the ideal instant-kink traveler proper time (6.000 yr at 4 ly, β = 0.80) by ~0.00116 yr (< 0.005 yr).",
+      "sourceRef": "Desloge & Philpott (1987); Rindler Hyperbolic Motion"
     }
   ]
 }

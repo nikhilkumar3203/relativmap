@@ -393,6 +393,54 @@ export function runAllBenchmarks(engine, benchmarksData) {
       const res = cosmology.cosmicAgeAndHorizons(0, 'de-sitter');
       return { computed: res.value.properEventHorizon_Gly / res.value.hubbleRadius_Gly, result: res };
     },
+    'sr-rindler-moon-1g-time': () => {
+      const res = journeys.sampleJourneyTrajectory({
+        mode: 'brach',
+        distance_m: 384400000,
+        accel_ms2: constants.g0.value,
+      });
+      return { computed: res.value.coordTime_s, result: res };
+    },
+    'sr-twin-asymmetric-jump': () => {
+      const res = journeys.twinParadoxProfile({
+        oneWayDistance_m: 4 * constants.ly.value,
+        betaOut: 0.8,
+        betaIn: 0.6,
+        turnMode: 'instant',
+      });
+      return { computed: res.value.nowSliceJump_s / constants.julian_year_s.value, result: res };
+    },
+    'sr-twin-ping-conservation': () => {
+      const res = journeys.twinParadoxProfile({
+        oneWayDistance_m: 4 * constants.ly.value,
+        betaOut: 0.8,
+        betaIn: 0.8,
+        turnMode: 'instant',
+      });
+      return {
+        computed: (res.value.outboundPings + res.value.inboundPings) / res.value.totalPings,
+        result: res,
+      };
+    },
+    'sr-rindler-converges-kink': () => {
+      const highG = journeys.twinParadoxProfile({
+        oneWayDistance_m: 4 * constants.ly.value,
+        betaOut: 0.8,
+        betaIn: 0.8,
+        turnMode: 'rindler',
+        turnAccelG: 1000,
+      });
+      const symRef = journeys.twinParadoxProfile({
+        oneWayDistance_m: 4 * constants.ly.value,
+        betaOut: 0.8,
+        betaIn: 0.8,
+        turnMode: 'instant',
+      });
+      return {
+        computed: Math.abs(highG.value.travelerTime_s - symRef.value.travelerTime_s) / constants.julian_year_s.value,
+        result: highG,
+      };
+    },
   };
 
   const results = (benchmarksData.benchmarks ?? []).map((spec) => {

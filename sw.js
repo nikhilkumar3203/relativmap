@@ -3,7 +3,7 @@
  * Bump CACHE_VERSION whenever static files change so clients update cleanly.
  */
 
-const CACHE_VERSION = 'relativmap-v6.3.0-alpha-1';
+const CACHE_VERSION = 'relativmap-v6.4.0-alpha-1';
 
 const PRECACHE_ASSETS = [
   './',
