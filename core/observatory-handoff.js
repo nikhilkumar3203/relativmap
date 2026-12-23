@@ -322,3 +322,23 @@ export function buildObservatoryIntentFromCosmos({
     provenance: `Cosmos (${modelId})`,
   };
 }
+
+export function buildObservatoryIntentFromAtlas({
+  siteName = 'Site',
+  latDeg = 0,
+  lonDeg = 0,
+  elevation_m = 0,
+  seq = nextObservatoryIntentSeq(),
+} = {}) {
+  return {
+    seq,
+    sourceWorkspace: 'atlas',
+    targetSub: 'stars',
+    objectId: 'sun',
+    compareId: 'sirius-a',
+    evoMassSolar: null,
+    contextLabel: `From Atlas (${siteName}: ${Number(latDeg).toFixed(2)}°, ${Number(lonDeg).toFixed(2)}°, ${Number(elevation_m).toFixed(0)} m)`,
+    caveatNote: 'Atlas supplies observer WGS84 location & elevation context; Observatory displays catalog stellar/extragalactic parameters independent of local horizon weather.',
+    provenance: 'Atlas Gazetteer Site',
+  };
+}

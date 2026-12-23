@@ -243,3 +243,25 @@ export function buildTransitIntentFromCosmos({
     provenance: 'Cosmos FLRW Lab',
   };
 }
+
+export function buildTransitIntentFromAtlas({
+  originName = 'Origin A',
+  destName = 'Dest B',
+  distance_m = null,
+  pingMode = 'moon',
+  seq = nextTransitIntentSeq(),
+} = {}) {
+  const kmStr = Number.isFinite(distance_m) && distance_m > 0 ? `${(distance_m / 1000).toFixed(1)} km` : 'Earth baseline';
+  return {
+    seq,
+    sourceWorkspace: 'atlas',
+    targetSub: pingMode === 'voyages' ? 'voyages' : 'ping',
+    destLabel: `${originName} → ${destName} (${kmStr})`,
+    distance_m: null,
+    marsPhaseDeg: null,
+    pingMode: pingMode === 'voyages' ? null : 'moon',
+    contextLabel: `From Atlas (${kmStr}): Terrestrial vs Moon/Deep-Space Light Lag`,
+    caveatNote: 'Contrasts ms-scale WGS84 surface signal lag against 2.56 s Moon echoes and multi-minute DSN links.',
+    provenance: 'Atlas WGS84 Corridor',
+  };
+}

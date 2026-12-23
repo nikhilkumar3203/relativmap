@@ -187,3 +187,21 @@ export function buildCosmosIntentFromTransit({
     provenance: 'Transit Voyage Board',
   };
 }
+
+export function buildCosmosIntentFromAtlas({
+  siteName = 'Earth Origin',
+  distance_m = 12661540,
+  seq = nextCosmosIntentSeq(),
+} = {}) {
+  const km = Number.isFinite(distance_m) ? distance_m / 1000 : 12661;
+  return {
+    seq,
+    sourceWorkspace: 'atlas',
+    targetSub: 'compare',
+    redshift: 1.0,
+    modelId: null,
+    contextLabel: `From Atlas (${siteName}, ${km.toFixed(0)} km) vs. Cosmic Scale`,
+    caveatNote: 'Comparing Earth WGS84 surface geodesics (~10^7 m) against Gpc-scale FLRW cosmological horizons (~10^26 m, ~19 orders of magnitude wider).',
+    provenance: 'Atlas Spatial Scale Anchor',
+  };
+}

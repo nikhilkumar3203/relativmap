@@ -2463,6 +2463,57 @@ dialog.manual-dialog::backdrop {
   margin-top: 6px;
 }
 
+.atlas-banner-close {
+  margin-left: 8px;
+  padding: 2px 8px;
+  font-size: 10.5px;
+  min-height: 24px;
+}
+
+.atlas-layer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 6px;
+}
+
+.atlas-layer-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: rgba(12, 17, 25, 0.72);
+  font-size: 11.5px;
+}
+
+.atlas-layer-tag {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.geodesy-stage {
+  height: clamp(200px, 28dvh, 260px);
+}
+
+.atlas-dms-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.atlas-site-box {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: rgba(12, 17, 25, 0.72);
+}
+
+
 
 
 
