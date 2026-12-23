@@ -340,6 +340,7 @@ export function createAstrophysicsModule(constants, catalogData = {}, { gr = nul
     planetRadius_rearth = null,
     planetMass_mearth = null,
     bondAlbedo = 0.3,
+    isPulsarHost = false,
   } = {}) {
     assertPositive(starMass_solar, 'starMass_solar');
     assertPositive(starRadius_solar, 'starRadius_solar');
@@ -356,10 +357,14 @@ export function createAstrophysicsModule(constants, catalogData = {}, { gr = nul
     const period_days = period_s / dayS;
     const meanSpeed_ms = (2 * Math.PI * a_m) / period_s;
 
-    const lStar_solar = stefanBoltzmannLuminosity({ radius_solar: starRadius_solar, teff_K: starTeff_K }).value.luminosity_solar;
-    const insolation_earth = lStar_solar / (semiMajorAxis_au * semiMajorAxis_au);
+    const lStar_solar = isPulsarHost
+      ? null
+      : stefanBoltzmannLuminosity({ radius_solar: starRadius_solar, teff_K: starTeff_K }).value.luminosity_solar;
+    const insolation_earth = isPulsarHost ? null : lStar_solar / (semiMajorAxis_au * semiMajorAxis_au);
     const starRadius_m = starRadius_solar * rSun;
-    const teq_K = starTeff_K * Math.sqrt(starRadius_m / (2 * a_m)) * Math.pow(1 - bondAlbedo, 0.25);
+    const teq_K = isPulsarHost
+      ? null
+      : starTeff_K * Math.sqrt(starRadius_m / (2 * a_m)) * Math.pow(1 - bondAlbedo, 0.25);
 
     let transitDepth_ppm = null;
     if (planetRadius_rearth !== null && planetRadius_rearth > 0) {
@@ -576,6 +581,181 @@ export function createAstrophysicsModule(constants, catalogData = {}, { gr = nul
     });
   }
 
+  /**
+   * Exact two-body Keplerian host-star radial velocity semi-amplitude K (m/s)
+   * and phase curve samples (argument of periastron omega = 0 deg).
+   */
+  function radialVelocitySemiAmplitude({
+    starMass_solar = 1,
+    planetMass_mearth = null,
+    period_days = 365.25636,
+    eccentricity = 0,
+    inclination_deg = 90,
+    points = 96,
+  } = {}) {
+    assertPositive(starMass_solar, 'starMass_solar');
+    assertPositive(period_days, 'period_days');
+    assertRange(eccentricity, 0, 0.95, 'eccentricity', 'OUT_OF_RANGE');
+    assertRange(inclination_deg, 0, 90, 'inclination_deg', 'OUT_OF_RANGE');
+    const nPts = Math.max(16, Math.min(240, Math.round(points)));
+
+    if (planetMass_mearth === null || planetMass_mearth === undefined) {
+      return createScienceResult({
+        value: {
+          available: false,
+          reason: 'Unmeasured planetary mass (transit-only constraint).',
+          semiAmplitude_ms: null,
+          inclination_deg,
+          eccentricity,
+          period_days,
+          samples: [],
+        },
+        unit: 'm/s',
+        tier: ACCURACY_TIERS.EXACT_MODEL,
+        scientificLevel: 1,
+        model: 'astro-rv-semiamplitude',
+        validRange: 'M_p > 0, P > 0, 0 <= e <= 0.95, 0 <= i <= 90 deg',
+        approximationNote: 'Two-body Keplerian reflex velocity unavailable without measured mass or M sin i.',
+        sourceRef: 'Lovis & Fischer (2010) Radial Velocity Techniques; IAU 2015 GM constants',
+        representation: REPRESENTATIONS.MEASUREMENT,
+      });
+    }
+
+    assertPositive(planetMass_mearth, 'planetMass_mearth');
+    const gmStar = starMass_solar * gmSun;
+    const gmPlanet = planetMass_mearth * gmEarth;
+    const gmTot = gmStar + gmPlanet;
+    const period_s = period_days * dayS;
+    const sinI = Math.sin((inclination_deg * Math.PI) / 180);
+    const k_ms =
+      Math.cbrt((2 * Math.PI) / period_s) *
+      ((gmPlanet * sinI) / Math.pow(gmTot, 2 / 3)) *
+      (1 / Math.sqrt(1 - eccentricity * eccentricity));
+
+    const samples = [];
+    for (let idx = 0; idx < nPts; idx += 1) {
+      const phase = idx / (nPts - 1);
+      const meanAnom = 2 * Math.PI * phase;
+      let E = meanAnom;
+      for (let it = 0; it < 6; it += 1) {
+        E -= (E - eccentricity * Math.sin(E) - meanAnom) / (1 - eccentricity * Math.cos(E));
+      }
+      const cosNu = (Math.cos(E) - eccentricity) / (1 - eccentricity * Math.cos(E));
+      samples.push({ phase, rv_ms: k_ms * (cosNu + eccentricity) });
+    }
+
+    return createScienceResult({
+      value: {
+        available: true,
+        semiAmplitude_ms: k_ms,
+        inclination_deg,
+        eccentricity,
+        period_days,
+        omegaDeg: 0,
+        samples,
+      },
+      unit: 'm/s',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      scientificLevel: 1,
+      model: 'astro-rv-semiamplitude',
+      validRange: 'M_* > 0, M_p > 0, P > 0, 0 <= e <= 0.95, 0 <= i <= 90 deg (omega = 0 deg)',
+      approximationNote: 'Uses exact IAU GM constants directly to avoid G cancellation; curve plots omega = 0 deg periastron orientation.',
+      sourceRef: 'Lovis & Fischer (2010) Radial Velocity Techniques; IAU 2015 GM constants',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
+  /**
+   * Uniform-disc analytical transit light-curve F/F0(phase) with phase in [-0.5, +0.5].
+   * Exact bottom depth 1 - (R_p/R_*)^2 at phase = 0 when b <= 1 - p, and flat 1.0 out of transit.
+   * Explicitly omits stellar limb darkening (never faked).
+   */
+  function transitLightCurveSamples({
+    starRadius_solar = 1,
+    planetRadius_rearth = null,
+    impactParam = 0,
+    points = 121,
+  } = {}) {
+    assertPositive(starRadius_solar, 'starRadius_solar');
+    assertRange(impactParam, 0, 1.5, 'impactParam', 'OUT_OF_RANGE');
+    const nPts = Math.max(25, Math.min(301, Math.round(points)));
+
+    if (planetRadius_rearth === null || planetRadius_rearth === undefined) {
+      return createScienceResult({
+        value: {
+          available: false,
+          reason: 'Unmeasured planetary radius (RV-only or pulsar-timing detection).',
+          radiusRatio: null,
+          transitDepth_ppm: null,
+          midTransitFlux: 1.0,
+          isTransiting: false,
+          isGrazing: false,
+          impactParam,
+          samples: [],
+        },
+        unit: 'relative_flux',
+        tier: ACCURACY_TIERS.EXACT_MODEL,
+        scientificLevel: 2,
+        model: 'astro-transit-lightcurve',
+        validRange: 'R_* > 0, R_p > 0, 0 <= b <= 1.5 (uniform stellar disc)',
+        approximationNote: 'Uniform-disc circle-circle overlap unavailable without measured planetary radius.',
+        sourceRef: 'Mandel & Agol (2002) uniform-disc limit; Seager & Mallen-Ornelas (2003)',
+        representation: REPRESENTATIONS.OPTICAL,
+      });
+    }
+
+    assertPositive(planetRadius_rearth, 'planetRadius_rearth');
+    const p = (planetRadius_rearth * rEarth) / (starRadius_solar * rSun);
+    const maxDepth = Math.min(1, p * p);
+    const isTransiting = impactParam < 1 + p;
+    const isGrazing = isTransiting && impactParam > Math.abs(1 - p);
+    const halfSpanX = Math.max(0.5, (1 + p) * 1.45);
+
+    const overlapFrac = (d) => {
+      if (d >= 1 + p) return 0;
+      if (d <= Math.abs(1 - p)) return p >= 1 ? 1 : p * p;
+      const c1 = Math.max(-1, Math.min(1, (d * d + 1 - p * p) / (2 * d)));
+      const c2 = Math.max(-1, Math.min(1, (d * d + p * p - 1) / (2 * d * p)));
+      const term = (-d + 1 + p) * (d + 1 - p) * (d - 1 + p) * (d + 1 + p);
+      const area = Math.acos(c1) + p * p * Math.acos(c2) - 0.5 * Math.sqrt(Math.max(0, term));
+      return Math.min(1, area / Math.PI);
+    };
+
+    const samples = [];
+    for (let idx = 0; idx < nPts; idx += 1) {
+      const phase = -0.5 + idx / (nPts - 1);
+      const x = phase * 2 * halfSpanX;
+      const d = Math.hypot(x, impactParam);
+      const flux = 1 - overlapFrac(d);
+      samples.push({ phase, x, d, flux });
+    }
+    const midTransitFlux = 1 - overlapFrac(impactParam);
+
+    return createScienceResult({
+      value: {
+        available: true,
+        radiusRatio: p,
+        halfSpanX,
+        impactParam,
+        isTransiting,
+        isGrazing,
+        midTransitFlux,
+        maxDepthFrac: maxDepth,
+        transitDepth_ppm: (1 - midTransitFlux) * 1e6,
+        fullDepth_ppm: maxDepth * 1e6,
+        samples,
+      },
+      unit: 'relative_flux',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      scientificLevel: 2,
+      model: 'astro-transit-lightcurve',
+      validRange: 'R_* > 0, R_p > 0, 0 <= b <= 1.5, phase in [-0.5, +0.5] (uniform stellar disc)',
+      approximationNote: 'Exact uniform-disc two-circle occultation geometry (omits stellar limb darkening and spot crossings).',
+      sourceRef: 'Mandel & Agol (2002) uniform-disc limit; Seager & Mallen-Ornelas (2003)',
+      representation: REPRESENTATIONS.OPTICAL,
+    });
+  }
+
   return Object.freeze({
     datasets: DATASETS,
     stars: STARS,
@@ -594,6 +774,8 @@ export function createAstrophysicsModule(constants, catalogData = {}, { gr = nul
     mainSequenceLifetimeEstimate,
     stellarEvolutionTrack,
     keplerianExoplanetMetrics,
+    radialVelocitySemiAmplitude,
+    transitLightCurveSamples,
     degenerateCompactProfile,
     photonMessengerEnergy,
     observationAppearance,

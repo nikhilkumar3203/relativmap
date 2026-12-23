@@ -23,6 +23,7 @@ export function createObservatoryRenderer(canvas) {
     evoProgress: null,
     exoSystemPlanets: [],
     activePlanetId: 'trappist-1-e',
+    exoTimeDays: 0,
     galaxyPoints: [],
     galaxyAId: 'm87-galaxy',
     galaxyBId: 'andromeda-m31',
@@ -520,19 +521,22 @@ export function createObservatoryRenderer(canvas) {
     // Square-root radial scaling reveals inner compact planets while preserving order
     const scaleAu = (auVal) => 22 + Math.sqrt(Math.max(0, auVal) / maxAu) * (maxR - 22);
 
-    // Subtle temperate insolation zone band (0.25 .. 1.5 S_earth around host)
-    const hostLumEst = Math.pow(active.hostRadius_solar, 2) * Math.pow(active.hostTeff_K / 5772, 4);
-    const rInnerAu = Math.sqrt(hostLumEst / 1.5);
-    const rOuterAu = Math.sqrt(hostLumEst / 0.25);
-    if (rInnerAu < maxAu * 1.4) {
-      const rxIn = Math.min(maxR, scaleAu(rInnerAu));
-      const rxOut = Math.min(maxR, scaleAu(rOuterAu));
-      if (rxOut > rxIn + 2) {
-        ctx.strokeStyle = 'rgba(45, 212, 191, 0.14)';
-        ctx.lineWidth = Math.max(2, rxOut - rxIn);
-        ctx.beginPath();
-        ctx.arc(cx, cy, (rxIn + rxOut) * 0.5, 0, Math.PI * 2);
-        ctx.stroke();
+    // Subtle temperate insolation zone band (main-sequence hosts ONLY — never pulsar hosts!)
+    const isPulsarHost = active.discoveryMethod === 'Pulsar Timing' || active.insolation_earth === null;
+    if (!isPulsarHost) {
+      const hostLumEst = Math.pow(active.hostRadius_solar, 2) * Math.pow(active.hostTeff_K / 5772, 4);
+      const rInnerAu = Math.sqrt(hostLumEst / 1.5);
+      const rOuterAu = Math.sqrt(hostLumEst / 0.25);
+      if (rInnerAu < maxAu * 1.4) {
+        const rxIn = Math.min(maxR, scaleAu(rInnerAu));
+        const rxOut = Math.min(maxR, scaleAu(rOuterAu));
+        if (rxOut > rxIn + 2) {
+          ctx.strokeStyle = 'rgba(45, 212, 191, 0.14)';
+          ctx.lineWidth = Math.max(2, rxOut - rxIn);
+          ctx.beginPath();
+          ctx.arc(cx, cy, (rxIn + rxOut) * 0.5, 0, Math.PI * 2);
+          ctx.stroke();
+        }
       }
     }
 
@@ -556,10 +560,13 @@ export function createObservatoryRenderer(canvas) {
       ctx.ellipse(cx - cOffset, cy, rPx, ryPx, 0, 0, Math.PI * 2);
       ctx.stroke();
 
-      const angle = (idx * 1.15) - 0.55;
+      const baseAngle = (idx * 1.15) - 0.55;
+      const periodD = Math.max(0.1, Number(p.period_days) || 10);
+      const angle = baseAngle + ((state.exoTimeDays || 0) / periodD) * Math.PI * 2;
       const px = cx - cOffset + rPx * Math.cos(angle);
       const py = cy + ryPx * Math.sin(angle);
-      const dotR = isSel ? 5.2 : 3.4;
+      const dotR = isSel ? 5.6 : 3.8;
+      hitTargets.push({ kind: 'planet', id: p.id, x: px, y: py, r: 12 });
 
       ctx.fillStyle = isSel ? '#2DD4BF' : '#38BDF8';
       ctx.beginPath();
@@ -576,7 +583,13 @@ export function createObservatoryRenderer(canvas) {
     ctx.fillStyle = '#7A8CA3';
     ctx.textAlign = 'center';
     ctx.font = '600 8.5px ui-monospace, monospace';
-    ctx.fillText('Sqrt radial AU scale · Faint teal band = 0.25–1.5× Earth flux (NOT a habitability guarantee)', cx, height - 10);
+    ctx.fillText(
+      isPulsarHost
+        ? 'Sqrt radial AU scale · Tap planet dot · Non-blackbody pulsar wind (no HZ band)'
+        : 'Sqrt radial AU scale · Tap planet dot · Teal band = 0.25–1.5× Earth flux (NOT habitability)',
+      cx,
+      height - 10,
+    );
   }
 
   function galaxyColorForKind(kind) {

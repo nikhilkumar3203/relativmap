@@ -55,6 +55,7 @@ export function buildObservatoryCardSpec({
       planetRadius_rearth: planet.planetRadius_rearth,
       planetMass_mearth: planet.planetMass_mearth,
       bondAlbedo,
+      isPulsarHost: isPulsar,
     }).value;
     const radTxt = planet.planetRadius_rearth !== null ? `${planet.planetRadius_rearth.toFixed(2)} R⊕` : 'Unmeasured';
     const massTxt = planet.planetMass_mearth !== null ? `${planet.planetMass_mearth.toFixed(2)} M⊕` : 'Unmeasured';

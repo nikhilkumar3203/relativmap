@@ -101,6 +101,7 @@ const PRECACHE_ASSETS = [
   './render/optics-canvas.js',
   './render/cosmos-canvas.js',
   './render/observatory-canvas.js',
+  './render/exo-detection-canvas.js',
   './render/camera3d.js',
   './render/starfield.js',
   './render/texture-manager.js',

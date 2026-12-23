@@ -9,6 +9,7 @@
  */
 
 import { createObservatoryRenderer } from '../render/observatory-canvas.js';
+import { createExoDetectionRenderer } from '../render/exo-detection-canvas.js';
 import { exportVerticalCardPng } from '../render/card-exporter.js';
 import { escapeHtml } from './badges.js';
 import { buildGravityIntentFromObservatory } from '../core/gravity-handoff.js';
@@ -222,8 +223,61 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
             <div class="callout warn" id="obs-exo-habitability-callout" style="margin-top:10px;"></div>
             <div class="btn-row" style="margin-top:10px;">
               <button type="button" class="btn btn-primary" id="obs-exo-transit-btn">Plot System Voyage in Transit &rarr;</button>
+              <button type="button" class="btn" id="obs-export-exo">Export 1080&times;1920 Exoplanet Card</button>
             </div>
             <div class="obs-xlink-row" id="obs-exo-xlinks"></div>
+            <ul class="guide-points" style="margin-top:10px;">
+              <li><strong>Orbit Playback (Kepler Rates):</strong> press <em>Play</em> to watch sibling planets advance at relative rates (<span class="mono">1/P</span>) and tap any orbiting planet dot above to focus it. Auto-pauses when hidden or reduced-motion is enabled.</li>
+            </ul>
+            <div class="obs-scrub-row clock-controls" id="obs-exo-orbit-bar">
+              <button type="button" class="btn btn-sm btn-primary" id="obs-exo-play-btn">&#9654; Play Orbits</button>
+              <button type="button" class="btn btn-sm" id="obs-exo-reset-btn">Reset</button>
+              <button type="button" class="pill-btn active active-exact" data-exospd="1">1&times;</button>
+              <button type="button" class="pill-btn" data-exospd="5">5&times;</button>
+              <button type="button" class="pill-btn" data-exospd="20">20&times;</button>
+            </div>
+          </div>
+
+          <div class="card" id="obs-exo-detect-card">
+            <div class="card-header">
+              <h2 class="card-title">Interactive Exoplanet Detection Lab</h2>
+              <span id="obs-exo-detect-badge"></span>
+            </div>
+            <ul class="guide-points">
+              <li><strong>Switch Transit vs. Radial Velocity:</strong> <em>Transit</em> computes exact uniform-disc overlap (<span class="mono">&Delta;F/F = (R<sub>p</sub>/R<sub>*</sub>)<sup>2</sup></span>, no fake limb darkening); <em>RV Wobble</em> plots Keplerian Doppler reflex (<span class="mono">K &prop; M<sub>p</sub> sin i</span>).</li>
+              <li><strong>Honest Unmeasured States:</strong> RV-only worlds lack radii (Transit shows N/A); transit-only worlds without mass show RV N/A; pulsar timing planets omit optical main-sequence transits.</li>
+            </ul>
+            <div class="pill-row" id="obs-exo-detect-modes" style="margin-bottom:8px;">
+              <button type="button" class="pill-btn active active-exact" data-detmode="transit">Transit Light-Curve (&Delta;F/F)</button>
+              <button type="button" class="pill-btn" data-detmode="rv">Radial Velocity Wobble (K)</button>
+            </div>
+            <div id="obs-exo-transit-controls">
+              <div class="field">
+                <label for="obs-exo-impact">Impact Parameter b (units of R<sub>*</sub>): <span id="obs-exo-impact-lbl" class="mono">0.00</span></label>
+                <input id="obs-exo-impact" type="range" min="0" max="125" step="5" value="0" />
+              </div>
+            </div>
+            <div id="obs-exo-rv-controls" style="display:none;">
+              <div class="field">
+                <label for="obs-exo-incl">Orbital Inclination i: <span id="obs-exo-incl-lbl" class="mono">90&deg; (edge-on)</span></label>
+                <input id="obs-exo-incl" type="range" min="0" max="90" step="1" value="90" />
+              </div>
+              <div class="pill-row" id="obs-exo-incl-pills" style="margin-top:6px;">
+                <button type="button" class="pill-btn active active-exact" data-incl="90">90&deg; Edge-on</button>
+                <button type="button" class="pill-btn" data-incl="60">60&deg;</button>
+                <button type="button" class="pill-btn" data-incl="30">30&deg;</button>
+                <button type="button" class="pill-btn" data-incl="0">0&deg; Face-on</button>
+              </div>
+            </div>
+            <div class="obs-scrub-row">
+              <span class="muted-note" style="font-size:11px;">Phase:</span>
+              <input id="obs-exo-det-phase" type="range" min="-50" max="50" step="1" value="0" aria-label="Scrub transit or RV phase" />
+              <span id="obs-exo-det-phase-lbl" class="mono" style="font-size:11px;">0.00</span>
+            </div>
+            <div class="canvas-stage exo-detect-stage pan-y-stage" style="margin-top:8px;">
+              <canvas id="obs-exo-detect-canvas" aria-label="Interactive exoplanet transit light curve and radial velocity wobble chart"></canvas>
+            </div>
+            <div class="metric-grid" id="obs-exo-detect-metrics" style="margin-top:10px;"></div>
           </div>
 
           <div class="card">
@@ -440,6 +494,17 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
 
   const canvas = container.querySelector('#obs-canvas');
   const renderer = createObservatoryRenderer(canvas);
+  const exoDetectCanvas = container.querySelector('#obs-exo-detect-canvas');
+  const exoDetectRenderer = exoDetectCanvas ? createExoDetectionRenderer(exoDetectCanvas) : null;
+  const exoPlayBtn = container.querySelector('#obs-exo-play-btn');
+  const exoImpactSlider = container.querySelector('#obs-exo-impact');
+  const exoImpactLbl = container.querySelector('#obs-exo-impact-lbl');
+  const exoInclSlider = container.querySelector('#obs-exo-incl');
+  const exoInclLbl = container.querySelector('#obs-exo-incl-lbl');
+  const exoDetPhaseSlider = container.querySelector('#obs-exo-det-phase');
+  const exoDetPhaseLbl = container.querySelector('#obs-exo-det-phase-lbl');
+  const exoTransitControls = container.querySelector('#obs-exo-transit-controls');
+  const exoRvControls = container.querySelector('#obs-exo-rv-controls');
   const starsPanel = container.querySelector('#obs-panel-stars');
   const evoPanel = container.querySelector('#obs-panel-evolution');
   const exoPanel = container.querySelector('#obs-panel-exoplanets');
@@ -496,6 +561,15 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
   let exoQuery = '';
   let exoCompareId = 'kepler-186-f';
   let exoBondAlbedo = 0.3;
+  let exoPlaying = false;
+  let exoRafId = null;
+  let exoLastTs = 0;
+  let exoTimeDays = 0;
+  let exoSpeedMult = 1;
+  let exoDetectMode = 'transit'; // 'transit' | 'rv'
+  let exoImpactParam = 0;
+  let exoInclDeg = 90;
+  let exoDetectPhase = 0; // transit: [-0.5..0.5]; rv: [0..1]
   let galFilter = 'all';
   let galCompareId = 'andromeda-m31';
   let obsAperture_m = 2.4;
@@ -885,6 +959,55 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     });
   }
 
+  function stopExoPlayback() {
+    exoPlaying = false;
+    if (exoRafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(exoRafId);
+    }
+    exoRafId = null;
+    exoLastTs = 0;
+    if (exoPlayBtn) exoPlayBtn.innerHTML = '&#9654; Play Orbits';
+  }
+
+  function startExoPlayback() {
+    if (prefersReducedMotion()) {
+      exoTimeDays += 1.0;
+      exoDetectPhase = exoDetectMode === 'rv' ? (exoDetectPhase + 0.15) % 1 : ((exoDetectPhase + 0.65) % 1) - 0.5;
+      updateExoplanets();
+      toast?.('Reduced motion active: stepped orbits forward.');
+      return;
+    }
+    exoPlaying = true;
+    if (exoPlayBtn) exoPlayBtn.textContent = '⏸ Pause Orbits';
+    exoLastTs = 0;
+    const tick = (ts) => {
+      if (!exoPlaying || activeSub !== 'exoplanets') {
+        stopExoPlayback();
+        return;
+      }
+      if (!exoLastTs) exoLastTs = ts;
+      const dt = Math.min(0.1, Math.max(0, (ts - exoLastTs) / 1000));
+      exoLastTs = ts;
+      const pA = engine.astrophysics.getExoplanet(engine.bus.getSnapshot().obsPlanetId) ?? exoplanets[0];
+      const basePeriod = Math.max(0.5, Number(pA?.period_days) || 6);
+      // One active-planet orbit takes ~8 s at 1x speed
+      const dPhase = dt * 0.125 * exoSpeedMult;
+      exoTimeDays += dPhase * basePeriod;
+      if (exoDetectMode === 'rv') {
+        exoDetectPhase = (exoDetectPhase + dPhase) % 1;
+        if (exoDetPhaseSlider) exoDetPhaseSlider.value = String(Math.round((exoDetectPhase - 0.5) * 100));
+      } else {
+        exoDetectPhase = ((exoDetectPhase + 0.5 + dPhase) % 1) - 0.5;
+        if (exoDetPhaseSlider) exoDetPhaseSlider.value = String(Math.round(exoDetectPhase * 100));
+      }
+      if (exoDetPhaseLbl) exoDetPhaseLbl.textContent = exoDetectPhase.toFixed(2);
+      renderer.setState({ exoTimeDays });
+      exoDetectRenderer?.setState({ phase: exoDetectPhase });
+      exoRafId = requestAnimationFrame(tick);
+    };
+    exoRafId = requestAnimationFrame(tick);
+  }
+
   function updateExoplanets() {
     const snap = engine.bus.getSnapshot();
     const list = filteredExoplanets();
@@ -903,6 +1026,8 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
 
     const pA = engine.astrophysics.getExoplanet(selId) ?? exoplanets[0];
     const pB = engine.astrophysics.getExoplanet(exoBSel.value) ?? exoplanets[0];
+    const isPulsarA = pA.insolation_earth === null || pA.discoveryMethod === 'Pulsar Timing';
+    const isPulsarB = pB.insolation_earth === null || pB.discoveryMethod === 'Pulsar Timing';
     exoAlbedoLbl.textContent = exoBondAlbedo.toFixed(2);
     exoAlbedoSlider.value = String(Math.round(exoBondAlbedo * 100));
 
@@ -914,6 +1039,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       planetRadius_rearth: pA.planetRadius_rearth,
       planetMass_mearth: pA.planetMass_mearth,
       bondAlbedo: exoBondAlbedo,
+      isPulsarHost: isPulsarA,
     });
     const kepB = engine.astrophysics.keplerianExoplanetMetrics({
       starMass_solar: pB.hostMass_solar,
@@ -923,6 +1049,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       planetRadius_rearth: pB.planetRadius_rearth,
       planetMass_mearth: pB.planetMass_mearth,
       bondAlbedo: exoBondAlbedo,
+      isPulsarHost: isPulsarB,
     });
 
     const dqMeta = engine.accuracy.DATA_QUALITY_META[pA.qualityTag] ?? engine.accuracy.DATA_QUALITY_META.CATALOG_REPORTED;
@@ -954,8 +1081,6 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       ? `${pA.planetMass_mearth.toFixed(2)} M⊕${pA.massType === 'm_sin_i_min' ? ' (min M sin i)' : ''}`
       : 'Unmeasured';
 
-    const isPulsarA = pA.insolation_earth === null || pA.discoveryMethod === 'Pulsar Timing';
-    const isPulsarB = pB.insolation_earth === null || pB.discoveryMethod === 'Pulsar Timing';
     const exoMetrics = container.querySelector('#obs-exo-metrics');
     exoMetrics.innerHTML = '';
     exoMetrics.append(
@@ -985,6 +1110,78 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       makeMetricCard('Semi-Major Axis (A vs B)', `${pA.semiMajorAxis_au.toFixed(3)} vs ${pB.semiMajorAxis_au.toFixed(3)} AU`, `Speed: ${kepA.value.orbitalSpeed_km_s.toFixed(1)} vs ${kepB.value.orbitalSpeed_km_s.toFixed(1)} km/s`, 'sr', kepA),
     );
 
+    // Interactive Detection Lab (Transit Dip + RV Wobble)
+    const transitRes = engine.astrophysics.transitLightCurveSamples({
+      starRadius_solar: pA.hostRadius_solar,
+      planetRadius_rearth: isPulsarA ? null : pA.planetRadius_rearth,
+      impactParam: exoImpactParam,
+    });
+    const rvRes = engine.astrophysics.radialVelocitySemiAmplitude({
+      starMass_solar: pA.hostMass_solar,
+      planetMass_mearth: pA.planetMass_mearth,
+      period_days: pA.period_days,
+      eccentricity: Math.min(0.95, pA.eccentricity || 0),
+      inclination_deg: exoInclDeg,
+    });
+    if (exoTransitControls) exoTransitControls.style.display = exoDetectMode === 'transit' ? 'block' : 'none';
+    if (exoRvControls) exoRvControls.style.display = exoDetectMode === 'rv' ? 'block' : 'none';
+    if (exoImpactLbl) exoImpactLbl.textContent = exoImpactParam.toFixed(2);
+    if (exoInclLbl) exoInclLbl.textContent = exoInclDeg === 0 ? '0° (face-on)' : exoInclDeg === 90 ? '90° (edge-on)' : `${exoInclDeg}°`;
+    if (exoDetPhaseLbl) exoDetPhaseLbl.textContent = exoDetectPhase.toFixed(2);
+
+    const detBadgeSlot = container.querySelector('#obs-exo-detect-badge');
+    const detMetricsEl = container.querySelector('#obs-exo-detect-metrics');
+    if (detBadgeSlot) {
+      detBadgeSlot.innerHTML = '';
+      detBadgeSlot.appendChild(
+        inspector.makeBadgeButton(exoDetectMode === 'rv' ? rvRes : transitRes, `${pA.name} ${exoDetectMode === 'rv' ? 'RV Wobble' : 'Transit Curve'}`),
+      );
+    }
+    if (detMetricsEl) {
+      detMetricsEl.innerHTML = '';
+      if (exoDetectMode === 'rv') {
+        detMetricsEl.append(
+          makeMetricCard(
+            'RV Semi-Amplitude K',
+            rvRes.value.available ? `${rvRes.value.semiAmplitude_ms.toFixed(3)} m/s` : 'N/A — Unmeasured',
+            rvRes.value.available
+              ? `${pA.massType === 'm_sin_i_min' ? 'Assumes catalog M sin i · ' : ''}i=${exoInclDeg}° · e=${pA.eccentricity || 0}`
+              : rvRes.value.reason,
+            rvRes.value.available ? 'sr' : 'warn',
+            rvRes,
+          ),
+          makeMetricCard(
+            'Peak-to-Peak Span (2K)',
+            rvRes.value.available ? `${(rvRes.value.semiAmplitude_ms * 2).toFixed(3)} m/s` : 'N/A',
+            exoInclDeg === 0 ? 'Face-on → zero Doppler shift' : `Period P=${pA.period_days.toFixed(2)} d`,
+            'exact',
+            rvRes,
+          ),
+        );
+      } else {
+        detMetricsEl.append(
+          makeMetricCard(
+            'Transit Depth (ΔF/F)',
+            isPulsarA ? 'N/A — Pulsar' : transitRes.value.available ? `${Math.round(transitRes.value.transitDepth_ppm).toLocaleString('en-US')} ppm` : 'N/A — RV-only',
+            isPulsarA
+              ? 'No optical main-sequence transit'
+              : transitRes.value.available
+                ? (transitRes.value.isTransiting ? (transitRes.value.isGrazing ? 'Grazing chord' : 'Full flat-bottom transit') : 'Misses disc (b ≥ 1+p)')
+                : transitRes.value.reason,
+            transitRes.value.available && !isPulsarA ? 'exact' : 'warn',
+            transitRes,
+          ),
+          makeMetricCard(
+            'Radius Ratio (R_p / R_*)',
+            isPulsarA || !transitRes.value.available ? 'N/A' : transitRes.value.radiusRatio.toFixed(4),
+            'Uniform-disc model (no limb darkening)',
+            'gr',
+            transitRes,
+          ),
+        );
+      }
+    }
+
     if (activeSub === 'exoplanets') {
       visualCallout.className = 'callout sr';
       visualCallout.innerHTML = `<strong>System Architecture (${escapeHtml(pA.hostName)}):</strong> Showing ${sysPlanets.length} curated planet(s) around <span class="mono">${pA.hostTeff_K} K</span> host (<span class="mono">${pA.hostMass_solar} M☉</span>).`;
@@ -993,6 +1190,17 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
         stars,
         exoSystemPlanets: sysPlanets,
         activePlanetId: pA.id,
+        exoTimeDays,
+      });
+      exoDetectRenderer?.resize();
+      exoDetectRenderer?.setState({
+        mode: exoDetectMode,
+        planetName: pA.name,
+        hostTeff_K: pA.hostTeff_K,
+        isPulsar: isPulsarA,
+        phase: exoDetectPhase,
+        transitData: transitRes.value,
+        rvData: rvRes.value,
       });
     }
   }
@@ -1502,6 +1710,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
   function switchSub(sub) {
     if (!OBSERVATORY_SUBTABS.includes(sub)) return;
     if (sub !== 'evolution') stopEvoPlayback();
+    if (sub !== 'exoplanets') stopExoPlayback();
     activeSub = sub;
     container.querySelectorAll('[data-osub]').forEach((b) => b.classList.toggle('active', b.dataset.osub === sub));
     starsPanel.style.display = sub === 'stars' ? 'flex' : 'none';
@@ -1645,6 +1854,9 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       evoStageIdx = Number(hit.id);
       evoProgress = evoStageIdx;
       updateEvolution();
+    } else if (hit.kind === 'planet') {
+      engine.bus.publish({ obsPlanetId: hit.id });
+      toast?.(`Selected ${engine.astrophysics.getExoplanet(hit.id)?.name || hit.id}`);
     }
   };
   canvas.addEventListener('pointerdown', onCanvasPointerDown);
@@ -1723,6 +1935,79 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       destLabel: `${p.name} (${p.distance_pc} pc)`,
       distance_m: p.distance_pc * engine.constants.pc.value,
     });
+  });
+
+  container.querySelector('#obs-export-exo')?.addEventListener('click', async () => {
+    try {
+      const p = engine.astrophysics.getExoplanet(engine.bus.getSnapshot().obsPlanetId) ?? exoplanets[0];
+      const spec = buildObservatoryCardSpec({ activeSub: 'exoplanets', engine, planet: p, bondAlbedo: exoBondAlbedo });
+      const info = await exportVerticalCardPng({
+        ...spec,
+        exporter: exportDialog ? (opts) => exportDialog.exportFile(opts) : null,
+      });
+      if (info.method === 'download') toast?.(`Exported ${info.width}×${info.height} PNG (${Math.round(info.bytes / 1024)} KB)`);
+    } catch (err) {
+      toast?.(`Export failed: ${err.message}`);
+    }
+  });
+
+  exoPlayBtn?.addEventListener('click', () => {
+    if (exoPlaying) stopExoPlayback();
+    else startExoPlayback();
+  });
+  container.querySelector('#obs-exo-reset-btn')?.addEventListener('click', () => {
+    stopExoPlayback();
+    exoTimeDays = 0;
+    exoDetectPhase = exoDetectMode === 'rv' ? 0 : 0;
+    if (exoDetPhaseSlider) exoDetPhaseSlider.value = exoDetectMode === 'rv' ? '-50' : '0';
+    updateExoplanets();
+  });
+  container.querySelectorAll('#obs-exo-orbit-bar [data-exospd]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      exoSpeedMult = Number(btn.dataset.exospd) || 1;
+      container.querySelectorAll('#obs-exo-orbit-bar [data-exospd]').forEach((b) => {
+        b.className = `pill-btn ${b === btn ? 'active active-exact' : ''}`;
+      });
+    });
+  });
+  container.querySelectorAll('#obs-exo-detect-modes [data-detmode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      exoDetectMode = btn.dataset.detmode === 'rv' ? 'rv' : 'transit';
+      exoDetectPhase = exoDetectMode === 'rv' ? 0 : 0;
+      if (exoDetPhaseSlider) exoDetPhaseSlider.value = exoDetectMode === 'rv' ? '-50' : '0';
+      container.querySelectorAll('#obs-exo-detect-modes [data-detmode]').forEach((b) => {
+        b.className = `pill-btn ${b.dataset.detmode === exoDetectMode ? 'active active-exact' : ''}`;
+      });
+      updateExoplanets();
+    });
+  });
+  exoImpactSlider?.addEventListener('input', () => {
+    exoImpactParam = Number(exoImpactSlider.value) / 100;
+    updateExoplanets();
+  });
+  exoInclSlider?.addEventListener('input', () => {
+    exoInclDeg = Number(exoInclSlider.value);
+    container.querySelectorAll('#obs-exo-incl-pills [data-incl]').forEach((b) => {
+      b.className = `pill-btn ${Number(b.dataset.incl) === exoInclDeg ? 'active active-exact' : ''}`;
+    });
+    updateExoplanets();
+  });
+  container.querySelectorAll('#obs-exo-incl-pills [data-incl]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      exoInclDeg = Number(btn.dataset.incl);
+      if (exoInclSlider) exoInclSlider.value = String(exoInclDeg);
+      container.querySelectorAll('#obs-exo-incl-pills [data-incl]').forEach((b) => {
+        b.className = `pill-btn ${b === btn ? 'active active-exact' : ''}`;
+      });
+      updateExoplanets();
+    });
+  });
+  exoDetPhaseSlider?.addEventListener('input', () => {
+    stopExoPlayback();
+    const raw = Number(exoDetPhaseSlider.value) / 100;
+    exoDetectPhase = exoDetectMode === 'rv' ? raw + 0.5 : raw;
+    if (exoDetPhaseLbl) exoDetPhaseLbl.textContent = exoDetectPhase.toFixed(2);
+    exoDetectRenderer?.setState({ phase: exoDetectPhase });
   });
 
   container.querySelector('#obs-export-star').addEventListener('click', async () => {
@@ -1949,9 +2234,15 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
   });
 
   const onVisibilityChange = () => {
-    if (typeof document !== 'undefined' && document.hidden) stopEvoPlayback();
+    if (typeof document !== 'undefined' && document.hidden) {
+      stopEvoPlayback();
+      stopExoPlayback();
+    }
   };
-  const onPageHide = () => stopEvoPlayback();
+  const onPageHide = () => {
+    stopEvoPlayback();
+    stopExoPlayback();
+  };
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibilityChange);
   if (typeof window !== 'undefined') window.addEventListener('pagehide', onPageHide);
 
@@ -1984,19 +2275,23 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
   return {
     onShow() {
       renderer.resize();
+      exoDetectRenderer?.resize();
       update();
     },
     onHide() {
       stopEvoPlayback();
+      stopExoPlayback();
     },
     destroy() {
       stopEvoPlayback();
+      stopExoPlayback();
       unsubBus();
       canvas.removeEventListener('pointerdown', onCanvasPointerDown);
       canvas.removeEventListener('pointerup', onCanvasPointerUp);
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibilityChange);
       if (typeof window !== 'undefined') window.removeEventListener('pagehide', onPageHide);
       renderer.destroy();
+      exoDetectRenderer?.destroy();
     },
   };
 }
