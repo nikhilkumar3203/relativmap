@@ -10,6 +10,7 @@ export function createObservatoryRenderer(canvas) {
   const ctx = canvas.getContext('2d');
   let width = 0;
   let height = 0;
+  let hitTargets = [];
 
   let state = {
     mode: 'hr', // 'hr' | 'evolution' | 'exoplanets' | 'galaxies' | 'extremes' | 'multimessenger' | 'datapacks'
@@ -19,6 +20,7 @@ export function createObservatoryRenderer(canvas) {
     showTracks: true,
     evoTrack: null,
     evoStageIdx: 0,
+    evoProgress: null,
     exoSystemPlanets: [],
     activePlanetId: 'trappist-1-e',
     galaxyPoints: [],
@@ -39,7 +41,7 @@ export function createObservatoryRenderer(canvas) {
   function resize() {
     const rect = canvas.parentElement?.getBoundingClientRect();
     if (!rect || rect.width < 10 || rect.height < 10) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 2);
     width = rect.width;
     height = rect.height;
     canvas.width = Math.round(width * dpr);
@@ -51,6 +53,30 @@ export function createObservatoryRenderer(canvas) {
   function setState(patch) {
     state = { ...state, ...patch };
     draw();
+  }
+
+  function getHitTarget(px, py, maxDist = 24) {
+    let best = null;
+    let bestD = maxDist;
+    for (const t of hitTargets) {
+      if (t.rect) {
+        if (px >= t.rect.x && px <= t.rect.x + t.rect.w && py >= t.rect.y && py <= t.rect.y + t.rect.h) {
+          return t;
+        }
+        continue;
+      }
+      const d = Math.hypot(px - t.x, py - t.y);
+      const limit = Math.max(t.r ?? 0, maxDist);
+      if (d <= limit && d <= bestD) {
+        bestD = d;
+        best = t;
+      }
+    }
+    return best;
+  }
+
+  function getHitTargets() {
+    return hitTargets.map((t) => ({ ...t }));
   }
 
   function colorForTeff(T) {
@@ -200,6 +226,7 @@ export function createObservatoryRenderer(canvas) {
       const sy = mapY(s.luminosity_solar);
       if (s.id === state.starAId) ptA = { s, sx, sy };
       if (s.id === state.starBId) ptB = { s, sx, sy };
+      hitTargets.push({ kind: 'star', id: s.id, x: sx, y: sy, r: 10 });
 
       ctx.fillStyle = colorForTeff(s.teff_K);
       ctx.beginPath();
@@ -249,18 +276,42 @@ export function createObservatoryRenderer(canvas) {
     ctx.font = '600 8.8px ui-monospace, monospace';
     ctx.fillText(
       state.showTracks
-        ? 'Solid = Catalog Stars  ·  Dashed = Theoretical ZAMS & 1 M☉ Track  ·  Hot←T_eff→Cool'
-        : 'Observed/Catalog Stars Only  ·  Left = Hotter (35,000 K), Right = Cooler (2,500 K)',
+        ? 'Solid = Catalog (Tap dot) · Dashed = Theoretical ZAMS & 1 M☉ Track · Hot←T_eff→Cool'
+        : 'Observed/Catalog Stars Only (Tap dot) · Left = Hotter (35,000 K), Right = Cooler',
       padL + pw / 2,
       height - 10,
     );
   }
 
+  function interpolateEvoStage(stages, progress) {
+    if (!stages.length) return null;
+    const clamped = Math.max(0, Math.min(stages.length - 1, progress));
+    const i0 = Math.floor(clamped);
+    const i1 = Math.min(stages.length - 1, i0 + 1);
+    const t = clamped - i0;
+    const a = stages[i0];
+    const b = stages[i1];
+    const lerpLog = (va, vb) => {
+      const la = Math.log10(Math.max(1e-12, va));
+      const lb = Math.log10(Math.max(1e-12, vb));
+      return Math.pow(10, la + (lb - la) * t);
+    };
+    return {
+      idx: Math.round(clamped),
+      frac: clamped,
+      rSolar: lerpLog(a.rSolar, b.rSolar),
+      teff_K: lerpLog(a.teff_K, b.teff_K),
+      lSolar: lerpLog(a.lSolar, b.lSolar),
+      phase: (t < 0.5 ? a : b).phase,
+    };
+  }
+
   function drawEvolutionCurve() {
     const track = state.evoTrack;
     const stages = track?.stages ?? [];
+    const hasInset = width >= 300 && height >= 170;
     const padL = 46;
-    const padR = 16;
+    const padR = hasInset ? Math.min(136, Math.round(width * 0.28)) : 16;
     const padT = 30;
     const padB = 34;
     const pw = Math.max(80, width - padL - padR);
@@ -284,6 +335,8 @@ export function createObservatoryRenderer(canvas) {
     ctx.stroke();
 
     if (!stages.length) return;
+    const prog = Number.isFinite(state.evoProgress) ? state.evoProgress : state.evoStageIdx;
+    const cur = interpolateEvoStage(stages, prog);
     const minLogR = -5.5;
     const maxLogR = 3.5;
     const mapX = (idx) => (stages.length <= 1 ? padL + pw / 2 : padL + (idx / (stages.length - 1)) * pw);
@@ -323,25 +376,126 @@ export function createObservatoryRenderer(canvas) {
       const px = mapX(idx);
       const py = mapY(st.rSolar);
       const active = idx === state.evoStageIdx;
+      hitTargets.push({ kind: 'evoStage', id: String(idx), x: px, y: py, r: 16 });
       ctx.fillStyle = active ? '#2DD4BF' : colorForTeff(st.teff_K);
       ctx.beginPath();
-      ctx.arc(px, py, active ? 6.5 : 4, 0, Math.PI * 2);
+      ctx.arc(px, py, active ? 5.5 : 3.8, 0, Math.PI * 2);
       ctx.fill();
       if (active) {
         ctx.strokeStyle = '#E6EDF5';
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = 1.4;
         ctx.stroke();
       }
       ctx.fillStyle = active ? '#2DD4BF' : '#9FB0C4';
-      ctx.font = `${active ? '700' : '600'} 8.5px ui-monospace, monospace`;
+      ctx.font = `${active ? '700' : '600'} 8px ui-monospace, monospace`;
       ctx.textAlign = idx === 0 ? 'left' : idx === stages.length - 1 ? 'right' : 'center';
-      ctx.fillText(st.phase.split(' (')[0], px, Math.max(padT + 10, py - 10));
+      ctx.fillText(st.phase.split(' (')[0].slice(0, 14), px, Math.max(padT + 10, py - 9));
     });
+
+    // Live animated marker along Log R track
+    if (cur) {
+      const mx = mapX(cur.frac);
+      const my = mapY(cur.rSolar);
+      ctx.strokeStyle = 'rgba(45, 212, 191, 0.45)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(mx, my, 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#2DD4BF';
+      ctx.beginPath();
+      ctx.arc(mx, my, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Right-hand dual inset: Mini HR trajectory + Log-scaled star-globe schematic
+    if (hasInset && cur) {
+      const ix = padL + pw + 12;
+      const iw = width - ix - 10;
+      const hrH = Math.round(ph * 0.56);
+      const hrY = padT;
+
+      ctx.fillStyle = 'rgba(8, 16, 28, 0.85)';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.rect(ix, hrY, iw, hrH);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#9FB0C4';
+      ctx.font = '700 7.5px ui-monospace, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('INSET HR (T← / L↑)', ix + 5, hrY + 11);
+
+      const hLogTMax = Math.log10(120000);
+      const hLogTMin = Math.log10(800);
+      const hLogLMin = -5.5;
+      const hLogLMax = 9.5;
+      const hMapX = (T) => {
+        const lt = Math.log10(Math.max(800, Math.min(120000, T)));
+        return ix + 6 + ((hLogTMax - lt) / (hLogTMax - hLogTMin)) * (iw - 12);
+      };
+      const hMapY = (L) => {
+        const ll = Math.max(hLogLMin, Math.min(hLogLMax, Math.log10(Math.max(1e-6, L))));
+        return hrY + 16 + ((hLogLMax - ll) / (hLogLMax - hLogLMin)) * Math.max(20, hrH - 22);
+      };
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.72)';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([3, 2]);
+      ctx.beginPath();
+      stages.forEach((st, idx) => {
+        const hx = hMapX(st.teff_K);
+        const hy = hMapY(st.lSolar);
+        if (idx === 0) ctx.moveTo(hx, hy);
+        else ctx.lineTo(hx, hy);
+      });
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = colorForTeff(cur.teff_K);
+      ctx.strokeStyle = '#2DD4BF';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(hMapX(cur.teff_K), hMapY(cur.lSolar), 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Bottom-right live blackbody star globe (log-scaled schematic)
+      const gTop = hrY + hrH + 8;
+      const gH = Math.max(44, padT + ph - gTop);
+      ctx.fillStyle = 'rgba(8, 16, 28, 0.85)';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.rect(ix, gTop, iw, gH);
+      ctx.fill();
+      ctx.stroke();
+
+      const normR = (Math.log10(Math.max(1e-5, cur.rSolar)) + 5.5) / 9.0;
+      const maxGlobeR = Math.max(10, Math.min(iw, gH) * 0.34);
+      const globeR = Math.max(3.5, Math.min(maxGlobeR, 4 + normR * (maxGlobeR - 4)));
+      const gx = ix + iw * 0.5;
+      const gy = gTop + gH * 0.54;
+      const isBH = cur.phase.toLowerCase().includes('black hole');
+      ctx.fillStyle = isBH ? '#020408' : colorForTeff(cur.teff_K);
+      ctx.beginPath();
+      ctx.arc(gx, gy, globeR, 0, Math.PI * 2);
+      ctx.fill();
+      if (isBH) {
+        ctx.strokeStyle = '#EF4444';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#9FB0C4';
+      ctx.font = '700 7.2px ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(isBH ? 'BH (LOG)' : 'LOG-R DISC', gx, gTop + 11);
+    }
 
     ctx.fillStyle = '#7A8CA3';
     ctx.textAlign = 'center';
     ctx.font = '600 8.8px ui-monospace, monospace';
-    ctx.fillText(`Educational Trajectory (L5 ILLUSTRATIVE) · Remnant: ${track.remnant}`, padL + pw / 2, height - 10);
+    ctx.fillText(`Educational Trajectory (L5 ILLUSTRATIVE) · Tap nodes or Play · Remnant: ${track.remnant.split(' (')[0]}`, padL + pw / 2, height - 10);
   }
 
   function drawExoplanetSystem() {
@@ -865,6 +1019,7 @@ export function createObservatoryRenderer(canvas) {
   }
 
   function draw() {
+    hitTargets = [];
     if (width < 10 || height < 10) return;
     ctx.clearRect(0, 0, width, height);
     if (state.mode === 'evolution') drawEvolutionCurve();
@@ -876,8 +1031,13 @@ export function createObservatoryRenderer(canvas) {
     else drawHrDiagram();
   }
 
+  function destroy() {
+    ro?.disconnect();
+    hitTargets = [];
+  }
+
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => resize()) : null;
   if (ro && canvas.parentElement) ro.observe(canvas.parentElement);
 
-  return { resize, setState, draw };
+  return { resize, setState, draw, getHitTarget, getHitTargets, destroy };
 }

@@ -2207,6 +2207,60 @@ dialog.manual-dialog::backdrop {
   line-height: 1.4;
 }
 
+.obs-radius-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.obs-rbar-row {
+  display: grid;
+  grid-template-columns: minmax(90px, 120px) 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.obs-rbar-track {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.14);
+  overflow: hidden;
+}
+
+.obs-rbar-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.obs-xlink-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.obs-scrub-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.obs-scrub-row input[type="range"] {
+  flex: 1 1 130px;
+  min-width: 110px;
+}
+
+.obs-banner-close {
+  margin-left: 8px;
+  padding: 2px 8px;
+  font-size: 10.5px;
+  min-height: 24px;
+}
+
 
 
 

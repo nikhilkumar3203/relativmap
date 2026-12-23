@@ -7,6 +7,7 @@ import { deepFreeze } from './accuracy.js';
 import { PhysicsValidationError } from './errors.js';
 import { validateGravityIntent, gravityIntentsEqual } from './gravity-handoff.js';
 import { validateVelocityIntent, velocityIntentsEqual } from './velocity-handoff.js';
+import { validateObservatoryIntent, observatoryIntentsEqual } from './observatory-handoff.js';
 
 export const WORKSPACES = Object.freeze(['atlas', 'velocity', 'gravity', 'transit', 'cosmos', 'observatory', 'timeflow', 'verify']);
 export const REFERENCE_CLOCKS = Object.freeze(['geoid', 'infinity']);
@@ -50,6 +51,7 @@ const ALLOWED_KEYS = new Set([
   'tfMarsPhaseDeg',
   'gravityIntent',
   'velocityIntent',
+  'observatoryIntent',
 ]);
 
 export function createExperimentBus(initialOverrides = {}) {
@@ -89,6 +91,7 @@ export function createExperimentBus(initialOverrides = {}) {
     tfMarsPhaseDeg: null,
     gravityIntent: null,
     velocityIntent: null,
+    observatoryIntent: null,
     ...initialOverrides,
   };
 
@@ -206,6 +209,9 @@ export function createExperimentBus(initialOverrides = {}) {
       if (key === 'velocityIntent') {
         validateVelocityIntent(value);
       }
+      if (key === 'observatoryIntent') {
+        validateObservatoryIntent(value);
+      }
       if (['distance_m', 'altA_m', 'altB_m', 'rapidity', 'mass_kg', 'radius_m'].includes(key)) {
         if (typeof value !== 'number' || !Number.isFinite(value)) {
           throw new PhysicsValidationError('NON_FINITE_NUMBER', `${key} must be a finite number`, {
@@ -249,6 +255,10 @@ export function createExperimentBus(initialOverrides = {}) {
         changed = true;
       } else if (key === 'velocityIntent') {
         if (velocityIntentsEqual(next[key], value)) continue;
+        next[key] = value ? structuredClone(value) : null;
+        changed = true;
+      } else if (key === 'observatoryIntent') {
+        if (observatoryIntentsEqual(next[key], value)) continue;
         next[key] = value ? structuredClone(value) : null;
         changed = true;
       } else if (next[key] !== value) {

@@ -13,6 +13,12 @@ import { exportVerticalCardPng } from '../render/card-exporter.js';
 import { escapeHtml } from './badges.js';
 import { buildGravityIntentFromObservatory } from '../core/gravity-handoff.js';
 import { buildVelocityIntentFromObservatory } from '../core/velocity-handoff.js';
+import {
+  OBSERVATORY_SUBTABS,
+  getInternalCrossLinks,
+  normalizeObservatoryHandoff,
+} from '../core/observatory-handoff.js';
+import { buildObservatoryCardSpec } from './observatory-export.js';
 
 export function mountObservatoryView(container, { engine, inspector, toast, runsStore, exportDialog }) {
   const stars = engine.astrophysics.stars;
@@ -26,6 +32,13 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     <ul class="guide-points">
       <li><strong>Choose an Observatory lab:</strong> explore <em>Stars &amp; HR</em>, <em>Evolution Sim</em>, <em>Exoplanets</em>, <em>Galaxies &amp; Obs</em>, <em>Extremes</em>, <em>Multi-Messenger</em>, or inspect offline <em>Data Packs</em> &amp; custom IndexedDB imports.</li>
     </ul>
+    <div id="obs-handoff-banner" class="scenario-banner" style="display:none;margin-bottom:8px;">
+      <div>
+        <strong id="obs-banner-title"></strong>
+        <div id="obs-banner-body" style="font-size:11.5px;margin-top:2px;"></div>
+      </div>
+      <button type="button" class="btn btn-sm obs-banner-close" id="obs-banner-dismiss">Dismiss</button>
+    </div>
     <div class="subtab-row wrap-5" role="tablist" aria-label="Observatory modules">
       <button type="button" class="subtab-btn active" data-osub="stars">Stars &amp; HR</button>
       <button type="button" class="subtab-btn" data-osub="evolution">Evolution Sim</button>
@@ -41,7 +54,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
         <ul class="guide-points">
           <li><strong>Hertzsprung&ndash;Russell Axes:</strong> hotter stars sit on the <strong>left</strong> (O/B blue) and cooler stars on the <strong>right</strong> (K/M red); brighter stars sit near the <strong>top</strong>. Dashed tracks show theoretical models separately from solid observed/catalog points.</li>
         </ul>
-        <div class="canvas-stage spacetime-stage">
+        <div class="canvas-stage spacetime-stage pan-y-stage">
           <canvas id="obs-canvas" aria-label="Interactive Hertzsprung-Russell diagram and stellar evolution trajectory"></canvas>
         </div>
         <div class="callout" id="obs-visual-callout" style="margin-top:8px;"></div>
@@ -52,11 +65,11 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
           <div class="card">
             <div class="card-header">
               <h2 class="card-title">Stellar Observatory &amp; Comparison</h2>
-              <span id="obs-star-qbadge" class="badge-btn" style="pointer-events:none;"></span>
+              <button type="button" id="obs-star-qbadge" class="badge-btn" title="Inspect catalog provenance &amp; uncertainties"></button>
             </div>
             <ul class="guide-points">
-              <li><strong>Filter &amp; Select Stars:</strong> filter by luminosity class, inspect Star A telemetry + Stefan&ndash;Boltzmann luminosity, and pick Star B to compare ratios side by side.</li>
-              <li><strong>Provenance check:</strong> parallax distances and V magnitudes come from Gaia DR3 / Hipparcos catalogs, whereas ages and supergiant radii rely on stellar-evolution models.</li>
+              <li><strong>Filter, Search &amp; Tap HR:</strong> filter by luminosity class, search by name/spectral class/catalog ID, or tap dots directly on the HR diagram above (switch <em>Tap: Star A / B</em> below).</li>
+              <li><strong>Provenance check:</strong> parallax distances and V magnitudes come from Gaia DR3 / Hipparcos catalogs; tap the quality badge above for citations &amp; model limits.</li>
             </ul>
             <div class="pill-row" id="obs-star-filters" style="margin-bottom:8px;">
               <button type="button" class="pill-btn active active-exact" data-sfilt="all">All Stars</button>
@@ -64,6 +77,19 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
               <button type="button" class="pill-btn" data-sfilt="giant">Giants</button>
               <button type="button" class="pill-btn" data-sfilt="supergiant">Supergiants</button>
               <button type="button" class="pill-btn" data-sfilt="wd">White Dwarfs</button>
+            </div>
+            <div class="field-grid" style="margin-bottom:8px;">
+              <div class="field">
+                <label for="obs-star-search">Search Star (Name, Spectral, ID)</label>
+                <input id="obs-star-search" type="text" placeholder="e.g. Sirius, M5, Betelgeuse..." autocomplete="off" />
+              </div>
+              <div class="field">
+                <label>Canvas HR Tap Target</label>
+                <div class="pill-row" id="obs-hr-tap-mode">
+                  <button type="button" class="pill-btn active active-exact" data-hrtap="a">Tap: Star A</button>
+                  <button type="button" class="pill-btn" data-hrtap="b">Tap: Star B</button>
+                </div>
+              </div>
             </div>
             <div class="field-grid">
               <div class="field">
@@ -87,7 +113,9 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
             <div class="btn-row" style="margin-top:10px;">
               <button type="button" class="btn btn-primary" id="obs-export-star">Export 1080&times;1920 Star Card</button>
               <button type="button" class="btn" id="obs-star-transit-btn">Visit Star in Transit &rarr;</button>
+              <button type="button" class="btn" id="obs-star-evolve-btn">Evolve Star Mass &rarr;</button>
             </div>
+            <div class="obs-xlink-row" id="obs-star-xlinks"></div>
           </div>
 
           <div class="card">
@@ -97,8 +125,10 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
             </div>
             <ul class="guide-points">
               <li><strong>Why hot or massive stars burn out fast:</strong> Main-Sequence luminosity rises steeply (<span class="mono">L &propto; M<sup>3.5</sup></span>) so a 10 M<sub>&#9737;</sub> star burns hydrogen thousands of times faster than the Sun (<span class="mono">t<sub>MS</sub> &propto; M/L</span>).</li>
+              <li><strong>Log-Scaled Radius Bars:</strong> visually compares <span class="mono">Sun (1 R<sub>&#9737;</sub>)</span>, Star A, and Star B across 5 orders of magnitude (white dwarf to red supergiant).</li>
             </ul>
             <div class="metric-grid" id="obs-star-cmp-metrics"></div>
+            <div class="obs-radius-bars" id="obs-star-radius-bar"></div>
           </div>
         </div>
 
@@ -125,8 +155,18 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
               <button type="button" class="pill-btn" data-emass="35.0">35 M☉ (→BH)</button>
             </div>
             <div class="pill-row" id="obs-evo-stage-pills" style="margin-top:8px;"></div>
+            <ul class="guide-points" style="margin-top:10px;">
+              <li><strong>Lifecycle Playback (Qualitative):</strong> press <em>Play</em> to animate along both the <span class="mono">Log R</span> curve and the inset HR diagram + log-scaled star globe, or drag the scrub slider / tap canvas nodes. Auto-pauses when hidden or reduced-motion is enabled.</li>
+            </ul>
+            <div class="obs-scrub-row clock-controls">
+              <button type="button" class="btn btn-sm btn-primary" id="obs-evo-play-btn">&#9654; Play</button>
+              <button type="button" class="btn btn-sm" id="obs-evo-step-btn">Step &rarr;</button>
+              <button type="button" class="btn btn-sm" id="obs-evo-reset-btn">Reset</button>
+              <input id="obs-evo-scrub" type="range" min="0" max="400" step="1" value="100" aria-label="Scrub evolution lifecycle stage" />
+            </div>
             <div class="metric-grid" id="obs-evo-metrics" style="margin-top:10px;"></div>
             <div class="callout warn" id="obs-evo-callout" style="margin-top:10px;"></div>
+            <div class="callout" id="obs-evo-analog" style="margin-top:8px;"></div>
           </div>
         </div>
 
@@ -134,7 +174,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
           <div class="card">
             <div class="card-header">
               <h2 class="card-title">Exoplanet Explorer &amp; System Orbits</h2>
-              <span id="obs-exo-qbadge" class="badge-btn" style="pointer-events:none;"></span>
+              <button type="button" id="obs-exo-qbadge" class="badge-btn" title="Inspect catalog provenance &amp; uncertainties"></button>
             </div>
             <ul class="guide-points">
               <li><strong>Search &amp; Filter:</strong> filter by planet radius, orbital period, discovery method, or search by planet/host star name (e.g., <span class="mono">TRAPPIST-1</span>, <span class="mono">Kepler-186</span>, <span class="mono">51 Peg</span>).</li>
@@ -183,6 +223,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
             <div class="btn-row" style="margin-top:10px;">
               <button type="button" class="btn btn-primary" id="obs-exo-transit-btn">Plot System Voyage in Transit &rarr;</button>
             </div>
+            <div class="obs-xlink-row" id="obs-exo-xlinks"></div>
           </div>
 
           <div class="card">
@@ -200,7 +241,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
           <div class="card">
             <div class="card-header">
               <h2 class="card-title">Galaxy Exploration Laboratory</h2>
-              <span id="obs-gal-qbadge" class="badge-btn" style="pointer-events:none;"></span>
+              <button type="button" id="obs-gal-qbadge" class="badge-btn" title="Inspect catalog provenance &amp; uncertainties"></button>
             </div>
             <ul class="guide-points">
               <li><strong>Explore Galaxies &amp; Quasars:</strong> filter by Hubble morphology (Spiral, Elliptical, Lenticular, Irregular, Dwarf, Quasar), inspect coordinates (<span class="mono">RA/Dec</span>), and contrast physical diameter (<span class="mono">kpc</span>) vs. angular size.</li>
@@ -272,7 +313,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
           <div class="card">
             <div class="card-header">
               <h2 class="card-title">Extreme Cosmic Objects Laboratory</h2>
-              <span id="obs-ext-qbadge" class="badge-btn" style="pointer-events:none;"></span>
+              <button type="button" id="obs-ext-qbadge" class="badge-btn" title="Inspect catalog provenance &amp; uncertainties"></button>
             </div>
             <ul class="guide-points">
               <li><strong>Black Holes &amp; Compact Remnants:</strong> inspect Stellar BHs (<span class="mono">Cygnus X-1</span>, <span class="mono">GW150914</span>), IMBH, SMBHs (<span class="mono">Sgr A*</span>, <span class="mono">M87*</span>, <span class="mono">TON 618</span>), Pulsars, Magnetars (<span class="mono">SGR 1806-20</span>), and White Dwarfs (<span class="mono">Sirius B</span>).</li>
@@ -305,6 +346,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
             <div class="btn-row" style="margin-top:10px;">
               <button type="button" class="btn btn-primary" id="obs-ext-gravity-btn">Open BH / Compact Scale in Gravity &rarr;</button>
             </div>
+            <div class="obs-xlink-row" id="obs-ext-xlinks"></div>
           </div>
         </div>
 
@@ -312,7 +354,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
           <div class="card">
             <div class="card-header">
               <h2 class="card-title">Multi-Messenger Event Matrix</h2>
-              <span id="obs-mm-qbadge" class="badge-btn" style="pointer-events:none;"></span>
+              <button type="button" id="obs-mm-qbadge" class="badge-btn" title="Inspect catalog provenance &amp; uncertainties"></button>
             </div>
             <ul class="guide-points">
               <li><strong>Explore 5 Landmark Events:</strong> inspect Gravitational Waves, Neutrinos, and 6 EM bands (<span class="mono">Gamma</span> to <span class="mono">Radio</span>) for <span class="mono">GW170817</span>, <span class="mono">SN 1987A</span>, <span class="mono">TXS 0506+056</span>, <span class="mono">GW150914</span>, and <span class="mono">Crab</span>.</li>
@@ -325,6 +367,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
             <div class="pill-row" id="obs-mm-channels" style="margin-top:10px;"></div>
             <div class="callout" id="obs-mm-channel-detail" style="margin-top:10px;"></div>
             <div class="callout sr" id="obs-mm-summary" style="margin-top:8px;"></div>
+            <div class="obs-xlink-row" id="obs-mm-xlinks"></div>
           </div>
 
           <div class="card">
@@ -406,10 +449,16 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
   const dpPanel = container.querySelector('#obs-panel-datapacks');
   const starASel = container.querySelector('#obs-star-a');
   const starBSel = container.querySelector('#obs-star-b');
+  const starSearchInput = container.querySelector('#obs-star-search');
   const tracksChk = container.querySelector('#obs-hr-tracks');
+  const handoffBanner = container.querySelector('#obs-handoff-banner');
+  const bannerTitle = container.querySelector('#obs-banner-title');
+  const bannerBody = container.querySelector('#obs-banner-body');
   const evoMassSlider = container.querySelector('#obs-evo-mass');
   const evoMassLbl = container.querySelector('#obs-evo-mass-lbl');
   const evoStagePills = container.querySelector('#obs-evo-stage-pills');
+  const evoPlayBtn = container.querySelector('#obs-evo-play-btn');
+  const evoScrub = container.querySelector('#obs-evo-scrub');
   const exoSearchInput = container.querySelector('#obs-exo-search');
   const exoMethodSel = container.querySelector('#obs-exo-method');
   const exoASel = container.querySelector('#obs-exo-a');
@@ -433,9 +482,15 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
 
   let activeSub = 'stars'; // 'stars' | 'evolution' | 'exoplanets' | 'galaxies' | 'extremes' | 'multimessenger' | 'datapacks'
   let starFilter = 'all';
+  let starQuery = '';
+  let hrTapTarget = 'a';
   let showTracks = true;
   let evoMassSolar = 1.0;
   let evoStageIdx = 1;
+  let evoProgress = 1.0;
+  let evoRafId = null;
+  let evoLastTs = 0;
+  let evoPlaying = false;
   let exoSizeFilter = 'all';
   let exoMethodFilter = 'all';
   let exoQuery = '';
@@ -450,6 +505,17 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
   let extSpinOverride = null;
   let mmChannelKey = 'gw';
   let mmWavelength_m = 6.5628e-7;
+  let cachedUserPacks = [];
+  let dpLoadedOnce = false;
+  let lastIntentSeq = 0;
+  let activeQBadgeInspector = {
+    stars: null,
+    exoplanets: null,
+    galaxies: null,
+    extremes: null,
+    multimessenger: null,
+  };
+  let pointerDownPt = null;
 
   // Map 0..1000 logarithmically between 0.04 M_sun and 50 M_sun
   const MIN_M = 0.04;
@@ -476,16 +542,90 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     return box;
   }
 
+  function openCatalogProvenance(kind, record, fallbackRes) {
+    if (!record) return;
+    const dqMeta = engine.accuracy.DATA_QUALITY_META[record.qualityTag] ?? engine.accuracy.DATA_QUALITY_META.CATALOG_REPORTED;
+    inspector.openScienceResult(`${record.name || record.id} (${dqMeta.label})`, {
+      tier: fallbackRes?.tier ?? 'EXACT_MODEL',
+      representation: fallbackRes?.representation ?? 'MEASUREMENT',
+      unit: fallbackRes?.unit ?? 'catalog',
+      model: `${kind}:${record.id}`,
+      levelTitle: `${dqMeta.label} · ${record.catalogId || record.discoveryMethod || record.category || kind}`,
+      formula: fallbackRes?.formula ?? 'Direct catalog entry / derived astrophysics diagnostics',
+      variables: fallbackRes?.variables ?? 'See record telemetry in panel',
+      constantsUsed: fallbackRes?.constantsUsed ?? 'IAU 2015 / CODATA 2022',
+      assumptions: `${record.note || record.summary || ''} ${fallbackRes?.assumptions || ''}`.trim(),
+      validRange: fallbackRes?.validRange ?? 'Catalog entry epoch & reported uncertainties',
+      numericalMethod: dqMeta.description,
+      uncertainty: record.distance_err_pc
+        ? `Distance ±${record.distance_err_pc} pc; ${record.ageType || 'see source paper'}`
+        : record.massUncertainty_solar
+          ? `Mass ±${record.massUncertainty_solar} M☉`
+          : 'See primary catalog reference for per-field errors',
+      sourceRef: record.sourceRef || 'data/observatory-catalog.json',
+      approximationNote: record.note || record.summary || dqMeta.description,
+    });
+  }
+
+  function renderCrossLinks(slotEl, links) {
+    if (!slotEl) return;
+    slotEl.innerHTML = '';
+    links.forEach((lk) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pill-btn';
+      btn.dataset.xlink = lk.id;
+      btn.textContent = lk.label;
+      btn.addEventListener('click', () => {
+        if (lk.targetSub === 'stars') {
+          starFilter = 'all';
+          starQuery = '';
+          if (starSearchInput) starSearchInput.value = '';
+          container.querySelectorAll('#obs-star-filters [data-sfilt]').forEach((b) => {
+            b.className = `pill-btn ${b.dataset.sfilt === 'all' ? 'active active-exact' : ''}`;
+          });
+          engine.bus.publish({ obsStarId: lk.objectId });
+        } else if (lk.targetSub === 'exoplanets') {
+          exoSizeFilter = 'all';
+          exoMethodFilter = 'all';
+          exoQuery = '';
+          if (exoSearchInput) exoSearchInput.value = '';
+          if (exoMethodSel) exoMethodSel.value = 'all';
+          engine.bus.publish({ obsPlanetId: lk.objectId });
+        } else if (lk.targetSub === 'extremes') {
+          extFilter = 'all';
+          extSpinOverride = null;
+          container.querySelectorAll('#obs-ext-filters [data-efilt]').forEach((b) => {
+            b.className = `pill-btn ${b.dataset.efilt === 'all' ? 'active active-exact' : ''}`;
+          });
+          engine.bus.publish({ obsExtremeId: lk.objectId });
+        } else if (lk.targetSub === 'multimessenger') {
+          engine.bus.publish({ obsEventId: lk.objectId });
+        }
+        switchSub(lk.targetSub);
+      });
+      slotEl.appendChild(btn);
+    });
+  }
+
   function filteredStars() {
-    if (starFilter === 'ms') return stars.filter((s) => s.luminosityClass.includes('Main Sequence') || s.luminosityClass.includes('Subgiant'));
-    if (starFilter === 'giant') return stars.filter((s) => s.luminosityClass.includes('Giant') && !s.luminosityClass.includes('Supergiant'));
-    if (starFilter === 'supergiant') return stars.filter((s) => s.luminosityClass.includes('Supergiant'));
-    if (starFilter === 'wd') return stars.filter((s) => s.luminosityClass.includes('White Dwarf'));
-    return stars;
+    const q = starQuery.trim().toLowerCase();
+    return stars.filter((s) => {
+      if (starFilter === 'ms' && !(s.luminosityClass.includes('Main Sequence') || s.luminosityClass.includes('Subgiant'))) return false;
+      if (starFilter === 'giant' && !(s.luminosityClass.includes('Giant') && !s.luminosityClass.includes('Supergiant'))) return false;
+      if (starFilter === 'supergiant' && !s.luminosityClass.includes('Supergiant')) return false;
+      if (starFilter === 'wd' && !s.luminosityClass.includes('White Dwarf')) return false;
+      if (q) {
+        const hay = `${s.name} ${s.spectralClass} ${s.catalogId} ${s.luminosityClass}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
   }
 
   function populateStarDropdowns(starAId, starBId) {
-    const list = filteredStars();
+    const raw = filteredStars();
+    const list = raw.length > 0 ? raw : stars;
     const optsHtml = list.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} (${escapeHtml(s.spectralClass)})</option>`).join('');
     const allHtml = stars.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} (${escapeHtml(s.spectralClass)})</option>`).join('');
     starASel.innerHTML = optsHtml;
@@ -523,6 +663,13 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     qBadgeEl.textContent = dqMeta.label;
     qBadgeEl.style.borderColor = dqMeta.colorHex;
     qBadgeEl.style.color = dqMeta.colorHex;
+    activeQBadgeInspector.stars = () => openCatalogProvenance('star', starA, sbA);
+
+    const sbRatio = starA.luminosity_solar > 0 ? sbA.value.luminosity_solar / starA.luminosity_solar : 1;
+    const hasLumGap = Math.abs(Math.log10(Math.max(1e-6, sbRatio))) > 0.25;
+    const lumNote = hasLumGap
+      ? `<br /><strong style="color:var(--color-warn);">Catalog vs. Stefan–Boltzmann Note:</strong> Pure blackbody <span class="mono">4πR²σT⁴</span> gives <span class="mono">${fmtSciSolar(sbA.value.luminosity_solar, 'L☉')}</span> vs. catalog <span class="mono">${fmtSciSolar(starA.luminosity_solar, 'L☉')}</span> (ratio <span class="mono">${sbRatio.toFixed(2)}×</span>) — preserved verbatim from cited source; non-blackbody UV/line-blanketing or radius-epoch mismatch can cause this offset.`
+      : '';
 
     const starBadgeSlot = container.querySelector('#obs-star-badge');
     starBadgeSlot.innerHTML = '';
@@ -547,7 +694,11 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     );
 
     const errStr = starA.distance_err_pc ? ` ± ${starA.distance_err_pc} pc` : '';
-    container.querySelector('#obs-star-note').innerHTML = `<strong>[${escapeHtml(dqMeta.label)}]</strong> ${escapeHtml(starA.name)} (<span class="mono">${escapeHtml(starA.catalogId)}${errStr}</span>): ${escapeHtml(starA.note)}<br /><span class="muted-note">Ref: ${escapeHtml(starA.sourceRef)}</span>`;
+    container.querySelector('#obs-star-note').innerHTML = `<strong>[${escapeHtml(dqMeta.label)}]</strong> ${escapeHtml(starA.name)} (<span class="mono">${escapeHtml(starA.catalogId)}${errStr}</span>): ${escapeHtml(starA.note)}${lumNote}<br /><span class="muted-note">Ref: ${escapeHtml(starA.sourceRef)}</span>`;
+    renderCrossLinks(
+      container.querySelector('#obs-star-xlinks'),
+      getInternalCrossLinks({ kind: 'star', id: starA.id, exoplanets }),
+    );
 
     // Comparison Star A vs B
     const cmpBadge = container.querySelector('#obs-cmp-badge');
@@ -561,6 +712,19 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       makeMetricCard('Luminosity Ratio', `${fmtSciSolar(sbA.value.luminosity_solar / sbB.value.luminosity_solar)}×`, `ΔT = ${starA.teff_K - starB.teff_K >= 0 ? '+' : ''}${starA.teff_K - starB.teff_K} K`, 'gr', sbA),
       makeMetricCard('Surface Gravity Ratio', `${fmtSciSolar(grA.value.g_ms2 / grB.value.g_ms2)}×`, `Δlog g = ${(grA.value.logG_cgs - grB.value.logG_cgs).toFixed(2)} dex`, '', grA),
     );
+    const rBarEl = container.querySelector('#obs-star-radius-bar');
+    if (rBarEl) {
+      const rPct = (rSol) => Math.max(4, Math.min(100, ((Math.log10(Math.max(0.005, rSol)) + 2.3) / 5.5) * 100));
+      rBarEl.innerHTML = [
+        { label: 'Sun (Ref)', r: 1.0, col: '#94A3B8' },
+        { label: `A: ${starA.name.split(' (')[0]}`, r: starA.radius_solar, col: '#2DD4BF' },
+        { label: `B: ${starB.name.split(' (')[0]}`, r: starB.radius_solar, col: '#F59E0B' },
+      ]
+        .map(
+          (row) => `<div class="obs-rbar-row"><span class="mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(row.label)}</span><div class="obs-rbar-track"><div class="obs-rbar-fill" style="width:${rPct(row.r).toFixed(1)}%;background:${row.col};"></div></div><span class="mono">${fmtSciSolar(row.r, 'R☉')}</span></div>`,
+        )
+        .join('');
+    }
 
     if (activeSub === 'stars') {
       visualCallout.className = 'callout exact';
@@ -575,6 +739,66 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     }
   }
 
+  function prefersReducedMotion() {
+    return Boolean(typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  function stopEvoPlayback() {
+    evoPlaying = false;
+    if (evoRafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(evoRafId);
+    }
+    evoRafId = null;
+    evoLastTs = 0;
+    if (evoPlayBtn) evoPlayBtn.innerHTML = '&#9654; Play';
+  }
+
+  function startEvoPlayback() {
+    const track = engine.astrophysics.stellarEvolutionTrack(evoMassSolar).value;
+    const maxP = Math.max(0, track.stages.length - 1);
+    if (prefersReducedMotion()) {
+      evoStageIdx = Math.min(maxP, evoStageIdx + 1);
+      evoProgress = evoStageIdx;
+      updateEvolution();
+      toast?.('Reduced motion active: stepped to next stage.');
+      return;
+    }
+    if (evoProgress >= maxP - 0.01) {
+      evoProgress = 0;
+      evoStageIdx = 0;
+    }
+    evoPlaying = true;
+    if (evoPlayBtn) evoPlayBtn.textContent = '⏸ Pause';
+    evoLastTs = 0;
+    const tick = (ts) => {
+      if (!evoPlaying || activeSub !== 'evolution') {
+        stopEvoPlayback();
+        return;
+      }
+      if (!evoLastTs) evoLastTs = ts;
+      const dt = Math.min(0.1, Math.max(0, (ts - evoLastTs) / 1000));
+      evoLastTs = ts;
+      evoProgress += dt * 0.55;
+      if (evoProgress >= maxP) {
+        evoProgress = maxP;
+        evoStageIdx = maxP;
+        stopEvoPlayback();
+        updateEvolution();
+        return;
+      }
+      const nextIdx = Math.round(evoProgress);
+      if (nextIdx !== evoStageIdx) {
+        evoStageIdx = nextIdx;
+        updateEvolution();
+      } else {
+        if (evoScrub) evoScrub.value = String(Math.round(evoProgress * 100));
+        renderer.setState({ evoProgress, evoStageIdx });
+      }
+      evoRafId = requestAnimationFrame(tick);
+    };
+    evoRafId = requestAnimationFrame(tick);
+  }
+
   function updateEvolution() {
     evoMassLbl.textContent = `${evoMassSolar < 1 ? evoMassSolar.toFixed(2) : evoMassSolar.toFixed(1)} M☉`;
     evoMassSlider.value = String(massToSlider(evoMassSolar));
@@ -586,7 +810,13 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
 
     const trackRes = engine.astrophysics.stellarEvolutionTrack(evoMassSolar);
     const track = trackRes.value;
-    if (evoStageIdx >= track.stages.length) evoStageIdx = track.stages.length - 1;
+    const maxStage = Math.max(0, track.stages.length - 1);
+    if (evoStageIdx > maxStage) evoStageIdx = maxStage;
+    evoProgress = Math.max(0, Math.min(maxStage, evoPlaying ? evoProgress : evoStageIdx));
+    if (evoScrub) {
+      evoScrub.max = String(maxStage * 100);
+      evoScrub.value = String(Math.round(evoProgress * 100));
+    }
     const stage = track.stages[evoStageIdx] ?? track.stages[0];
 
     const evoBadge = container.querySelector('#obs-evo-badge');
@@ -600,7 +830,9 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       btn.className = `pill-btn ${idx === evoStageIdx ? 'active active-sr' : ''}`;
       btn.textContent = `${idx + 1}. ${st.phase.split(' (')[0]}`;
       btn.addEventListener('click', () => {
+        stopEvoPlayback();
         evoStageIdx = idx;
+        evoProgress = idx;
         updateEvolution();
       });
       evoStagePills.appendChild(btn);
@@ -616,6 +848,17 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     );
     container.querySelector('#obs-evo-callout').innerHTML = `<strong>[L5 EDUCATIONAL SIMULATION]</strong> Single isolated solar-metallicity pathway for <strong>${evoMassSolar.toFixed(2)} M<sub>&#9737;</sub></strong> &rarr; <strong>${escapeHtml(track.remnant)}</strong>. Real stars lose mass via metallicity-dependent winds and binary interactions.`;
 
+    const nearestCatalog = stars.reduce((best, s) =>
+      Math.abs(Math.log(Math.max(0.03, s.mass_solar) / evoMassSolar)) <
+      Math.abs(Math.log(Math.max(0.03, best.mass_solar) / evoMassSolar))
+        ? s
+        : best,
+    stars[0]);
+    const analogEl = container.querySelector('#obs-evo-analog');
+    if (analogEl && nearestCatalog) {
+      analogEl.innerHTML = `<strong>Nearest Catalog Star by Mass:</strong> <strong>${escapeHtml(nearestCatalog.name)}</strong> (${nearestCatalog.mass_solar} M<sub>&#9737;</sub>, ${escapeHtml(nearestCatalog.spectralClass)}, ${nearestCatalog.teff_K} K).`;
+    }
+
     if (activeSub === 'evolution') {
       visualCallout.className = 'callout warn';
       visualCallout.innerHTML = `<strong>Evolutionary Trajectory:</strong> Step ${evoStageIdx + 1}/${track.stages.length} (<strong>${escapeHtml(stage.phase)}</strong>) along a simplified qualitative pathway (not a Henyey 1D stellar evolution solver).`;
@@ -624,6 +867,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
         stars,
         evoTrack: track,
         evoStageIdx,
+        evoProgress,
       });
     }
   }
@@ -686,6 +930,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     qBadge.textContent = `${dqMeta.label} (${list.length}/${exoplanets.length})`;
     qBadge.style.borderColor = dqMeta.colorHex;
     qBadge.style.color = dqMeta.colorHex;
+    activeQBadgeInspector.exoplanets = () => openCatalogProvenance('exoplanet', pA, kepA);
 
     const exoBadge = container.querySelector('#obs-exo-badge');
     exoBadge.innerHTML = '';
@@ -709,23 +954,34 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       ? `${pA.planetMass_mearth.toFixed(2)} M⊕${pA.massType === 'm_sin_i_min' ? ' (min M sin i)' : ''}`
       : 'Unmeasured';
 
+    const isPulsarA = pA.insolation_earth === null || pA.discoveryMethod === 'Pulsar Timing';
+    const isPulsarB = pB.insolation_earth === null || pB.discoveryMethod === 'Pulsar Timing';
     const exoMetrics = container.querySelector('#obs-exo-metrics');
     exoMetrics.innerHTML = '';
     exoMetrics.append(
       makeMetricCard('Radius & Mass', radiusTxt, massTxt, pA.planetRadius_rearth !== null ? 'exact' : 'sr', kepA),
       makeMetricCard('Orbital Period & Axis', `${pA.period_days.toFixed(3)} d`, `a = ${pA.semiMajorAxis_au.toFixed(4)} AU · e=${pA.eccentricity} · v=${kepA.value.orbitalSpeed_km_s.toFixed(1)} km/s`, 'sr', kepA),
-      makeMetricCard('Insolation & Equil. T_eq', pA.insolation_earth !== null ? `${kepA.value.insolation_earth.toFixed(2)} S⊕` : 'Pulsar wind (N/A)', `T_eq(A=${exoBondAlbedo.toFixed(2)}) = ${Math.round(kepA.value.teq_K)} K`, 'gr', kepA),
-      makeMetricCard('Discovery & Distance', `${pA.discoveryMethod} (${pA.discoveryYear})`, `${pA.distance_pc.toFixed(1)} pc (${distLy.toFixed(1)} ly) · ${pA.hostName}`, 'exact', kepA),
+      makeMetricCard('Insolation & Equil. T_eq', isPulsarA ? 'N/A — Pulsar wind' : `${kepA.value.insolation_earth.toFixed(2)} S⊕`, isPulsarA ? 'N/A — Non-blackbody pulsar host' : `T_eq(A=${exoBondAlbedo.toFixed(2)}) = ${Math.round(kepA.value.teq_K)} K`, isPulsarA ? 'warn' : 'gr', kepA),
+      makeMetricCard('Discovery & Distance', `${pA.discoveryMethod} (${pA.discoveryYear})`, `CONFIRMED · ${pA.distance_pc.toFixed(1)} pc (${distLy.toFixed(1)} ly) · ${pA.hostName}`, 'exact', kepA),
       makeMetricCard('Transit Depth & Gravity', kepA.value.transitDepth_ppm !== null ? `${Math.round(kepA.value.transitDepth_ppm).toLocaleString('en-US')} ppm` : 'N/A (Non-transiting)', kepA.value.planetGravity_earth !== null ? `Surface g ≈ ${kepA.value.planetGravity_earth.toFixed(2)} g⊕` : 'Surface gravity unconstrained', '', kepA),
     );
 
-    container.querySelector('#obs-exo-habitability-callout').innerHTML = `<strong>Important Scientific Caveat — NOT a Habitability Label:</strong> ${escapeHtml(kepA.value.habitabilityCaveat)}<br /><strong>${escapeHtml(pA.name)}:</strong> ${escapeHtml(pA.note)}<br /><span class="muted-note">Ref: ${escapeHtml(pA.sourceRef)}</span>`;
+    const caveatHtml = isPulsarA
+      ? '<strong>Non-Blackbody Pulsar Host:</strong> Main-sequence stellar flux and equilibrium blackbody temperature <span class="mono">T_eq</span> do NOT apply to millisecond pulsar hosts.'
+      : `<strong>Important Scientific Caveat — NOT a Habitability Label:</strong> ${escapeHtml(kepA.value.habitabilityCaveat)}`;
+    container.querySelector('#obs-exo-habitability-callout').innerHTML = `${caveatHtml}<br /><strong>${escapeHtml(pA.name)}:</strong> ${escapeHtml(pA.note)}<br /><span class="muted-note">Ref: ${escapeHtml(pA.sourceRef)}</span>`;
+    renderCrossLinks(
+      container.querySelector('#obs-exo-xlinks'),
+      getInternalCrossLinks({ kind: 'exoplanet', id: pA.id, exoplanets }),
+    );
 
     const cmpMetrics = container.querySelector('#obs-exo-cmp-metrics');
     cmpMetrics.innerHTML = '';
+    const insRatioTxt = isPulsarA || isPulsarB ? 'N/A — Pulsar' : `${(kepA.value.insolation_earth / kepB.value.insolation_earth).toFixed(2)}×`;
+    const insRatioSub = isPulsarA || isPulsarB ? 'ΔT_eq = N/A (non-blackbody host)' : `ΔT_eq = ${Math.round(kepA.value.teq_K - kepB.value.teq_K)} K`;
     cmpMetrics.append(
       makeMetricCard('Period Ratio (A / B)', `${(pA.period_days / pB.period_days).toFixed(2)}×`, `A=${pA.period_days.toFixed(2)} d vs B=${pB.period_days.toFixed(2)} d`, 'exact', kepA),
-      makeMetricCard('Insolation Ratio (A / B)', `${(kepA.value.insolation_earth / kepB.value.insolation_earth).toFixed(2)}×`, `ΔT_eq = ${Math.round(kepA.value.teq_K - kepB.value.teq_K)} K`, 'gr', kepA),
+      makeMetricCard('Insolation Ratio (A / B)', insRatioTxt, insRatioSub, isPulsarA || isPulsarB ? 'warn' : 'gr', kepA),
       makeMetricCard('Semi-Major Axis (A vs B)', `${pA.semiMajorAxis_au.toFixed(3)} vs ${pB.semiMajorAxis_au.toFixed(3)} AU`, `Speed: ${kepA.value.orbitalSpeed_km_s.toFixed(1)} vs ${kepB.value.orbitalSpeed_km_s.toFixed(1)} km/s`, 'sr', kepA),
     );
 
@@ -820,6 +1076,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     qBadge.textContent = `${dqMeta.label} (${list.length}/${galaxies.length})`;
     qBadge.style.borderColor = dqMeta.colorHex;
     qBadge.style.color = dqMeta.colorHex;
+    activeQBadgeInspector.galaxies = () => openCatalogProvenance('galaxy', gA, obsRes);
 
     const zLabel = gA.redshift < 0
       ? `z = ${gA.redshift} (Local Blueshift)`
@@ -938,6 +1195,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     qBadge.textContent = `${dqMeta.label} (${list.length}/${extremes.length})`;
     qBadge.style.borderColor = dqMeta.colorHex;
     qBadge.style.color = dqMeta.colorHex;
+    let extBadgeRes = null;
 
     const extMetrics = container.querySelector('#obs-ext-metrics');
     const extBadgeSlot = container.querySelector('#obs-ext-badge');
@@ -955,6 +1213,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       extSpinLbl.textContent = `${spinChi.toFixed(3)}${ext.spinChi === null && extSpinOverride === null ? ' (test χ=0)' : ''}`;
 
       const kerrRes = engine.gr.kerrBlackHoleProfile(gm, spinChi);
+      extBadgeRes = kerrRes;
       const rs_m = kerrRes.value.rs_m;
       const tideRes = engine.gr.tidalAccelerationAtRadius(gm, rs_m, 2.0);
       extBadgeSlot.appendChild(inspector.makeBadgeButton(kerrRes, `${ext.name} Kerr GR`));
@@ -991,6 +1250,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
         bField_T: ext.bField_T,
       });
       const v = compRes.value;
+      extBadgeRes = compRes;
       extBadgeSlot.appendChild(inspector.makeBadgeButton(compRes, `${ext.name} Compact Profile`));
 
       const spinSub = v.equatorialSpeed_overC !== null
@@ -1015,7 +1275,12 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       };
     }
 
+    activeQBadgeInspector.extremes = () => openCatalogProvenance('extreme', ext, extBadgeRes);
     container.querySelector('#obs-ext-note').innerHTML = `<strong>${escapeHtml(ext.name)}:</strong> ${escapeHtml(ext.note)}<br /><span class="muted-note">Ref: ${escapeHtml(ext.sourceRef)}</span>`;
+    renderCrossLinks(
+      container.querySelector('#obs-ext-xlinks'),
+      getInternalCrossLinks({ kind: 'extreme', id: ext.id, exoplanets }),
+    );
 
     if (activeSub === 'extremes') {
       visualCallout.className = 'callout gr';
@@ -1046,6 +1311,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     qBadge.textContent = dqMeta.label;
     qBadge.style.borderColor = dqMeta.colorHex;
     qBadge.style.color = dqMeta.colorHex;
+    activeQBadgeInspector.multimessenger = () => openCatalogProvenance('event', ev, null);
 
     const channelOrder = [
       ['gw', 'GW'],
@@ -1064,8 +1330,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.dataset.mmch = key;
-      btn.className = `pill-btn ${key === mmChannelKey ? 'active ' : ''}${ch.observed ? 'active-exact' : 'active-warn'}`;
-      if (key !== mmChannelKey) btn.className = 'pill-btn';
+      btn.className = key === mmChannelKey ? `pill-btn active ${ch.observed ? 'active-exact' : 'active-warn'}` : 'pill-btn';
       btn.textContent = `${ch.observed ? '✓' : '✕'} ${label}`;
       btn.addEventListener('click', () => {
         mmChannelKey = key;
@@ -1085,6 +1350,10 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       chDetail.innerHTML = `<strong>${escapeHtml(chLabel)} — NOT DETECTED:</strong> ${escapeHtml(activeCh.reason || 'No detection reported.')}`;
     }
     container.querySelector('#obs-mm-summary').innerHTML = `<strong>${escapeHtml(ev.name)}</strong> (${escapeHtml(ev.epoch)} · ${escapeHtml(ev.hostGalaxy)})<br />${escapeHtml(ev.summary)}<br /><span class="muted-note">Ref: ${escapeHtml(ev.sourceRef)}</span>`;
+    renderCrossLinks(
+      container.querySelector('#obs-mm-xlinks'),
+      getInternalCrossLinks({ kind: 'event', id: ev.id, exoplanets }),
+    );
 
     // Photon Messenger Energy Lab
     let photonRes = null;
@@ -1121,15 +1390,29 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     }
   }
 
-  async function updateDataPacks() {
+  const manifestRecordCounts = {
+    'relativmap-stars-core': stars.length,
+    'relativmap-exoplanets-core': exoplanets.length,
+    'relativmap-galaxies-core': galaxies.length,
+    'relativmap-extremes-events-core': extremes.length + mmEvents.length,
+  };
+
+  async function updateDataPacks({ forceReload = false } = {}) {
     const manifestEl = container.querySelector('#obs-dp-manifests');
-    manifestEl.innerHTML = bundledDatasets.map((ds) => `
+    manifestEl.innerHTML = bundledDatasets.map((ds) => {
+      const count = Number.isFinite(ds.recordCount) ? ds.recordCount : (manifestRecordCounts[ds.id] ?? 0);
+      const lic = ds.license || 'Public Scientific Catalog (cite attribution)';
+      const epoch = ds.epoch || ds.retrievalDate || ds.releaseVersion;
+      const notes = ds.notes || ds.limitations || '';
+      const attr = ds.attribution ? `<br /><span class="muted-note">Attribution: ${escapeHtml(ds.attribution)}</span>` : '';
+      return `
       <div class="callout" style="margin:0;">
-        <strong>${escapeHtml(ds.name)}</strong> (<span class="mono">${escapeHtml(ds.releaseVersion)}</span> · ${ds.recordCount} records)<br />
-        <span class="muted-note">Source: ${escapeHtml(ds.sourceOrg)} · License: ${escapeHtml(ds.license)} · Epoch: ${escapeHtml(ds.epoch)}</span><br />
-        ${escapeHtml(ds.notes)}
+        <strong>${escapeHtml(ds.name)}</strong> (<span class="mono">${escapeHtml(ds.releaseVersion)}</span> · ${count} records)<br />
+        <span class="muted-note">Source: ${escapeHtml(ds.sourceOrg)} · License: ${escapeHtml(lic)} · Updated: ${escapeHtml(epoch)}</span><br />
+        ${escapeHtml(notes)}${attr}
       </div>
-    `).join('');
+    `;
+    }).join('');
 
     const qKind = dpQuerySel.value;
     dpQueryOut.textContent = qKind === 'gaia'
@@ -1137,7 +1420,11 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       : `SELECT TOP 25 pl_name, hostname, discoverymethod, disc_year, pl_orbper, pl_rade, pl_bmasse, pl_orbsmax, st_teff, sy_dist\nFROM pscomppars\nWHERE sy_dist IS NOT NULL\nORDER BY sy_dist ASC`;
 
     const userListEl = container.querySelector('#obs-dp-user-list');
-    const packs = runsStore?.listDatasets ? await runsStore.listDatasets() : [];
+    if (forceReload || !dpLoadedOnce) {
+      cachedUserPacks = runsStore?.listDatasets ? await runsStore.listDatasets() : [];
+      dpLoadedOnce = true;
+    }
+    const packs = cachedUserPacks;
     const doc = container.ownerDocument ?? (typeof document !== 'undefined' ? document : null);
     if (!doc) return;
     if (packs.length === 0) {
@@ -1177,7 +1464,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
         card.querySelector('[data-dp-del]').addEventListener('click', async () => {
           await runsStore.removeDataset(p.datasetId);
           toast?.(`Removed dataset pack "${p.name}"`);
-          await updateDataPacks();
+          await updateDataPacks({ forceReload: true });
         });
         userListEl.appendChild(card);
       });
@@ -1202,17 +1489,19 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     }
   }
 
-  function update() {
-    updateStars();
-    updateEvolution();
-    updateExoplanets();
-    updateGalaxies();
-    updateExtremes();
-    updateMultiMessenger();
-    updateDataPacks();
+  function update({ forceDataPacks = false } = {}) {
+    if (activeSub === 'evolution') updateEvolution();
+    else if (activeSub === 'exoplanets') updateExoplanets();
+    else if (activeSub === 'galaxies') updateGalaxies();
+    else if (activeSub === 'extremes') updateExtremes();
+    else if (activeSub === 'multimessenger') updateMultiMessenger();
+    else if (activeSub === 'datapacks') updateDataPacks({ forceReload: forceDataPacks });
+    else updateStars();
   }
 
   function switchSub(sub) {
+    if (!OBSERVATORY_SUBTABS.includes(sub)) return;
+    if (sub !== 'evolution') stopEvoPlayback();
     activeSub = sub;
     container.querySelectorAll('[data-osub]').forEach((b) => b.classList.toggle('active', b.dataset.osub === sub));
     starsPanel.style.display = sub === 'stars' ? 'flex' : 'none';
@@ -1222,7 +1511,66 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     extPanel.style.display = sub === 'extremes' ? 'flex' : 'none';
     mmPanel.style.display = sub === 'multimessenger' ? 'flex' : 'none';
     dpPanel.style.display = sub === 'datapacks' ? 'flex' : 'none';
-    update();
+    update({ forceDataPacks: sub === 'datapacks' });
+  }
+
+  function showHandoffBanner(norm) {
+    if (!handoffBanner || !norm) return;
+    bannerTitle.textContent = norm.contextLabel || `From ${norm.sourceWorkspace}`;
+    bannerBody.textContent = norm.caveatNote || '';
+    handoffBanner.style.display = 'flex';
+  }
+
+  function applyObservatoryIntent(rawIntent) {
+    let norm;
+    try {
+      norm = normalizeObservatoryHandoff(rawIntent);
+    } catch {
+      return;
+    }
+    if (!norm || norm.seq === lastIntentSeq) return;
+    lastIntentSeq = norm.seq;
+    showHandoffBanner(norm);
+    const patch = {};
+    if (norm.targetSub === 'stars' && norm.objectId && stars.some((s) => s.id === norm.objectId)) {
+      starFilter = 'all';
+      starQuery = '';
+      if (starSearchInput) starSearchInput.value = '';
+      container.querySelectorAll('#obs-star-filters [data-sfilt]').forEach((b) => {
+        b.className = `pill-btn ${b.dataset.sfilt === 'all' ? 'active active-exact' : ''}`;
+      });
+      patch.obsStarId = norm.objectId;
+      if (norm.compareId && stars.some((s) => s.id === norm.compareId)) patch.obsCompareStarId = norm.compareId;
+    } else if (norm.targetSub === 'exoplanets' && norm.objectId && exoplanets.some((p) => p.id === norm.objectId)) {
+      exoSizeFilter = 'all';
+      exoMethodFilter = 'all';
+      exoQuery = '';
+      if (exoSearchInput) exoSearchInput.value = '';
+      if (exoMethodSel) exoMethodSel.value = 'all';
+      patch.obsPlanetId = norm.objectId;
+    } else if (norm.targetSub === 'galaxies' && norm.objectId && galaxies.some((g) => g.id === norm.objectId)) {
+      galFilter = 'all';
+      container.querySelectorAll('#obs-gal-filters [data-gfilt]').forEach((b) => {
+        b.className = `pill-btn ${b.dataset.gfilt === 'all' ? 'active active-exact' : ''}`;
+      });
+      patch.obsGalaxyId = norm.objectId;
+    } else if (norm.targetSub === 'extremes' && norm.objectId && extremes.some((e) => e.id === norm.objectId)) {
+      extFilter = 'all';
+      extSpinOverride = null;
+      container.querySelectorAll('#obs-ext-filters [data-efilt]').forEach((b) => {
+        b.className = `pill-btn ${b.dataset.efilt === 'all' ? 'active active-exact' : ''}`;
+      });
+      patch.obsExtremeId = norm.objectId;
+    } else if (norm.targetSub === 'multimessenger' && norm.objectId && mmEvents.some((ev) => ev.id === norm.objectId)) {
+      patch.obsEventId = norm.objectId;
+    } else if (norm.targetSub === 'evolution' && Number.isFinite(norm.evoMassSolar)) {
+      stopEvoPlayback();
+      evoMassSolar = norm.evoMassSolar;
+      evoStageIdx = 1;
+      evoProgress = 1.0;
+    }
+    if (Object.keys(patch).length > 0) engine.bus.publish(patch);
+    switchSub(norm.targetSub);
   }
 
   container.querySelectorAll('[data-osub]').forEach((btn) => {
@@ -1250,16 +1598,107 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     update();
   });
 
+  container.querySelector('#obs-banner-dismiss')?.addEventListener('click', () => {
+    if (handoffBanner) handoffBanner.style.display = 'none';
+  });
+  container.querySelector('#obs-star-qbadge')?.addEventListener('click', () => activeQBadgeInspector.stars?.());
+  container.querySelector('#obs-exo-qbadge')?.addEventListener('click', () => activeQBadgeInspector.exoplanets?.());
+  container.querySelector('#obs-gal-qbadge')?.addEventListener('click', () => activeQBadgeInspector.galaxies?.());
+  container.querySelector('#obs-ext-qbadge')?.addEventListener('click', () => activeQBadgeInspector.extremes?.());
+  container.querySelector('#obs-mm-qbadge')?.addEventListener('click', () => activeQBadgeInspector.multimessenger?.());
+
+  starSearchInput?.addEventListener('input', () => {
+    starQuery = starSearchInput.value;
+    updateStars();
+  });
+  container.querySelectorAll('#obs-hr-tap-mode [data-hrtap]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      hrTapTarget = btn.dataset.hrtap === 'b' ? 'b' : 'a';
+      container.querySelectorAll('#obs-hr-tap-mode [data-hrtap]').forEach((b) => {
+        b.className = `pill-btn ${b.dataset.hrtap === hrTapTarget ? 'active active-exact' : ''}`;
+      });
+    });
+  });
+
+  // Tap-to-select on canvas with <=10 px vertical scroll slop guard
+  const onCanvasPointerDown = (e) => {
+    pointerDownPt = { x: e.clientX, y: e.clientY, id: e.pointerId };
+  };
+  const onCanvasPointerUp = (e) => {
+    if (!pointerDownPt || (pointerDownPt.id !== undefined && e.pointerId !== pointerDownPt.id)) {
+      pointerDownPt = null;
+      return;
+    }
+    const dx = e.clientX - pointerDownPt.x;
+    const dy = e.clientY - pointerDownPt.y;
+    pointerDownPt = null;
+    if (Math.hypot(dx, dy) > 10) return;
+    const rect = canvas.getBoundingClientRect();
+    const hit = renderer.getHitTarget(e.clientX - rect.left, e.clientY - rect.top, 24);
+    if (!hit) return;
+    if (hit.kind === 'star') {
+      if (hrTapTarget === 'b') engine.bus.publish({ obsCompareStarId: hit.id });
+      else engine.bus.publish({ obsStarId: hit.id });
+      toast?.(`Selected ${engine.astrophysics.getStar(hit.id)?.name || hit.id} as Star ${hrTapTarget.toUpperCase()}`);
+    } else if (hit.kind === 'evoStage') {
+      stopEvoPlayback();
+      evoStageIdx = Number(hit.id);
+      evoProgress = evoStageIdx;
+      updateEvolution();
+    }
+  };
+  canvas.addEventListener('pointerdown', onCanvasPointerDown);
+  canvas.addEventListener('pointerup', onCanvasPointerUp);
+
+  container.querySelector('#obs-star-evolve-btn')?.addEventListener('click', () => {
+    const s = engine.astrophysics.getStar(engine.bus.getSnapshot().obsStarId) ?? stars[0];
+    stopEvoPlayback();
+    evoMassSolar = Math.max(MIN_M, Math.min(MAX_M, s.mass_solar));
+    evoStageIdx = 1;
+    evoProgress = 1.0;
+    switchSub('evolution');
+    toast?.(`Loaded ${s.name} mass (${evoMassSolar.toFixed(2)} M☉) into Evolution Sim`);
+  });
+
+  evoPlayBtn?.addEventListener('click', () => {
+    if (evoPlaying) stopEvoPlayback();
+    else startEvoPlayback();
+  });
+  container.querySelector('#obs-evo-step-btn')?.addEventListener('click', () => {
+    stopEvoPlayback();
+    const track = engine.astrophysics.stellarEvolutionTrack(evoMassSolar).value;
+    evoStageIdx = (evoStageIdx + 1) % track.stages.length;
+    evoProgress = evoStageIdx;
+    updateEvolution();
+  });
+  container.querySelector('#obs-evo-reset-btn')?.addEventListener('click', () => {
+    stopEvoPlayback();
+    evoStageIdx = 0;
+    evoProgress = 0;
+    updateEvolution();
+  });
+  evoScrub?.addEventListener('input', () => {
+    stopEvoPlayback();
+    const frac = Number(evoScrub.value) / 100;
+    evoProgress = frac;
+    evoStageIdx = Math.round(frac);
+    updateEvolution();
+  });
+
   evoMassSlider.addEventListener('input', () => {
+    stopEvoPlayback();
     evoMassSolar = sliderToMass(Number(evoMassSlider.value));
     evoStageIdx = 1;
+    evoProgress = 1.0;
     updateEvolution();
   });
 
   container.querySelectorAll('#obs-evo-mass-pills [data-emass]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      stopEvoPlayback();
       evoMassSolar = Number(btn.dataset.emass);
       evoStageIdx = 1;
+      evoProgress = 1.0;
       updateEvolution();
     });
   });
@@ -1290,22 +1729,9 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     try {
       const snap = engine.bus.getSnapshot();
       const s = engine.astrophysics.getStar(snap.obsStarId) ?? stars[0];
-      const sb = engine.astrophysics.stefanBoltzmannLuminosity({ radius_solar: s.radius_solar, teff_K: s.teff_K }).value;
-      const gr = engine.astrophysics.stellarSurfaceGravityAndDensity({ mass_solar: s.mass_solar, radius_solar: s.radius_solar }).value;
+      const spec = buildObservatoryCardSpec({ activeSub: 'stars', engine, star: s });
       const info = await exportVerticalCardPng({
-        title: `${s.name} (${s.spectralClass})`,
-        subtitle: `${s.luminosityClass} · ${s.catalogId}`,
-        tierLabel: 'CATALOG',
-        tierColor: '#38BDF8',
-        rows: [
-          { label: 'Mass / Radius', value: `${s.mass_solar} M☉ · ${s.radius_solar} R☉`, color: '#2DD4BF' },
-          { label: 'Surface Temp / Wien Peak', value: `${s.teff_K} K · ${Math.round(sb.wienPeak_nm)} nm`, color: '#E6EDF5' },
-          { label: 'Luminosity (Stefan-Boltzmann)', value: `${fmtSciSolar(sb.luminosity_solar, 'L☉')}`, color: '#F59E0B' },
-          { label: 'Gravity log g / Density', value: `${gr.logG_cgs.toFixed(2)} dex · ${fmtSciSolar(gr.meanDensity_g_cm3, 'g/cm³')}`, color: '#38BDF8' },
-        ],
-        footerNote: s.note,
-        sourceText: `RelativMap Observatory · ${s.sourceRef}`,
-        filename: `relativmap-star-${s.id}.png`,
+        ...spec,
         exporter: exportDialog ? (opts) => exportDialog.exportFile(opts) : null,
       });
       if (info.method === 'download') {
@@ -1493,7 +1919,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       ],
     });
     toast?.(`Saved "${saved.name}" (${saved.recordCount} records)`);
-    await updateDataPacks();
+    await updateDataPacks({ forceReload: true });
   });
 
   container.querySelector('#obs-dp-import-btn').addEventListener('click', () => dpFileInput.click());
@@ -1514,7 +1940,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
         records,
       });
       toast?.(`Imported "${saved.name}" (${saved.recordCount} records)`);
-      await updateDataPacks();
+      await updateDataPacks({ forceReload: true });
     } catch (err) {
       toast?.(`Dataset import failed: ${err.message}`);
     } finally {
@@ -1522,7 +1948,18 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     }
   });
 
-  engine.bus.subscribe((snap, patch) => {
+  const onVisibilityChange = () => {
+    if (typeof document !== 'undefined' && document.hidden) stopEvoPlayback();
+  };
+  const onPageHide = () => stopEvoPlayback();
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibilityChange);
+  if (typeof window !== 'undefined') window.addEventListener('pagehide', onPageHide);
+
+  const unsubBus = engine.bus.subscribe((snap, patch) => {
+    if ('observatoryIntent' in patch && snap.observatoryIntent) {
+      applyObservatoryIntent(snap.observatoryIntent);
+      return;
+    }
     if ('obsStarId' in patch && patch.activeWorkspace === 'observatory') {
       if (snap.obsStarId && Array.from(starASel.options ?? starASel.children ?? []).some((o) => o.value === snap.obsStarId)) {
         starASel.value = snap.obsStarId;
@@ -1537,13 +1974,29 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     }
   });
 
-  update();
+  const bootSnap = engine.bus.getSnapshot();
+  if (bootSnap.observatoryIntent) {
+    applyObservatoryIntent(bootSnap.observatoryIntent);
+  } else {
+    update();
+  }
 
   return {
     onShow() {
       renderer.resize();
       update();
     },
-    onHide() {},
+    onHide() {
+      stopEvoPlayback();
+    },
+    destroy() {
+      stopEvoPlayback();
+      unsubBus();
+      canvas.removeEventListener('pointerdown', onCanvasPointerDown);
+      canvas.removeEventListener('pointerup', onCanvasPointerUp);
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (typeof window !== 'undefined') window.removeEventListener('pagehide', onPageHide);
+      renderer.destroy();
+    },
   };
 }
