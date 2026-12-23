@@ -102,7 +102,7 @@ export function createRelativEngine(dataBundle, options = {}) {
   const timeflowAnalysis = createTimeflowAnalysisModule(constants, timeflowCatalog, { time, ephemeris, astrophysics, gr });
   const timeflowProfiles = createTimeflowProfilesModule(constants, timeflowCatalog, timeflowProfilesData, { time, ephemeris, gr });
   const timeflowDiscovery = createTimeflowDiscoveryModule(constants, { ephemeris, units });
-  const geo = createGeodesicsModule(constants);
+  const geo = createGeodesicsModule(constants, { time, frames, ephemeris });
   const gazetteer = createGazetteerStore(rawGazetteer, options.storageAdapter ?? null);
 
   const home = gazetteer.getHomeCity();

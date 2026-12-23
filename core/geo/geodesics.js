@@ -13,12 +13,18 @@ import {
 } from '../errors.js';
 import { degToRad, radToDeg } from '../units.js';
 
-export function createGeodesicsModule(constants) {
+const VALID_HEIGHT_REFS = new Set(['msl-approx', 'ellipsoidal']);
+
+export function createGeodesicsModule(constants, deps = {}) {
   const c = constants.c.value;
   const rMean = constants.R_earth_mean.value;
   const rEq = constants.R_earth_eq.value;
   const omega = constants.omega_earth.value;
   const fiberFrac = constants.fiber_speed_fraction.value;
+  const Wgs84InvF = 298.257223563;
+  const Wgs84F = 1 / Wgs84InvF;
+  const Wgs84B = rEq * (1 - Wgs84F);
+  const Wgs84E2 = Wgs84F * (2 - Wgs84F);
 
   function assertPoint(point, label) {
     if (!point || typeof point !== 'object') {
@@ -404,6 +410,346 @@ export function createGeodesicsModule(constants) {
     });
   }
 
+  /**
+   * Format decimal degrees into { deg, min, sec, hemi, formatted } with sign/hemisphere normalization.
+   */
+  function decimalToDms(decimalDeg, isLat = true) {
+    const limit = isLat ? 90 : 180;
+    assertRange(decimalDeg, -limit, limit, isLat ? 'lat' : 'lon', isLat ? 'INVALID_LATITUDE' : 'INVALID_LONGITUDE');
+    const hemi = isLat ? (decimalDeg >= 0 ? 'N' : 'S') : (decimalDeg >= 0 ? 'E' : 'W');
+    const absVal = Math.abs(decimalDeg);
+    let deg = Math.floor(absVal + 1e-12);
+    const remMin = Math.max(0, (absVal - deg) * 60);
+    let min = Math.floor(remMin + 1e-11);
+    let sec = Math.max(0, (remMin - min) * 60);
+    if (sec >= 59.9999) {
+      sec = 0;
+      min += 1;
+      if (min >= 60) {
+        min = 0;
+        deg += 1;
+      }
+    }
+    const formatted = `${deg}° ${String(min).padStart(2, '0')}′ ${sec.toFixed(2).padStart(5, '0')}″ ${hemi}`;
+    return { deg, min, sec, hemi, formatted };
+  }
+
+  /**
+   * Convert DMS components { deg, min, sec, hemi } -> signed decimal degrees with strict range validation.
+   */
+  function dmsToDecimal({ deg = 0, min = 0, sec = 0, hemi = 'N' } = {}, isLat = true) {
+    assertFinite(deg, 'deg');
+    assertFinite(min, 'min');
+    assertFinite(sec, 'sec');
+    if (deg < 0 || min < 0 || min >= 60 || sec < 0 || sec >= 60) {
+      throw new PhysicsValidationError('OUT_OF_RANGE', 'DMS components require deg >= 0 and 0 <= min, sec < 60', {
+        field: 'dms',
+        value: { deg, min, sec, hemi },
+      });
+    }
+    const h = String(hemi || '').trim().toUpperCase();
+    const validHemi = isLat ? new Set(['N', 'S']) : new Set(['E', 'W']);
+    if (!validHemi.has(h)) {
+      throw new PhysicsValidationError('INVALID_VALUE', `Invalid hemisphere "${h}"`, { field: 'hemi', value: h });
+    }
+    const sign = h === 'S' || h === 'W' ? -1 : 1;
+    const dec = sign * (deg + min / 60 + sec / 3600);
+    const limit = isLat ? 90 : 180;
+    assertRange(dec, -limit, limit, isLat ? 'lat' : 'lon', isLat ? 'INVALID_LATITUDE' : 'INVALID_LONGITUDE');
+    return dec;
+  }
+
+  /**
+   * WGS84 Geodetic (phi, lambda, h) <-> Geocentric (psi, lambda, r) & 3D ECEF Cartesian (X, Y, Z),
+   * including meridional rho(phi), prime-vertical nu(phi), Gauss mean radius, and oblate spin speed.
+   */
+  function geodeticToGeocentricAndEcef({ lat = 0, lon = 0, height_m = 0, surfaceRef = 'msl-approx' } = {}) {
+    assertPoint({ lat, lon }, 'point');
+    assertFinite(height_m, 'height_m');
+    if (height_m < -12000 || height_m > 100000000) {
+      throw new PhysicsValidationError('OUT_OF_RANGE', `height_m (${height_m} m) outside terrestrial/orbital bound`, {
+        field: 'height_m',
+        value: height_m,
+      });
+    }
+    const refMode = VALID_HEIGHT_REFS.has(surfaceRef) ? surfaceRef : 'msl-approx';
+    const phi = degToRad(lat);
+    const lam = degToRad(lon);
+    const sinP = Math.sin(phi);
+    const cosP = Math.cos(phi);
+    const sinL = Math.sin(lam);
+    const cosL = Math.cos(lam);
+    const denom = Math.sqrt(Math.max(1e-12, 1 - Wgs84E2 * sinP * sinP));
+    const nu_m = rEq / denom;
+    const rho_m = (rEq * (1 - Wgs84E2)) / (denom * denom * denom);
+    const gaussRadius_m = Math.sqrt(rho_m * nu_m);
+    const parallelRadius_m = (nu_m + height_m) * Math.max(0, cosP);
+
+    const x_m = (nu_m + height_m) * cosP * cosL;
+    const y_m = (nu_m + height_m) * cosP * sinL;
+    const z_m = (nu_m * (1 - Wgs84E2) + height_m) * sinP;
+    const pHoriz_m = Math.hypot(x_m, y_m);
+    const geocentricRadius_m = Math.hypot(pHoriz_m, z_m);
+    const geocentricLatDeg = radToDeg(Math.atan2(z_m, pHoriz_m));
+    const geodeticMinusGeocentricDeg = lat - geocentricLatDeg;
+    const geodeticMinusGeocentricArcmin = geodeticMinusGeocentricDeg * 60;
+    const oblateSpinSpeed_ms = omega * parallelRadius_m;
+    const centrifugalAccel_ms2 = omega * omega * parallelRadius_m;
+
+    return createScienceResult({
+      value: {
+        latDeg: lat,
+        lonDeg: lon,
+        height_m,
+        surfaceRef: refMode,
+        latDms: decimalToDms(lat, true),
+        lonDms: decimalToDms(lon, false),
+        geocentricLatDeg,
+        geodeticMinusGeocentricDeg,
+        geodeticMinusGeocentricArcmin,
+        geocentricRadius_m,
+        ellipsoidSurfaceRadius_m: Math.hypot(nu_m * cosP, nu_m * (1 - Wgs84E2) * sinP),
+        primeVerticalRadius_m: nu_m,
+        meridionalRadius_m: rho_m,
+        gaussRadius_m,
+        x_m,
+        y_m,
+        z_m,
+        oblateSpinSpeed_ms,
+        centrifugalAccel_ms2,
+        wgs84SemiMajor_m: rEq,
+        wgs84SemiMinor_m: Wgs84B,
+        wgs84InvFlattening: Wgs84InvF,
+        wgs84Flattening: Wgs84F,
+        wgs84EccentricitySq: Wgs84E2,
+        heightCaveat: refMode === 'msl-approx'
+          ? 'Gazetteer / MSL orthometric height H treated as ellipsoidal height h (EGM2008 geoid undulation N up to +/-106 m not loaded offline).'
+          : 'Treats height_m strictly as WGS84 ellipsoidal height h above the reference biaxial ellipsoid.',
+      },
+      unit: 'm',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      scientificLevel: 2,
+      model: 'geo-wgs84-ecef-geodetic-geocentric',
+      validRange: 'WGS84 reference ellipsoid: lat in [-90, 90], lon in [-180, 180], height in [-12 km, 100,000 km]',
+      approximationNote: 'Closed-form WGS84 ellipsoidal normal, geocentric spherical reduction, and ECEF XYZ; orthometric MSL vs ellipsoidal undulation N disclosed.',
+      sourceRef: 'NIMA TR8350.2 (WGS84); Hofmann-Wellenhof & Moritz Physical Geodesy',
+      representation: REPRESENTATIONS.GEOMETRIC,
+    });
+  }
+
+  /**
+   * Iterative Bowring / Fukushima inverse transform from 3D ECEF (X, Y, Z) -> WGS84 (lat, lon, h).
+   */
+  function ecefToGeodetic({ x_m = rEq, y_m = 0, z_m = 0 } = {}) {
+    assertFinite(x_m, 'x_m');
+    assertFinite(y_m, 'y_m');
+    assertFinite(z_m, 'z_m');
+    if (Math.hypot(x_m, y_m, z_m) < 1) {
+      throw new PhysicsValidationError('OUT_OF_RANGE', 'ECEF magnitude too close to Earth center (< 1 m)', {
+        field: 'ecef',
+        value: { x_m, y_m, z_m },
+      });
+    }
+    const p = Math.hypot(x_m, y_m);
+    const lonDeg = radToDeg(Math.atan2(y_m, x_m));
+    const ep2 = (rEq * rEq - Wgs84B * Wgs84B) / (Wgs84B * Wgs84B);
+    if (p < 1e-11) {
+      const latDeg = z_m >= 0 ? 90 : -90;
+      const height_m = Math.abs(z_m) - Wgs84B;
+      return createScienceResult({
+        value: { latDeg, lonDeg: 0, height_m, iterations: 0 },
+        unit: 'deg',
+        tier: ACCURACY_TIERS.EXACT_MODEL,
+        scientificLevel: 2,
+        model: 'geo-wgs84-ecef-to-geodetic',
+        validRange: 'Global non-singular ECEF XYZ exterior/surface region',
+        approximationNote: 'Polar branch at p < 1e-11 m.',
+        sourceRef: 'NIMA TR8350.2 (WGS84); Bowring (1985)',
+        representation: REPRESENTATIONS.GEOMETRIC,
+      });
+    }
+    const theta = Math.atan2(z_m * rEq, p * Wgs84B);
+    let phi = Math.atan2(z_m + ep2 * Wgs84B * Math.sin(theta) ** 3, p - Wgs84E2 * rEq * Math.cos(theta) ** 3);
+    let iter = 0;
+    for (let i = 0; i < 8; i += 1) {
+      iter += 1;
+      const sinP = Math.sin(phi);
+      const nu = rEq / Math.sqrt(1 - Wgs84E2 * sinP * sinP);
+      const nextPhi = Math.atan2(z_m + Wgs84E2 * nu * sinP, p);
+      if (Math.abs(nextPhi - phi) < 1e-13) {
+        phi = nextPhi;
+        break;
+      }
+      phi = nextPhi;
+    }
+    const sinP = Math.sin(phi);
+    const cosP = Math.cos(phi);
+    const nu = rEq / Math.sqrt(1 - Wgs84E2 * sinP * sinP);
+    const height_m = Math.abs(cosP) > 1e-8 ? p / cosP - nu : Math.abs(z_m) - nu * (1 - Wgs84E2);
+    return createScienceResult({
+      value: {
+        latDeg: radToDeg(phi),
+        lonDeg,
+        height_m,
+        iterations: iter,
+      },
+      unit: 'deg',
+      tier: ACCURACY_TIERS.EXACT_MODEL,
+      scientificLevel: 2,
+      model: 'geo-wgs84-ecef-to-geodetic',
+      validRange: 'WGS84 ECEF -> Geodetic inverse converged to < 1e-13 rad',
+      approximationNote: 'Converged Hirvonen/Bowring fixed-point iteration on WGS84 biaxial ellipsoid.',
+      sourceRef: 'NIMA TR8350.2 (WGS84); Bowring (1985)',
+      representation: REPRESENTATIONS.GEOMETRIC,
+    });
+  }
+
+  /**
+   * Full 3D Spatial Comparison between Point A and Point B:
+   *  - WGS84 surface ellipsoid geodesic (Vincenty + fallback status)
+   *  - Mean-sphere Haversine comparison
+   *  - Exact 3D Euclidean ECEF chord ||r_B - r_A|| (using site lat, lon, elevation_m)
+   *  - Wrapped dLon, dLat, dHeight, chord midpoint depth, and light/fiber latencies
+   */
+  function compareLocations3D(aPoint, bPoint, { surfaceRef = 'msl-approx', fiberSpeedFraction = fiberFrac } = {}) {
+    assertPoint(aPoint, 'a');
+    assertPoint(bPoint, 'b');
+    const hA = Number.isFinite(Number(aPoint.elevation_m)) ? Number(aPoint.elevation_m) : 0;
+    const hB = Number.isFinite(Number(bPoint.elevation_m)) ? Number(bPoint.elevation_m) : 0;
+
+    const vinc = ellipsoidalDistanceVincenty(aPoint, bPoint);
+    const ecefA = geodeticToGeocentricAndEcef({ lat: aPoint.lat, lon: aPoint.lon, height_m: hA, surfaceRef }).value;
+    const ecefB = geodeticToGeocentricAndEcef({ lat: bPoint.lat, lon: bPoint.lon, height_m: hB, surfaceRef }).value;
+
+    const dx = ecefB.x_m - ecefA.x_m;
+    const dy = ecefB.y_m - ecefA.y_m;
+    const dz = ecefB.z_m - ecefA.z_m;
+    const euclidean3D_m = Math.hypot(dx, dy, dz);
+
+    const midX = 0.5 * (ecefA.x_m + ecefB.x_m);
+    const midY = 0.5 * (ecefA.y_m + ecefB.y_m);
+    const midZ = 0.5 * (ecefA.z_m + ecefB.z_m);
+    const midR = Math.hypot(midX, midY, midZ);
+    let midpointDepthBelowEllipsoid_m = 0;
+    if (midR > 1) {
+      const midGeo = ecefToGeodetic({ x_m: midX, y_m: midY, z_m: midZ }).value;
+      midpointDepthBelowEllipsoid_m = Math.max(0, -midGeo.height_m);
+    } else {
+      midpointDepthBelowEllipsoid_m = 0.5 * (ecefA.ellipsoidSurfaceRadius_m + ecefB.ellipsoidSurfaceRadius_m);
+    }
+
+    const rA = ecefA.geocentricRadius_m;
+    const rB = ecefB.geocentricRadius_m;
+    const dot = ecefA.x_m * ecefB.x_m + ecefA.y_m * ecefB.y_m + ecefA.z_m * ecefB.z_m;
+    const cosAng = rA > 0 && rB > 0 ? Math.max(-1, Math.min(1, dot / (rA * rB))) : 1;
+    const geocentricAngleDeg = radToDeg(Math.acos(cosAng));
+
+    let deltaLonDeg = bPoint.lon - aPoint.lon;
+    while (deltaLonDeg > 180) deltaLonDeg -= 360;
+    while (deltaLonDeg <= -180) deltaLonDeg += 360;
+
+    return createScienceResult({
+      value: {
+        surfaceGeodesic_m: vinc.value.distance_m,
+        sphericalHaversine_m: vinc.value.sphericalHaversine_m,
+        ellipsoidDelta_m: vinc.value.ellipsoidDelta_m,
+        ellipsoidDeltaPct: vinc.value.ellipsoidDeltaPct,
+        forwardAzimuthDeg: vinc.value.forwardAzimuthDeg,
+        reverseAzimuthDeg: vinc.value.reverseAzimuthDeg,
+        usedSphericalFallback: vinc.value.usedSphericalFallback,
+        euclidean3D_m,
+        surfaceMinus3D_m: vinc.value.distance_m - euclidean3D_m,
+        midpointDepthBelowEllipsoid_m,
+        geocentricAngleDeg,
+        deltaLatDeg: bPoint.lat - aPoint.lat,
+        deltaLonDeg,
+        deltaHeight_m: hB - hA,
+        geodesicLight_s: vinc.value.distance_m / c,
+        geodesicFiber_s: vinc.value.distance_m / (fiberSpeedFraction * c),
+        euclidean3DLight_s: euclidean3D_m / c,
+        ecefA,
+        ecefB,
+      },
+      unit: 'm',
+      tier: vinc.value.usedSphericalFallback ? ACCURACY_TIERS.WEAK_FIELD_APPROX : ACCURACY_TIERS.EXACT_MODEL,
+      scientificLevel: vinc.value.usedSphericalFallback ? 3 : 2,
+      model: 'geo-wgs84-3d-comparison',
+      validRange: 'Global WGS84 ellipsoid surface geodesic vs 3D ECEF straight-line Euclidean distance',
+      approximationNote: 'Ellipsoidal surface path ignores topographic elevation relief; 3D straight-line chord traverses Earth interior; site heights use MSL-as-ellipsoidal unless EGM undulation is supplied.',
+      sourceRef: 'NIMA TR8350.2 (WGS84); Vincenty (1975); Bowring (1985)',
+      representation: REPRESENTATIONS.GEOMETRIC,
+    });
+  }
+
+  /**
+   * Compute Subsolar Point (lat, lon) & Solar Zenith/Elevation state for any UTC Unix timestamp
+   * or split UTC epoch using the app's offline planetary Ephemeris + IAU Frame transforms.
+   */
+  function solarSubsolarPoint({ unixMs = null, utcEpoch = null, siteLat = null, siteLon = null } = {}, runtimeDeps = deps) {
+    const timeMod = runtimeDeps?.time;
+    const framesMod = runtimeDeps?.frames;
+    const ephMod = runtimeDeps?.ephemeris;
+    if (!timeMod || !framesMod || !ephMod) {
+      throw new PhysicsValidationError(
+        'MISSING_DEPENDENCY',
+        'solarSubsolarPoint requires engine { time, frames, ephemeris } modules',
+        { field: 'deps' },
+      );
+    }
+    const utcRes = utcEpoch && typeof utcEpoch === 'object' && 'year' in utcEpoch
+      ? timeMod.convertFromUtc(utcEpoch)
+      : timeMod.convertFromUnixMs(unixMs === null || unixMs === undefined ? 946728000000 : unixMs);
+
+    const tdbSplit = { jdInt: utcRes.value.tdb.jdInt, dayFrac: utcRes.value.tdb.dayFrac };
+    const utcSplit = { jdInt: utcRes.value.utc.jdInt, dayFrac: utcRes.value.utc.dayFrac };
+    const states = ephMod.getAllStatesAtEpoch(tdbSplit, { frameOrigin: 'helio' });
+    const earth = states?.value?.bodies?.earth;
+    if (!earth?.rVec) {
+      throw new PhysicsValidationError('MISSING_EPHEMERIS', 'Earth heliocentric state unavailable for subsolar computation');
+    }
+    const sunFromEarthEcl = [-earth.rVec[0], -earth.rVec[1], -earth.rVec[2]];
+    const sunEq = framesMod.eclipticToEquatorialVec(sunFromEarthEcl);
+    const raRad = Math.atan2(sunEq[1], sunEq[0]);
+    const decRad = Math.atan2(sunEq[2], Math.hypot(sunEq[0], sunEq[1]));
+    const eraRad = framesMod.earthRotationAngleFromUT1(utcSplit);
+
+    let subsolarLonDeg = radToDeg(raRad - eraRad);
+    while (subsolarLonDeg > 180) subsolarLonDeg -= 360;
+    while (subsolarLonDeg <= -180) subsolarLonDeg += 360;
+    const subsolarLatDeg = radToDeg(decRad);
+
+    let siteSolarElevDeg = null;
+    if (siteLat !== null && siteLon !== null) {
+      assertPoint({ lat: siteLat, lon: siteLon }, 'site');
+      const pS = degToRad(siteLat);
+      const p0 = degToRad(subsolarLatDeg);
+      const dL = degToRad(siteLon - subsolarLonDeg);
+      const cosZ = Math.max(-1, Math.min(1, Math.sin(pS) * Math.sin(p0) + Math.cos(pS) * Math.cos(p0) * Math.cos(dL)));
+      siteSolarElevDeg = 90 - radToDeg(Math.acos(cosZ));
+    }
+
+    return createScienceResult({
+      value: {
+        subsolarLatDeg,
+        subsolarLonDeg,
+        solarDeclinationDeg: subsolarLatDeg,
+        solarRaHours: ((radToDeg(raRad) % 360 + 360) % 360) / 15,
+        utcIso: utcRes.value.utc.iso,
+        utcJd: utcRes.value.utc.jd,
+        siteSolarElevDeg,
+        siteIsDay: siteSolarElevDeg !== null ? siteSolarElevDeg > 0 : null,
+      },
+      unit: 'deg',
+      tier: ACCURACY_TIERS.WEAK_FIELD_APPROX,
+      scientificLevel: 2,
+      model: 'geo-solar-subsolar-terminator',
+      validRange: 'Astronomical day/night terminator via J2000 Earth ephemeris + IAU ERA',
+      approximationNote: 'Geometric center-of-Sun terminator (omits ~0.83 deg atmospheric refraction/solar disk radius twilight shift, ~20 arcsec aberration, and UT1-UTC < 0.9 s).',
+      sourceRef: 'Standish J2000 Elements / IAU 2006 ERA / IAU 1976 Obliquity',
+      representation: REPRESENTATIONS.GEOMETRIC,
+    });
+  }
+
   return Object.freeze({
     haversineDistance,
     ellipsoidalDistanceVincenty,
@@ -414,5 +760,11 @@ export function createGeodesicsModule(constants) {
     lightPathComparison,
     gpsDriftRadius,
     orbitalLinkGeometry,
+    decimalToDms,
+    dmsToDecimal,
+    geodeticToGeocentricAndEcef,
+    ecefToGeodetic,
+    compareLocations3D,
+    solarSubsolarPoint,
   });
 }
