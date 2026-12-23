@@ -14,6 +14,7 @@ import { exportVerticalCardPng } from '../render/card-exporter.js';
 import { buildCosmosIntentFromTransit } from '../core/cosmos-handoff.js';
 import { TRANSIT_SUBTABS, normalizeTransitHandoff } from '../core/transit-handoff.js';
 import { buildAtlasIntentFromTransit } from '../core/atlas-handoff.js';
+import { buildVerifyIntentFromWorkspace } from '../core/verify-handoff.js';
 import { nextVelocityIntentSeq } from '../core/velocity-handoff.js';
 import { nextObservatoryIntentSeq } from '../core/observatory-handoff.js';
 import { buildTransitVoyageCardSpec, buildTransitTwinCardSpec, buildTransitPingCardSpec } from './transit-export.js';
@@ -263,6 +264,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
         <button type="button" class="btn" id="tv-obs-btn" style="display:none;">Target in Observatory &rarr;</button>
         <button type="button" class="btn" id="tv-cosmos-btn">Cosmos Horizons &rarr;</button>
         <button type="button" class="btn" id="tv-atlas-btn">Earth Baseline (Atlas) &rarr;</button>
+        <button type="button" class="btn" id="tv-verify-btn">Audit in Verify &rarr;</button>
       </div>
     </div>
     <div class="card">
@@ -656,6 +658,18 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       atlasIntent: buildAtlasIntentFromTransit({
         pingMode: 'moon',
         destLabel: v?.dest?.name || 'Transit Target',
+      }),
+    });
+  });
+  voyagesEl.querySelector('#tv-verify-btn')?.addEventListener('click', () => {
+    const v = getSelectedVoyageData();
+    engine.bus.publish({
+      activeWorkspace: 'verify',
+      verifyIntent: buildVerifyIntentFromWorkspace({
+        sourceWorkspace: 'transit',
+        targetSub: 'numerical',
+        fnId: 'acosh-one-plus',
+        contextLabel: `Transit acosh(1+x) Numerical Stability Audit (${v?.dest?.name || 'Target'})`,
       }),
     });
   });

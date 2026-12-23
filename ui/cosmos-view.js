@@ -15,6 +15,7 @@ import { buildVelocityIntentFromCosmos } from '../core/velocity-handoff.js';
 import { buildObservatoryIntentFromCosmos } from '../core/observatory-handoff.js';
 import { buildTransitIntentFromCosmos } from '../core/transit-handoff.js';
 import { buildAtlasIntentFromCosmos } from '../core/atlas-handoff.js';
+import { buildVerifyIntentFromWorkspace } from '../core/verify-handoff.js';
 import { COSMOS_SUBTABS, normalizeCosmosHandoff } from '../core/cosmos-handoff.js';
 import { buildCosmosCardSpec } from './cosmos-export.js';
 
@@ -216,6 +217,7 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
             <div class="callout" id="cos-tl-callout" style="margin-top:10px;"></div>
             <div class="btn-row" style="margin-top:10px;">
               <button type="button" class="btn btn-sr" id="cos-tl-jump">Inspect Epoch z in Lab</button>
+              <button type="button" class="btn" id="cos-verify-btn">Audit Cosmology in Verify &rarr;</button>
             </div>
           </div>
 
@@ -963,6 +965,19 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
           });
         },
       },
+      {
+        title: 'Verify Bridge · FLRW Etherington Reciprocity & Audited Models',
+        summary: `Verify G7-K15 quadrature reciprocity D_L = (1+z)² D_A and Formal Model Provenance for z=${zLabels(z)} in ${snap.cosmoModelId || 'planck-2018'}.`,
+        btnLabel: 'Audit Cosmology in Verify →',
+        onClick: () => engine.bus.publish({
+          activeWorkspace: 'verify',
+          verifyIntent: buildVerifyIntentFromWorkspace({
+            sourceWorkspace: 'cosmos',
+            targetSub: 'crossmenu',
+            contextLabel: `FLRW Etherington Reciprocity Audit (z=${zLabels(z)})`,
+          }),
+        }),
+      },
     ];
 
     for (const b of bridgeSpecs) {
@@ -1673,6 +1688,18 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
       engine.bus.publish({ cosmoRedshift: ms.redshift });
       switchSub('horizons');
     }
+  });
+  container.querySelector('#cos-verify-btn')?.addEventListener('click', () => {
+    const snap = engine.bus.getSnapshot();
+    const z = Number(snap.cosmoRedshift ?? 1);
+    engine.bus.publish({
+      activeWorkspace: 'verify',
+      verifyIntent: buildVerifyIntentFromWorkspace({
+        sourceWorkspace: 'cosmos',
+        targetSub: 'crossmenu',
+        contextLabel: `Cosmos FLRW Etherington Reciprocity Audit (z=${z.toFixed(2)})`,
+      }),
+    });
   });
 
   function advanceTlTick() {

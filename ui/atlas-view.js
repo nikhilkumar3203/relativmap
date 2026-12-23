@@ -19,6 +19,7 @@ import { buildVelocityIntentFromAtlas } from '../core/velocity-handoff.js';
 import { buildTransitIntentFromAtlas } from '../core/transit-handoff.js';
 import { buildObservatoryIntentFromAtlas } from '../core/observatory-handoff.js';
 import { buildCosmosIntentFromAtlas } from '../core/cosmos-handoff.js';
+import { buildVerifyIntentFromWorkspace } from '../core/verify-handoff.js';
 import { buildAtlasCardSpec } from './atlas-export.js';
 
 export function mountAtlasView(container, { engine, countriesTopo, inspector, toast, onGazetteerChange, exportDialog }) {
@@ -197,6 +198,7 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
               <button type="button" class="btn" id="atlas-send-obs">&rarr; Observatory</button>
               <button type="button" class="btn" id="atlas-send-cosmos">&rarr; Cosmos</button>
               <button type="button" class="btn" id="atlas-send-timeflow">&rarr; Timeflow</button>
+              <button type="button" class="btn" id="atlas-send-verify">&rarr; Verify Audit</button>
               <button type="button" class="btn btn-primary" id="atlas-export-card">Export 1080×1920 Card</button>
             </div>
           </div>
@@ -1920,6 +1922,17 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
     engine.bus.publish({
       activeWorkspace: 'timeflow',
       tfBodyId: selectedOrbitId === 'orb-iss' ? 'iss' : 'earth',
+    });
+  });
+  container.querySelector('#atlas-send-verify').addEventListener('click', () => {
+    engine.bus.publish({
+      activeWorkspace: 'verify',
+      verifyIntent: buildVerifyIntentFromWorkspace({
+        sourceWorkspace: 'atlas',
+        targetSub: 'eq',
+        lawId: 'geo-wgs84-inverse',
+        contextLabel: 'WGS84 Ellipsoid & Bowring ECEF Audit',
+      }),
     });
   });
 

@@ -23,6 +23,7 @@ import {
 } from '../core/velocity-handoff.js';
 import { nextGravityIntentSeq } from '../core/gravity-handoff.js';
 import { buildTransitIntentFromVelocity } from '../core/transit-handoff.js';
+import { buildVerifyIntentFromWorkspace } from '../core/verify-handoff.js';
 import { buildAtlasIntentFromVelocity } from '../core/atlas-handoff.js';
 
 const MAX_ETA = 15; // cosh(15) ~ 1.63e6
@@ -285,6 +286,7 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
           <div class="btn-row" style="margin-top:10px;">
             <button type="button" class="btn" id="vel-send-transit">&rarr; Preview in Transit</button>
             <button type="button" class="btn" id="vel-send-atlas">&rarr; Earth Baseline (Atlas)</button>
+            <button type="button" class="btn" id="vel-send-verify">&rarr; Audit in Verify</button>
             <button type="button" class="btn btn-primary" id="vel-export-card">Export 1080×1920 Card</button>
           </div>
         </div>
@@ -1416,6 +1418,19 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
       atlasIntent: buildAtlasIntentFromVelocity({
         beta: Math.tanh(eta),
         distance_m: snap.distance_m,
+      }),
+    });
+  });
+  container.querySelector('#vel-send-verify')?.addEventListener('click', () => {
+    const snap = engine.bus.getSnapshot();
+    const eta = Math.max(0, Math.min(14, snap.rapidity || 0));
+    engine.bus.publish({
+      activeWorkspace: 'verify',
+      verifyIntent: buildVerifyIntentFromWorkspace({
+        sourceWorkspace: 'velocity',
+        targetSub: 'eq',
+        lawId: 'sr-four-momentum',
+        contextLabel: `SR 4-Momentum & Rapidity Audit (η=${eta.toFixed(2)})`,
       }),
     });
   });

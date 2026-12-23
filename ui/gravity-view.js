@@ -17,6 +17,7 @@ import { normalizeGravityHandoff, resolveLegacyGravityPatch } from '../core/grav
 import { buildObservatoryIntentFromGravity } from '../core/observatory-handoff.js';
 import { buildCosmosIntentFromGravity } from '../core/cosmos-handoff.js';
 import { buildAtlasIntentFromGravity } from '../core/atlas-handoff.js';
+import { buildVerifyIntentFromWorkspace } from '../core/verify-handoff.js';
 import { escapeHtml } from './badges.js';
 
 const LADDER_PRESETS = [
@@ -328,6 +329,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       <div id="gl-geoid-table"></div>
       <div class="btn-row" style="margin-top:8px;">
         <button type="button" class="btn btn-sm" id="gl-open-atlas">&rarr; Geoid W<sub>0</sub> &amp; Gravity in Atlas</button>
+        <button type="button" class="btn btn-sm" id="gl-open-verify">&rarr; Audit in Verify</button>
       </div>
     </div>
   `;
@@ -431,6 +433,17 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       atlasIntent: buildAtlasIntentFromGravity({
         altB_m: ladderHeight_m,
         label: 'Clock Ladder Altitude',
+      }),
+    });
+  });
+  ladderEl.querySelector('#gl-open-verify')?.addEventListener('click', () => {
+    engine.bus.publish({
+      activeWorkspace: 'verify',
+      verifyIntent: buildVerifyIntentFromWorkspace({
+        sourceWorkspace: 'gravity',
+        targetSub: 'eq',
+        lawId: 'gr-gps-geoid-sign',
+        contextLabel: `Gravity Geoid & Potential Check (h=${(ladderHeight_m / 1000).toFixed(1)} km)`,
       }),
     });
   });

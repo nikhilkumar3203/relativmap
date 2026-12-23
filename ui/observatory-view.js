@@ -22,6 +22,7 @@ import {
 import { buildCosmosIntentFromObservatory } from '../core/cosmos-handoff.js';
 import { buildTransitIntentFromObservatory } from '../core/transit-handoff.js';
 import { buildAtlasIntentFromObservatory } from '../core/atlas-handoff.js';
+import { buildVerifyIntentFromWorkspace } from '../core/verify-handoff.js';
 import { buildObservatoryCardSpec } from './observatory-export.js';
 
 export function mountObservatoryView(container, { engine, inspector, toast, runsStore, exportDialog }) {
@@ -342,6 +343,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
               <button type="button" class="btn btn-primary" id="obs-gal-cosmos-btn">Inspect Redshift in Cosmos &rarr;</button>
               <button type="button" class="btn" id="obs-gal-velocity-btn">Doppler Contrast in Velocity &rarr;</button>
               <button type="button" class="btn" id="obs-gal-atlas-btn">Observing Site in Atlas &rarr;</button>
+              <button type="button" class="btn" id="obs-gal-verify-btn">Audit in Verify &rarr;</button>
               <button type="button" class="btn" id="obs-export-gal">Export 1080&times;1920 Galaxy Card</button>
             </div>
             <ul class="guide-points" style="margin-top:12px;">
@@ -2221,6 +2223,17 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       atlasIntent: buildAtlasIntentFromObservatory({
         siteId: obsAperture_m >= 12 ? 'obs-alma-chajnantor' : 'obs-mauna-kea',
         objectName: gA?.name || 'Galaxy Target',
+      }),
+    });
+  });
+  container.querySelector('#obs-gal-verify-btn')?.addEventListener('click', () => {
+    const snap = engine.bus.getSnapshot();
+    engine.bus.publish({
+      activeWorkspace: 'verify',
+      verifyIntent: buildVerifyIntentFromWorkspace({
+        sourceWorkspace: 'observatory',
+        targetSub: 'crossmenu',
+        contextLabel: `Observatory Catalog Physics Audit (${snap.obsStarId || 'sun'})`,
       }),
     });
   });
