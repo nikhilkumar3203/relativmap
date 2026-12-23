@@ -22,6 +22,7 @@ import {
   resolveLegacyVelocityPatch,
 } from '../core/velocity-handoff.js';
 import { nextGravityIntentSeq } from '../core/gravity-handoff.js';
+import { buildTransitIntentFromVelocity } from '../core/transit-handoff.js';
 
 const MAX_ETA = 15; // cosh(15) ~ 1.63e6
 
@@ -1398,7 +1399,11 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
 
   sendTransitBtn.addEventListener('click', () => {
     const eta = Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0));
-    engine.bus.publish({ rapidity: eta, activeWorkspace: 'transit' });
+    engine.bus.publish({
+      rapidity: eta,
+      activeWorkspace: 'transit',
+      transitIntent: buildTransitIntentFromVelocity({ eta: eta > 0 ? eta : 0.5 }),
+    });
   });
   sendGravMuonBtn.addEventListener('click', () => {
     engine.bus.publish({

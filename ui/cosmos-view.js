@@ -13,6 +13,7 @@ import { escapeHtml } from './badges.js';
 import { buildGravityIntentFromCosmos } from '../core/gravity-handoff.js';
 import { buildVelocityIntentFromCosmos } from '../core/velocity-handoff.js';
 import { buildObservatoryIntentFromCosmos } from '../core/observatory-handoff.js';
+import { buildTransitIntentFromCosmos } from '../core/transit-handoff.js';
 import { COSMOS_SUBTABS, normalizeCosmosHandoff } from '../core/cosmos-handoff.js';
 import { buildCosmosCardSpec } from './cosmos-export.js';
 
@@ -923,7 +924,14 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
         title: 'Transit Bridge · 1g Ships vs. Event Horizon',
         summary: `A 1g ship reaches Andromeda (2.54 Mly) in ${engine.units.sToYears(andr1g.properTime_s).toFixed(1)} yr ship time, yet z=${zLabels(z)} is ${fmtLenGly(distA.comovingDistance_Gly)} away (${horA.hasFiniteEventHorizon ? `Event Horizon limit ${fmtLenGly(engine.cosmology.cosmicAgeAndHorizons(0, presetObjA).value.properEventHorizon_Gly)}` : 'Unbounded horizon'}).`,
         btnLabel: 'Open 1g Voyages in Transit →',
-        onClick: () => engine.bus.publish({ activeWorkspace: 'transit' }),
+        onClick: () => engine.bus.publish({
+          activeWorkspace: 'transit',
+          transitIntent: buildTransitIntentFromCosmos({
+            z,
+            modelId: snap.cosmoModelId || 'planck-2018',
+            dEventHorizon_Gly: horA.hasFiniteEventHorizon ? engine.cosmology.cosmicAgeAndHorizons(0, presetObjA).value.properEventHorizon_Gly : null,
+          }),
+        }),
       },
       {
         title: 'Atlas Bridge · Earth Corridor vs. Cosmic Scale',

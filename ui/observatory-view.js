@@ -20,6 +20,7 @@ import {
   normalizeObservatoryHandoff,
 } from '../core/observatory-handoff.js';
 import { buildCosmosIntentFromObservatory } from '../core/cosmos-handoff.js';
+import { buildTransitIntentFromObservatory } from '../core/transit-handoff.js';
 import { buildObservatoryCardSpec } from './observatory-export.js';
 
 export function mountObservatoryView(container, { engine, inspector, toast, runsStore, exportDialog }) {
@@ -2015,19 +2016,31 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       toast?.('Select an extra-solar star (e.g., Proxima Centauri or Sirius A) for interstellar Transit.');
       return;
     }
+    const distM = s.distance_pc * engine.constants.pc.value;
     engine.bus.publish({
       activeWorkspace: 'transit',
       destLabel: `${s.name} (Observatory)`,
-      distance_m: s.distance_pc * engine.constants.pc.value,
+      distance_m: distM,
+      transitIntent: buildTransitIntentFromObservatory({
+        destLabel: `${s.name} (Observatory)`,
+        distance_m: distM,
+        kind: 'star',
+      }),
     });
   });
 
   container.querySelector('#obs-exo-transit-btn').addEventListener('click', () => {
     const p = engine.astrophysics.getExoplanet(engine.bus.getSnapshot().obsPlanetId) ?? exoplanets[0];
+    const distM = p.distance_pc * engine.constants.pc.value;
     engine.bus.publish({
       activeWorkspace: 'transit',
       destLabel: `${p.name} (${p.distance_pc} pc)`,
-      distance_m: p.distance_pc * engine.constants.pc.value,
+      distance_m: distM,
+      transitIntent: buildTransitIntentFromObservatory({
+        destLabel: `${p.name} (${p.distance_pc} pc)`,
+        distance_m: distM,
+        kind: 'exoplanet',
+      }),
     });
   });
 

@@ -23,6 +23,7 @@ import { createMoonSystemExplorer } from './moon-system-explorer.js';
 import { buildGravityIntentFromTimeflow } from '../core/gravity-handoff.js';
 import { buildVelocityIntentFromTimeflow } from '../core/velocity-handoff.js';
 import { buildObservatoryIntentFromTimeflow } from '../core/observatory-handoff.js';
+import { buildTransitIntentFromTimeflow } from '../core/transit-handoff.js';
 
 const SESSION_STORAGE_KEY = 'relativmap.timeflow.session.v1';
 const GFX_STORAGE_KEY = 'relativmap.timeflow.gfx.v1';
@@ -1495,10 +1496,13 @@ export function mountTimeflowView(
     },
     onBridgeTransit: (cmpVal) => {
       if (!cmpVal?.liveGeometry?.separation_AU) return;
+      const distM = Math.max(1000, cmpVal.liveGeometry.separation_AU * auM);
+      const label = `${cmpVal.profileA.name} ↔ ${cmpVal.profileB.name}`;
       engine.bus.publish({
-        distance_m: Math.max(1000, cmpVal.liveGeometry.separation_AU * auM),
-        destLabel: `${cmpVal.profileA.name} ↔ ${cmpVal.profileB.name}`,
+        distance_m: distM,
+        destLabel: label,
         activeWorkspace: 'transit',
+        transitIntent: buildTransitIntentFromTimeflow({ destLabel: label, distance_m: distM }),
       });
       toast(`Loaded ${cmpVal.profileA.name} ↔ ${cmpVal.profileB.name} into Transit`);
     },
@@ -1609,10 +1613,13 @@ export function mountTimeflowView(
       renderSnapshot(false);
     },
     onBridgeTransit: (distData) => {
+      const distM = Math.max(1000, distData.distance_m);
+      const label = `${distData.nameA} ↔ ${distData.nameB}`;
       engine.bus.publish({
-        distance_m: Math.max(1000, distData.distance_m),
-        destLabel: `${distData.nameA} ↔ ${distData.nameB}`,
+        distance_m: distM,
+        destLabel: label,
         activeWorkspace: 'transit',
+        transitIntent: buildTransitIntentFromTimeflow({ destLabel: label, distance_m: distM }),
       });
       toast(`Loaded ${distData.nameA} ↔ ${distData.nameB} (${distData.distance_AU.toFixed(3)} AU) into Transit`);
     },
@@ -2545,11 +2552,13 @@ export function mountTimeflowView(
     });
     analysisBodyEl.querySelector('#tf-mars-shapiro-btn').addEventListener('click', () => {
       const m = timeflowAnalysis.evaluateEllipticalMarsShapiro(accumulator.getEpoch()).value;
+      const phaseDeg = Math.max(0, Math.min(180, m.phaseDeg));
       engine.bus.publish({
-        tfMarsPhaseDeg: Math.max(0, Math.min(180, m.phaseDeg)),
+        tfMarsPhaseDeg: phaseDeg,
         distance_m: m.dist_m,
         destLabel: `Mars Shapiro (${m.phaseDeg.toFixed(1)}° ellip.)`,
         activeWorkspace: 'transit',
+        transitIntent: buildTransitIntentFromTimeflow({ marsPhaseDeg: phaseDeg }),
       });
       toast(`Sent 3D Earth–Mars phase (${m.phaseDeg.toFixed(1)}°, ${m.dist_AU.toFixed(3)} AU) to Transit Shapiro lab`);
     });
@@ -3716,10 +3725,13 @@ export function mountTimeflowView(
     }
     const selName = getBodyMetaSafe(selectedId, latestNBodyRes?.value).name;
     const refName = getBodyMetaSafe(targetRef, latestNBodyRes?.value).name;
+    const distM = Math.max(1000, relVal.distance_m);
+    const label = `${selName} ↔ ${refName}`;
     engine.bus.publish({
-      distance_m: Math.max(1000, relVal.distance_m),
-      destLabel: `${selName} ↔ ${refName}`,
+      distance_m: distM,
+      destLabel: label,
       activeWorkspace: 'transit',
+      transitIntent: buildTransitIntentFromTimeflow({ destLabel: label, distance_m: distM }),
     });
     toast(`Loaded ${relVal.distance_AU.toFixed(3)} AU light path into Transit`);
   });
