@@ -1,30 +1,279 @@
 /**
- * Workspace 5: Verify (Benchmarks, 5-Tier Legend, Editable Home City/Gazetteer, Constants).
+ * Workspace 8: Verify (Cross-Menu Scientific Auditor, Safe AST & SI Dimensions Lab,
+ * Physical Law Checks, Float64 Numerical Accuracy Lab, Model Provenance, History,
+ * Published Benchmarks, Field Challenges, Gazetteer, Backup & Diagnostics).
  */
 
 import { escapeHtml } from './badges.js';
 import { buildDiagnosticsReport } from '../core/diagnostics.js';
 import { serializeWorkspaceBackup, parseWorkspaceBackup } from '../core/workspace-backup.js';
 import { detectExportCapabilities } from './export-helper.js';
+import { VERIFY_SUBTABS, normalizeVerifyHandoff } from '../core/verify-handoff.js';
+import { createVerifyRenderer } from '../render/verify-canvas.js';
+import { buildVerifyCardSpec } from './verify-export.js';
+import { exportVerticalCardPng } from '../render/card-exporter.js';
+
+const VER_HISTORY_KEY = 'relativmap.verify.history.v1';
+
+const EQ_PRESETS = Object.freeze({
+  kinetic: {
+    title: 'Kinetic Energy SI Check',
+    lhs: '0.5 * m * v^2',
+    rhs: 'E',
+    vars: '{"m":{"value":2,"unit":"kg"},"v":{"value":3,"unit":"m/s"},"E":{"value":9,"unit":"J"}}',
+  },
+  mismatch: {
+    title: 'Dimensional Mismatch Catch',
+    lhs: '10 m + 5 s',
+    rhs: '15 m',
+    vars: '{}',
+  },
+  schwarzschild: {
+    title: 'Schwarzschild Radius r_s = 2GM/c²',
+    lhs: '2 * G * M / c^2',
+    rhs: 'r_s',
+    vars: '{"M":{"value":1,"unit":"Msun"},"r_s":{"value":2953.25008,"unit":"m"}}',
+  },
+  visviva: {
+    title: 'Orbital Vis-Viva Circular Balance',
+    lhs: '0.5 * v^2 - GM_earth / r',
+    rhs: '-GM_earth / (2 * r)',
+    vars: '{"r":{"value":6778137,"unit":"m"},"v":{"value":7668.613,"unit":"m/s"}}',
+  },
+  lorentz: {
+    title: 'Lorentz Factor γ = 1/sqrt(1-β²)',
+    lhs: '1 / sqrt(1 - beta^2)',
+    rhs: 'gamma',
+    vars: '{"beta":{"value":0.6,"unit":"1"},"gamma":{"value":1.25,"unit":"1"}}',
+  },
+});
 
 export function mountVerifyView(container, { engine, inspector, toast, runsStore = null, storageAdapter = null, onGazetteerChange, onRunsChange = null, onOpenManual, exportDialog }) {
-  const readFavRaw = () =>
-    storageAdapter?.get?.('relativmap.timeflow.favourites.v1') ??
-    (typeof localStorage !== 'undefined' ? localStorage.getItem('relativmap.timeflow.favourites.v1') : null);
-  const writeFavRaw = (val) => {
-    if (storageAdapter?.set) storageAdapter.set('relativmap.timeflow.favourites.v1', val);
-    else if (typeof localStorage !== 'undefined') localStorage.setItem('relativmap.timeflow.favourites.v1', val);
+  const readStorage = (k) => storageAdapter?.get?.(k) ?? (typeof localStorage !== 'undefined' ? localStorage.getItem(k) : null);
+  const writeStorage = (k, val) => {
+    if (storageAdapter?.set) storageAdapter.set(k, val);
+    else if (typeof localStorage !== 'undefined') localStorage.setItem(k, val);
   };
+  const readFavRaw = () => readStorage('relativmap.timeflow.favourites.v1');
+  const writeFavRaw = (val) => writeStorage('relativmap.timeflow.favourites.v1', val);
+
+  const STATUS_META = engine.verify?.VERIFICATION_STATUS_META ?? {
+    VERIFIED: { label: 'VERIFIED', colorHex: '#2DD4BF' },
+    APPROXIMATE: { label: 'APPROXIMATE', colorHex: '#38BDF8' },
+    WARNING: { label: 'WARNING', colorHex: '#FBBF24' },
+    FAILED: { label: 'FAILED', colorHex: '#F87171' },
+    UNVERIFIED: { label: 'UNVERIFIED', colorHex: '#94A3B8' },
+  };
+  const UNITS_LIST = engine.verifyUnits?.listSupportedUnits?.() ?? [];
+  const LAWS_LIST = engine.verify?.PHYSICAL_LAWS ?? [];
   container.innerHTML = `
+    <ul class="guide-points">
+      <li><strong>Scientific Verification Workspace:</strong> audit all 6 live menus simultaneously, validate equations &amp; SI units, inspect Float64 cancellation precision, run published benchmarks, and manage offline backups. Mathematical consistency checks do <em>not</em> substitute for empirical experiments.</li>
+    </ul>
+
+    <div id="ver-handoff-banner" class="scenario-banner" style="display:none;margin-bottom:8px;">
+      <div>
+        <strong id="ver-banner-title"></strong>
+        <div id="ver-banner-body" style="font-size:11.5px;margin-top:2px;"></div>
+      </div>
+      <button type="button" class="btn btn-sm" id="ver-banner-dismiss">Dismiss</button>
+    </div>
+
+    <div class="subtab-row" role="tablist" aria-label="Verify scientific modules">
+      <button type="button" class="subtab-btn active" data-vsub="crossmenu">Cross-Menu Audit</button>
+      <button type="button" class="subtab-btn" data-vsub="eq">Equations &amp; Laws</button>
+      <button type="button" class="subtab-btn" data-vsub="numerical">Numerical &amp; Models</button>
+      <button type="button" class="subtab-btn" data-vsub="benchmarks">Benchmarks</button>
+      <button type="button" class="subtab-btn" data-vsub="system">System &amp; Data</button>
+    </div>
+
+    <div class="card" style="margin-bottom:10px;">
+      <div class="card-header">
+        <h2 class="card-title">Verification &amp; Precision Plotter</h2>
+        <div class="btn-row">
+          <button type="button" class="btn btn-sm" id="ver-plot-mode-status">Audit Bars</button>
+          <button type="button" class="btn btn-sm" id="ver-plot-mode-precision">Float64 Precision</button>
+          <button type="button" class="btn btn-sm btn-primary" id="ver-export-card">Export PNG Card</button>
+        </div>
+      </div>
+      <ul class="guide-points">
+        <li>Switch between <strong>Audit Bars</strong> (live 6-menu + benchmark pass tallies) and <strong>Float64 Precision</strong> (drag/tap the x-axis to compare Naive vs Cancellation-Safe rounding across <span class="mono">10⁻²..10⁻¹⁶</span>).</li>
+      </ul>
+      <div class="canvas-stage ver-stage">
+        <canvas id="ver-canvas" aria-label="Interactive verification and Float64 precision chart"></canvas>
+      </div>
+    </div>
+
+    <!-- SUBTAB 1: CROSS-MENU SCIENTIFIC AUDITOR -->
+    <div id="ver-panel-crossmenu" class="list-stack" style="display:flex;">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">6-Menu Live Scientific Auditor</h2>
+          <button type="button" class="btn btn-sm btn-primary" id="ver-audit-rerun">Re-Run 6-Menu Audit</button>
+        </div>
+        <ul class="guide-points">
+          <li><strong>Real-Time Cross-Check:</strong> runs independent identity, conservation, reciprocity, and WGS84 round-trip checks directly against your active state in Gravity, Velocity, Observatory, Cosmos, Transit &amp; Atlas.</li>
+          <li><strong>Inspect &amp; Jump:</strong> expand <em>Why &amp; Assumptions</em> on any workspace card or jump straight back into that menu.</li>
+        </ul>
+        <div id="ver-audit-summary" class="pill-row" style="margin-bottom:10px;"></div>
+        <div id="ver-audit-list" class="list-stack"></div>
+      </div>
+    </div>
+
+    <!-- SUBTAB 2: EQUATION AST, PHYSICAL LAWS & SI UNIT CONVERTER -->
+    <div id="ver-panel-eq" class="list-stack" style="display:none;">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Equation &amp; 5-Axis SI Dimensional Verifier</h2>
+          <button type="button" class="btn btn-sm btn-primary" id="ver-eq-run">Verify Equation</button>
+        </div>
+        <ul class="guide-points">
+          <li><strong>Safe AST Evaluator (zero eval):</strong> tracks full SI dimensions <span class="mono">[L, M, T, A, K]</span> alongside IEEE-754 values. Try combining incompatible units like <span class="mono">10 m + 5 s</span> to see dimension-mismatch traps caught immediately.</li>
+          <li>Supported functions: <span class="mono">sqrt, abs, sin, cos, tan, exp, ln, log10, sinh, cosh, tanh, asinh, acosh, atanh</span> and frozen constants (<span class="mono">c, G, g0, GM_earth, GM_sun, AU, ly, pc, W0_geoid, pi</span>).</li>
+        </ul>
+        <div class="field-grid">
+          <div class="field">
+            <label for="ver-eq-preset">Preset Equation Check</label>
+            <select id="ver-eq-preset">
+              <option value="kinetic">Kinetic Energy: 0.5*m*v^2 = E</option>
+              <option value="mismatch">Incompatible Units: 10 m + 5 s = 15 m</option>
+              <option value="schwarzschild">Schwarzschild Radius: 2*G*M/c^2 = r_s</option>
+              <option value="visviva">Vis-Viva Balance: 0.5*v^2 - GM_earth/r = -GM_earth/(2*r)</option>
+              <option value="lorentz">Lorentz Gamma: 1/sqrt(1-beta^2) = gamma</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ver-eq-lhs">LHS Expression</label>
+            <input id="ver-eq-lhs" type="text" value="0.5 * m * v^2" />
+          </div>
+          <div class="field">
+            <label for="ver-eq-rhs">RHS Expression (optional)</label>
+            <input id="ver-eq-rhs" type="text" value="E" />
+          </div>
+        </div>
+        <div class="field" style="margin-top:6px;">
+          <label for="ver-eq-vars">Variables JSON (<span class="mono">{"sym":{"value":number,"unit":"SI"}}</span>)</label>
+          <input id="ver-eq-vars" type="text" value='{"m":{"value":2,"unit":"kg"},"v":{"value":3,"unit":"m/s"},"E":{"value":9,"unit":"J"}}' />
+        </div>
+        <div id="ver-eq-result" class="ver-audit-card" style="margin-top:8px;"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Physical Law &amp; Conservation Verifier (7 Laws)</h2>
+          <div class="btn-row">
+            <button type="button" class="btn btn-sm btn-primary" id="ver-law-run">Check Law</button>
+            <button type="button" class="btn btn-sm" id="ver-law-all-btn">Run All 7 Laws</button>
+          </div>
+        </div>
+        <ul class="guide-points">
+          <li><strong>Independent Conservation &amp; Metric Checks:</strong> tests invariance (<span class="mono">s²</span>, <span class="mono">E²−p²c²</span>), subluminal rapidity addition, <span class="mono">(v_esc/c)² = r_s/r</span>, GPS geoid sign, Kepler vis-viva energy, and WGS84 Bowring ECEF round-trip.</li>
+        </ul>
+        <div class="field-grid">
+          <div class="field">
+            <label for="ver-law-select">Physical Law</label>
+            <select id="ver-law-select">
+              ${LAWS_LIST.map((l) => `<option value="${escapeHtml(l.id)}">${escapeHtml(l.title)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label for="ver-law-beta">Boost β (or lat scale)</label>
+            <input id="ver-law-beta" type="number" step="0.05" min="-0.99" max="0.99" value="0.8" />
+          </div>
+          <div class="field">
+            <label for="ver-law-eta">Rapidity η</label>
+            <input id="ver-law-eta" type="number" step="0.5" min="0" max="14" value="4.0" />
+          </div>
+          <div class="field">
+            <label for="ver-law-alt">Altitude (km)</label>
+            <input id="ver-law-alt" type="number" step="100" min="100" value="20189" />
+          </div>
+        </div>
+        <div id="ver-law-result" class="ver-audit-card" style="margin-top:8px;"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">SI &amp; Astronomy Unit Converter / Dimension Guard</h2>
+          <button type="button" class="btn btn-sm btn-primary" id="ver-unit-run">Convert Units</button>
+        </div>
+        <ul class="guide-points">
+          <li><strong>Dimensional Enforcement:</strong> converts across SI and relativistic/astronomy units (<span class="mono">AU, ly, pc, Mpc, Gly, Msun, eV, tTNT, c, g0, arcsec</span>) and catches mismatched dimensions explicitly.</li>
+        </ul>
+        <div class="field-grid">
+          <div class="field">
+            <label for="ver-unit-val">Value</label>
+            <input id="ver-unit-val" type="number" step="any" value="1" />
+          </div>
+          <div class="field">
+            <label for="ver-unit-from">From Unit</label>
+            <select id="ver-unit-from">
+              ${UNITS_LIST.map((u) => `<option value="${escapeHtml(u.symbol)}" ${u.symbol === 'AU' ? 'selected' : ''}>${escapeHtml(u.symbol)} — ${escapeHtml(u.label)} ${escapeHtml(u.dimensions)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label for="ver-unit-to">To Unit</label>
+            <select id="ver-unit-to">
+              ${UNITS_LIST.map((u) => `<option value="${escapeHtml(u.symbol)}" ${u.symbol === 'km' ? 'selected' : ''}>${escapeHtml(u.symbol)} — ${escapeHtml(u.label)} ${escapeHtml(u.dimensions)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div id="ver-unit-result" class="ver-audit-card" style="margin-top:8px;"></div>
+      </div>
+    </div>
+
+    <!-- SUBTAB 3: NUMERICAL ACCURACY LAB & MODEL CLASSIFICATION AUDIT -->
+    <div id="ver-panel-numerical" class="list-stack" style="display:none;">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">IEEE-754 Float64 Cancellation &amp; Sensitivity Lab</h2>
+        </div>
+        <ul class="guide-points">
+          <li><strong>Precision ≠ Physical Proof:</strong> demonstrates catastrophic IEEE-754 subtraction cancellation near <span class="mono">x → 0</span> and why RelativMap reformulates <span class="mono">1−√(1−x)</span>, <span class="mono">cosh(x)−1</span>, and <span class="mono">acosh(1+x)</span> cleanly in rapidity/half-angle forms.</li>
+          <li><strong>Slide Probe or Drag Plot:</strong> scrub the exponent slider (or tap the plotter above) to measure lost decimal digits live.</li>
+        </ul>
+        <div class="field-grid">
+          <div class="field">
+            <label for="ver-num-fn">Reformulation Case</label>
+            <select id="ver-num-fn">
+              <option value="rationalized-sqrt">1 − √(1 − x) vs x / (1 + √(1 − x))</option>
+              <option value="cosh-minus-1">cosh(x) − 1 vs 2 sinh²(x / 2)</option>
+              <option value="acosh-one-plus">acosh(1 + x) vs 2 asinh(√(x / 2))</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ver-num-exp">Probe Magnitude: <span id="ver-num-exp-label" class="mono">x = 10^-12</span></label>
+            <input id="ver-num-exp" type="range" min="-16" max="-2" step="1" value="-12" />
+          </div>
+        </div>
+        <div id="ver-num-readout" class="list-stack" style="margin-top:8px;"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Epistemic Model Classification Audit (L1–L5)</h2>
+        </div>
+        <ul class="guide-points">
+          <li>Audits every registered entry in <span class="mono">core/provenance.js</span> across RelativMap&rsquo;s 5 formal tiers without duplicating model definitions. Runtime Android hardware WebView status stays explicitly flagged until measured on device.</li>
+        </ul>
+        <div id="ver-model-audit" class="list-stack"></div>
+      </div>
+    </div>
+
+    <!-- SUBTAB 4: BENCHMARKS & FIELD CHALLENGES -->
+    <div id="ver-panel-benchmarks" class="list-stack" style="display:none;">
     <div class="card">
       <div class="card-header">
         <h2 class="card-title">Published Experiment Benchmarks</h2>
         <button type="button" class="btn btn-sm btn-primary" id="ver-rerun-btn">Re-run Live</button>
       </div>
       <ul class="guide-points">
-        <li><strong>What this verifies:</strong> executes the exact same <span class="mono">core/</span> physics engine live in your browser against published experiments (GPS, ISS, JILA, NIST, GP-A, Eddington, Mercury, muons, Hafele&ndash;Keating).</li>
-        <li><strong>Re-run Live:</strong> recalculates every test from scratch; green <em>PASS</em> means computed output agrees within the stated tolerance.</li>
+        <li><strong>What this verifies:</strong> executes the exact same <span class="mono">core/</span> physics engine live in your browser against published experiments (GPS, ISS, JILA, NIST, GP-A, Eddington, Mercury, muons, Hafele&ndash;Keating, plus independent Verify invariants).</li>
+        <li><strong>Filter &amp; Re-run Live:</strong> filter by title/status or recalculate every test from scratch; green <em>PASS</em> means computed output agrees within the stated tolerance.</li>
       </ul>
+      <div class="field" style="margin-bottom:8px;">
+        <input id="ver-bench-filter" type="text" placeholder="Filter benchmarks (e.g. GPS, Bowring, Etherington, PASS)..." aria-label="Filter benchmarks" autocomplete="off" />
+      </div>
       <div id="ver-summary" class="callout exact" style="margin-bottom:10px;"></div>
       <div id="ver-bench-list" class="list-stack"></div>
     </div>
@@ -39,6 +288,24 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       </ul>
       <div class="pill-row" id="ver-challenge-tabs" style="margin-bottom:8px;"></div>
       <div id="ver-challenge-stage" class="list-stack"></div>
+    </div>
+    </div>
+
+    <!-- SUBTAB 5: SYSTEM, HISTORY LOG, GAZETTEER, TIERS, FORMULAS, CONSTANTS & BACKUP -->
+    <div id="ver-panel-system" class="list-stack" style="display:none;">
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Verification History Log (Offline Persistent)</h2>
+        <div class="btn-row">
+          <span class="mono muted-note" id="ver-history-count">0 entries</span>
+          <button type="button" class="btn btn-sm" id="ver-history-export">Export Log JSON</button>
+          <button type="button" class="btn btn-sm" id="ver-history-clear">Clear Log</button>
+        </div>
+      </div>
+      <ul class="guide-points">
+        <li>Records every equation AST check, unit conversion, physical law run, and cross-menu audit cleanly offline (capped at 40 entries and included inside Full Workspace Backups).</li>
+      </ul>
+      <div id="ver-history-list" class="list-stack"></div>
     </div>
 
     <div class="card">
@@ -150,7 +417,487 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       </div>
       <input id="ver-backup-file" type="file" accept="application/json,.json" style="display:none;" />
     </div>
+    </div>
   `;
+
+  let activeSub = 'crossmenu';
+  let plotMode = 'status';
+  let activeExp = -12;
+  let lastAudit = null;
+  let lastEqResult = null;
+  let lastLawResult = null;
+  let lastNumResult = null;
+  let lastModelAudit = null;
+  let lastBenchReport = null;
+  let verificationHistory = [];
+  try {
+    const rawH = readStorage(VER_HISTORY_KEY);
+    if (rawH) {
+      const parsedH = JSON.parse(rawH);
+      if (Array.isArray(parsedH)) verificationHistory = parsedH.slice(0, 40);
+    }
+  } catch {
+    verificationHistory = [];
+  }
+
+  function persistHistory() {
+    try {
+      writeStorage(VER_HISTORY_KEY, JSON.stringify(verificationHistory.slice(0, 40)));
+    } catch {
+      // Safe skip
+    }
+  }
+
+  function appendHistoryEntry({ mode = 'check', status = 'VERIFIED', title = 'Check', detail = '' }) {
+    verificationHistory = [
+      {
+        ts: new Date().toISOString().slice(11, 19),
+        mode,
+        status,
+        title: String(title).slice(0, 64),
+        detail: String(detail).slice(0, 120),
+      },
+      ...verificationHistory,
+    ].slice(0, 40);
+    persistHistory();
+    renderHistory();
+  }
+
+  const subtabBtns = Array.from(container.querySelectorAll('[data-vsub]'));
+  const subPanels = {
+    crossmenu: container.querySelector('#ver-panel-crossmenu'),
+    eq: container.querySelector('#ver-panel-eq'),
+    numerical: container.querySelector('#ver-panel-numerical'),
+    benchmarks: container.querySelector('#ver-panel-benchmarks'),
+    system: container.querySelector('#ver-panel-system'),
+  };
+  const handoffBanner = container.querySelector('#ver-handoff-banner');
+  const bannerTitle = container.querySelector('#ver-banner-title');
+  const bannerBody = container.querySelector('#ver-banner-body');
+  const canvasEl = container.querySelector('#ver-canvas');
+  let canvasRenderer = null;
+  try {
+    canvasRenderer = createVerifyRenderer(canvasEl, {
+      onSelectExp(exp) {
+        activeExp = exp;
+        const expSlider = container.querySelector('#ver-num-exp');
+        if (expSlider) expSlider.value = String(exp);
+        renderNumericalLab();
+      },
+    });
+  } catch {
+    canvasRenderer = null;
+  }
+
+  function syncCanvas() {
+    if (!canvasRenderer) return;
+    canvasRenderer.resize();
+    canvasRenderer.setState({
+      mode: plotMode,
+      fnId: lastNumResult?.fnId || 'rationalized-sqrt',
+      testX: lastNumResult?.testX || 10 ** activeExp,
+      formula: lastNumResult?.point?.formula || '',
+      sweep: lastNumResult?.sweep || [],
+      point: lastNumResult?.point || null,
+      summaryCounts: lastAudit?.summaryCounts || {},
+      benchmarkStats: {
+        passed: lastBenchReport?.passedCount ?? 0,
+        total: lastBenchReport?.total ?? 0,
+      },
+      audits: lastAudit?.audits || [],
+    });
+  }
+
+  function setSubTab(subId) {
+    activeSub = VERIFY_SUBTABS.includes(subId) ? subId : 'crossmenu';
+    for (const btn of subtabBtns) {
+      btn.classList.toggle('active', btn.dataset.vsub === activeSub);
+    }
+    for (const [k, el] of Object.entries(subPanels)) {
+      if (el) el.style.display = k === activeSub ? 'flex' : 'none';
+    }
+    if (activeSub === 'numerical') plotMode = 'precision';
+    else if (activeSub === 'crossmenu' || activeSub === 'benchmarks') plotMode = 'status';
+    syncCanvas();
+  }
+
+  for (const btn of subtabBtns) {
+    btn.addEventListener('click', () => setSubTab(btn.dataset.vsub));
+  }
+
+  container.querySelector('#ver-banner-dismiss').addEventListener('click', () => {
+    handoffBanner.style.display = 'none';
+  });
+  container.querySelector('#ver-plot-mode-status').addEventListener('click', () => {
+    plotMode = 'status';
+    syncCanvas();
+  });
+  container.querySelector('#ver-plot-mode-precision').addEventListener('click', () => {
+    plotMode = 'precision';
+    syncCanvas();
+  });
+  container.querySelector('#ver-export-card').addEventListener('click', async () => {
+    try {
+      const spec = buildVerifyCardSpec({
+        activeSub,
+        auditResult: lastAudit,
+        lastEqResult,
+        lastLawResult,
+        numericalResult: lastNumResult,
+        modelAuditResult: lastModelAudit,
+        benchmarkResults: lastBenchReport?.results ?? [],
+        historyCount: verificationHistory.length,
+      });
+      await exportVerticalCardPng(spec, { exportDialog, toast });
+    } catch (err) {
+      toast(`Card export unavailable: ${err.message}`);
+    }
+  });
+
+  function statusBadgeHtml(st) {
+    const label = STATUS_META[st]?.label ?? st ?? 'UNVERIFIED';
+    return `<span class="ver-status-pill ver-status-${escapeHtml(label)}">${escapeHtml(label)}</span>`;
+  }
+
+  function renderWhyDrawer(why) {
+    if (!why) return '';
+    return `
+      <details class="ver-why-drawer">
+        <summary>Why &amp; Assumptions</summary>
+        <div class="ver-why-grid">
+          <div><strong>Tested:</strong> ${escapeHtml(why.tested || '')}</div>
+          <div><strong>Equation:</strong> <span class="mono">${escapeHtml(why.equation || '')}</span></div>
+          <div><strong>Reasoning:</strong> ${escapeHtml(why.validityReason || '')}</div>
+          <div><strong>Assumptions:</strong> ${escapeHtml(why.assumptions || '')}</div>
+          <div><strong>Limitations:</strong> ${escapeHtml(why.limitations || '')}</div>
+          <div><strong>How to improve:</strong> ${escapeHtml(why.improvement || '')}</div>
+        </div>
+      </details>
+    `;
+  }
+
+  function renderCrossMenuAudit(logEntry = false) {
+    if (!engine.verify?.auditAllWorkspaces) return;
+    const res = engine.verify.auditAllWorkspaces(engine);
+    lastAudit = res.value;
+    const sumEl = container.querySelector('#ver-audit-summary');
+    const listEl = container.querySelector('#ver-audit-list');
+    const sc = lastAudit.summaryCounts;
+    sumEl.innerHTML = ['VERIFIED', 'APPROXIMATE', 'WARNING', 'FAILED', 'UNVERIFIED']
+      .map((st) => `${statusBadgeHtml(st)} <span class="mono muted-note" style="margin-right:8px;">${sc[st] || 0}</span>`)
+      .join('');
+
+    listEl.innerHTML = lastAudit.audits
+      .map(
+        (a) => `
+      <div class="ver-audit-card">
+        <div class="card-header" style="margin-bottom:2px;">
+          <strong>${escapeHtml(a.title)}</strong>
+          <div class="btn-row">
+            ${statusBadgeHtml(a.status)}
+            <button type="button" class="btn btn-sm ver-jump-ws" data-ws="${escapeHtml(a.workspace)}">Open in ${escapeHtml(a.workspace[0].toUpperCase() + a.workspace.slice(1))} &rarr;</button>
+          </div>
+        </div>
+        <div class="mono" style="font-size:12px;color:var(--text-primary);">${escapeHtml(a.metric)}</div>
+        <div class="muted-note" style="font-size:11px;">Tier: ${escapeHtml(engine.accuracy.ACCURACY_TIER_META[a.tier]?.label ?? a.tier)}</div>
+        ${renderWhyDrawer(a.why)}
+      </div>
+    `,
+      )
+      .join('');
+
+    for (const jumpBtn of listEl.querySelectorAll('.ver-jump-ws')) {
+      jumpBtn.addEventListener('click', () => {
+        const ws = jumpBtn.dataset.ws;
+        if (ws) engine.bus.publish({ activeWorkspace: ws });
+      });
+    }
+    if (logEntry) {
+      appendHistoryEntry({
+        mode: 'cross-menu',
+        status: lastAudit.overallStatus,
+        title: '6-Menu Live Audit',
+        detail: `V:${sc.VERIFIED} A:${sc.APPROXIMATE} W:${sc.WARNING} F:${sc.FAILED}`,
+      });
+    }
+    syncCanvas();
+  }
+
+  function runEquationLab(logEntry = true) {
+    if (!engine.verify?.verifyEquationExpression) return;
+    const lhsExpr = container.querySelector('#ver-eq-lhs')?.value ?? '';
+    const rhsExpr = container.querySelector('#ver-eq-rhs')?.value ?? '';
+    const rawVars = container.querySelector('#ver-eq-vars')?.value ?? '{}';
+    const outEl = container.querySelector('#ver-eq-result');
+    let parsedVars = {};
+    try {
+      parsedVars = rawVars.trim() ? JSON.parse(rawVars) : {};
+    } catch {
+      outEl.innerHTML = `${statusBadgeHtml('FAILED')} <div class="muted-note">Invalid Variables JSON syntax — verify braces and quotes.</div>`;
+      return;
+    }
+    const res = engine.verify.verifyEquationExpression({
+      title: 'Equation & SI Dimensional Check',
+      lhsExpr,
+      rhsExpr,
+      variables: parsedVars,
+    });
+    lastEqResult = res.value;
+    const v = lastEqResult;
+    outEl.innerHTML = `
+      <div class="card-header" style="margin-bottom:2px;">
+        <strong>${escapeHtml(v.title)}</strong>
+        ${statusBadgeHtml(v.status)}
+      </div>
+      <div class="mono" style="font-size:12px;">
+        LHS: <strong>${v.lhsValue !== null ? escapeHtml(v.lhsValue.toPrecision(6)) : 'ERR'}</strong> ${escapeHtml(v.lhsDimensions || '')}
+        ${v.rhsValue !== null ? `&nbsp;|&nbsp; RHS: <strong>${escapeHtml(v.rhsValue.toPrecision(6))}</strong> ${escapeHtml(v.rhsDimensions || '')}` : ''}
+      </div>
+      <div class="muted-note" style="font-size:11.5px;">${escapeHtml(v.errorMsg || `Dimensions match cleanly; relError = ${v.relError !== null ? v.relError.toExponential(2) : '0'}`)}</div>
+      ${renderWhyDrawer(v.why)}
+    `;
+    if (logEntry) {
+      appendHistoryEntry({
+        mode: 'equation-ast',
+        status: v.status,
+        title: rhsExpr ? `${lhsExpr} = ${rhsExpr}` : lhsExpr,
+        detail: v.errorMsg || `dims=${v.lhsDimensions}`,
+      });
+    }
+  }
+
+  function runLawLab(logEntry = true, runAll = false) {
+    if (!engine.verify?.runPhysicalLawCheck) return;
+    const lawId = container.querySelector('#ver-law-select')?.value || 'sr-interval-invariance';
+    const beta = Number(container.querySelector('#ver-law-beta')?.value ?? 0.8);
+    const eta = Number(container.querySelector('#ver-law-eta')?.value ?? 4.0);
+    const alt_km = Number(container.querySelector('#ver-law-alt')?.value ?? 20189);
+    const outEl = container.querySelector('#ver-law-result');
+    const targets = runAll ? LAWS_LIST.map((l) => l.id) : [lawId];
+    const results = targets.map((id) => engine.verify.runPhysicalLawCheck(id, { beta, eta, alt_km }).value);
+    lastLawResult = results[0];
+    outEl.innerHTML = results
+      .map(
+        (r) => `
+      <div style="border-bottom:1px solid var(--border-subtle);padding-bottom:6px;margin-bottom:6px;">
+        <div class="card-header" style="margin-bottom:2px;">
+          <strong>${escapeHtml(r.title)}</strong>
+          ${statusBadgeHtml(r.status)}
+        </div>
+        <div class="mono" style="font-size:11.5px;">
+          LHS=${escapeHtml(Number(r.lhs).toExponential(6))} &nbsp;|&nbsp; RHS=${escapeHtml(Number(r.rhs).toExponential(6))} &nbsp;|&nbsp; rel=${escapeHtml(r.relError.toExponential(2))}
+        </div>
+        ${renderWhyDrawer(r.why)}
+      </div>
+    `,
+      )
+      .join('');
+    if (logEntry) {
+      const anyFail = results.some((r) => r.status === 'FAILED');
+      appendHistoryEntry({
+        mode: runAll ? 'all-laws' : 'law-check',
+        status: anyFail ? 'FAILED' : results[0].status,
+        title: runAll ? `All ${results.length} Physical Laws` : results[0].title,
+        detail: runAll ? `${results.filter((r) => r.passed).length}/${results.length} passed` : `relErr=${results[0].relError.toExponential(2)}`,
+      });
+    }
+  }
+
+  function runUnitConverter(logEntry = true) {
+    if (!engine.verifyUnits?.convertUnit) return;
+    const val = Number(container.querySelector('#ver-unit-val')?.value ?? 1);
+    const fromUnit = container.querySelector('#ver-unit-from')?.value || 'AU';
+    const toUnit = container.querySelector('#ver-unit-to')?.value || 'km';
+    const outEl = container.querySelector('#ver-unit-result');
+    try {
+      const res = engine.verifyUnits.convertUnit({ value: val, fromUnit, toUnit }).value;
+      outEl.innerHTML = `
+        <div class="card-header" style="margin-bottom:2px;">
+          <strong>${escapeHtml(String(res.input))} ${escapeHtml(res.fromUnit)} = ${escapeHtml(res.converted.toPrecision(7))} ${escapeHtml(res.toUnit)}</strong>
+          ${statusBadgeHtml('VERIFIED')}
+        </div>
+        <div class="mono muted-note" style="font-size:11.5px;">SI Value: ${escapeHtml(res.siValue.toExponential(6))} · Dimensions: ${escapeHtml(res.dimensions)} · Factor: ${escapeHtml(res.factor.toExponential(6))}</div>
+      `;
+      if (logEntry) {
+        appendHistoryEntry({
+          mode: 'unit-convert',
+          status: 'VERIFIED',
+          title: `${val} ${fromUnit} → ${toUnit}`,
+          detail: `${res.converted.toPrecision(6)} ${toUnit} (${res.dimensions})`,
+        });
+      }
+    } catch (err) {
+      outEl.innerHTML = `
+        <div class="card-header" style="margin-bottom:2px;">
+          <strong>Unit Error (${escapeHtml(fromUnit)} → ${escapeHtml(toUnit)})</strong>
+          ${statusBadgeHtml('FAILED')}
+        </div>
+        <div class="muted-note" style="font-size:11.5px;color:#F87171;">${escapeHtml(err.message)}</div>
+      `;
+      if (logEntry) {
+        appendHistoryEntry({
+          mode: 'unit-convert',
+          status: 'FAILED',
+          title: `${val} ${fromUnit} → ${toUnit}`,
+          detail: err.message,
+        });
+      }
+    }
+  }
+
+  function renderNumericalLab() {
+    if (!engine.verify?.analyzeNumericalAccuracy) return;
+    const fnId = container.querySelector('#ver-num-fn')?.value || 'rationalized-sqrt';
+    const expVal = Number(container.querySelector('#ver-num-exp')?.value ?? activeExp);
+    activeExp = expVal;
+    const expLabel = container.querySelector('#ver-num-exp-label');
+    if (expLabel) expLabel.textContent = `x = 10^${expVal}`;
+    const testX = Math.pow(10, expVal);
+    const res = engine.verify.analyzeNumericalAccuracy({ fnId, testX });
+    lastNumResult = res.value;
+    const pt = lastNumResult.point;
+    const outEl = container.querySelector('#ver-num-readout');
+    outEl.innerHTML = `
+      <div class="ver-audit-card">
+        <div class="card-header" style="margin-bottom:2px;">
+          <strong>${escapeHtml(pt.formula)}</strong>
+          ${statusBadgeHtml(lastNumResult.status)}
+        </div>
+        <div class="mono" style="font-size:11.5px;">
+          Naive Float64: <strong style="color:#F87171;">${escapeHtml(pt.naive.toExponential(8))}</strong> (${escapeHtml(pt.naiveDigitsRetained.toFixed(1))} digits)
+          &nbsp;|&nbsp;
+          Safe Reformulation: <strong style="color:#2DD4BF;">${escapeHtml(pt.safe.toExponential(8))}</strong> (${escapeHtml(pt.safeDigitsRetained.toFixed(1))} digits)
+        </div>
+        <div class="muted-note" style="font-size:11.5px;">
+          Lost digits due to subtraction cancellation: <strong>${escapeHtml(pt.naiveLostDigits.toFixed(2))}</strong> digits ·
+          Naive relErr = ${escapeHtml(pt.naiveRelError.toExponential(2))} (${escapeHtml(pt.naivePctError.toExponential(2))}%) ·
+          Sensitivity df/dx = ${escapeHtml(pt.sensitivity.toExponential(2))}
+        </div>
+        ${renderWhyDrawer(lastNumResult.why)}
+      </div>
+    `;
+    renderModelAudit();
+    syncCanvas();
+  }
+
+  function renderModelAudit() {
+    if (!engine.verify?.auditModelClassification) return;
+    const ma = engine.verify.auditModelClassification().value;
+    lastModelAudit = ma;
+    const el = container.querySelector('#ver-model-audit');
+    const isNative = typeof window !== 'undefined' && Boolean(window.Capacitor?.isNativePlatform?.());
+    el.innerHTML = `
+      <div class="ver-audit-card">
+        <div class="card-header" style="margin-bottom:2px;">
+          <strong>${escapeHtml(String(ma.totalProvenanceModels))} Registered Physics Models Audited</strong>
+          ${statusBadgeHtml(ma.status)}
+        </div>
+        <div class="mono" style="font-size:11.5px;">
+          L1:${ma.countsByLevel[1]} · L2:${ma.countsByLevel[2]} · L3:${ma.countsByLevel[3]} · L4:${ma.countsByLevel[4]} · L5:${ma.countsByLevel[5]} · Anomalies:${ma.anomalies.length}
+        </div>
+        <div class="muted-note" style="font-size:11px;">
+          ${escapeHtml(String(ma.tierCount))} Formal Accuracy Tiers verified (EXACT_MODEL, WEAK_FIELD_APPROX, NUMERICAL_SIM, EDUCATIONAL_VISUAL, HYPOTHETICAL)
+        </div>
+        <div style="margin-top:4px;font-size:11.5px;">
+          ${statusBadgeHtml('UNVERIFIED')} <span class="muted-note">Physical Android Hardware WebView telemetry: <strong>UNVERIFIED</strong> in offline audit (${isNative ? 'running in Capacitor shell, verify FPS/touch interactively' : 'not running on physical Android device'}).</span>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderHistory() {
+    const countEl = container.querySelector('#ver-history-count');
+    const listEl = container.querySelector('#ver-history-list');
+    if (countEl) countEl.textContent = `${verificationHistory.length} entries`;
+    if (!listEl) return;
+    if (verificationHistory.length === 0) {
+      listEl.innerHTML = '<div class="muted-note">No checks logged yet. Run an Equation, Law, Unit, or 6-Menu Audit check.</div>';
+      return;
+    }
+    listEl.innerHTML = verificationHistory
+      .map(
+        (h) => `
+      <div class="bench-row">
+        <div class="bench-top">
+          <span class="bench-title mono">[${escapeHtml(h.ts)}] ${escapeHtml(h.title)}</span>
+          ${statusBadgeHtml(h.status)}
+        </div>
+        <div class="muted-note" style="font-size:11px;">${escapeHtml(h.mode)} · ${escapeHtml(h.detail)}</div>
+      </div>
+    `,
+      )
+      .join('');
+  }
+
+  container.querySelector('#ver-audit-rerun').addEventListener('click', () => {
+    renderCrossMenuAudit(true);
+    toast('Re-ran live scientific audit across all 6 workspaces');
+  });
+  container.querySelector('#ver-eq-preset').addEventListener('change', (e) => {
+    const p = EQ_PRESETS[e.target.value];
+    if (!p) return;
+    container.querySelector('#ver-eq-lhs').value = p.lhs;
+    container.querySelector('#ver-eq-rhs').value = p.rhs;
+    container.querySelector('#ver-eq-vars').value = p.vars;
+    runEquationLab(true);
+  });
+  container.querySelector('#ver-eq-run').addEventListener('click', () => runEquationLab(true));
+  container.querySelector('#ver-law-run').addEventListener('click', () => runLawLab(true, false));
+  container.querySelector('#ver-law-all-btn').addEventListener('click', () => runLawLab(true, true));
+  container.querySelector('#ver-unit-run').addEventListener('click', () => runUnitConverter(true));
+  container.querySelector('#ver-num-fn').addEventListener('change', renderNumericalLab);
+  container.querySelector('#ver-num-exp').addEventListener('input', renderNumericalLab);
+  container.querySelector('#ver-bench-filter').addEventListener('input', renderBenchmarks);
+  container.querySelector('#ver-history-clear').addEventListener('click', () => {
+    verificationHistory = [];
+    persistHistory();
+    renderHistory();
+    toast('Cleared verification history');
+  });
+  container.querySelector('#ver-history-export').addEventListener('click', async () => {
+    const json = JSON.stringify({ schemaVersion: '1.0.0', exportedAt: new Date().toISOString(), entries: verificationHistory }, null, 2);
+    if (exportDialog) {
+      await exportDialog.exportFile({
+        blob: new Blob([json], { type: 'application/json' }),
+        filename: 'relativmap-verify-history.json',
+        mimeType: 'application/json',
+        title: 'Verification History Log',
+        textContent: json,
+        preferPreview: true,
+      });
+    } else {
+      toast(`Prepared verification history JSON (${verificationHistory.length} entries)`);
+    }
+  });
+
+  function applyHandoffIntent(rawIntent) {
+    const intent = normalizeVerifyHandoff(rawIntent);
+    if (!intent) return;
+    bannerTitle.textContent = `Inbound Audit from ${(intent.sourceWorkspace || 'Workspace').toUpperCase()}`;
+    bannerBody.textContent = [intent.contextLabel, intent.caveatNote, intent.provenance].filter(Boolean).join(' · ');
+    handoffBanner.style.display = 'flex';
+    if (intent.targetSub) setSubTab(intent.targetSub);
+    if (intent.lhsExpr) container.querySelector('#ver-eq-lhs').value = intent.lhsExpr;
+    if (intent.rhsExpr) container.querySelector('#ver-eq-rhs').value = intent.rhsExpr;
+    if (intent.variables) container.querySelector('#ver-eq-vars').value = JSON.stringify(intent.variables);
+    if (intent.lawId) {
+      const sel = container.querySelector('#ver-law-select');
+      if (sel) sel.value = intent.lawId;
+      runLawLab(true, false);
+    }
+    if (intent.fnId) {
+      const fnSel = container.querySelector('#ver-num-fn');
+      if (fnSel) fnSel.value = intent.fnId;
+      renderNumericalLab();
+    }
+    renderCrossMenuAudit(false);
+  }
+
+  const unsubBus = engine.bus.subscribe((snap, patch) => {
+    if ('verifyIntent' in patch && patch.verifyIntent) {
+      applyHandoffIntent(patch.verifyIntent);
+    }
+  });
 
   const summaryEl = container.querySelector('#ver-summary');
   const benchList = container.querySelector('#ver-bench-list');
@@ -177,13 +924,19 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
 
   function renderBenchmarks() {
     const report = engine.runBenchmarks();
+    lastBenchReport = report;
+    const filterQ = String(container.querySelector('#ver-bench-filter')?.value || '').trim().toLowerCase();
     summaryEl.className = `callout ${report.allPassed ? 'exact' : 'warn'}`;
     summaryEl.innerHTML = report.allPassed
       ? `<strong>${report.passedCount}/${report.total} benchmarks PASSED</strong> — live browser execution of pure <span class="mono">core/</span> engine matches published references.`
       : `<strong>${report.passedCount}/${report.total} benchmarks passed</strong> — inspect failing items below.`;
 
+    const filteredResults = filterQ
+      ? report.results.filter((r) => `${r.title} ${r.note} ${r.sourceRef} ${r.passed ? 'pass' : 'fail'}`.toLowerCase().includes(filterQ))
+      : report.results;
+
     benchList.innerHTML = '';
-    for (const r of report.results) {
+    for (const r of filteredResults) {
       const row = document.createElement('div');
       row.className = 'bench-row';
       const compStr = Math.abs(r.computed) < 1e-4 && r.computed !== 0 ? r.computed.toExponential(4) : r.computed.toFixed(4);
@@ -720,7 +1473,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       } catch {
         // Safe skip when localStorage unavailable
       }
-      const verBadge = document.getElementById('manual-version')?.textContent?.replace(/^v/, '') || '5.0.1';
+      const verBadge = document.getElementById('manual-version')?.textContent?.replace(/^v/, '') || '6.6.0-alpha.1';
       const json = serializeWorkspaceBackup({
         appVersion: verBadge,
         homeCityId: engine.gazetteer.getHomeCity()?.id ?? null,
@@ -730,6 +1483,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
         timeflowPacks,
         timeflowBookmarks,
         timeflowFavourites,
+        verificationHistory,
         challengeProgress: solvedMap,
         busContext: engine.bus.getSnapshot(),
       });
@@ -800,6 +1554,11 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
           // Ignore storage unavailability
         }
       }
+      if (backup.verificationHistory?.length > 0) {
+        verificationHistory = [...backup.verificationHistory, ...verificationHistory].slice(0, 40);
+        persistHistory();
+        renderHistory();
+      }
       if (Object.keys(backup.challengeProgress).length > 0) {
         solvedMap = { ...solvedMap, ...backup.challengeProgress };
         saveChallengeProgress();
@@ -834,6 +1593,16 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
   renderFormulas();
   renderConstants();
   renderDiagnostics();
+  renderCrossMenuAudit(false);
+  runEquationLab(false);
+  runLawLab(false, false);
+  runUnitConverter(false);
+  renderNumericalLab();
+  renderHistory();
+  if (engine.bus.getSnapshot().verifyIntent) {
+    applyHandoffIntent(engine.bus.getSnapshot().verifyIntent);
+  }
+  syncCanvas();
 
   return {
     onShow() {
@@ -843,6 +1612,17 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       renderFormulas();
       renderConstants();
       renderDiagnostics();
+      renderCrossMenuAudit(false);
+      renderNumericalLab();
+      renderHistory();
+      const pending = engine.bus.getSnapshot().verifyIntent;
+      if (pending) applyHandoffIntent(pending);
+      syncCanvas();
+    },
+    onHide() {},
+    destroy() {
+      unsubBus?.();
+      canvasRenderer?.destroy?.();
     },
   };
 }

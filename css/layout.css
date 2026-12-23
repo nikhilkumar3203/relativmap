@@ -2513,6 +2513,79 @@ dialog.manual-dialog::backdrop {
   background: rgba(12, 17, 25, 0.72);
 }
 
+.ver-stage {
+  height: clamp(200px, 28dvh, 255px);
+}
+
+.ver-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  border: 1px solid currentColor;
+}
+
+.ver-status-VERIFIED {
+  color: #2DD4BF;
+  background: rgba(45, 212, 191, 0.12);
+}
+
+.ver-status-APPROXIMATE {
+  color: #38BDF8;
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.ver-status-WARNING {
+  color: #FBBF24;
+  background: rgba(251, 191, 36, 0.12);
+}
+
+.ver-status-FAILED {
+  color: #F87171;
+  background: rgba(248, 113, 113, 0.14);
+}
+
+.ver-status-UNVERIFIED {
+  color: #94A3B8;
+  background: rgba(148, 163, 184, 0.12);
+}
+
+.ver-audit-card {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: rgba(12, 17, 25, 0.78);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ver-why-drawer {
+  border-top: 1px dashed var(--border-subtle);
+  padding-top: 6px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.ver-why-drawer summary {
+  cursor: pointer;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.ver-why-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
 
 
 
