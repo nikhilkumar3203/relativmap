@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '6.6.0';
+export const MANUAL_VERSION = '7.0.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -177,8 +177,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: '3. Earth Geometry, Geodesy Lab & WHY Drawers',
         items: [
           {
-            term: 'Oblate WGS84 Ellipsoid vs Mean Sphere, WHY Drawers & Geodesy Challenges',
-            detail: 'Interactive 48× exaggerated meridian cross-section (L5 Illustrative) illustrating Geodetic Normal vs Geocentric Radius, Somigliana gravity g(φ,h) (9.780 to 9.832 m/s²), expandable WHY Drawers (including sea-level W0 Geoid Paradox), and 4 live Predict-First Geodesy Challenges.',
+            term: 'Oblate WGS84 Ellipsoid vs Mean Sphere, EGM96 Degree ≤ 4 Geoid, WHY Drawers & Challenges',
+            detail: 'Interactive 48× exaggerated meridian cross-section (L5 Illustrative) illustrating Geodetic Normal vs Geocentric Radius, Somigliana gravity g(φ,h) (9.780 to 9.832 m/s²), long-wavelength NASA/NIMA EGM96 degree ≤ 4 geoid undulation estimator N(φ,λ), expandable WHY Drawers (including sea-level W0 Geoid Paradox), and 4 live Predict-First Geodesy Challenges.',
           },
         ],
       },
@@ -576,7 +576,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Stefan–Boltzmann Discrepancies & Clickable Quality Badges',
-            detail: 'Inspect Stefan–Boltzmann L = 4πR²σT⁴, Wien peak, log g, and distance modulus (m − M). Where catalog values diverge (e.g., Sirius B 0.056 vs 0.023 L☉), Observatory discloses the offset transparently instead of altering cited data. Tap any quality badge to inspect citations.',
+            detail: 'Inspect Stefan–Boltzmann L = 4πR²σT⁴, Wien peak, log g, and distance modulus (m − M) with Gaia 1σ distance uncertainty propagation (±σ_μ). Where catalog values diverge (e.g., Sirius B 0.056 vs 0.023 L☉), Observatory discloses the offset transparently instead of altering cited data. Tap any quality badge to inspect citations.',
           },
           {
             term: 'Quick Observatory Discovery Challenges (Predict-First)',
@@ -835,8 +835,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Computes local GR + SR proper clock rates vs. Earth geoid (Mercury ~−1.19 ms/d at J2000; ~−3.1 ms/d at perihelion) and sends true 3D elliptical Earth–Mars phase angles directly into Transit’s Shapiro radio delay lab.',
           },
           {
-            term: 'IndexedDB v3 Timeline Bookmarks, Custom JSON Packs & Backup',
-            detail: 'Stores Timeline Bookmarks and imported custom conic/TLE ephemeris packs offline inside IndexedDB DB_VERSION = 3, included seamlessly in Full Workspace JSON Backups in Verify.',
+            term: 'IndexedDB v3 Timeline Bookmarks, Offline TLE/OMM Paste Packs, Surface Badge & Backup',
+            detail: 'Caches repeated ephemeris epochs for mobile smoothness, displays an explicit NASA MAP vs PROCEDURAL SHADED surface badge in Inspector, lets you paste fresh 2-line NORAD TLE or CCSDS OMM JSON offline without internet access, and stores Timeline Bookmarks & Custom Packs durably in IndexedDB DB_VERSION = 3 (synced in Verify Full Workspace JSON Backups).',
           },
         ],
       },
@@ -849,20 +849,20 @@ export const MANUAL_CHAPTERS = Object.freeze([
     title: 'Verify, Audit, Units & Constants',
     workspace: 'verify',
       guidePoints: [
-        'Verify is a 5-subtab Scientific Validation Instrument: Cross-Menu Audit (live simultaneous checks across Gravity, Velocity, Observatory, Cosmos, Transit & Atlas), Equations & Laws (safe AST + 5-axis SI dimensions + 7 physical law identities + SI/astronomy unit converter), Numerical & Models (Float64 cancellation precision vs theory + L1–L5 catalog audit), Benchmarks (81 Checks + Bias Diagnostics + Predict-First challenges), and System & Data (Verification History Log, Gazetteer, Tiers, Formulas, Constants & Full Backup).',
-        'Every result enforces an explicit 5-status taxonomy (VERIFIED, APPROXIMATE, WARNING, FAILED, UNVERIFIED) and never equates software consistency checks with empirical experimental proof.',
+        'Verify is a 5-subtab Scientific Validation Instrument: Cross-Menu Audit (live simultaneous checks across Gravity, Velocity, Observatory, Cosmos, Transit, Atlas & TIMEFLOW), Equations & Laws (safe AST + 5-axis SI dimensions + SI constants including h, hbar, k_B, sigma_sb, m_e, m_p, alpha + 7 physical law identities + unit converter), Numerical & Models (Float64 cancellation precision vs theory + L1–L5 catalog audit), Benchmarks (85 Checks + Bias Diagnostics + Predict-First challenges), and System & Data (Verification History Log, Gazetteer, Tiers, Formulas, Constants & resilient Full Backup).',
+        'Every result enforces an explicit 5-status taxonomy (VERIFIED, APPROXIMATE, WARNING, FAILED, UNVERIFIED) and never equates software consistency checks with empirical experimental proof. Plotter hides cleanly on Equations & System tabs for comfortable mobile scrolling.',
       ],
     sections: [
       {
         heading: 'Cross-Menu Live Scientific Auditor',
         items: [
           {
-            term: '6-Menu Live Audit & Status Taxonomy',
-            detail: 'Audits Gravity (W0 geoid & height clock delta), Velocity (4-momentum E² − p²c²), Observatory (Stefan-Boltzmann & Sirius B discrepancy), Cosmos (Etherington reciprocity D_L = (1+z)²D_A), Transit (acoshOnePlus brachistochrone & ≥1 Mly flat-SR gate), and Atlas (WGS84 Vincenty vs Bowring ECEF inverse) with VERIFIED / APPROXIMATE / WARNING / FAILED / UNVERIFIED status badges, structured WHY drawers, and one-tap jump links.',
+            term: '7-Workspace Live Scientific Audit & Status Taxonomy',
+            detail: 'Audits Gravity (W0 geoid & height clock delta), Velocity (4-momentum E² − p²c²), Observatory (Stefan-Boltzmann & Sirius B discrepancy), Cosmos (Etherington reciprocity D_L = (1+z)²D_A), Transit (acoshOnePlus brachistochrone & ≥1 Mly flat-SR gate), Atlas (WGS84 Vincenty vs Bowring ECEF inverse), and TIMEFLOW (ephemeris energy & LEO SGP4 TLE epoch currency) with VERIFIED / APPROXIMATE / WARNING / FAILED / UNVERIFIED status badges, structured WHY drawers, and one-tap jump links.',
           },
           {
             term: 'Equation & 5-Axis SI Dimensional AST + SI Unit Converter + 7 Physical Laws',
-            detail: 'Evaluates mathematical expressions safely (zero eval) while tracking full [L, M, T, A, K] SI dimensions (catching mismatches like 10 m + 5 s immediately), converts SI/astronomy units, tests 7 conservation & metric laws independently, and exports 1080×1920 verification PNG cards.',
+            detail: 'Evaluates mathematical expressions safely (zero eval) while tracking full [L, M, T, A, K] SI dimensions across mechanical, thermal, quantum (h, hbar, k_B, sigma_sb, m_e, m_p, alpha), and astrophysical constants (catching mismatches like 10 m + 5 s and warning on unparenthesized A/B*C compounds), converts SI/astronomy units, tests 7 conservation & metric laws independently, and exports 1080×1920 verification PNG cards.',
           },
         ],
       },
@@ -871,7 +871,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
         items: [
           {
             term: 'Float64 Cancellation Plotter & Provenance Audit',
-            detail: 'Compares naive subtraction vs cancellation-safe identities (1−√(1−x), cosh(x)−1, acosh(1+x)) across 10⁻²..10⁻¹⁶ with explicit precision-vs-theory caveats, audits all registered core/provenance.js models (L1–L5), and marks physical Android hardware WebView status explicitly UNVERIFIED when offline.',
+            detail: 'Compares naive subtraction vs cancellation-safe identities (1−√(1−x), cosh(x)−1, acosh(1+x)) across 10⁻²..10⁻¹⁶ with explicit precision-vs-theory caveats, audits all 135 registered core/provenance.js models (L1–L5), and marks physical Android hardware WebView status explicitly UNVERIFIED when offline.',
           },
         ],
       },
@@ -879,8 +879,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: 'Published Experiment Benchmarks',
         items: [
           {
-            term: 'Re-run Live (81 Checks + Bias Diagnostics)',
-            detail: 'Recalculates GPS, ISS, JILA 1 mm, NIST 33 cm, Everest, Gravity Probe A, Eddington 1919, Mercury precession, muons, equatorial AND 38°N multi-leg Hafele–Keating flights, SR velocity addition, transverse Doppler, relativistic aberration/headlight cone, 3-phase spacecraft proper time, Kerr ISCO, Schwarzschild proper radial distance stretch, GW150914 quadrupole chirp frequency, Beloborodov NS bending, RK4 orbit convergence, Moon echo, WGS84 spin, Vincenty ellipsoidal geodesy, Somigliana polar normal gravity, FLRW Cosmology & Lensing, 6 Astrophysics checks, 10 Timeflow TF-1/TF-2 Ephemeris/SGP4 checks, 2 Timeflow TF-4 Symplectic N-Body/1PN checks, 2 Timeflow TF-5 Resonance & Faint Young Sun checks, 2 Timeflow TF-6 Retarded Light-Time & Mercury TCB Proper-Time checks, AND 4 Verify AST/Numerical/Law checks right in your browser.',
+            term: 'Re-run Live (85 Checks + Bias Diagnostics)',
+            detail: 'Recalculates GPS, ISS, JILA 1 mm, NIST 33 cm, Everest, Gravity Probe A, Eddington 1919, Mercury precession, muons, equatorial AND 38°N multi-leg Hafele–Keating flights, SR velocity addition, transverse Doppler, relativistic aberration/headlight cone, 3-phase spacecraft proper time, Kerr ISCO, Schwarzschild proper radial distance stretch, GW150914 quadrupole chirp frequency, Beloborodov NS bending, RK4 orbit convergence, Moon echo, WGS84 spin, Vincenty & EGM96 deg≤4 geodesy, Somigliana polar normal gravity, FLRW Cosmology & Lensing, 7 Astrophysics checks (including Betelgeuse d-mod error & Wien peak), 10 Timeflow TF-1/TF-2 Ephemeris/SGP4 checks, 2 Timeflow TF-4 Symplectic N-Body/1PN checks, 2 Timeflow TF-5 Resonance & Faint Young Sun checks, 2 Timeflow TF-6 Retarded Light-Time & Mercury TCB Proper-Time checks, AND 5 Verify AST/CODATA/Numerical/Law checks right in your browser.',
           },
           {
             term: 'PASS / FAIL Tags',

@@ -97,6 +97,10 @@ jobs:
           echo "$APK_FILES" | grep -q 'assets/public/core/verify/validator.js'
           echo "$APK_FILES" | grep -q 'assets/public/render/verify-canvas.js'
           echo "$APK_FILES" | grep -q 'assets/public/ui/verify-export.js'
+          echo "$APK_FILES" | grep -q 'assets/public/data/constants.json'
+          echo "$APK_FILES" | grep -q 'assets/public/data/benchmarks.json'
+          echo "$APK_FILES" | grep -q 'assets/public/core/geo/geodesics.js'
+          echo "$APK_FILES" | grep -q 'assets/public/ui/storage-idb.js'
           echo "$APK_FILES" | grep -q 'assets/public/ui/verify-view.js'
 
       - name: Upload Debug APK artifact
@@ -193,6 +197,10 @@ jobs:
           echo "$REL_FILES" | grep -q 'assets/public/core/verify/validator.js'
           echo "$REL_FILES" | grep -q 'assets/public/render/verify-canvas.js'
           echo "$REL_FILES" | grep -q 'assets/public/ui/verify-export.js'
+          echo "$REL_FILES" | grep -q 'assets/public/data/constants.json'
+          echo "$REL_FILES" | grep -q 'assets/public/data/benchmarks.json'
+          echo "$REL_FILES" | grep -q 'assets/public/core/geo/geodesics.js'
+          echo "$REL_FILES" | grep -q 'assets/public/ui/storage-idb.js'
           echo "$REL_FILES" | grep -q 'assets/public/ui/verify-view.js'
 
       - name: Upload Signed Release APK artifact
