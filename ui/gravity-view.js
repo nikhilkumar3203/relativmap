@@ -16,6 +16,7 @@ import { buildGravityCardSpec } from './gravity-export.js';
 import { normalizeGravityHandoff, resolveLegacyGravityPatch } from '../core/gravity-handoff.js';
 import { buildObservatoryIntentFromGravity } from '../core/observatory-handoff.js';
 import { buildCosmosIntentFromGravity } from '../core/cosmos-handoff.js';
+import { buildAtlasIntentFromGravity } from '../core/atlas-handoff.js';
 import { escapeHtml } from './badges.js';
 
 const LADDER_PRESETS = [
@@ -325,6 +326,9 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         <li><strong>How to read it:</strong> spin speed differs wildly from Equator to Pole, yet sea-level clocks tick at <strong>0.000 ns/d</strong> relative to each other because oblate GR depth cancels rotational SR slowdown.</li>
       </ul>
       <div id="gl-geoid-table"></div>
+      <div class="btn-row" style="margin-top:8px;">
+        <button type="button" class="btn btn-sm" id="gl-open-atlas">&rarr; Geoid W<sub>0</sub> &amp; Gravity in Atlas</button>
+      </div>
     </div>
   `;
 
@@ -421,6 +425,15 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     });
     glPresetsEl.appendChild(btn);
   }
+  ladderEl.querySelector('#gl-open-atlas')?.addEventListener('click', () => {
+    engine.bus.publish({
+      activeWorkspace: 'atlas',
+      atlasIntent: buildAtlasIntentFromGravity({
+        altB_m: ladderHeight_m,
+        label: 'Clock Ladder Altitude',
+      }),
+    });
+  });
   glSlider.value = String(glSliderFromH(ladderHeight_m));
   glSlider.addEventListener('input', () => {
     if (ladderScenario === 'neutron-star' || ladderScenario === 'black-hole') {

@@ -24,6 +24,7 @@ import { buildGravityIntentFromTimeflow } from '../core/gravity-handoff.js';
 import { buildVelocityIntentFromTimeflow } from '../core/velocity-handoff.js';
 import { buildObservatoryIntentFromTimeflow } from '../core/observatory-handoff.js';
 import { buildTransitIntentFromTimeflow } from '../core/transit-handoff.js';
+import { buildAtlasIntentFromTimeflow } from '../core/atlas-handoff.js';
 
 const SESSION_STORAGE_KEY = 'relativmap.timeflow.session.v1';
 const GFX_STORAGE_KEY = 'relativmap.timeflow.gfx.v1';
@@ -543,6 +544,7 @@ export function mountTimeflowView(
           <button id="tf-gravity-btn" class="btn btn-sm" type="button">&rarr; Speed / Orbit in Gravity</button>
           <button id="tf-velocity-btn" class="btn btn-sm" type="button">&rarr; Speed in Velocity</button>
           <button id="tf-obs-btn" class="btn btn-sm" type="button">&rarr; Sun / Star in Observatory</button>
+          <button id="tf-atlas-btn" class="btn btn-sm" type="button">&rarr; Day/Night Terminator in Atlas</button>
         </div>
         </div>
       </div>
@@ -3794,6 +3796,20 @@ export function mountTimeflowView(
       activeWorkspace: 'observatory',
     });
     toast(observatoryIntent.contextLabel || 'Opened Solar evolution & properties in Observatory');
+  });
+
+  container.querySelector('#tf-atlas-btn')?.addEventListener('click', () => {
+    const ep = accumulator.getEpoch();
+    const conv = time.convertFromTdb(ep);
+    const utcMs = time.splitUtcToUnixMs(conv.utcOrUt1);
+    const sel = getBodyMetaSafe(selectedId, latestNBodyRes?.value);
+    const atlasIntent = buildAtlasIntentFromTimeflow({
+      bodyId: selectedId,
+      bodyName: sel?.name ?? selectedId,
+      utcUnixMs: Number.isFinite(utcMs) ? utcMs : null,
+    });
+    engine.bus.publish({ atlasIntent, activeWorkspace: 'atlas' });
+    toast(atlasIntent.contextLabel || 'Opened synced Earth solar terminator in Atlas');
   });
 
   async function saveCurrentBookmark(titleStr) {

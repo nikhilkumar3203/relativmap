@@ -14,6 +14,7 @@ import { buildGravityIntentFromCosmos } from '../core/gravity-handoff.js';
 import { buildVelocityIntentFromCosmos } from '../core/velocity-handoff.js';
 import { buildObservatoryIntentFromCosmos } from '../core/observatory-handoff.js';
 import { buildTransitIntentFromCosmos } from '../core/transit-handoff.js';
+import { buildAtlasIntentFromCosmos } from '../core/atlas-handoff.js';
 import { COSMOS_SUBTABS, normalizeCosmosHandoff } from '../core/cosmos-handoff.js';
 import { buildCosmosCardSpec } from './cosmos-export.js';
 
@@ -937,7 +938,13 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
         title: 'Atlas Bridge · Earth Corridor vs. Cosmic Scale',
         summary: `Your active Atlas geodesic (${atlasKm.toFixed(0)} km, ${((snap.distance_m || 12661540) / engine.constants.c.value * 1000).toFixed(1)} light-ms) spans 10^${ratioOrders.toFixed(1)}× smaller scale than Proper Distance D_C(z=${zLabels(z)}) = ${fmtLenGly(distA.comovingDistance_Gly)}.`,
         btnLabel: 'Return to Atlas Globe →',
-        onClick: () => engine.bus.publish({ activeWorkspace: 'atlas' }),
+        onClick: () => engine.bus.publish({
+          activeWorkspace: 'atlas',
+          atlasIntent: buildAtlasIntentFromCosmos({
+            z,
+            modelId: snap.cosmoModelId || 'planck-2018',
+          }),
+        }),
       },
       {
         title: 'Observatory Bridge · Nearest Catalog Galaxy',

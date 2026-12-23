@@ -23,6 +23,7 @@ import {
 } from '../core/velocity-handoff.js';
 import { nextGravityIntentSeq } from '../core/gravity-handoff.js';
 import { buildTransitIntentFromVelocity } from '../core/transit-handoff.js';
+import { buildAtlasIntentFromVelocity } from '../core/atlas-handoff.js';
 
 const MAX_ETA = 15; // cosh(15) ~ 1.63e6
 
@@ -283,6 +284,7 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
           <div class="metric-grid" id="vel-metrics"></div>
           <div class="btn-row" style="margin-top:10px;">
             <button type="button" class="btn" id="vel-send-transit">&rarr; Preview in Transit</button>
+            <button type="button" class="btn" id="vel-send-atlas">&rarr; Earth Baseline (Atlas)</button>
             <button type="button" class="btn btn-primary" id="vel-export-card">Export 1080×1920 Card</button>
           </div>
         </div>
@@ -509,6 +511,7 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   const beamBadgeEl = container.querySelector('#vel-beam-badge');
   const beamMetricsEl = container.querySelector('#vel-beam-metrics');
   const sendTransitBtn = container.querySelector('#vel-send-transit');
+  const sendAtlasBtn = container.querySelector('#vel-send-atlas');
   const sendGravMuonBtn = container.querySelector('#vel-send-gravity-muon');
 
   // Local state
@@ -1403,6 +1406,17 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
       rapidity: eta,
       activeWorkspace: 'transit',
       transitIntent: buildTransitIntentFromVelocity({ eta: eta > 0 ? eta : 0.5 }),
+    });
+  });
+  sendAtlasBtn?.addEventListener('click', () => {
+    const snap = engine.bus.getSnapshot();
+    const eta = Math.max(0, Math.min(MAX_ETA, snap.rapidity || 0));
+    engine.bus.publish({
+      activeWorkspace: 'atlas',
+      atlasIntent: buildAtlasIntentFromVelocity({
+        beta: Math.tanh(eta),
+        distance_m: snap.distance_m,
+      }),
     });
   });
   sendGravMuonBtn.addEventListener('click', () => {

@@ -13,6 +13,7 @@ import { createVoyageRenderer } from '../render/voyage-canvas.js';
 import { exportVerticalCardPng } from '../render/card-exporter.js';
 import { buildCosmosIntentFromTransit } from '../core/cosmos-handoff.js';
 import { TRANSIT_SUBTABS, normalizeTransitHandoff } from '../core/transit-handoff.js';
+import { buildAtlasIntentFromTransit } from '../core/atlas-handoff.js';
 import { nextVelocityIntentSeq } from '../core/velocity-handoff.js';
 import { nextObservatoryIntentSeq } from '../core/observatory-handoff.js';
 import { buildTransitVoyageCardSpec, buildTransitTwinCardSpec, buildTransitPingCardSpec } from './transit-export.js';
@@ -261,6 +262,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
         <button type="button" class="btn" id="tv-velocity-btn">Peak &beta; in Velocity &rarr;</button>
         <button type="button" class="btn" id="tv-obs-btn" style="display:none;">Target in Observatory &rarr;</button>
         <button type="button" class="btn" id="tv-cosmos-btn">Cosmos Horizons &rarr;</button>
+        <button type="button" class="btn" id="tv-atlas-btn">Earth Baseline (Atlas) &rarr;</button>
       </div>
     </div>
     <div class="card">
@@ -646,6 +648,16 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     const v = getSelectedVoyageData();
     const cosmosIntent = buildCosmosIntentFromTransit({ destLabel: v?.dest?.name || 'Interstellar Target' });
     engine.bus.publish({ activeWorkspace: 'cosmos', cosmosIntent });
+  });
+  voyagesEl.querySelector('#tv-atlas-btn')?.addEventListener('click', () => {
+    const v = getSelectedVoyageData();
+    engine.bus.publish({
+      activeWorkspace: 'atlas',
+      atlasIntent: buildAtlasIntentFromTransit({
+        pingMode: 'moon',
+        destLabel: v?.dest?.name || 'Transit Target',
+      }),
+    });
   });
 
   function renderVoyages() {

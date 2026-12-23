@@ -21,6 +21,7 @@ import {
 } from '../core/observatory-handoff.js';
 import { buildCosmosIntentFromObservatory } from '../core/cosmos-handoff.js';
 import { buildTransitIntentFromObservatory } from '../core/transit-handoff.js';
+import { buildAtlasIntentFromObservatory } from '../core/atlas-handoff.js';
 import { buildObservatoryCardSpec } from './observatory-export.js';
 
 export function mountObservatoryView(container, { engine, inspector, toast, runsStore, exportDialog }) {
@@ -340,6 +341,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
             <div class="btn-row" style="margin-top:10px;">
               <button type="button" class="btn btn-primary" id="obs-gal-cosmos-btn">Inspect Redshift in Cosmos &rarr;</button>
               <button type="button" class="btn" id="obs-gal-velocity-btn">Doppler Contrast in Velocity &rarr;</button>
+              <button type="button" class="btn" id="obs-gal-atlas-btn">Observing Site in Atlas &rarr;</button>
               <button type="button" class="btn" id="obs-export-gal">Export 1080&times;1920 Galaxy Card</button>
             </div>
             <ul class="guide-points" style="margin-top:12px;">
@@ -2210,6 +2212,17 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       activeWorkspace: 'velocity',
     });
     toast?.(`Opened ${gA.name} Doppler contrast in Velocity`);
+  });
+
+  container.querySelector('#obs-gal-atlas-btn')?.addEventListener('click', () => {
+    const gA = engine.astrophysics.getGalaxy(engine.bus.getSnapshot().obsGalaxyId) ?? galaxies[0];
+    engine.bus.publish({
+      activeWorkspace: 'atlas',
+      atlasIntent: buildAtlasIntentFromObservatory({
+        siteId: obsAperture_m >= 12 ? 'obs-alma-chajnantor' : 'obs-mauna-kea',
+        objectName: gA?.name || 'Galaxy Target',
+      }),
+    });
   });
 
   container.querySelectorAll('#obs-obs-ap-pills [data-ap]').forEach((btn) => {
