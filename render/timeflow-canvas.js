@@ -184,6 +184,10 @@ export function createTimeflowRenderer(
     return ptsAU;
   }
 
+  let cachedBgGrad = null;
+  let cachedBgW = 0;
+  let cachedBgH = 0;
+
   function resize() {
     const rect = canvas.parentElement?.getBoundingClientRect();
     if (!rect || rect.width < 10 || rect.height < 10) return;
@@ -317,11 +321,15 @@ export function createTimeflowRenderer(
     const focalPx = (0.5 * Math.min(width, height)) / Math.tan((camera.state.fov_deg * 0.5 * Math.PI) / 180);
 
     if (!hudOverlayMode) {
-      // Space backdrop gradient in standalone Canvas 2D fallback mode
-      const bg = ctx.createRadialGradient(width * 0.5, height * 0.45, 20, width * 0.5, height * 0.5, Math.max(width, height) * 0.8);
-      bg.addColorStop(0, '#0E1728');
-      bg.addColorStop(1, '#06090F');
-      ctx.fillStyle = bg;
+      // Space backdrop gradient cached by viewport dimensions in standalone Canvas 2D mode
+      if (!cachedBgGrad || cachedBgW !== width || cachedBgH !== height) {
+        cachedBgGrad = ctx.createRadialGradient(width * 0.5, height * 0.45, 20, width * 0.5, height * 0.5, Math.max(width, height) * 0.8);
+        cachedBgGrad.addColorStop(0, '#0E1728');
+        cachedBgGrad.addColorStop(1, '#06090F');
+        cachedBgW = width;
+        cachedBgH = height;
+      }
+      ctx.fillStyle = cachedBgGrad;
       ctx.fillRect(0, 0, width, height);
 
       // Infinite sky sphere spectral stars (every star if few, strided nicely for fast 2D fallback + all bright stars)

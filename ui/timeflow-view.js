@@ -690,7 +690,8 @@ export function mountTimeflowView(
     if (camRafId !== null) return;
     const stepGlide = (nowMs) => {
       const active = renderer.camera.stepTransition(nowMs);
-      renderer.draw();
+      const clockActive = rafId !== null && !clock.getSnapshot().paused && isVisible;
+      if (!clockActive || !active) renderer.draw();
       if (active && renderer.camera.isAnimating() && isVisible) {
         camRafId = requestAnimationFrame(stepGlide);
       } else {
@@ -905,7 +906,7 @@ export function mountTimeflowView(
     lastExpPerfMs = null;
   }
 
-  function stepExplorationFrame(dt_s) {
+  function stepExplorationFrame(dt_s, { skipDraw = false } = {}) {
     if (!explorationCamera) return false;
     const snap = latestNBodyRes?.value ?? latestSnapshotValue;
     let moved = false;
@@ -922,7 +923,7 @@ export function mountTimeflowView(
     } else {
       moved = explorationCamera.stepMove(dt_s, { snapshot: snap });
     }
-    if (moved) {
+    if (moved && !skipDraw) {
       renderer.draw();
     }
     explorationControls?.syncUI();
@@ -947,7 +948,8 @@ export function mountTimeflowView(
         : (typeof performance !== 'undefined' ? performance.now() : Date.now());
       const dt_s = Math.max(0.001, (perfNow - (lastExpPerfMs ?? perfNow)) / 1000);
       lastExpPerfMs = perfNow;
-      stepExplorationFrame(dt_s);
+      const clockActive = rafId !== null && !clock.getSnapshot().paused && isVisible;
+      stepExplorationFrame(dt_s, { skipDraw: clockActive });
       expRafId = requestAnimationFrame(loopExp);
     };
     expRafId = requestAnimationFrame(loopExp);
@@ -2687,6 +2689,15 @@ export function mountTimeflowView(
     };
   }
 
+  let lastScaleExplainKey = null;
+  let lastAnomalyKey = null;
+  let lastBadgeKey = null;
+  let lastNBodyHtml = null;
+  let lastClockHtml = null;
+  let lastInspectorHeadKey = null;
+  let lastInspectorGridHtml = null;
+  let lastCaveatHtml = null;
+
   function renderSnapshot(publishBus = false) {
     const statusSummary = clock.getStatusSummary();
     const stAcc = accumulator.getState();
@@ -2768,7 +2779,8 @@ export function mountTimeflowView(
     });
 
     scaleLabelEl.textContent = `${activeScaleMeta.label.toUpperCase()} · ${activeScaleMeta.summary}`;
-    if (scaleExplainerEl) {
+    if (scaleExplainerEl && lastScaleExplainKey !== scaleMode) {
+      lastScaleExplainKey = scaleMode;
       const explainMap = {
         enhanced: '<strong>Scale Honesty (Enhanced):</strong> 1:1 AU orbital geometry with magnified planetary disks so planets stay tappable across solar distances; switch to <em>True 1:1</em> for true physical emptiness.',
         physical: '<strong>Scale Honesty (True 1:1 Physical):</strong> zero disk inflation — bodies shrink to exact physical angular radii (&lt;2 px at solar overview) framed only by calibrated crosshair reticles.',
@@ -2805,21 +2817,25 @@ export function mountTimeflowView(
             : ''
     }`;
 
-    if (fullStatus.anomaly) {
-      syncAnomalyEl.style.display = '';
-      syncAnomalyEl.innerHTML = `
-        <div class="bench-top">
-          <span><strong>Clock Synchronization Alert (${escapeHtml(fullStatus.anomaly.code)}):</strong> ${escapeHtml(fullStatus.anomaly.detail)}</span>
-          <button id="tf-anomaly-resync-btn" type="button" class="btn btn-sm btn-primary">Resync Now</button>
-        </div>
-      `;
-      syncAnomalyEl.querySelector('#tf-anomaly-resync-btn')?.addEventListener('click', () => {
-        syncToNow({ resetNBody: true, reason: 'anomaly-resync' });
-        toast('Re-synchronized to current device UTC clock');
-      });
-    } else {
-      syncAnomalyEl.style.display = 'none';
-      syncAnomalyEl.innerHTML = '';
+    const nextAnomalyKey = fullStatus.anomaly ? `${fullStatus.anomaly.code}:${fullStatus.anomaly.detail}` : '';
+    if (nextAnomalyKey !== lastAnomalyKey) {
+      lastAnomalyKey = nextAnomalyKey;
+      if (fullStatus.anomaly) {
+        syncAnomalyEl.style.display = '';
+        syncAnomalyEl.innerHTML = `
+          <div class="bench-top">
+            <span><strong>Clock Synchronization Alert (${escapeHtml(fullStatus.anomaly.code)}):</strong> ${escapeHtml(fullStatus.anomaly.detail)}</span>
+            <button id="tf-anomaly-resync-btn" type="button" class="btn btn-sm btn-primary">Resync Now</button>
+          </div>
+        `;
+        syncAnomalyEl.querySelector('#tf-anomaly-resync-btn')?.addEventListener('click', () => {
+          syncToNow({ resetNBody: true, reason: 'anomaly-resync' });
+          toast('Re-synchronized to current device UTC clock');
+        });
+      } else {
+        syncAnomalyEl.style.display = 'none';
+        syncAnomalyEl.innerHTML = '';
+      }
     }
 
     const validityTextMap = {
@@ -2846,9 +2862,13 @@ export function mountTimeflowView(
                 : 'Validated Range';
     framePillEl.textContent = frameOrigin === 'ssb' ? `SSB (${mainRes.value.ssbSunOffset_rSun.toFixed(2)} R☉ wob)` : 'HEJ2000 Helio';
 
-    badgeHost.innerHTML = '';
-    const badgeTitle = simMode === 'ephemeris' ? `TIMEFLOW Ephemeris (${selectedId})` : `TIMEFLOW ${simMode.toUpperCase()} (${nbodyPresetId})`;
-    badgeHost.appendChild(inspector.makeBadgeButton(mainRes, badgeTitle));
+    const nextBadgeKey = `${simMode}:${selectedId}:${nbodyPresetId}:${integrator}`;
+    if (nextBadgeKey !== lastBadgeKey) {
+      lastBadgeKey = nextBadgeKey;
+      badgeHost.innerHTML = '';
+      const badgeTitle = simMode === 'ephemeris' ? `TIMEFLOW Ephemeris (${selectedId})` : `TIMEFLOW ${simMode.toUpperCase()} (${nbodyPresetId})`;
+      badgeHost.appendChild(inspector.makeBadgeButton(mainRes, badgeTitle));
+    }
 
     if (simMode !== 'ephemeris') {
       const nVal = mainRes.value;
@@ -2859,7 +2879,7 @@ export function mountTimeflowView(
       const throttleLine = lastWorkerStepThrottled
         ? `Capped at ${achPct}% (Req ${formatSpeedTag(stAcc, CLOCK_SYNC_STATUS.PLAYBACK).replace(/^[^·]+·\s*/, '')} -> Ach ${achRate.toExponential(1)}x)`
         : `Steps ${nVal.stepCount} · Δt=${elapsedYr} yr · ∫(dτ−dt)=${selProperDiff_ms} ms`;
-      nbodyMetricsEl.innerHTML = `
+      const nbHtml = `
         <div class="metric-box">
           <div class="metric-top"><span class="metric-label">Energy Drift ΔE/E₀</span></div>
           <div class="metric-value ${nVal.energyDriftRel < 1e-6 ? 'exact' : 'sr'} mono" style="font-size:12px;">${nVal.energyDriftRel.toExponential(2)}</div>
@@ -2871,7 +2891,12 @@ export function mountTimeflowView(
           <div class="metric-sub mono">${escapeHtml(throttleLine)}</div>
         </div>
       `;
-    } else {
+      if (nbHtml !== lastNBodyHtml) {
+        lastNBodyHtml = nbHtml;
+        nbodyMetricsEl.innerHTML = nbHtml;
+      }
+    } else if (lastNBodyHtml !== '') {
+      lastNBodyHtml = '';
       nbodyMetricsEl.innerHTML = '';
     }
 
@@ -2881,7 +2906,7 @@ export function mountTimeflowView(
         ? 'Desynchronized'
         : 'Device UTC Locked'
       : 'Playback Mode';
-    clockGridEl.innerHTML = `
+    const nextClockHtml = `
       <div class="metric-box">
         <div class="metric-top"><span class="metric-label">Civil (${escapeHtml(conv.utcOrUt1.scaleLabel)})</span></div>
         <div class="metric-value mono" style="font-size:13px;">${escapeHtml(conv.utcOrUt1.iso)}</div>
@@ -2898,6 +2923,10 @@ export function mountTimeflowView(
         <div class="metric-sub mono">${escapeHtml(formatSpeedTag(stAcc, fullStatus.syncStatus))} · Drift ${driftSec >= 0 ? '+' : ''}${driftSec.toFixed(2)} s</div>
       </div>
     `;
+    if (nextClockHtml !== lastClockHtml) {
+      lastClockHtml = nextClockHtml;
+      clockGridEl.innerHTML = nextClockHtml;
+    }
 
     const selMeta = getBodyMetaSafe(selectedId, mainRes.value);
     const selState = mainRes.value.bodies[selectedId];
@@ -2905,19 +2934,23 @@ export function mountTimeflowView(
     const beta = selState.speed_ms / constants.c.value;
     const gammaMinus1 = (beta * beta) / (Math.sqrt(Math.max(1e-18, 1 - beta * beta)) * (1 + Math.sqrt(Math.max(1e-18, 1 - beta * beta))));
 
-    const selValBadge = selState.validityStatus
-      ? `<span class="overlay-chip ${selState.validityStatus === 'validated' ? 'live' : selState.validityStatus === 'approximate' ? 'sr' : 'warn'}">${escapeHtml(selState.validityStatus.toUpperCase())}</span>`
-      : '';
-    inspectorHeadEl.innerHTML = `
-      <div class="bench-top">
-        <span class="bench-title">${escapeHtml(selMeta.name)}</span>
-        <div class="btn-row">
-          ${selValBadge}
-          <span class="overlay-chip" style="border-color:${dqMeta.colorHex};color:${dqMeta.colorHex};">${escapeHtml(dqMeta.label)} · ${escapeHtml(selMeta.kind)}</span>
+    const nextHeadKey = `${selectedId}:${simMode}:${selState.validityStatus ?? ''}:${dqMeta.label}:${selMeta.propagator}`;
+    if (nextHeadKey !== lastInspectorHeadKey) {
+      lastInspectorHeadKey = nextHeadKey;
+      const selValBadge = selState.validityStatus
+        ? `<span class="overlay-chip ${selState.validityStatus === 'validated' ? 'live' : selState.validityStatus === 'approximate' ? 'sr' : 'warn'}">${escapeHtml(selState.validityStatus.toUpperCase())}</span>`
+        : '';
+      inspectorHeadEl.innerHTML = `
+        <div class="bench-top">
+          <span class="bench-title">${escapeHtml(selMeta.name)}</span>
+          <div class="btn-row">
+            ${selValBadge}
+            <span class="overlay-chip" style="border-color:${dqMeta.colorHex};color:${dqMeta.colorHex};">${escapeHtml(dqMeta.label)} · ${escapeHtml(selMeta.kind)}</span>
+          </div>
         </div>
-      </div>
-      <div class="metric-sub">Propagator: <span class="mono">${escapeHtml(selMeta.propagator)}</span>${selMeta.isArtificial ? ' · <strong>Artificial Spacecraft</strong>' : ''} · ${escapeHtml(selMeta.sourceRef)}</div>
-    `;
+        <div class="metric-sub">Propagator: <span class="mono">${escapeHtml(selMeta.propagator)}</span>${selMeta.isArtificial ? ' · <strong>Artificial Spacecraft</strong>' : ''} · ${escapeHtml(selMeta.sourceRef)}</div>
+      `;
+    }
 
     const elText = selState.elements
       ? `a=${Number(selState.elements.a_AU).toFixed(3)} AU · e=${Number(selState.elements.e).toFixed(4)} · i=${Number(selState.elements.i_deg).toFixed(2)}°`
@@ -2934,7 +2967,7 @@ export function mountTimeflowView(
       : `β = ${beta.toExponential(3)} · (γ−1)=${gammaMinus1.toExponential(2)}`;
 
     const refMeta = getBodyMetaSafe(referenceId, mainRes.value);
-    inspectorGridEl.innerHTML = `
+    const nextInspectorGridHtml = `
       <div class="metric-box">
         <div class="metric-top"><span class="metric-label">Heliocentric r</span></div>
         <div class="metric-value mono" style="font-size:13px;">${selState.heliocentricDist_AU.toFixed(4)} AU</div>
@@ -2956,6 +2989,10 @@ export function mountTimeflowView(
         <div class="metric-sub mono">${escapeHtml(elText)}</div>
       </div>
     `;
+    if (nextInspectorGridHtml !== lastInspectorGridHtml) {
+      lastInspectorGridHtml = nextInspectorGridHtml;
+      inspectorGridEl.innerHTML = nextInspectorGridHtml;
+    }
 
     const isWarn = Boolean(selState.outOfFitSpan || selMeta.perturbationWarning || simMode === 'sandbox' || scaleMode === 'schematic' || scaleMode === 'log');
     caveatBoxEl.className = `callout ${isWarn ? 'warn' : 'exact'}`;
@@ -2969,7 +3006,11 @@ export function mountTimeflowView(
     const texProvHtml = texInfo
       ? `<br/><strong>Surface Map Provenance:</strong> ${escapeHtml(texInfo.note)} (${escapeHtml(texInfo.attribution)}, ${escapeHtml(texInfo.license)}).${resLimitHtml}`
       : resLimitHtml;
-    caveatBoxEl.innerHTML = `<strong>Model &amp; Uncertainty Note:</strong> ${escapeHtml(selState.validityNote || selMeta.perturbationWarning || activeScaleMeta.summary)}${texProvHtml}`;
+    const nextCaveatHtml = `<strong>Model &amp; Uncertainty Note:</strong> ${escapeHtml(selState.validityNote || selMeta.perturbationWarning || activeScaleMeta.summary)}${texProvHtml}`;
+    if (nextCaveatHtml !== lastCaveatHtml) {
+      lastCaveatHtml = nextCaveatHtml;
+      caveatBoxEl.innerHTML = nextCaveatHtml;
+    }
 
     if (infoDialog?.isOpen()) {
       const activeInfoId = infoDialog.getActiveBodyId() ?? selectedId;

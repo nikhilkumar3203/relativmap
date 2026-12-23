@@ -153,6 +153,7 @@ async function boot() {
       },
       onOpenManual: (chapterId) => manual.open(chapterId || 'all'),
       exportDialog,
+      deferInitialAudit: true,
     });
 
     const tabButtons = Array.from(document.querySelectorAll('.tab-btn'));

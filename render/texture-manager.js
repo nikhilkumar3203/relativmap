@@ -79,7 +79,7 @@ export function computeBodySpinRad({ body, jdTdb = J2000_JD, splitEpoch = null, 
  *   M = Rz(node) * Ry(tilt) * Rz(-node) * Rz(spinRad)
  * Maps sphere North Pole (0, 0, +1) -> (cos(node)*sin(tilt), sin(node)*sin(tilt), cos(tilt)).
  */
-export function buildTiltedRotationMatrix3(axialTilt_deg = 0, tiltNodeLon_deg = 0, spinRad = 0) {
+export function buildTiltedRotationMatrix3(axialTilt_deg = 0, tiltNodeLon_deg = 0, spinRad = 0, out = null) {
   const tilt = axialTilt_deg * DEG2RAD;
   const node = tiltNodeLon_deg * DEG2RAD;
   const ct = Math.cos(tilt);
@@ -104,19 +104,19 @@ export function buildTiltedRotationMatrix3(axialTilt_deg = 0, tiltNodeLon_deg = 
   const t22 = ct;
 
   // Multiply T * Rz(spin) where Rz columns are [cs, ss, 0], [-ss, cs, 0], [0, 0, 1]; store column-major for GLSL
-  return new Float32Array([
-    t00 * cs + t01 * ss,
-    t10 * cs + t11 * ss,
-    t20 * cs + t21 * ss,
+  const m = out instanceof Float32Array && out.length >= 9 ? out : new Float32Array(9);
+  m[0] = t00 * cs + t01 * ss;
+  m[1] = t10 * cs + t11 * ss;
+  m[2] = t20 * cs + t21 * ss;
 
-    -t00 * ss + t01 * cs,
-    -t10 * ss + t11 * cs,
-    -t20 * ss + t21 * cs,
+  m[3] = -t00 * ss + t01 * cs;
+  m[4] = -t10 * ss + t11 * cs;
+  m[5] = -t20 * ss + t21 * cs;
 
-    t02,
-    t12,
-    t22,
-  ]);
+  m[6] = t02;
+  m[7] = t12;
+  m[8] = t22;
+  return m;
 }
 
 export function createTextureManager({
@@ -132,6 +132,7 @@ export function createTextureManager({
   let currentJdTdb = J2000_JD;
   let currentSnapshot = null;
   let frameSeq = 0;
+  const bodyRotScratch = new Map();
 
   // Track WebP codec support (synchronous test via DataURL probe or override; true by default in modern WebViews/PWA)
   let webpSupported = typeof webpSupportedOverride === 'boolean' ? webpSupportedOverride : true;
@@ -337,7 +338,13 @@ export function createTextureManager({
     const poleAz = hasPoleAz
       ? body.tiltPoleAzimuth_deg
       : (body?.id === 'earth' ? (body?.tiltNodeLon_deg ?? 90) : (Number.isFinite(body?.tiltNodeLon_deg) ? body.tiltNodeLon_deg - 90 : 0));
-    const rotMatrix = buildTiltedRotationMatrix3(body?.axialTilt_deg ?? 0, poleAz, spinRad);
+    const rotKey = body?.id || '__default';
+    let rotScratch = bodyRotScratch.get(rotKey);
+    if (!rotScratch) {
+      rotScratch = new Float32Array(9);
+      bodyRotScratch.set(rotKey, rotScratch);
+    }
+    const rotMatrix = buildTiltedRotationMatrix3(body?.axialTilt_deg ?? 0, poleAz, spinRad, rotScratch);
 
     const baseKey = resolveBaseKeyForBody(body?.id);
     const baseTex = baseKey ? ensureTexture(gl, baseKey) : null;

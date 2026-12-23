@@ -48,7 +48,7 @@ const EQ_PRESETS = Object.freeze({
   },
 });
 
-export function mountVerifyView(container, { engine, inspector, toast, runsStore = null, storageAdapter = null, onGazetteerChange, onRunsChange = null, onOpenManual, exportDialog }) {
+export function mountVerifyView(container, { engine, inspector, toast, runsStore = null, storageAdapter = null, onGazetteerChange, onRunsChange = null, onOpenManual, exportDialog, deferInitialAudit = false }) {
   const readStorage = (k) => storageAdapter?.get?.(k) ?? (typeof localStorage !== 'undefined' ? localStorage.getItem(k) : null);
   const writeStorage = (k, val) => {
     if (storageAdapter?.set) storageAdapter.set(k, val);
@@ -1587,25 +1587,49 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
     }
   });
 
-  renderBenchmarks();
+  let heavyInitialized = false;
+  let idleBootTimer = null;
+
+  function ensureHeavyInitialized() {
+    if (heavyInitialized) return;
+    heavyInitialized = true;
+    if (idleBootTimer !== null) {
+      clearTimeout(idleBootTimer);
+      idleBootTimer = null;
+    }
+    renderBenchmarks();
+    renderDiagnostics();
+    renderCrossMenuAudit(false);
+    runEquationLab(false);
+    runLawLab(false, false);
+    runUnitConverter(false);
+    renderNumericalLab();
+    if (engine.bus.getSnapshot().verifyIntent) {
+      applyHandoffIntent(engine.bus.getSnapshot().verifyIntent);
+    }
+    syncCanvas();
+  }
+
   renderChallenges();
   renderCities();
   renderFormulas();
   renderConstants();
-  renderDiagnostics();
-  renderCrossMenuAudit(false);
-  runEquationLab(false);
-  runLawLab(false, false);
-  runUnitConverter(false);
-  renderNumericalLab();
   renderHistory();
-  if (engine.bus.getSnapshot().verifyIntent) {
-    applyHandoffIntent(engine.bus.getSnapshot().verifyIntent);
+
+  if (!deferInitialAudit || engine.bus.getSnapshot().verifyIntent) {
+    ensureHeavyInitialized();
+  } else {
+    summaryEl.className = 'callout exact';
+    summaryEl.textContent = 'Ready — 81 published benchmarks run automatically on first visit or tap Re-run Live.';
+    idleBootTimer = setTimeout(() => {
+      idleBootTimer = null;
+      ensureHeavyInitialized();
+    }, 350);
   }
-  syncCanvas();
 
   return {
     onShow() {
+      ensureHeavyInitialized();
       renderBenchmarks();
       renderChallenges();
       renderCities();
@@ -1621,6 +1645,10 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
     },
     onHide() {},
     destroy() {
+      if (idleBootTimer !== null) {
+        clearTimeout(idleBootTimer);
+        idleBootTimer = null;
+      }
       unsubBus?.();
       canvasRenderer?.destroy?.();
     },

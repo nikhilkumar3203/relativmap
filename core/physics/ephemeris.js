@@ -107,14 +107,16 @@ export function createEphemerisModule(constants = {}, rawCatalog = {}, { time, k
   const c = constants.c?.value ?? 299792458;
 
   const moonEarthMassFrac = gmMoon / (gmEarth + gmMoon);
-  const baseBodies = Array.isArray(rawCatalog.bodies) ? rawCatalog.bodies : [];
+  const baseBodies = deepFreeze(Array.isArray(rawCatalog.bodies) ? rawCatalog.bodies : []);
   const customBodies = new Map();
+  let customVersion = 0;
+  const epochSnapCache = new Map();
 
   // Cache parsed SGP4 records per body ID + TLE text so repeated frame ticks run in O(1)
   const sgp4Cache = new Map();
 
   function listBodies() {
-    if (customBodies.size === 0) return deepFreeze(baseBodies);
+    if (customBodies.size === 0) return baseBodies;
     return [...baseBodies, ...customBodies.values()];
   }
 
@@ -128,17 +130,28 @@ export function createEphemerisModule(constants = {}, rawCatalog = {}, { time, k
     }
     customBodies.set(bodyDef.id, deepFreeze(structuredClone(bodyDef)));
     sgp4Cache.delete(bodyDef.id);
+    customVersion += 1;
+    epochSnapCache.clear();
     return customBodies.get(bodyDef.id);
   }
 
   function unregisterCustomBody(bodyId) {
     if (!bodyId) return false;
     sgp4Cache.delete(bodyId);
-    return customBodies.delete(bodyId);
+    const deleted = customBodies.delete(bodyId);
+    if (deleted) {
+      customVersion += 1;
+      epochSnapCache.clear();
+    }
+    return deleted;
   }
 
   function clearCustomBodies() {
     for (const id of customBodies.keys()) sgp4Cache.delete(id);
+    if (customBodies.size > 0) {
+      customVersion += 1;
+      epochSnapCache.clear();
+    }
     customBodies.clear();
   }
 
@@ -466,6 +479,9 @@ export function createEphemerisModule(constants = {}, rawCatalog = {}, { time, k
       throw new PhysicsValidationError('INVALID_FRAME_ORIGIN', `frameOrigin must be 'helio' or 'ssb' (received ${frameOrigin})`);
     }
     const tdbSplit = resolveTdbSplit(tdbInput);
+    const cacheKey = `${tdbSplit.jdInt}:${tdbSplit.dayFrac}:${frameOrigin}:${customVersion}`;
+    const cached = epochSnapCache.get(cacheKey);
+    if (cached) return cached;
     const catalog = listBodies();
 
     const sunHelio = { rVec: [0, 0, 0], vVec: [0, 0, 0] };
@@ -633,7 +649,7 @@ export function createEphemerisModule(constants = {}, rawCatalog = {}, { time, k
       };
     }
 
-    return createScienceResult({
+    const scienceRes = createScienceResult({
       value: {
         splitEpoch: { jdInt: tdbSplit.jdInt, dayFrac: tdbSplit.dayFrac },
         jdTdb: time.splitEpochToJD(tdbSplit),
@@ -654,6 +670,12 @@ export function createEphemerisModule(constants = {}, rawCatalog = {}, { time, k
       sourceRef: rawCatalog.attribution ?? 'Standish (1992); Meeus Ch. 47; Vallado SGP4; JPL SBDB',
       representation: REPRESENTATIONS.MEASUREMENT,
     });
+    if (epochSnapCache.size >= 4) {
+      const oldestKey = epochSnapCache.keys().next().value;
+      if (oldestKey !== undefined) epochSnapCache.delete(oldestKey);
+    }
+    epochSnapCache.set(cacheKey, scienceRes);
+    return scienceRes;
   }
 
   /**
