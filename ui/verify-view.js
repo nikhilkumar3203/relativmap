@@ -1541,27 +1541,50 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       if (backup.homeCityId && engine.gazetteer.getById(backup.homeCityId)) {
         engine.gazetteer.setHomeCity(backup.homeCityId);
       }
+      let restoredRuns = 0;
+      let restoredDatasets = 0;
+      let restoredPacks = 0;
+      let failedItems = Object.values(backup.skippedEntries || {}).reduce((acc, n) => acc + (n || 0), 0);
       if (runsStore && backup.runs.length > 0) {
         for (const r of backup.runs) {
-          await runsStore.save(r);
+          try {
+            await runsStore.save(r);
+            restoredRuns += 1;
+          } catch {
+            failedItems += 1;
+          }
         }
       }
       if (runsStore?.saveDataset && backup.datasets?.length > 0) {
         for (const d of backup.datasets) {
-          await runsStore.saveDataset(d);
+          try {
+            await runsStore.saveDataset(d);
+            restoredDatasets += 1;
+          } catch {
+            failedItems += 1;
+          }
         }
       }
       if (runsStore?.saveTimeflowPack && backup.timeflowPacks?.length > 0) {
         for (const p of backup.timeflowPacks) {
-          await runsStore.saveTimeflowPack(p);
-          for (const bodyDef of p.bodies ?? []) {
-            if (bodyDef?.id) engine.ephemeris?.registerCustomBody(bodyDef);
+          try {
+            await runsStore.saveTimeflowPack(p);
+            for (const bodyDef of p.bodies ?? []) {
+              if (bodyDef?.id) engine.ephemeris?.registerCustomBody(bodyDef);
+            }
+            restoredPacks += 1;
+          } catch {
+            failedItems += 1;
           }
         }
       }
       if (runsStore?.saveTimeflowBookmark && backup.timeflowBookmarks?.length > 0) {
         for (const bm of backup.timeflowBookmarks) {
-          await runsStore.saveTimeflowBookmark(bm);
+          try {
+            await runsStore.saveTimeflowBookmark(bm);
+          } catch {
+            failedItems += 1;
+          }
         }
       }
       if (backup.timeflowFavourites?.length > 0) {
@@ -1599,7 +1622,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       onGazetteerChange();
       onRunsChange?.();
       await renderDiagnostics();
-      toast(`Restored backup (${backup.runs.length} runs, ${backup.datasets?.length ?? 0} packs, home: ${engine.gazetteer.getHomeCity()?.name ?? 'default'})`);
+      toast(`Restored backup (${restoredRuns} runs, ${restoredDatasets + restoredPacks} packs${failedItems > 0 ? `, ${failedItems} skipped` : ''}, home: ${engine.gazetteer.getHomeCity()?.name ?? 'default'})`);
     } catch (err) {
       toast(`Restore failed: ${err.message}`);
     } finally {

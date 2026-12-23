@@ -101,15 +101,37 @@ export function parseWorkspaceBackup(jsonString) {
     }
   }
 
+  const isObj = (v) => Boolean(v && typeof v === 'object' && !Array.isArray(v));
+  const rawRuns = parsed.runs ?? [];
+  const rawDatasets = parsed.datasets ?? [];
+  const rawPacks = parsed.timeflowPacks ?? [];
+  const rawBookmarks = parsed.timeflowBookmarks ?? [];
+
+  const runs = rawRuns.filter((r) => isObj(r) && typeof r.id === 'string' && r.id.trim().length > 0);
+  const datasets = rawDatasets.filter((d) => isObj(d) && typeof d.datasetId === 'string' && d.datasetId.trim().length > 0);
+  const timeflowPacks = rawPacks.filter(
+    (p) => isObj(p) && typeof p.packId === 'string' && p.packId.trim().length > 0 && Array.isArray(p.bodies) && p.bodies.length > 0 && p.bodies.every((b) => isObj(b) && typeof b.id === 'string' && b.id.trim().length > 0),
+  );
+  const timeflowBookmarks = rawBookmarks.filter(
+    (b) => isObj(b) && typeof b.id === 'string' && b.id.trim().length > 0 && Number.isFinite(Number(b.jdTdb)),
+  );
+
+  const skippedEntries = {
+    runs: rawRuns.length - runs.length,
+    datasets: rawDatasets.length - datasets.length,
+    timeflowPacks: rawPacks.length - timeflowPacks.length,
+    timeflowBookmarks: rawBookmarks.length - timeflowBookmarks.length,
+  };
+
   return {
     schemaVersion: String(parsed.schemaVersion ?? '1.0.0'),
     appVersion: String(parsed.appVersion ?? 'unknown'),
     homeCityId: typeof parsed.homeCityId === 'string' && parsed.homeCityId ? parsed.homeCityId : null,
     gazetteer: parsed.gazetteer,
-    runs: (parsed.runs ?? []).filter((r) => r && typeof r === 'object' && !Array.isArray(r)),
-    datasets: (parsed.datasets ?? []).filter((d) => d && typeof d === 'object' && !Array.isArray(d)),
-    timeflowPacks: (parsed.timeflowPacks ?? []).filter((p) => p && typeof p === 'object' && !Array.isArray(p)),
-    timeflowBookmarks: (parsed.timeflowBookmarks ?? []).filter((b) => b && typeof b === 'object' && !Array.isArray(b)),
+    runs,
+    datasets,
+    timeflowPacks,
+    timeflowBookmarks,
     timeflowFavourites: (parsed.timeflowFavourites ?? []).filter((f) => typeof f === 'string' && f.trim()),
     timeflowSession: parsed.timeflowSession && typeof parsed.timeflowSession === 'object' && !Array.isArray(parsed.timeflowSession) ? parsed.timeflowSession : null,
     verificationHistory: (parsed.verificationHistory ?? [])
@@ -120,5 +142,6 @@ export function parseWorkspaceBackup(jsonString) {
       parsed.busContext && typeof parsed.busContext === 'object' && !Array.isArray(parsed.busContext)
         ? parsed.busContext
         : {},
+    skippedEntries,
   };
 }

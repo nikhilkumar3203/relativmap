@@ -33,9 +33,29 @@ function openDb() {
         db.createObjectStore(TIMEFLOW_BOOKMARKS_STORE, { keyPath: 'id' });
       }
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onblocked = () => reject(new Error('IndexedDB upgrade blocked by another open tab — close extra tabs and reload.'));
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => {
+        try {
+          db.close();
+        } catch {
+          // Ignore close error on stale handle
+        }
+      };
+      resolve(db);
+    };
     req.onerror = () => reject(req.error ?? new Error('IndexedDB open failed'));
   });
+}
+
+function normalizeStorageError(err, fallbackMsg = 'IndexedDB transaction failed') {
+  if (err?.name === 'QuotaExceededError') {
+    const qErr = new Error('Offline storage quota exceeded — delete old saved runs or ephemeris packs to free space.');
+    qErr.name = 'QuotaExceededError';
+    return qErr;
+  }
+  return err instanceof Error ? err : new Error(String(err || fallbackMsg));
 }
 
 export async function createRunsStore() {
@@ -55,11 +75,35 @@ export async function createRunsStore() {
 
   function runTx(mode, fn, storeName = STORE_NAME) {
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(storeName, mode);
-      const store = tx.objectStore(storeName);
-      const req = fn(store);
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+      let settled = false;
+      let hasResult = false;
+      let resultVal;
+      const fail = (err, msg) => {
+        if (settled) return;
+        settled = true;
+        reject(normalizeStorageError(err, msg));
+      };
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        resolve(hasResult ? resultVal : undefined);
+      };
+      try {
+        const tx = db.transaction(storeName, mode);
+        const store = tx.objectStore(storeName);
+        const req = fn(store);
+        req.onsuccess = () => {
+          resultVal = req.result;
+          hasResult = true;
+          if (!('oncomplete' in tx)) done();
+        };
+        req.onerror = () => fail(req.error, 'IndexedDB request failed');
+        tx.oncomplete = done;
+        tx.onabort = () => fail(tx.error ?? req.error, 'IndexedDB transaction aborted');
+        tx.onerror = () => fail(tx.error ?? req.error, 'IndexedDB transaction error');
+      } catch (err) {
+        fail(err, 'IndexedDB transaction open failed');
+      }
     });
   }
 
