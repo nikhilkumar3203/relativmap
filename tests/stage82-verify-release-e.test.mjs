@@ -10,17 +10,17 @@ import { semverToVersionCode } from '../tools/configure-android-release.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-test('Stage 82 Verify Release E: versionCode 60600, v6.6.0-alpha.1 parity, 81/81 benchmarks, 36 formulas & APK/SW assets', () => {
+test('Stage 82 Verify Release E: versionCode 60600, v6.6.0 parity, 81/81 benchmarks, 36 formulas & APK/SW assets', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '6.6.0-alpha.1');
-  assert.equal(MANUAL_VERSION, '6.6.0-alpha.1');
+  assert.equal(pkg.version, '6.6.0');
+  assert.equal(MANUAL_VERSION, '6.6.0');
   assert.equal(semverToVersionCode(pkg.version), 60600);
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  assert.ok(html.includes('>v6.6.0-alpha.1<'));
+  assert.ok(html.includes('>v6.6.0<'));
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes("const CACHE_VERSION = 'relativmap-v6.6.0-alpha-1';"));
+  assert.ok(sw.includes("const CACHE_VERSION = 'relativmap-v6.6.0-release';"));
 
   const requiredAssets = [
     './core/verify-handoff.js',
@@ -76,12 +76,12 @@ test('Stage 82 Verify Release E: versionCode 60600, v6.6.0-alpha.1 parity, 81/81
   }
 
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(readme.includes('6.6.0-alpha.1'));
+  assert.ok(readme.includes('v6.6.0'));
   assert.ok(readme.includes('60600'));
   assert.ok(readme.includes('81/81'));
 
   const rel = fs.readFileSync(path.join(ROOT, 'RELEASE.md'), 'utf8');
-  assert.ok(rel.includes('v6.6.0-alpha.1'));
+  assert.ok(rel.includes('v6.6.0'));
   assert.ok(rel.includes('60600'));
   assert.ok(rel.includes('77 → 81'));
 });

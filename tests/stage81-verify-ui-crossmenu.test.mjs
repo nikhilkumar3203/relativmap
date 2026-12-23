@@ -83,7 +83,7 @@ test('Verify UI: 5 subtabs, Equation AST, 7 Laws, Unit Guard, Numerical Lab, His
     panel.querySelector('#ver-history-clear').dispatchEvent({ type: 'click' });
     assert.equal(panel.querySelector('#ver-history-count').textContent, '0 entries');
     const bkJson = serializeWorkspaceBackup({
-      appVersion: '6.6.0-alpha.1',
+      appVersion: '6.6.0',
       homeCityId: engine.gazetteer.getHomeCity()?.id ?? null,
       gazetteerPayload: JSON.parse(engine.gazetteer.exportJson()),
       verificationHistory: [{ ts: '12:00:00', mode: 'equation-ast', status: 'VERIFIED', title: 'Saved Restore Test', detail: 'dims=[1]' }],

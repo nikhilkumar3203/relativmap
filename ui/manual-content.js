@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '6.6.0-alpha.1';
+export const MANUAL_VERSION = '6.6.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({

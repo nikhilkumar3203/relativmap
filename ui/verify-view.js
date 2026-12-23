@@ -1473,7 +1473,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       } catch {
         // Safe skip when localStorage unavailable
       }
-      const verBadge = document.getElementById('manual-version')?.textContent?.replace(/^v/, '') || '6.6.0-alpha.1';
+      const verBadge = document.getElementById('manual-version')?.textContent?.replace(/^v/, '') || '6.6.0';
       const json = serializeWorkspaceBackup({
         appVersion: verBadge,
         homeCityId: engine.gazetteer.getHomeCity()?.id ?? null,
