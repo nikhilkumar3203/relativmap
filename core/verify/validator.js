@@ -109,6 +109,9 @@ const DEFAULT_CONST_DIMS = Object.freeze({
   pc: { val: 30856775814913673, dims: [1, 0, 0, 0, 0], sym: 'pc' },
   day_s: { val: 86400, dims: [0, 0, 1, 0, 0], sym: 'day_s' },
   julian_year_s: { val: 31557600, dims: [0, 0, 1, 0, 0], sym: 'julian_year_s' },
+  m_e: { val: 9.1093837139e-31, dims: [0, 1, 0, 0, 0], sym: 'm_e', constKey: 'electron_mass_kg' },
+  m_p: { val: 1.67262192595e-27, dims: [0, 1, 0, 0, 0], sym: 'm_p', constKey: 'proton_mass_kg' },
+  alpha: { val: 7.2973525643e-3, dims: ZERO_DIMS, sym: 'alpha', constKey: 'fine_structure_alpha' },
   pi: { val: Math.PI, dims: ZERO_DIMS, sym: 'pi' },
 });
 
@@ -327,7 +330,8 @@ export function createVerifyModule(deps = {}) {
   function buildBaseEnv(extraVars = {}) {
     const env = {};
     for (const [k, cd] of Object.entries(DEFAULT_CONST_DIMS)) {
-      const cVal = constants[k]?.value ?? cd.val;
+      const cKey = cd.constKey ?? k;
+      const cVal = constants[cKey]?.value ?? cd.val;
       env[k] = { value: cVal, dims: cd.dims };
     }
     for (const [vk, vv] of Object.entries(extraVars || {})) {

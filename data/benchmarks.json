@@ -1056,6 +1056,58 @@
       "comparisonMode": "exact-match",
       "note": "Verifies closed-form Bowring 1985 ECEF-to-geodetic inversion agrees with analytical WGS84 latitude to <10⁻¹⁰ deg.",
       "sourceRef": "Bowring (1985) / NIMA TR8350.2 WGS84"
+    },
+    {
+      "id": "astro-betelgeuse-dmod-err",
+      "title": "Betelgeuse Distance-Modulus 1-Sigma Uncertainty (168 ± 30 pc)",
+      "category": "Observatory",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 0.3877629302707605,
+      "uncertainty": null,
+      "toleranceAbs": 1e-7,
+      "unit": "mag",
+      "comparisonMode": "exact-match",
+      "note": "Propagates 1-sigma distance error sigma_mu = (5 / ln 10) * (sigma_d / d) into photometric distance modulus.",
+      "sourceRef": "Harper et al. (2008) / Pogson Distance Modulus Error Propagation"
+    },
+    {
+      "id": "verify-wien-solar-peak",
+      "title": "Solar Photosphere Wien Displacement Peak (5772 K)",
+      "category": "Observatory+SI",
+      "benchmarkOrigin": "analytical-identity",
+      "publishedValue": 502.039493275,
+      "uncertainty": null,
+      "toleranceAbs": 1e-4,
+      "unit": "nm",
+      "comparisonMode": "exact-match",
+      "note": "Exact CODATA 2022 Wien constant b / 5772 K yields ~502.04 nm green-yellow solar spectrum peak.",
+      "sourceRef": "CODATA 2022 Wien Constant / IAU 2015 T_eff_sun"
+    },
+    {
+      "id": "verify-compton-electron-wavelength",
+      "title": "CODATA 2022 Electron Compton Wavelength h/(m_e·c)",
+      "category": "Verify+CODATA",
+      "benchmarkOrigin": "experimental",
+      "publishedValue": 2.42631023538e-12,
+      "uncertainty": 7.6e-22,
+      "toleranceAbs": 1e-18,
+      "unit": "m",
+      "comparisonMode": "exact-match",
+      "note": "Evaluates h_planck / (m_e * c) via Verify Safe AST against CODATA 2022 NIST recommended electron Compton wavelength.",
+      "sourceRef": "CODATA 2022 (NIST): h / (m_e * c) = 2.42631023538(76)e-12 m"
+    },
+    {
+      "id": "geo-egm96-deg4-indian-low",
+      "title": "NASA/NIMA EGM96 Degree 2-4 Indian Ocean Geoid Low (4.5°N, 78.5°E)",
+      "category": "Atlas+Geodesy",
+      "benchmarkOrigin": "theoretical-reference",
+      "publishedValue": -63.303145,
+      "uncertainty": null,
+      "toleranceAbs": 0.05,
+      "unit": "m",
+      "comparisonMode": "exact-match",
+      "note": "Evaluates Bruns spherical harmonic sum degrees 2-4 from NASA/NIMA EGM96 Stokes coefficients minus WGS84 normal field.",
+      "sourceRef": "NASA/NIMA EGM96 (egm96_to360.ascii n<=4); NIMA TR8350.2"
     }
   ]
 }

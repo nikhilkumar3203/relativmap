@@ -214,7 +214,7 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
             <ul class="guide-points">
               <li><strong>Manual Entry (Decimal Degrees or DMS):</strong> switch format below to edit Destination (B) coordinates offline with zero GPS permission, apply to globe, or save permanently to your Gazetteer.</li>
               <li><strong>Geodetic (&phi;) vs Geocentric (&psi;):</strong> plumb-line vertical on an oblate Earth diverges from Earth&rsquo;s center vector by up to <span class="mono">11.545&prime;</span> (~21 km) near 45&deg; latitude.</li>
-              <li><strong>Height Surface Disclosure:</strong> selects whether elevation is treated as WGS84 ellipsoidal <span class="mono">h</span> or approximate Mean Sea Level <span class="mono">H</span> (EGM2008 undulation <span class="mono">N</span> up to &plusmn;106 m is omitted offline).</li>
+              <li><strong>Height Surface Disclosure:</strong> selects whether elevation is treated as WGS84 ellipsoidal <span class="mono">h</span> or approximate Mean Sea Level <span class="mono">H</span> (long-wavelength EGM96 deg&le;4 undulation <span class="mono">N</span> shown in Geodesy Lab; full EGM2008 grid omitted offline).</li>
             </ul>
             <div class="pill-row" style="margin-bottom:8px;">
               <button type="button" class="pill-btn active active-exact" data-coordfmt="dd">Decimal Degrees (&deg;)</button>
@@ -911,6 +911,17 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
       '',
       ecefRes,
     );
+    if (engine.geo.estimateGeoidUndulation) {
+      const nRes = engine.geo.estimateGeoidUndulation({ lat: probeLat, lon: 0 });
+      appendMetricCards(
+        geodesyMetricsEl,
+        'EGM96 Geoid N (deg≤4)',
+        `${nRes.value.undulation_m >= 0 ? '+' : ''}${nRes.value.undulation_m.toFixed(1)} m`,
+        `Lon 0° long-wavelength estimate (n≤4 vs full 2190-deg EGM2008)`,
+        'gr',
+        nRes,
+      );
+    }
 
     geodesyRenderer.setState({
       latDeg: probeLat,

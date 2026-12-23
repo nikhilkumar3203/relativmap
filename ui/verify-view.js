@@ -1640,7 +1640,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
     ensureHeavyInitialized();
   } else {
     summaryEl.className = 'callout exact';
-    summaryEl.textContent = 'Ready — 81 published benchmarks run automatically on first visit or tap Re-run Live.';
+    summaryEl.textContent = 'Ready — 85 published benchmarks run automatically on first visit or tap Re-run Live.';
     idleBootTimer = setTimeout(() => {
       idleBootTimer = null;
       ensureHeavyInitialized();

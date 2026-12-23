@@ -750,6 +750,88 @@ export function createGeodesicsModule(constants, deps = {}) {
     });
   }
 
+  // NASA/NIMA EGM96 fully normalized Stokes spherical harmonics (degrees 2-4 from egm96_to360.ascii)
+  // minus WGS84 normal gravity reference zonal terms (J2_ref, J4_ref from NIMA TR8350.2 Eq. 4-1).
+  const EGM96_R_M = 6378136.3;
+  const Wgs84Ep = Math.sqrt(rEq * rEq - Wgs84B * Wgs84B) / Wgs84B;
+  const Wgs84Q0 = 0.5 * ((1 + 3 / (Wgs84Ep * Wgs84Ep)) * Math.atan(Wgs84Ep) - 3 / Wgs84Ep);
+  const Wgs84M = (omega * omega * rEq * rEq * Wgs84B) / (constants?.GM_earth?.value ?? 398600441800000);
+  const Wgs84J2 = (Wgs84E2 / 3) * (1 - (2 / 15) * ((Wgs84M * Wgs84Ep) / Wgs84Q0));
+  const Wgs84J4 = ((-3 * Wgs84E2 * Wgs84E2) / 35) * (1 - 2 + (10 * Wgs84J2) / Wgs84E2);
+  const C20_REF = -Wgs84J2 / Math.sqrt(5);
+  const C40_REF = -Wgs84J4 / 3;
+  const EGM96_DEG4_TERMS = [
+    [2, 0, -0.484165371736e-3 - C20_REF, 0],
+    [2, 1, -0.186987635955e-9, 0.119528012031e-8],
+    [2, 2, 0.243914352398e-5, -0.140016683654e-5],
+    [3, 0, 0.957254173792e-6, 0],
+    [3, 1, 0.202998882184e-5, 0.248513158716e-6],
+    [3, 2, 0.904627768605e-6, -0.619025944205e-6],
+    [3, 3, 0.721072657057e-6, 0.141435626958e-5],
+    [4, 0, 0.539873863789e-6 - C40_REF, 0],
+    [4, 1, -0.536321616971e-6, -0.473440265853e-6],
+    [4, 2, 0.350346369045e-6, 0.665471465524e-6],
+    [4, 3, 0.990865584841e-7, -0.303744950346e-6],
+    [4, 4, -0.192453004841e-6, -0.317997500583e-6],
+  ];
+
+  function evalNormalizedLegendre4(phiRad) {
+    const s = Math.sin(phiRad);
+    const c = Math.cos(phiRad);
+    const P = [
+      [1, 0, 0, 0, 0],
+      [Math.sqrt(3) * s, Math.sqrt(3) * c, 0, 0, 0],
+      [0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0],
+    ];
+    for (let n = 2; n <= 4; n += 1) {
+      P[n][n] = Math.sqrt((2 * n + 1) / (2 * n)) * c * P[n - 1][n - 1];
+      P[n][n - 1] = Math.sqrt(2 * n + 1) * s * P[n - 1][n - 1];
+      for (let m = 0; m <= n - 2; m += 1) {
+        const a1 = Math.sqrt(((2 * n + 1) * (2 * n - 1)) / ((n - m) * (n + m)));
+        const a2 = Math.sqrt(((2 * n + 1) * (n + m - 1) * (n - m - 1)) / ((2 * n - 3) * (n + m) * (n - m)));
+        P[n][m] = a1 * s * P[n - 1][m] - a2 * P[n - 2][m];
+      }
+    }
+    return P;
+  }
+
+  /**
+   * Estimate long-wavelength geoid undulation N = h_WGS84 - H_orthometric using
+   * NASA/NIMA EGM96 fully normalized Stokes harmonics up to degree/order 4 (~5000 km scale).
+   */
+  function estimateGeoidUndulation({ lat = 0, lon = 0 } = {}) {
+    assertPoint({ lat, lon }, 'point');
+    const phiRad = degToRad(lat);
+    const lamRad = degToRad(lon);
+    const P = evalNormalizedLegendre4(phiRad);
+    let harmonicSum = 0;
+    for (let k = 0; k < EGM96_DEG4_TERMS.length; k += 1) {
+      const [n, m, dC, S] = EGM96_DEG4_TERMS[k];
+      harmonicSum += (dC * Math.cos(m * lamRad) + S * Math.sin(m * lamRad)) * P[n][m];
+    }
+    const undulation_m = EGM96_R_M * harmonicSum;
+
+    return createScienceResult({
+      value: {
+        latDeg: lat,
+        lonDeg: lon,
+        undulation_m,
+        maxDegree: 4,
+        modelResolutionLabel: 'Long-wavelength n<=4 (~5,000 km)',
+      },
+      unit: 'm',
+      tier: ACCURACY_TIERS.WEAK_FIELD_APPROX,
+      scientificLevel: 3,
+      model: 'geo-egm96-deg4-undulation',
+      validRange: 'Global (-90..90 deg lat, -180..180 deg lon); captures continent/ocean dipole (~60-75% amplitude) only',
+      approximationNote: 'Long-wavelength spherical harmonic degree 2-4 truncation of NASA/NIMA EGM96 (omits short-wavelength crustal anomalies of degrees 5-2190, +/-15 to 45 m residual).',
+      sourceRef: 'NASA/NIMA EGM96 (egm96_to360.ascii n<=4); NIMA TR8350.2 WGS84 Normal Field',
+      representation: REPRESENTATIONS.MEASUREMENT,
+    });
+  }
+
   return Object.freeze({
     haversineDistance,
     ellipsoidalDistanceVincenty,
@@ -766,5 +848,6 @@ export function createGeodesicsModule(constants, deps = {}) {
     ecefToGeodetic,
     compareLocations3D,
     solarSubsolarPoint,
+    estimateGeoidUndulation,
   });
 }

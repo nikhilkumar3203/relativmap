@@ -376,6 +376,38 @@
       "status": "nominal",
       "source": "NASA JPL DE440/DE421 nominal lunar gravitational parameter",
       "year": 2021
+    },
+    "electron_mass_kg": {
+      "value": 9.1093837139e-31,
+      "unit": "kg",
+      "uncertainty": 2.8e-40,
+      "status": "measured",
+      "source": "CODATA 2022 (NIST)",
+      "year": 2022
+    },
+    "proton_mass_kg": {
+      "value": 1.67262192595e-27,
+      "unit": "kg",
+      "uncertainty": 5.2e-37,
+      "status": "measured",
+      "source": "CODATA 2022 (NIST)",
+      "year": 2022
+    },
+    "fine_structure_alpha": {
+      "value": 7.2973525643e-3,
+      "unit": "dimensionless",
+      "uncertainty": 1.1e-12,
+      "status": "measured",
+      "source": "CODATA 2022 (NIST)",
+      "year": 2022
+    },
+    "avogadro_NA": {
+      "value": 6.02214076e23,
+      "unit": "1/mol",
+      "uncertainty": 0,
+      "status": "exact",
+      "source": "SI Definition (2019 exact Avogadro constant)",
+      "year": 2019
     }
   }
 }

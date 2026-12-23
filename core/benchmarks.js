@@ -483,6 +483,27 @@ export function runAllBenchmarks(engine, benchmarksData) {
       const res = verify.runPhysicalLawCheck('geo-wgs84-inverse', { beta: 0.5 });
       return { computed: res.value.lhs, result: res };
     },
+    'astro-betelgeuse-dmod-err': () => {
+      const res = astrophysics.magnitudeDistanceModulus({ distance_pc: 168, distance_err_pc: 30, absMag: -5.85 });
+      return { computed: res.value.distanceModulusErr, result: res };
+    },
+    'verify-wien-solar-peak': () => {
+      const res = astrophysics.stefanBoltzmannLuminosity({ radius_solar: 1, teff_K: 5772 });
+      return { computed: res.value.wienPeak_nm, result: res };
+    },
+    'verify-compton-electron-wavelength': () => {
+      const res = verify.verifyEquationExpression({
+        title: 'Electron Compton Wavelength',
+        lhsExpr: 'h_planck / (m_e * c)',
+        rhsExpr: 'lam_c',
+        variables: { lam_c: { value: 2.42631023538e-12, unit: 'm' } },
+      });
+      return { computed: res.value.lhsValue, result: res };
+    },
+    'geo-egm96-deg4-indian-low': () => {
+      const res = geo.estimateGeoidUndulation({ lat: 4.5, lon: 78.5 });
+      return { computed: res.value.undulation_m, result: res };
+    },
   };
 
   const results = (benchmarksData.benchmarks ?? []).map((spec) => {

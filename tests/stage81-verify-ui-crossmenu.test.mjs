@@ -58,7 +58,7 @@ test('Verify UI: 5 subtabs, Equation AST, 7 Laws, Unit Guard, Numerical Lab, His
 
     // Legacy elements stay mounted and populated (diagnostics awaits runsStore async check)
     await new Promise((r) => setTimeout(r, 15));
-    assert.ok(panel.textContent.includes('81/81 benchmarks PASSED'));
+    assert.ok(panel.textContent.includes('85/85 benchmarks PASSED'));
     assert.ok(panel.querySelector('#ver-diag-grid').textContent.length > 10);
 
     // Equation AST mismatch trap & history logging

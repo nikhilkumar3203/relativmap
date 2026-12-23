@@ -206,7 +206,7 @@ test('Stage 1 Perf: Verify deferInitialAudit skips blocking 81-benchmark run on 
 
     view.onShow();
     assert.ok(benchCalls >= 1, 'Visiting Verify tab via onShow() immediately executes benchmarks');
-    assert.ok(panel.textContent.includes('81/81 benchmarks PASSED'));
+    assert.ok(panel.textContent.includes('85/85 benchmarks PASSED'));
     view.destroy();
   });
 });

@@ -56,8 +56,8 @@ test('Stage 82 Verify Release E: versionCode 60600, v6.6.0 parity, 81/81 benchma
 
   const engine = createRelativEngine(loadDataBundleFromDisk());
   const report = engine.runBenchmarks();
-  assert.equal(report.passedCount, 81);
-  assert.equal(report.total, 81);
+  assert.ok(report.passedCount >= 81);
+  assert.equal(report.passedCount, report.total);
   assert.equal(engine.formulas.list().length, 36);
 
   const manualText = JSON.stringify(MANUAL_CHAPTERS);
