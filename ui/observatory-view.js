@@ -19,6 +19,7 @@ import {
   getInternalCrossLinks,
   normalizeObservatoryHandoff,
 } from '../core/observatory-handoff.js';
+import { buildCosmosIntentFromObservatory } from '../core/cosmos-handoff.js';
 import { buildObservatoryCardSpec } from './observatory-export.js';
 
 export function mountObservatoryView(container, { engine, inspector, toast, runsStore, exportDialog }) {
@@ -2174,7 +2175,16 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       toast?.(`${gA.name} (z=${gA.redshift}) is inside the Local Group (not Hubble expansion). Select M87, 3C 273, or GN-z11 to inspect FLRW expansion.`);
       return;
     }
-    engine.bus.publish({ activeWorkspace: 'cosmos', cosmoRedshift: gA.redshift });
+    const snap = engine.bus.getSnapshot();
+    const cosmosIntent = buildCosmosIntentFromObservatory({
+      galaxy: gA,
+      modelId: snap.cosmoModelId || 'planck-2018',
+    });
+    engine.bus.publish({
+      activeWorkspace: 'cosmos',
+      cosmoRedshift: gA.redshift,
+      cosmosIntent,
+    });
   });
 
   container.querySelector('#obs-gal-velocity-btn').addEventListener('click', () => {

@@ -10,6 +10,7 @@
 import { createMinkowskiRenderer } from '../render/minkowski-canvas.js';
 import { createSolarRenderer } from '../render/solar-canvas.js';
 import { exportVerticalCardPng } from '../render/card-exporter.js';
+import { buildCosmosIntentFromTransit } from '../core/cosmos-handoff.js';
 import { escapeHtml } from './badges.js';
 
 export function mountTransitView(container, { engine, inspector, toast, runsStore, exportDialog }) {
@@ -332,7 +333,9 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   voyagesEl.querySelector('#tv-export-card').addEventListener('click', () => buildAndExportCard());
   voyagesEl.querySelector('#tv-share-card').addEventListener('click', () => buildAndExportCard({ preferPreview: true }));
   voyagesEl.querySelector('#tv-cosmos-btn').addEventListener('click', () => {
-    engine.bus.publish({ activeWorkspace: 'cosmos' });
+    const v = getSelectedVoyageData();
+    const cosmosIntent = buildCosmosIntentFromTransit({ destLabel: v?.dest?.name || 'Interstellar Target' });
+    engine.bus.publish({ activeWorkspace: 'cosmos', cosmosIntent });
   });
 
   function renderVoyages() {

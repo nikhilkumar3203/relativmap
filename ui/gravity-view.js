@@ -15,6 +15,7 @@ import { exportVerticalCardPng } from '../render/card-exporter.js';
 import { buildGravityCardSpec } from './gravity-export.js';
 import { normalizeGravityHandoff, resolveLegacyGravityPatch } from '../core/gravity-handoff.js';
 import { buildObservatoryIntentFromGravity } from '../core/observatory-handoff.js';
+import { buildCosmosIntentFromGravity } from '../core/cosmos-handoff.js';
 import { escapeHtml } from './badges.js';
 
 const LADDER_PRESETS = [
@@ -1596,7 +1597,15 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   lensingControls.querySelector('#glens-ring').addEventListener('click', () => { lensSrcX = 0; lensSrcY = 0; renderLensing(); });
   lensingControls.querySelector('#glens-offset').addEventListener('click', () => { lensSrcX = 0.65; lensSrcY = 0.25; renderLensing(); });
   lensingControls.querySelector('#glens-cosmos-btn').addEventListener('click', () => {
-    engine.bus.publish({ activeWorkspace: 'cosmos' });
+    const snap = engine.bus.getSnapshot();
+    const zS = cosmosLensOverride?.zSource ?? Math.max(0.8, Number(snap.cosmoRedshift ?? 1.5));
+    const zL = cosmosLensOverride?.zLens ?? Math.min(0.5, zS * 0.45);
+    const cosmosIntent = buildCosmosIntentFromGravity({
+      zSource: zS,
+      zLens: zL,
+      modelId: cosmosLensOverride?.modelId ?? snap.cosmoModelId ?? 'planck-2018',
+    });
+    engine.bus.publish({ activeWorkspace: 'cosmos', cosmoRedshift: zS, cosmosIntent });
   });
 
   function renderLensing() {
