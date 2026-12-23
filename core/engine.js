@@ -40,6 +40,8 @@ import { createTimeflowDiscoveryModule } from './physics/timeflow-discovery.js';
 import { createChallengesModule } from './physics/challenges.js';
 import { createFormulasModule } from './physics/formulas.js';
 import { createGeodesicsModule } from './geo/geodesics.js';
+import { createVerifyModule } from './verify/validator.js';
+import * as verifyUnits from './verify/units.js';
 import { createGazetteerStore } from './gazetteer.js';
 import { createExperimentBus } from './bus.js';
 import { runAllBenchmarks } from './benchmarks.js';
@@ -104,6 +106,21 @@ export function createRelativEngine(dataBundle, options = {}) {
   const timeflowDiscovery = createTimeflowDiscoveryModule(constants, { ephemeris, units });
   const geo = createGeodesicsModule(constants, { time, frames, ephemeris });
   const gazetteer = createGazetteerStore(rawGazetteer, options.storageAdapter ?? null);
+  const verify = createVerifyModule({
+    constants,
+    sr,
+    gr,
+    journeys,
+    orbits,
+    cosmology,
+    astrophysics,
+    kepler,
+    geo,
+    gazetteer,
+    ephemeris,
+    time,
+    units,
+  });
 
   const home = gazetteer.getHomeCity();
   const initialWallMs = Number.isFinite(options.initialWallMs) ? options.initialWallMs : Date.now();
@@ -152,6 +169,8 @@ export function createRelativEngine(dataBundle, options = {}) {
     challenges,
     formulas,
     geo,
+    verify,
+    verifyUnits: Object.freeze({ ...verifyUnits }),
     gazetteer,
     bus,
     units: Object.freeze({ ...units }),

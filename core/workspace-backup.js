@@ -18,6 +18,7 @@ export function serializeWorkspaceBackup({
   timeflowBookmarks = [],
   timeflowFavourites = [],
   timeflowSession = null,
+  verificationHistory = [],
   challengeProgress = {},
   busContext = {},
   exportedAt = new Date().toISOString(),
@@ -49,6 +50,9 @@ export function serializeWorkspaceBackup({
       timeflowBookmarks: Array.isArray(timeflowBookmarks) ? timeflowBookmarks : [],
       timeflowFavourites: Array.isArray(timeflowFavourites) ? timeflowFavourites.filter((x) => typeof x === 'string') : [],
       timeflowSession: timeflowSession && typeof timeflowSession === 'object' && !Array.isArray(timeflowSession) ? timeflowSession : null,
+      verificationHistory: Array.isArray(verificationHistory)
+        ? verificationHistory.filter((h) => h && typeof h === 'object' && !Array.isArray(h)).slice(0, 60)
+        : [],
       challengeProgress: cleanProgress,
       busContext: busContext && typeof busContext === 'object' && !Array.isArray(busContext) ? busContext : {},
     },
@@ -86,6 +90,9 @@ export function parseWorkspaceBackup(jsonString) {
   if (parsed.timeflowFavourites !== undefined && !Array.isArray(parsed.timeflowFavourites)) {
     throw new PhysicsValidationError('INVALID_BACKUP_SCHEMA', 'Workspace backup timeflowFavourites field must be an array');
   }
+  if (parsed.verificationHistory !== undefined && !Array.isArray(parsed.verificationHistory)) {
+    throw new PhysicsValidationError('INVALID_BACKUP_SCHEMA', 'Workspace backup verificationHistory field must be an array');
+  }
 
   const cleanProgress = {};
   if (parsed.challengeProgress && typeof parsed.challengeProgress === 'object' && !Array.isArray(parsed.challengeProgress)) {
@@ -105,6 +112,9 @@ export function parseWorkspaceBackup(jsonString) {
     timeflowBookmarks: (parsed.timeflowBookmarks ?? []).filter((b) => b && typeof b === 'object' && !Array.isArray(b)),
     timeflowFavourites: (parsed.timeflowFavourites ?? []).filter((f) => typeof f === 'string' && f.trim()),
     timeflowSession: parsed.timeflowSession && typeof parsed.timeflowSession === 'object' && !Array.isArray(parsed.timeflowSession) ? parsed.timeflowSession : null,
+    verificationHistory: (parsed.verificationHistory ?? [])
+      .filter((h) => h && typeof h === 'object' && !Array.isArray(h))
+      .slice(0, 60),
     challengeProgress: cleanProgress,
     busContext:
       parsed.busContext && typeof parsed.busContext === 'object' && !Array.isArray(parsed.busContext)

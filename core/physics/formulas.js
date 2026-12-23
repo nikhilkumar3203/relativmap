@@ -312,6 +312,24 @@ const FORMULA_ENTRIES = Object.freeze([
     caveat: 'Modulates across eccentric orbits (Mercury swings ~±14 μs/day between perihelion and aphelion).',
     tier: ACCURACY_TIERS.WEAK_FIELD_APPROX,
   },
+  {
+    id: 'geo-wgs84-ecef-chord',
+    category: 'Atlas',
+    name: 'WGS84 Geodetic <-> ECEF & Straight 3D Sub-Surface Chord',
+    equation: 'N(φ) = a / √(1 − e² sin²φ),  X = (N + h)cosφ cosλ,  d_3D = ||r_B − r_A||',
+    variables: 'a = 6,378,137 m, f = 1/298.257223563, Bowring 1985 closed-form inverse φ',
+    caveat: '3D Euclidean chord cuts through Earth mantle (always ≤ Vincenty ellipsoid surface distance).',
+    tier: ACCURACY_TIERS.EXACT_MODEL,
+  },
+  {
+    id: 'verify-dimensions-error',
+    category: 'Verify',
+    name: '5-Axis SI Dimensional Consistency & Float64 Cancellation Loss',
+    equation: 'dim(LHS) = [Lᵃ Mᵇ Tᶜ Aᵈ Kᵉ] = dim(RHS),   digitsLost = log₁₀(|f_naive − f_safe| / (ε · |f_safe|))',
+    variables: 'Basis [L, M, T, A, K], machine ε ≈ 2.22×10⁻¹⁶ (IEEE-754 Float64)',
+    caveat: 'Mathematical and dimensional consistency checks do NOT constitute empirical proof of an equation.',
+    tier: ACCURACY_TIERS.EXACT_MODEL,
+  },
 ]);
 
 export function createFormulasModule() {
