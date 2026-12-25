@@ -102,6 +102,7 @@ jobs:
           echo "$APK_FILES" | grep -q 'assets/public/core/geo/geodesics.js'
           echo "$APK_FILES" | grep -q 'assets/public/ui/storage-idb.js'
           echo "$APK_FILES" | grep -q 'assets/public/core/interaction-engine.js'
+          echo "$APK_FILES" | grep -q 'assets/public/core/sandbox-challenges.js'
           echo "$APK_FILES" | grep -q 'assets/public/ui/adaptive-workspace.js'
           echo "$APK_FILES" | grep -q 'assets/public/ui/verify-view.js'
 
@@ -193,6 +194,7 @@ jobs:
           echo "$REL_FILES" | grep -q 'assets/public/core/atlas-handoff.js'
           echo "$REL_FILES" | grep -q 'assets/public/core/geo/atlas-challenges.js'
           echo "$REL_FILES" | grep -q 'assets/public/core/interaction-engine.js'
+          echo "$REL_FILES" | grep -q 'assets/public/core/sandbox-challenges.js'
           echo "$REL_FILES" | grep -q 'assets/public/ui/adaptive-workspace.js'
           echo "$REL_FILES" | grep -q 'assets/public/render/geodesy-canvas.js'
           echo "$REL_FILES" | grep -q 'assets/public/ui/atlas-export.js'

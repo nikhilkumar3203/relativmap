@@ -19,7 +19,7 @@ test('Stage 82 Verify Release E: versionCode >= 60600, manual, SW precache, >=81
   assert.ok(html.includes(`>v${pkg.version}<`));
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.match(sw, /const CACHE_VERSION = 'relativmap-v[67]\.\d+\.\d+-[a-z0-9-]+';/);
+  assert.match(sw, /const CACHE_VERSION = 'relativmap-v[678]\.\d+\.\d+-[a-z0-9-]+';/);
 
   const requiredAssets = [
     './core/verify-handoff.js',

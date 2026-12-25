@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '7.6.0-alpha.1';
+export const MANUAL_VERSION = '8.0.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -1028,7 +1028,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Updates & Signed Release APKs',
-            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v7.6.0-alpha.1 Stage 6 Sandbox & Scientific Gameplay test build, versionCode 70600, upgrading seamlessly in place over v5.1.0–v7.5.0-alpha.1 versionCode 50100–70500), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
+            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v8.0.0 "The Interactive Science Revolution" release, versionCode 80000, upgrading seamlessly in place over v5.1.0–v7.6.0-alpha.1 versionCode 50100–70600), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
           },
         ],
       },
