@@ -528,6 +528,7 @@ export function createTextureManager({
     },
     getSphereMaterial,
     getRingTexture,
+    ensureTexture,
     evaluateTextureResolution,
     disposeAll,
     onContextRestored,

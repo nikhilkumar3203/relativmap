@@ -8,7 +8,8 @@
  */
 
 import { decodeWorldCountries } from '../render/projections.js';
-import { createGlobeRenderer } from '../render/globe-canvas.js';
+import { createAtlas3DRenderer } from '../render/atlas-webgl.js';
+import { GRAPHICS_TIERS } from '../render/visual-engine.js';
 import { createGeodesyRenderer } from '../render/geodesy-canvas.js';
 import { exportVerticalCardPng } from '../render/card-exporter.js';
 import { escapeHtml } from './badges.js';
@@ -84,14 +85,15 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
 
     <div id="atlas-vp-wrap" class="list-stack" style="gap:4px;">
       <div class="pill-row" id="atlas-vp-mode-row" role="group" aria-label="Atlas viewport mode">
-        <button type="button" class="pill-btn active active-exact" id="atlas-vp-view-globe">Globe Viewport</button>
+        <button type="button" class="pill-btn active active-exact" id="atlas-vp-view-globe">3D / 2D Globe</button>
         <button type="button" class="pill-btn" id="atlas-vp-view-geo">WGS84 Meridian Slice</button>
+        <button type="button" class="pill-btn" id="atlas-tier-btn" title="Adjust 3D graphics detail without lowering WGS84 precision">Tier: Balanced</button>
       </div>
       <div id="atlas-globe-stage-wrap">
         <div class="canvas-stage globe-stage">
-          <canvas id="atlas-canvas" aria-label="Interactive offline Earth globe and map"></canvas>
+          <canvas id="atlas-canvas" aria-label="Interactive offline 3D WebGL & 2D Earth globe and map"></canvas>
           <div class="canvas-overlay-tl">
-            <span class="overlay-chip" id="atlas-proj-chip">ORTHOGRAPHIC</span>
+            <span class="overlay-chip" id="atlas-proj-chip">3D EARTH</span>
             <span class="overlay-chip" id="atlas-layer-chip">LIGHT VS FIBER</span>
             <span class="overlay-chip" id="atlas-solar-chip">SOLAR UTC</span>
           </div>
@@ -140,7 +142,8 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
               </div>
             </div>
             <div class="pill-row" style="margin-top:10px;" role="group" aria-label="Map projection">
-              <button type="button" class="pill-btn active" data-proj="orthographic">Globe</button>
+              <button type="button" class="pill-btn active active-exact" data-proj="earth3d">3D Earth (WebGL)</button>
+              <button type="button" class="pill-btn" data-proj="orthographic">Orthographic 2D</button>
               <button type="button" class="pill-btn" data-proj="equalEarth">Equal Earth</button>
               <button type="button" class="pill-btn" data-proj="mercator">Mercator</button>
               <button type="button" class="pill-btn" id="atlas-tissot-btn">Tissot Shield</button>
@@ -516,6 +519,7 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
   const controlsStack = container.querySelector('#atlas-controls-stack');
   const vpGlobeBtn = container.querySelector('#atlas-vp-view-globe');
   const vpGeoBtn = container.querySelector('#atlas-vp-view-geo');
+  const tierBtn = container.querySelector('#atlas-tier-btn');
   const globeStageWrap = container.querySelector('#atlas-globe-stage-wrap');
   const geodesyStageWrap = container.querySelector('#atlas-geodesy-stage-wrap');
   const bannerTitle = container.querySelector('#atlas-banner-title');
@@ -610,7 +614,7 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
 
   let activeSub = 'explorer';
   let lastIntentSeq = 0;
-  let projMode = 'orthographic';
+  let projMode = 'earth3d';
   let showTissot = false;
   let use50m = false;
   let countries50mGeo = null;
@@ -697,15 +701,18 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
   }
 
   const layerManager = createLayerManager([
+    { id: 'earth-surface', label: 'Blue Marble Surface Imagery', description: 'Offline 2K Earth surface mosaic (Solar System Scope / NASA Blue Marble, CC BY 4.0)', dataSource: 'earth.webp (CC BY 4.0)', tier: 'WEAK_FIELD_APPROX', defaultActive: true },
+    { id: 'clouds', label: 'Simulated Cloud Deck (L5)', description: 'Atmospheric cloud layer drifting strictly with UTC time — not live weather', dataSource: 'earth-clouds.webp (UTC Animated)', tier: 'EDUCATIONAL_VISUAL', defaultActive: true, opacityAdjustable: true, defaultOpacity: 0.55 },
+    { id: 'night-lights', label: 'Night-Side City Lights (L5)', description: 'NASA Black Marble composite lit solely across unlit terminator hemisphere', dataSource: 'earth-night.webp (CC BY 4.0)', tier: 'EDUCATIONAL_VISUAL', defaultActive: true },
     { id: 'boundaries', label: 'Political Borders', description: 'Natural Earth 110m / 50m coastlines and borders', dataSource: 'Natural Earth Dataset', tier: 'EXACT_MODEL', defaultActive: true },
     { id: 'ref-grid', label: 'Reference Grid & Poles', description: '10° graticule, Equator, Prime Meridian, Tropics & Polar Circles', dataSource: 'IAU / Geometric Spheres', tier: 'EXACT_MODEL', defaultActive: true },
-    { id: 'terminator', label: 'Day / Night Terminator', description: 'Sunlit vs night hemisphere driven by Solar UTC timeline', dataSource: 'J2000 Ephemeris + IAU ERA', tier: 'WEAK_FIELD_APPROX', defaultActive: true, opacityAdjustable: true, defaultOpacity: 0.44 },
+    { id: 'terminator', label: 'Day / Night Terminator', description: 'Sunlit vs night hemisphere driven by Solar UTC timeline', dataSource: 'J2000 Ephemeris + IAU ERA', tier: 'WEAK_FIELD_APPROX', defaultActive: true, opacityAdjustable: true, defaultOpacity: 0.58 },
     { id: 'isochrones', label: '10/20/30 ms Light Cones', description: 'Vacuum surface isochrone rings centered on Origin (A)', dataSource: 'CODATA 2022 c', tier: 'EXACT_MODEL', defaultActive: true },
     { id: 'orbital-shells', label: 'Orbital Satellite Nodes', description: 'Clickable ISS (408 km), GPS (20,200 km) & GEO markers', dataSource: 'Orbital Shell Parameters', tier: 'NUMERICAL_SIM', defaultActive: true },
     { id: 'egm96-geoid', label: 'EGM96 Geoid Field (n<=4)', description: 'Long-wavelength geopotential undulation (-106..+85 m)', dataSource: 'NASA/NIMA EGM96 deg<=4', tier: 'WEAK_FIELD_APPROX', exclusiveGroup: 'earth-field', defaultActive: false, opacityAdjustable: true, defaultOpacity: 0.55 },
     { id: 'somigliana-g', label: 'Somigliana Gravity g(φ)', description: 'Latitude gravity gradient 9.780..9.832 m/s² across oblate Earth', dataSource: 'WGS84 Somigliana 1929', tier: 'EXACT_MODEL', exclusiveGroup: 'earth-field', defaultActive: false, opacityAdjustable: true, defaultOpacity: 0.5 },
     { id: 'dipole-mag', label: '11° Magnetic Dipole (Schematic)', description: 'Tilted dipole meridian field lines (~79°N pole schematic; omits solar wind/crustal anomalies)', dataSource: 'Educational Dipole Schematic', tier: 'EDUCATIONAL_VISUAL', defaultActive: false, opacityAdjustable: true, defaultOpacity: 0.65 },
-    { id: 'atmosphere', label: 'Atmospheric Limb Glow (L5)', description: 'Exaggerated ~100 km limb halo for spatial context', dataSource: 'Educational Visual Shader', tier: 'EDUCATIONAL_VISUAL', defaultActive: false, opacityAdjustable: true, defaultOpacity: 0.6 },
+    { id: 'atmosphere', label: 'Atmospheric Limb Glow (L5)', description: 'Exaggerated Rayleigh scattering limb halo for spatial context', dataSource: 'Educational Visual Shader', tier: 'EDUCATIONAL_VISUAL', defaultActive: false, opacityAdjustable: true, defaultOpacity: 0.65 },
     { id: 'tissot', label: 'Tissot Distortion Shield', description: '5° equal circles revealing 2D map projection stretch', dataSource: 'd3-geo Spherical Circles', tier: 'EDUCATIONAL_VISUAL', defaultActive: false },
   ]);
 
@@ -759,7 +766,12 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
     }
   }
 
-  const renderer = createGlobeRenderer(canvas, countriesGeo, {
+  const renderer = createAtlas3DRenderer(canvas, countriesGeo, {
+    onRendererStatusChange(status) {
+      if (tierBtn && status?.tier) {
+        tierBtn.textContent = `Tier: ${status.tier === GRAPHICS_TIERS.PERFORMANCE ? 'Perf 2D' : status.tier === GRAPHICS_TIERS.HIGH ? 'High GL' : 'Balanced'}`;
+      }
+    },
     onSelectEntry(entry) {
       const snap = engine.bus.getSnapshot();
       if (entry.id === snap.originId) {
@@ -1438,8 +1450,15 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
       );
     }
 
+    const diag = renderer.getDiagnostics?.();
     projChip.textContent =
-      projMode === 'orthographic' ? 'ORTHOGRAPHIC' : projMode === 'equalEarth' ? 'EQUAL EARTH' : 'MERCATOR';
+      projMode === 'earth3d'
+        ? (diag?.api && diag.api !== 'canvas2d' ? '3D WEBGL EARTH' : '3D EARTH (2D)')
+        : projMode === 'orthographic'
+          ? 'ORTHOGRAPHIC 2D'
+          : projMode === 'equalEarth'
+            ? 'EQUAL EARTH'
+            : 'MERCATOR';
     layerChip.textContent = layer === 'light' ? 'LIGHT VS FIBER' : layer === 'gps' ? 'GPS DRIFT' : 'HEIGHT & SPIN';
     replayBtn.style.display = layer === 'light' ? 'inline-flex' : 'none';
     gpsControls.style.display = layer === 'gps' ? 'block' : 'none';
@@ -1722,6 +1741,11 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
 
     renderer.setState({
       mode: projMode,
+      showSurfaceTexture: layerManager.isActive('earth-surface'),
+      showClouds: layerManager.isActive('clouds'),
+      cloudsOpacity: layerManager.getOpacity('clouds'),
+      showNightLights: layerManager.isActive('night-lights'),
+      utcMinutes,
       showBoundaries,
       showGrid,
       showRefLines,
@@ -1959,6 +1983,15 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
 
   vpGlobeBtn?.addEventListener('click', () => setViewportStage('globe'));
   vpGeoBtn?.addEventListener('click', () => setViewportStage('geodesy'));
+  tierBtn?.addEventListener('click', () => {
+    const tm = renderer.getTierManager?.();
+    if (!tm) return;
+    const order = [GRAPHICS_TIERS.BALANCED, GRAPHICS_TIERS.HIGH, GRAPHICS_TIERS.PERFORMANCE];
+    const next = order[(order.indexOf(tm.get()) + 1) % order.length];
+    tm.set(next);
+    update();
+    toast(`Atlas Graphics Tier: ${next} (WGS84 Float64 precision unchanged)`);
+  });
 
   originSel.addEventListener('change', () => {
     const e = engine.gazetteer.getById(originSel.value);
@@ -2033,7 +2066,11 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
   container.querySelectorAll('[data-proj]').forEach((btn) => {
     btn.addEventListener('click', () => {
       projMode = btn.dataset.proj;
-      container.querySelectorAll('[data-proj]').forEach((b) => b.classList.toggle('active', b === btn));
+      container.querySelectorAll('[data-proj]').forEach((b) => {
+        b.classList.toggle('active', b === btn);
+        b.classList.toggle('active-exact', b === btn && projMode === 'earth3d');
+      });
+      if (vpStageMode !== 'globe') setViewportStage('globe');
       update();
     });
   });

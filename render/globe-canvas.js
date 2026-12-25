@@ -68,6 +68,7 @@ export function createGlobeRenderer(
   let rafId = null;
   let glideRafId = null;
   let pulseStartMs = 0;
+  let suspended = false;
 
   const isReducedMotion = () =>
     typeof window !== 'undefined' &&
@@ -79,6 +80,7 @@ export function createGlobeRenderer(
   }
 
   function resize() {
+    if (suspended) return false;
     const rect = canvas.parentElement?.getBoundingClientRect();
     if (!rect || rect.width < 10 || rect.height < 10) return false;
     dpr = getDpr();
@@ -701,6 +703,7 @@ export function createGlobeRenderer(
   let moved = 0;
 
   const onPointerDown = (e) => {
+    if (suspended) return;
     stopGlide();
     dragging = true;
     moved = 0;
@@ -711,6 +714,7 @@ export function createGlobeRenderer(
   };
 
   const onPointerMove = (e) => {
+    if (suspended) return;
     if (dragging && startRot) {
       const dx = e.clientX - startX;
       const dy = e.clientY - startY;
@@ -733,7 +737,7 @@ export function createGlobeRenderer(
   };
 
   const onPointerUp = (e) => {
-    if (!dragging) return;
+    if (suspended || !dragging) return;
     dragging = false;
     if (moved < 8 && currentProjection) {
       const rect = canvas.getBoundingClientRect();
@@ -783,7 +787,7 @@ export function createGlobeRenderer(
   };
 
   const onWheel = (e) => {
-    if (!Number.isFinite(e.deltaY) || e.deltaY === 0) return;
+    if (suspended || !Number.isFinite(e.deltaY) || e.deltaY === 0) return;
     e.preventDefault?.();
     const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
     state.zoom = Math.max(0.75, Math.min(6, state.zoom * factor));
@@ -800,6 +804,9 @@ export function createGlobeRenderer(
   if (ro && canvas.parentElement) ro.observe(canvas.parentElement);
 
   return {
+    setSuspended(next) {
+      suspended = Boolean(next);
+    },
     resize,
     setState,
     setCountriesGeoJson,

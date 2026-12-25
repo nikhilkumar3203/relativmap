@@ -95,6 +95,7 @@ const PRECACHE_ASSETS = [
   './core/verify/validator.js',
   './render/projections.js',
   './render/globe-canvas.js',
+  './render/atlas-webgl.js',
   './render/geodesy-canvas.js',
   './render/verify-canvas.js',
   './render/velocity-canvas.js',
