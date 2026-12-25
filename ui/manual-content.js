@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '7.2.0-alpha.1';
+export const MANUAL_VERSION = '7.3.0-alpha.1';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -213,7 +213,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
     title: 'Velocity — SR & Optical Lab',
     workspace: 'velocity',
     guidePoints: [
-      'Explore Special Relativity across 5 matte sub-tabs: Motion (Ruler-Frame vs Terrell–Penrose), Light Clock, Doppler, Spacetime, and Collisions.',
+      'Explore Special Relativity across 5 matte sub-tabs inside the Adaptive Sticky Viewport: Motion (Ruler-Frame vs Terrell–Penrose), Light Clock, Doppler, Spacetime, and Collisions.',
+      'Use Layers to toggle MEASUREMENT Ruler-Frame vs OPTICAL Terrell–Penrose or Minkowski vs Andromeda slices, Insight for equations & WHY explanations, Compare A↔B, and Presets.',
       'Vertical page scrolling stays unlocked (pan-y) on Android charts; tap Lock Canvas Drag on Doppler or Spacetime to drag freely across the full canvas.',
     ],
     sections: [
@@ -281,6 +282,10 @@ export const MANUAL_CHAPTERS = Object.freeze([
             term: 'Rapidity Slider, Honest Walk Readout & Bridges',
             detail: 'Sweeps η = 0 to 15 (displays 1.40 m/s for walking speed instead of 0.000000c). Exports context-aware 1080×1920 PNG cards for all 7 views, links Muon 0.994c straight into Gravity’s Cosmic-Ray Muon Lab, previews active β in Transit Twin Lab, and displays FLRW-vs-Doppler contrast banners when arriving from Cosmos or Observatory.',
           },
+          {
+            term: 'Sticky Viewport, Layers, Insight, Compare A↔B & Presets',
+            detail: 'Keeps the active relativity diagram pinned at the top while you scroll controls below (or switch Compact / Normal / Full / Scroll). Toggle mutually exclusive Layers (Ruler-Frame MEASUREMENT vs Terrell–Penrose OPTICAL; Minkowski Boost vs Andromeda Paradox), inspect live equations and WHY drawers distinguishing θ_emit=90° blueshift from θ_obs=90° redshift, capture Compare A↔B across speeds/collisions, or load 4 curated presets.',
+          },
         ],
       },
     ],
@@ -292,8 +297,9 @@ export const MANUAL_CHAPTERS = Object.freeze([
     title: 'Gravity & Spacetime Lab',
     workspace: 'gravity',
     guidePoints: [
-      'Use the 7 sub-tabs at the top of Gravity to explore interactive Clock Lab, Black Hole Explorer, Hafele–Keating Flight Lab, Cosmic-Ray Muons, Lensing Bench, Eclipse 1919, and Extreme Gravity.',
-      'Sliders update in place and non-draggable canvases stay vertical-scroll friendly (pan-y) on Android; tap "Lock Canvas Drag" where offered to drag across the entire plot.',
+      'Use the 7 sub-tabs inside Gravity’s Adaptive Sticky Viewport: Clock Lab, Black Hole Explorer, Hafele–Keating Flight Lab, Cosmic-Ray Muons, Lensing Bench, Eclipse 1919, and Extreme Gravity.',
+      'Open Layers to toggle Flamm Slice (L5) vs Scale-Shadow, overlay -GM/r² radial gravity/bending vectors (with opacity), or hide/show GR vs Newtonian curves; check Insight for WHY explanations.',
+      'Sliders update in place cleanly and non-draggable canvases stay vertical-scroll friendly (pan-y) on Android; tap "Lock Canvas Drag" where offered to drag across the entire plot.',
     ],
     sections: [
       {
@@ -396,6 +402,15 @@ export const MANUAL_CHAPTERS = Object.freeze([
           {
             term: 'Gravitational-Wave Binary Quadrupole Lab & Wide Log Sliders',
             detail: 'Explore GW150914, GW170817, and Hulse–Taylor (230,000 r_s, 6.4 kpc unclipped via automatic Wide Log separation & log10 distance sliders). Waveform playback explicitly uses leading-order Peters–Mathews circular quadrupole math — NOT a numerical-relativity merger simulation.',
+          },
+        ],
+      },
+      {
+        heading: '8. Adaptive Viewport, Field Vectors & Compare A↔B',
+        items: [
+          {
+            term: 'Pinned Viewport, Radial -GM/r² Vectors, Insight WHY & Presets',
+            detail: 'Keeps the active Gravity diagram visible while scrolling sliders below. Use Layers to swap Flamm Spatial Slice (t=const L5 geometry — NOT a gravity funnel) vs Scale-Shadow, toggle -GM/r² / thin-lens radial vector fields with adjustable opacity, compare GR rosette / 1.7512" deflection vs Newtonian curves, inspect Insight assumptions & WHY drawers, capture Compare A↔B metrics, or launch 4 presets (GPS +38.6 µs/d, Kerr Sgr A*, Eddington Limb, RK4 Rosette).',
           },
         ],
       },
@@ -997,7 +1012,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Updates & Signed Release APKs',
-            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v7.2.0-alpha.1 Stage 2 Atlas test build, versionCode 70200, upgrading seamlessly in place over v5.1.0–v7.0.0 versionCode 50100–70000), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
+            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v7.3.0-alpha.1 Stage 3 Gravity & Velocity test build, versionCode 70300, upgrading seamlessly in place over v5.1.0–v7.2.0-alpha.1 versionCode 50100–70200), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
           },
         ],
       },

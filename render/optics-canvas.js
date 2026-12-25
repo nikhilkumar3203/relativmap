@@ -11,7 +11,16 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag, onEcli
   let height = 0;
   let mode = 'lensing';
 
-  let lensState = { srcX: 0.45, srcY: 0.0, thetaE: 1.0, physicalLabel: '' };
+  let lensState = {
+    srcX: 0.45,
+    srcY: 0.0,
+    thetaE: 1.0,
+    physicalLabel: '',
+    showGrid: true,
+    gridOpacity: 0.36,
+    showVectorField: false,
+    vectorOpacity: 0.7,
+  };
   let eclipseState = {
     showGR: true,
     showNewton: true,
@@ -21,7 +30,17 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag, onEcli
     grArcsec: 1.7512 / 1.15,
     newtonArcsec: (1.7512 / 1.15) / 2,
   };
-  let orbitState = { points: [], newtonPoints: [], ellTilde: 3.8, plunged: false, cursorFrac: -1 };
+  let orbitState = {
+    points: [],
+    newtonPoints: [],
+    ellTilde: 3.8,
+    plunged: false,
+    cursorFrac: -1,
+    showGR: true,
+    showNewton: true,
+    showVectorField: false,
+    vectorOpacity: 0.65,
+  };
   let nsState = { compactness: 0.413, psiMax_deg: 134.8, visibleFraction: 0.852, extraHorizonDeg: 44.8 };
   let gwState = {
     label: 'GW150914', m1: 36, m2: 29, sepOverRs: 3.0, distMpc: 410,
@@ -158,17 +177,50 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag, onEcli
     ctx.fillText('POINT-MASS WEAK-FIELD LENSING  ·  DRAG SOURCE STAR', 12, 16);
 
     // Draw lensed background grid using inverse ray mapping (adaptive step while dragging)
-    const imgExtent = 3.2;
-    const step = activePointerId !== null ? 0.11 : 0.08;
-    const gridPeriod = 0.7;
-    ctx.fillStyle = 'rgba(122, 140, 163, 0.36)';
-    for (let ix = -imgExtent; ix <= imgExtent; ix += step) {
-      for (let iy = -imgExtent * 0.8; iy <= imgExtent * 0.8; iy += step) {
-        const { bx, by } = lensingModule.inverseLensMap(ix, iy, tE, 0.04);
-        const modX = Math.abs(((bx % gridPeriod) + gridPeriod) % gridPeriod);
-        const modY = Math.abs(((by % gridPeriod) + gridPeriod) % gridPeriod);
-        if (modX < 0.09 || modY < 0.09) {
-          ctx.fillRect(cx + ix * scale - 0.8, cy - iy * scale - 0.8, 1.6, 1.6);
+    if (lensState.showGrid !== false) {
+      const imgExtent = 3.2;
+      const step = activePointerId !== null ? 0.11 : 0.08;
+      const gridPeriod = 0.7;
+      const gAlpha = Math.max(0.08, Math.min(1, lensState.gridOpacity ?? 0.36));
+      ctx.fillStyle = `rgba(122, 140, 163, ${gAlpha})`;
+      for (let ix = -imgExtent; ix <= imgExtent; ix += step) {
+        for (let iy = -imgExtent * 0.8; iy <= imgExtent * 0.8; iy += step) {
+          const { bx, by } = lensingModule.inverseLensMap(ix, iy, tE, 0.04);
+          const modX = Math.abs(((bx % gridPeriod) + gridPeriod) % gridPeriod);
+          const modY = Math.abs(((by % gridPeriod) + gridPeriod) % gridPeriod);
+          if (modX < 0.09 || modY < 0.09) {
+            ctx.fillRect(cx + ix * scale - 0.8, cy - iy * scale - 0.8, 1.6, 1.6);
+          }
+        }
+      }
+    }
+
+    // Optional lensing deflection vector field (weak-field alpha = thetaE^2 / theta)
+    if (lensState.showVectorField) {
+      const vAlpha = Math.max(0.1, Math.min(1, lensState.vectorOpacity ?? 0.7));
+      ctx.strokeStyle = `rgba(56, 189, 248, ${vAlpha})`;
+      ctx.fillStyle = `rgba(56, 189, 248, ${Math.min(1, vAlpha + 0.15)})`;
+      ctx.lineWidth = 1.2;
+      for (const ringR of [1.25 * tE, 2.1 * tE]) {
+        const lenPx = Math.max(7, Math.min(20, (tE * tE / ringR) * 16));
+        for (let k = 0; k < 8; k += 1) {
+          const th = (k * Math.PI) / 4;
+          const ux = Math.cos(th);
+          const uy = Math.sin(th);
+          const x0 = cx + ux * ringR * scale;
+          const y0 = cy + uy * ringR * scale;
+          const x1 = x0 - ux * lenPx;
+          const y1 = y0 - uy * lenPx;
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x1 + ux * 4 - uy * 2.2, y1 + uy * 4 + ux * 2.2);
+          ctx.lineTo(x1 + ux * 4 + uy * 2.2, y1 + uy * 4 - ux * 2.2);
+          ctx.closePath();
+          ctx.fill();
         }
       }
     }
@@ -406,8 +458,38 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag, onEcli
     ctx.textAlign = 'left';
     ctx.fillText(`SCHWARZSCHILD RK4 GEODESIC  ·  ℓ̃ = ${orbitState.ellTilde.toFixed(1)}`, 12, 16);
 
+    // Optional Newtonian radial gravitational field vectors (-GM/r^2 overlay)
+    if (orbitState.showVectorField) {
+      const fAlpha = Math.max(0.1, Math.min(1, orbitState.vectorOpacity ?? 0.65));
+      ctx.strokeStyle = `rgba(56, 189, 248, ${fAlpha})`;
+      ctx.fillStyle = `rgba(56, 189, 248, ${Math.min(1, fAlpha + 0.15)})`;
+      ctx.lineWidth = 1.15;
+      for (const rUnit of [maxR * 0.45, maxR * 0.78]) {
+        const arrLen = rUnit < maxR * 0.6 ? 15 : 8;
+        for (let k = 0; k < 8; k += 1) {
+          const th = (k * Math.PI) / 4 + Math.PI / 8;
+          const ux = Math.cos(th);
+          const uy = Math.sin(th);
+          const x0 = cx + ux * rUnit * scale;
+          const y0 = cy + uy * rUnit * scale;
+          const x1 = x0 - ux * arrLen;
+          const y1 = y0 - uy * arrLen;
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x1 + ux * 3.8 - uy * 2, y1 + uy * 3.8 + ux * 2);
+          ctx.lineTo(x1 + ux * 3.8 + uy * 2, y1 + uy * 3.8 - ux * 2);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    }
+
     // Newtonian closed ellipse ghost
-    if (nPts.length > 1) {
+    if (orbitState.showNewton !== false && nPts.length > 1) {
       ctx.strokeStyle = 'rgba(122, 140, 163, 0.45)';
       ctx.lineWidth = 1.2;
       ctx.setLineDash([4, 4]);
@@ -423,7 +505,7 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag, onEcli
     }
 
     // GR precessing rosette
-    if (pts.length > 1) {
+    if (orbitState.showGR !== false && pts.length > 1) {
       ctx.strokeStyle = orbitState.plunged ? '#F43F5E' : '#F59E0B';
       ctx.lineWidth = 1.9;
       ctx.beginPath();

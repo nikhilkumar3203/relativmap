@@ -25,15 +25,25 @@ import { nextGravityIntentSeq } from '../core/gravity-handoff.js';
 import { buildTransitIntentFromVelocity } from '../core/transit-handoff.js';
 import { buildVerifyIntentFromWorkspace } from '../core/verify-handoff.js';
 import { buildAtlasIntentFromVelocity } from '../core/atlas-handoff.js';
+import { mountAdaptiveWorkspace } from './adaptive-workspace.js';
+import {
+  VIEWPORT_MODES,
+  createLayerManager,
+  createExperimentStateManager,
+  createParameterScheduler,
+} from '../core/interaction-engine.js';
 
 const MAX_ETA = 15; // cosh(15) ~ 1.63e6
 
 export function mountVelocityView(container, { engine, inspector, toast, exportDialog }) {
+  const isRealBrowser = typeof window !== 'undefined' && typeof window.innerWidth === 'number';
+
   container.innerHTML = `
-    <ul class="guide-points">
-      <li><strong>Explore Special Relativity in 5 labs:</strong> <em>Motion</em> (contraction vs Terrell camera view), <em>Light Clock</em> (why moving clocks slow), <em>Doppler</em> (spectrum &amp; beaming), <em>Spacetime</em> (boosts &amp; Andromeda), and <em>Collisions</em> (4-momentum preview).</li>
-      <li><strong>Vertical scrolling stays unlocked (<span class="mono">pan-y</span>)</strong> over all charts on Android. Tap any accuracy badge to inspect exact equations and limits.</li>
-    </ul>
+    <div id="vel-scenario-banner" class="scenario-banner" style="display:none;margin-bottom:8px;">
+      <strong id="vel-banner-title"></strong>
+      <span id="vel-banner-body"></span>
+      <button type="button" class="pill-btn vel-banner-close" id="vel-banner-dismiss" aria-label="Dismiss scenario notice">Dismiss</button>
+    </div>
 
     <div class="subtab-row" role="tablist" aria-label="Velocity Lab modules">
       <button type="button" class="subtab-btn active" role="tab" aria-selected="true" data-vsub="motion">Motion</button>
@@ -43,13 +53,36 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
       <button type="button" class="subtab-btn" role="tab" aria-selected="false" data-vsub="collisions">Collisions</button>
     </div>
 
-    <div id="vel-scenario-banner" class="scenario-banner" style="display:none;margin-bottom:8px;">
-      <strong id="vel-banner-title"></strong>
-      <span id="vel-banner-body"></span>
-      <button type="button" class="pill-btn vel-banner-close" id="vel-banner-dismiss" aria-label="Dismiss scenario notice">Dismiss</button>
+    <div id="vel-viewport-stage-wrap" class="list-stack" style="gap:4px;">
+      <div class="canvas-stage velocity-stage pan-y-stage" id="vel-meas-stage">
+        <canvas id="velocity-canvas" aria-label="Ruler-frame Lorentz contraction and gamma curve"></canvas>
+      </div>
+      <div class="canvas-stage velocity-stage pan-y-stage" id="vel-opt-stage" style="display:none;">
+        <canvas id="terrell-canvas" aria-label="Terrell-Penrose optical appearance vs Lorentz contraction"></canvas>
+      </div>
+      <div class="canvas-stage lightclock-stage pan-y-stage" id="vel-lc-stage" style="display:none;">
+        <canvas id="light-clock-canvas" aria-label="Dual-frame relativistic light clock demonstration"></canvas>
+      </div>
+      <div class="canvas-stage doppler-stage pan-y-stage" id="vel-doppler-stage" style="display:none;">
+        <canvas id="doppler-canvas" aria-label="Continuous EM Doppler spectrum and polar headlight aberration cone"></canvas>
+      </div>
+      <div class="canvas-stage velocity-stage pan-y-stage" id="vel-boost-stage" style="display:none;">
+        <canvas id="boost-canvas" aria-label="Interactive Minkowski Lorentz boost axes and light cone"></canvas>
+      </div>
+      <div class="canvas-stage velocity-stage pan-y-stage" id="vel-andromeda-stage" style="display:none;">
+        <canvas id="andromeda-canvas" aria-label="Andromeda Paradox simultaneity slice across cosmic distances"></canvas>
+      </div>
+      <div class="canvas-stage collision-stage pan-y-stage" id="vel-col-stage" style="display:none;">
+        <canvas id="collision-canvas" aria-label="1+1D relativistic two-body collision track and conservation bars"></canvas>
+      </div>
     </div>
 
-    <div class="split-layout">
+    <div id="vel-controls-stack" class="list-stack">
+      <ul class="guide-points">
+        <li><strong>Explore Special Relativity in 5 labs:</strong> <em>Motion</em> (contraction vs Terrell camera view), <em>Light Clock</em> (why moving clocks slow), <em>Doppler</em> (spectrum &amp; beaming), <em>Spacetime</em> (boosts &amp; Andromeda), and <em>Collisions</em> (4-momentum preview).</li>
+        <li><strong>Vertical scrolling stays unlocked (<span class="mono">pan-y</span>)</strong> over all charts on Android. Tap any accuracy badge to inspect exact equations and limits.</li>
+      </ul>
+
       <div class="list-stack">
         <!-- SUB-TAB: MOTION (Ruler-Frame + Terrell-Penrose together) -->
         <div id="v-panel-motion" class="list-stack">
@@ -70,12 +103,6 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
             <button type="button" class="pill-btn" id="vel-shape-grid">City Corridor Grid</button>
             <button type="button" class="pill-btn" id="vel-terrell-overlay">Overlay Compare</button>
           </div>
-          <div class="canvas-stage velocity-stage pan-y-stage" id="vel-meas-stage">
-            <canvas id="velocity-canvas" aria-label="Ruler-frame Lorentz contraction and gamma curve"></canvas>
-          </div>
-          <div class="canvas-stage velocity-stage pan-y-stage" id="vel-opt-stage" style="display:none;">
-            <canvas id="terrell-canvas" aria-label="Terrell-Penrose optical appearance vs Lorentz contraction"></canvas>
-          </div>
         </div>
 
         <!-- SUB-TAB: LIGHT CLOCK -->
@@ -84,9 +111,6 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
             <li><strong>Why moving clocks run slower:</strong> press <strong>Start Clock</strong> to bounce photons between mirrors spaced by <span class="mono">L</span>. Because light speed <span class="mono">c</span> is invariant, the diagonal path is longer by <span class="mono">&gamma;</span>, so coordinate ticks take <span class="mono">&Delta;t = &gamma;&Delta;&tau;<sub>0</sub></span>.</li>
             <li><strong>Playback is visually slowed</strong> (<span class="mono">EDUCATIONAL_VISUAL</span>) so you can watch individual bounces; numeric values are exact SI.</li>
           </ul>
-          <div class="canvas-stage lightclock-stage pan-y-stage" id="vel-lc-stage">
-            <canvas id="light-clock-canvas" aria-label="Dual-frame relativistic light clock demonstration"></canvas>
-          </div>
           <div class="clock-controls">
             <button type="button" class="btn btn-primary" id="vel-lc-play">&#9654; Start Clock</button>
             <button type="button" class="btn" id="vel-lc-step">Step +1 Tick</button>
@@ -111,9 +135,6 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
           <div class="drag-lock-row">
             <button type="button" class="pill-btn" id="vel-dop-lock">Lock Canvas Drag</button>
           </div>
-          <div class="canvas-stage doppler-stage pan-y-stage" id="vel-doppler-stage">
-            <canvas id="doppler-canvas" aria-label="Continuous EM Doppler spectrum and polar headlight aberration cone"></canvas>
-          </div>
         </div>
 
         <!-- SUB-TAB: SPACETIME (Minkowski Boost + Andromeda Paradox) -->
@@ -135,13 +156,7 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
             <button type="button" class="pill-btn" id="vel-boost-pin">Pin Event</button>
             <button type="button" class="pill-btn" id="vel-boost-clear">Clear Pins</button>
           </div>
-          <div class="canvas-stage velocity-stage pan-y-stage" id="vel-boost-stage">
-            <canvas id="boost-canvas" aria-label="Interactive Minkowski Lorentz boost axes and light cone"></canvas>
-          </div>
           <div id="vel-pin-summary" class="vel-note-banner" style="display:none;"></div>
-          <div class="canvas-stage velocity-stage pan-y-stage" id="vel-andromeda-stage" style="display:none;">
-            <canvas id="andromeda-canvas" aria-label="Andromeda Paradox simultaneity slice across cosmic distances"></canvas>
-          </div>
         </div>
 
         <!-- SUB-TAB: COLLISIONS (1+1D Elastic & Inelastic 2-Body Collider) -->
@@ -150,9 +165,6 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
             <li><strong>Watch kinetic energy become rest mass:</strong> pick <strong>Sticky Mass Creation</strong> and press <strong>Play</strong> — the merged body weighs <span class="mono">3.333 kg</span> (up from <span class="mono">2.000 kg</span>!) because trapped kinetic energy adds real invariant mass <span class="mono">&Delta;M = Q/c&sup2;</span>.</li>
             <li><strong>Switch Lab &harr; COM Frame:</strong> individual speeds change, yet total <span class="mono">E</span>, <span class="mono">p</span>, and invariant <span class="mono">M<sub>inv</sub></span> stay strictly conserved (<span class="mono">p<sub>COM</sub> = 0</span>).</li>
           </ul>
-          <div class="canvas-stage collision-stage pan-y-stage" id="vel-col-stage">
-            <canvas id="collision-canvas" aria-label="1+1D relativistic two-body collision track and conservation bars"></canvas>
-          </div>
           <div class="clock-controls">
             <button type="button" class="btn btn-primary" id="vel-col-play">&#9654; Play</button>
             <button type="button" class="btn" id="vel-col-replay">Replay</button>
@@ -394,8 +406,13 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
     </div>
   `;
 
-  // Panel / sub-tab refs
+  // Refs & layout handles
+  const subtabsRow = container.querySelector('.subtab-row');
+  const viewportWrap = container.querySelector('#vel-viewport-stage-wrap');
+  const controlsStack = container.querySelector('#vel-controls-stack');
   const subtabBtns = Array.from(container.querySelectorAll('[data-vsub]'));
+  const lcStage = container.querySelector('#vel-lc-stage');
+  const colStage = container.querySelector('#vel-col-stage');
   const subPanels = {
     motion: container.querySelector('#v-panel-motion'),
     lightclock: container.querySelector('#v-panel-lightclock'),
@@ -550,6 +567,388 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   let lastSgrHr = 0;
   let lastLightClockInfo = null;
   let destroyed = false;
+  let syncingLayers = false;
+
+  const layerManager = createLayerManager([
+    {
+      id: 'ruler-frame',
+      label: 'Ruler-Frame Length (MEASUREMENT)',
+      description: 'Equal-time coordinate contraction L = L0/γ measured by synchronized lab clocks.',
+      dataSource: 'Lorentz Transformation (Exact SR)',
+      tier: 'EXACT_MODEL',
+      exclusiveGroup: 'motion-rep',
+      defaultActive: true,
+    },
+    {
+      id: 'terrell-optical',
+      label: 'Camera View: Terrell–Penrose (OPTICAL)',
+      description: 'Pinhole snapshot rotation & Doppler shading from differential photon flight delay.',
+      dataSource: 'Terrell (1959) / Penrose (1959)',
+      tier: 'EDUCATIONAL_VISUAL',
+      exclusiveGroup: 'motion-rep',
+      defaultActive: false,
+    },
+    {
+      id: 'terrell-overlay',
+      label: 'Ruler vs Photon Overlay Ghost',
+      description: 'Superimposes equal-time contracted silhouette beside optical Terrell rotation.',
+      dataSource: 'MEASUREMENT vs OPTICAL Overlay',
+      tier: 'EXACT_MODEL',
+      defaultActive: false,
+    },
+    {
+      id: 'boost-diagram',
+      label: 'Minkowski Boost Axes (x′, ct′)',
+      description: 'Invariant 45° light cone with scissored moving frame axes & pinned events.',
+      dataSource: 'Minkowski (1908) 1+1D Geometry',
+      tier: 'EXACT_MODEL',
+      exclusiveGroup: 'st-diag',
+      defaultActive: true,
+    },
+    {
+      id: 'andromeda-now',
+      label: 'Andromeda Paradox Now-Slice',
+      description: 'Observer-dependent hyperplane of simultaneity t′=0 tilted across 2.537 Mly.',
+      dataSource: 'Penrose (1989) Simultaneity Tilt',
+      tier: 'EXACT_MODEL',
+      exclusiveGroup: 'st-diag',
+      defaultActive: false,
+    },
+  ]);
+
+  function setVelLayerSafe(id, active) {
+    syncingLayers = true;
+    try {
+      layerManager.setActive(id, active);
+    } finally {
+      syncingLayers = false;
+    }
+  }
+
+  const experimentManager = createExperimentStateManager({
+    workspace: 'velocity',
+    presets: [
+      {
+        id: 'gamma-2',
+        label: 'γ = 2.0 (0.866c) Ruler vs Terrell',
+        description: 'Classic 50% equal-time coordinate contraction vs optical Terrell–Penrose sphere invariance.',
+        tier: 'EXACT_MODEL',
+        params: { sub: 'motion', mode: 'MEASUREMENT', eta: Math.atanh(0.86602540378), terrellOverlay: true },
+      },
+      {
+        id: 'andromeda-walk',
+        label: 'Andromeda Walk (±1.4 m/s)',
+        description: 'Daily walking speed creates ±4.33 days of simultaneous "present" disagreement at 2.537 Mly.',
+        tier: 'EXACT_MODEL',
+        params: { sub: 'spacetime', spacetimeMode: 'andromeda', walkSpeed: 1.4 },
+      },
+      {
+        id: 'transverse-doppler',
+        label: '90° Doppler @ 0.800c',
+        description: 'Separate source-frame θ_emit=90° blueshift from observer-frame θ_obs=90° redshift.',
+        tier: 'EXACT_MODEL',
+        params: { sub: 'doppler', eta: Math.atanh(0.8), beamAngle: 90 },
+      },
+      {
+        id: 'sticky-mass',
+        label: 'Sticky Mass Creation (±0.8c)',
+        description: 'Total invariant mass M_inv grows from 2.000 kg to 3.333 kg as kinetic heat locks in.',
+        tier: 'EXACT_MODEL',
+        params: { sub: 'collisions', ma: 1, mb: 1, ua: 0.8, ub: -0.8, elasticity: 0, frame: 'lab' },
+      },
+    ],
+  });
+
+  function buildVelocityInsight(eta, gamma, beta) {
+    if (activeSubTab === 'spacetime' && spacetimeMode === 'andromeda') {
+      return {
+        title: 'Andromeda Paradox · Simultaneity Plane',
+        tier: 'EXACT_MODEL',
+        equation: 'Δt′ = γ(t − vx/c²) ⇒ Δt_Andromeda = −(v·D)/c²',
+        summary: `Walking at ${walkSpeed_ms >= 0 ? '+' : ''}${walkSpeed_ms.toFixed(1)} m/s tilts the present hyperplane at 2.537 Mly by ${lastAndromedaDays >= 0 ? '+' : ''}${lastAndromedaDays.toFixed(3)} days.`,
+        assumptions: 'Inertial flat Minkowski spacetime; zero physical faster-than-light signaling.',
+        uncertainty: 'Instantaneous "Now" tilt reflects coordinate convention, NOT causal communication (signals remain limited to 2.537 Myr).',
+        why: 'Why tiny v yields days of disagreement: Lorentz time shift scales as (v/c²) × D — even human walking speed multiplied across 2.5 million light-years spans days!',
+        metrics: [
+          { label: 'Walk Speed', value: walkSpeed_ms.toFixed(1), unit: 'm/s' },
+          { label: 'Andromeda Shift', value: lastAndromedaDays.toFixed(3), unit: 'd' },
+          { label: 'Opposite Gap', value: (Math.abs(lastAndromedaDays) * 2).toFixed(3), unit: 'd' },
+        ],
+      };
+    }
+    if (activeSubTab === 'spacetime') {
+      const cInfo = lastCausalInfo || { classification: 'TIMELIKE', s2_m2: 0 };
+      return {
+        title: 'Minkowski Boost (x′, ct′)',
+        tier: 'EXACT_MODEL',
+        equation: 'x′ = γ(x − βct),  ct′ = γ(ct − βx),  Δs² = (cΔt)² − Δx² (invariant)',
+        summary: `At β=${beta.toFixed(4)}c, Event A is ${cInfo.classification} (${boostViewFrame === 'moving' ? 'S′ upright' : 'Lab upright'}).`,
+        assumptions: '1+1D inertial flat spacetime without gravitational curvature.',
+        uncertainty: 'TIMELIKE intervals keep temporal order in every inertial frame; SPACELIKE separation order can reverse for β > cΔt/Δx.',
+        why: 'Why both frames agree on light speed c: ct′ and x′ scissor symmetrically toward the 45° light cone so x/t = ±c remains unchanged.',
+        metrics: [
+          { label: 'Lorentz γ', value: gamma.toFixed(4), unit: '' },
+          { label: 'Boost Speed', value: `${boostSign >= 0 ? '+' : '−'}${beta.toFixed(4)}`, unit: 'c' },
+          { label: 'Causality', value: cInfo.classification, unit: '' },
+        ],
+      };
+    }
+    if (activeSubTab === 'doppler') {
+      return {
+        title: 'Relativistic Doppler & Beaming',
+        tier: 'EXACT_MODEL',
+        equation: 'λ_obs = λ₀ · γ(1 − β cos θ_emit)  |  cos θ_obs = (cos θ_emit + β)/(1 + β cos θ_emit)',
+        summary: `Emission at ${Math.round(beamAngleDeg)}° with β=${beta.toFixed(3)}c compresses emitted radiation into a ~${(1 / gamma).toFixed(3)} rad forward beam.`,
+        assumptions: 'Plane-wave monochromatic emitter in flat spacetime at rest wavelength λ₀.',
+        uncertainty: 'Do not confuse source-frame θ_emit=90° (photon bent forward, blueshifted by γ) with observer-frame θ_obs=90° (transverse redshifted by γλ₀).',
+        why: 'Why sideways emission arrives blueshifted in θ_emit=90° vs redshifted in θ_obs=90°: aberration changes which photon angle hits a perpendicular detector!',
+        metrics: [
+          { label: 'Emit Angle θ', value: Math.round(beamAngleDeg), unit: '°' },
+          { label: 'Rest λ₀', value: restWavelength_nm, unit: 'nm' },
+          { label: 'Lorentz γ', value: gamma.toFixed(3), unit: '' },
+        ],
+      };
+    }
+    if (activeSubTab === 'collisions' && lastCollisionInfo) {
+      const r = lastCollisionInfo;
+      return {
+        title: `1+1D Collision (${r.elasticity === 0 ? 'Inelastic' : 'Elastic'} · ${colFrame.toUpperCase()})`,
+        tier: 'EXACT_MODEL',
+        equation: 'E² = (pc)² + (M_inv c²)²,  M_inv = √[(∑E/c²)² − (∑p/c)²]',
+        summary: `Rest sum ${r.mRestSum_kg.toFixed(2)} kg → Invariant Mass ${r.mInv_kg.toFixed(4)} kg (ΔM = +${r.deltaMass_kg.toFixed(4)} kg).`,
+        assumptions: 'Isolated 1+1D point-mass 4-momentum collision conserving ∑(E, p) identically.',
+        uncertainty: 'Relativistic energy/momentum residuals checked numerically (<1e-14 relative error).',
+        why: 'Why sticky collisions weigh more afterward: kinetic energy is converted to internal thermal/excitation energy in the merged body, contributing ΔM = Q/c² to its invariant mass!',
+        metrics: [
+          { label: 'Invariant Mass', value: r.mInv_kg.toFixed(4), unit: 'kg' },
+          { label: 'Mass Created ΔM', value: r.deltaMass_kg.toFixed(4), unit: 'kg' },
+          { label: 'COM Speed', value: r.betaCom.toFixed(4), unit: 'c' },
+        ],
+      };
+    }
+    if (activeSubTab === 'lightclock') {
+      const dt_ns = gamma * (2 * lcHeight_m / engine.constants.c.value) * 1e9;
+      return {
+        title: `Synchronized Light Clock (${lcHeight_m} m)`,
+        tier: 'EDUCATIONAL_VISUAL',
+        equation: 'Δt = γ·Δτ₀ = γ·(2L/c)',
+        summary: `Frame perspective ${lcPerspective === 'ship-watches-lab' ? 'Ship→Lab' : 'Lab→Ship'} measures period ×γ = ${gamma.toFixed(4)} (${dt_ns.toFixed(2)} ns).`,
+        assumptions: 'Ideal specular photon cavity; playback speed scaled visually for photon visibility.',
+        uncertainty: 'Canvas motion slowed intentionally (EDUCATIONAL_VISUAL); computed periods use exact SI c.',
+        why: 'Why time dilation is geometry, not mechanical drag: in the lab frame the photon travels diagonally across the moving tube at fixed c, forcing longer round-trip duration.',
+        metrics: [
+          { label: 'Gamma γ', value: gamma.toFixed(4), unit: '' },
+          { label: 'Mirror L', value: lcHeight_m, unit: 'm' },
+          { label: 'Dilation', value: `${gamma.toFixed(3)}×`, unit: '' },
+        ],
+      };
+    }
+    const isOpt = engine.bus.getSnapshot().representationMode === 'OPTICAL';
+    return {
+      title: isOpt ? 'Camera View (OPTICAL / Terrell–Penrose)' : 'Ruler-Frame Contraction (MEASUREMENT)',
+      tier: isOpt ? 'EDUCATIONAL_VISUAL' : 'EXACT_MODEL',
+      equation: isOpt ? 'θ_obs′ = arccos[(cos θ − β)/(1 − β cos θ)]  (simultaneous photon arrival)' : 'L = L₀ / γ = L₀√(1 − β²),  γ = cosh(η)',
+      summary: isOpt
+        ? `Pinhole snapshot at β=${beta.toFixed(4)}c rotates ${terrellShape} geometrically while keeping sphere silhouettes round.`
+        : `Simultaneous ruler measurement contracts length to ${(100 / gamma).toFixed(2)}% of L₀ (${framePerspective === 'ship' ? 'Ship→Lab' : 'Lab→Ship'}).`,
+      assumptions: 'Uniform inertial velocity in flat spacetime; OPTICAL mode shows pinhole photon arrival delay.',
+      uncertainty: 'Do NOT confuse MEASUREMENT coordinate contraction (equal-time slice) with OPTICAL camera photography (equal photon-arrival time showing rotated side faces).',
+      why: isOpt
+        ? 'Why fast spheres don’t look flat on camera: light from the further rear limb must leave earlier than front-edge light to enter the lens together, revealing the hidden side like a rotation!'
+        : 'Why Lorentz contraction is symmetric: Lab rulers measure the moving ship shorter, and Ship rulers equally measure Lab milestones shorter — neither undergoes physical squashing force.',
+      metrics: [
+        { label: 'Speed β', value: beta.toFixed(5), unit: 'c' },
+        { label: 'Lorentz γ', value: gamma.toFixed(4), unit: '' },
+        { label: 'Length Ratio', value: (1 / gamma).toFixed(4), unit: 'L/L₀' },
+      ],
+    };
+  }
+
+  function syncVelocityAdaptive(eta, gamma, beta) {
+    if (destroyed) return;
+    const isAndromeda = activeSubTab === 'spacetime' && spacetimeMode === 'andromeda';
+    if (isAndromeda) {
+      adaptive.setSummaryHtml(
+        `<span class="overlay-chip">ANDROMEDA · ${walkSpeed_ms >= 0 ? '+' : ''}${walkSpeed_ms.toFixed(1)} m/s</span>` +
+        `<span class="overlay-chip" style="color:var(--color-exact);">Δt = ${lastAndromedaDays >= 0 ? '+' : ''}${lastAndromedaDays.toFixed(2)} d</span>`,
+      );
+    } else if (activeSubTab === 'collisions' && lastCollisionInfo) {
+      adaptive.setSummaryHtml(
+        `<span class="overlay-chip">COLLISION (${colFrame.toUpperCase()})</span>` +
+        `<span class="overlay-chip" style="color:var(--color-exact);">M_inv ${lastCollisionInfo.mInv_kg.toFixed(3)} kg</span>` +
+        `<span class="overlay-chip" style="color:var(--color-gr);">ΔM +${lastCollisionInfo.deltaMass_kg.toFixed(3)} kg</span>`,
+      );
+    } else {
+      adaptive.setSummaryHtml(
+        `<span class="overlay-chip">β = ${beta.toFixed(4)}c</span>` +
+        `<span class="overlay-chip" style="color:var(--color-sr);">γ = ${gamma >= 1e3 ? gamma.toExponential(2) : gamma.toFixed(3)}</span>` +
+        `<span class="overlay-chip" style="color:var(--color-exact);">L/L₀ = ${(1 / gamma).toFixed(3)}</span>`,
+      );
+    }
+    adaptive.setInsight(buildVelocityInsight(eta, gamma, beta));
+  }
+
+  const scheduler = createParameterScheduler({
+    debounceMs: isRealBrowser ? 45 : 0,
+    ...(isRealBrowser ? {} : { scheduleFrame: null, cancelFrame: null }),
+    onVisualUpdate() {
+      if (destroyed || typeof document === 'undefined') return;
+      if (activeSubTab === 'spacetime' && spacetimeMode === 'andromeda') {
+        walkReadout.textContent = `${walkSpeed_ms >= 0 ? '+' : ''}${walkSpeed_ms.toFixed(1)} m/s`;
+      } else if (activeSubTab === 'collisions') {
+        colMaLbl.textContent = `${colMa} kg`;
+        colMbLbl.textContent = `${colMb} kg`;
+        colUaLbl.textContent = `${colUa >= 0 ? '+' : ''}${colUa.toFixed(3)}c`;
+        colUbLbl.textContent = `${colUb >= 0 ? '+' : ''}${colUb.toFixed(3)}c`;
+      } else if (activeSubTab === 'doppler') {
+        beamAngleLbl.textContent = `${Math.round(beamAngleDeg)}°`;
+      } else {
+        const etaNow = Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0));
+        speedReadout.textContent = formatSpeedHonest(etaNow);
+      }
+    },
+    onCompute(opts = {}) {
+      if (destroyed || typeof document === 'undefined') return;
+      const eta = Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0));
+      if (opts.only === 'add') renderVelocityAddition();
+      else if (opts.only === 'causal') syncBoostDiagram(eta, renderCausality(eta));
+      else if (opts.only === 'beam') { renderSpectrum(eta); renderBeaming(eta); }
+      else if (opts.only === 'collision') { renderCollision(); syncVelocityAdaptive(eta, Math.cosh(eta), Math.tanh(eta)); }
+      else update();
+    },
+  });
+
+  const adaptive = mountAdaptiveWorkspace(container, {
+    workspace: 'velocity',
+    title: 'Velocity Lab',
+    viewportEl: viewportWrap,
+    controlsEl: controlsStack,
+    subtabsEl: subtabsRow,
+    bannerEl: container.querySelector('#vel-scenario-banner'),
+    defaultMode: VIEWPORT_MODES.NORMAL,
+    layerManager,
+    experimentManager,
+    toolbarGuideText: '<strong>Velocity Viewport Tools:</strong> Toggle <em>Layers</em> (Ruler MEASUREMENT vs Terrell OPTICAL &amp; Minkowski vs Andromeda), open live <em>Insight</em> WHY/equations, capture <em>Compare A↔B</em>, or load <em>Presets</em>.',
+    controlsGuideText: '<strong>Interactive Relativity Controls:</strong> Switch sub-tabs above and sweep rapidity, frame, or angles below while the diagram stays pinned.',
+    onResetView() {
+      lightClockRenderer.pause();
+      collisionRenderer.pause();
+      boostSign = 1;
+      boostViewFrame = 'lab';
+      framePerspective = 'lab';
+      terrellOverlay = false;
+      setVelLayerSafe('ruler-frame', true);
+      setVelLayerSafe('terrell-overlay', false);
+      engine.bus.publish({ rapidity: 0, representationMode: 'MEASUREMENT' });
+      toast?.('Reset Velocity simulator');
+    },
+    onCaptureScenario() {
+      const snap = engine.bus.getSnapshot();
+      const eta = Math.max(0, Math.min(MAX_ETA, snap.rapidity || 0));
+      const gamma = Math.cosh(eta);
+      const beta = Math.tanh(eta);
+      if (activeSubTab === 'collisions' && lastCollisionInfo) {
+        return {
+          label: `Collision (${colMa}+${colMb}kg, ${colElasticity === 0 ? 'sticky' : 'elastic'})`,
+          summary: `M_inv=${lastCollisionInfo.mInv_kg.toFixed(3)} kg`,
+          params: { sub: 'collisions', ma: colMa, mb: colMb, ua: colUa, ub: colUb, elasticity: colElasticity, frame: colFrame },
+          metrics: [
+            { key: 'mInv', label: 'Invariant Mass M_inv', unit: 'kg', value: lastCollisionInfo.mInv_kg },
+            { key: 'deltaM', label: 'Mass Created ΔM', unit: 'kg', value: lastCollisionInfo.deltaMass_kg },
+            { key: 'betaCom', label: 'COM Boost β_COM', unit: 'c', value: lastCollisionInfo.betaCom },
+          ],
+        };
+      }
+      if (activeSubTab === 'spacetime' && spacetimeMode === 'andromeda') {
+        return {
+          label: `Andromeda (${walkSpeed_ms >= 0 ? '+' : ''}${walkSpeed_ms.toFixed(1)} m/s)`,
+          summary: `${lastAndromedaDays.toFixed(2)} d slice shift`,
+          params: { sub: 'spacetime', spacetimeMode: 'andromeda', walkSpeed: walkSpeed_ms },
+          metrics: [
+            { key: 'andrDays', label: 'Andromeda Shift', unit: 'd', value: lastAndromedaDays },
+            { key: 'walkSpeed', label: 'Walk Speed', unit: 'm/s', value: walkSpeed_ms },
+          ],
+        };
+      }
+      return {
+        label: `Motion β=${beta.toFixed(3)}c (γ=${gamma.toFixed(2)})`,
+        summary: `L/L0 = ${(1 / gamma).toFixed(4)} · ${snap.representationMode || 'MEASUREMENT'}`,
+        params: { sub: activeSubTab, eta, mode: snap.representationMode || 'MEASUREMENT' },
+        metrics: [
+          { key: 'beta', label: 'Speed β', unit: 'c', value: beta },
+          { key: 'gamma', label: 'Lorentz γ', unit: '', value: gamma },
+          { key: 'lengthRatio', label: 'Length Ratio L/L0', unit: '', value: 1 / gamma },
+          { key: 'dopplerApp', label: 'Approach Doppler', unit: 'x', value: Math.exp(eta) },
+        ],
+      };
+    },
+    onApplyExperiment(item) {
+      const p = item?.params || {};
+      if (p.sub === 'spacetime' && p.spacetimeMode === 'andromeda') {
+        spacetimeMode = 'andromeda';
+        setVelLayerSafe('andromeda-now', true);
+        if (typeof p.walkSpeed === 'number') walkSpeed_ms = p.walkSpeed;
+        setSubTab('spacetime');
+      } else if (p.sub === 'collisions') {
+        colMa = p.ma ?? 1;
+        colMb = p.mb ?? 1;
+        colUa = p.ua ?? 0.8;
+        colUb = p.ub ?? -0.8;
+        colElasticity = p.elasticity ?? 0;
+        colFrame = p.frame ?? 'lab';
+        colActivePreset = item.id || '';
+        setSubTab('collisions');
+      } else if (p.sub === 'doppler') {
+        if (typeof p.beamAngle === 'number') beamAngleDeg = p.beamAngle;
+        if (typeof p.eta === 'number') engine.bus.publish({ rapidity: p.eta });
+        setSubTab('doppler');
+      } else {
+        if (typeof p.terrellOverlay === 'boolean') {
+          terrellOverlay = p.terrellOverlay;
+          setVelLayerSafe('terrell-overlay', terrellOverlay);
+        }
+        const rep = p.mode === 'OPTICAL' ? 'OPTICAL' : 'MEASUREMENT';
+        setVelLayerSafe(rep === 'OPTICAL' ? 'terrell-optical' : 'ruler-frame', true);
+        engine.bus.publish({
+          representationMode: rep,
+          ...(typeof p.eta === 'number' ? { rapidity: p.eta } : {}),
+        });
+        setSubTab(p.sub || 'motion');
+      }
+      toast?.(`Loaded ${item.label || 'preset'}`);
+    },
+    onViewportResize() {
+      if (destroyed) return;
+      renderer.resize();
+      terrellRenderer.resize();
+      lightClockRenderer.resize();
+      dopplerRenderer.resize();
+      boostRenderer.resize();
+      andromedaRenderer.resize();
+      collisionRenderer.resize();
+    },
+  });
+
+  const unsubscribeLayers = layerManager.subscribe(() => {
+    if (syncingLayers || destroyed) return;
+    terrellOverlay = layerManager.isActive('terrell-overlay');
+    const wantOptical = layerManager.isActive('terrell-optical');
+    const wantAndromeda = layerManager.isActive('andromeda-now');
+    const curMode = engine.bus.getSnapshot().representationMode;
+    if (activeSubTab === 'spacetime') {
+      spacetimeMode = wantAndromeda ? 'andromeda' : 'boost';
+      update();
+    } else if (activeSubTab === 'motion') {
+      const targetRep = wantOptical ? 'OPTICAL' : 'MEASUREMENT';
+      if (curMode !== targetRep) {
+        engine.bus.publish({ representationMode: targetRep });
+      } else {
+        update();
+      }
+    } else if (wantOptical !== (curMode === 'OPTICAL')) {
+      engine.bus.publish({ representationMode: wantOptical ? 'OPTICAL' : 'MEASUREMENT' });
+    }
+  });
 
   // In-place metric slot pool keyed by container (avoids innerHTML churn on slider drag)
   const metricPools = new WeakMap();
@@ -952,6 +1351,10 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
       { label: 'COM Boost β_COM', valueText: `${r.betaCom >= 0 ? '+' : ''}${r.betaCom.toFixed(4)}c`, subText: `COM p_tot = ${(r.comFrame.before.totalMomentum_kgms).toExponential(1)}`, cls: 'sr', res },
       { label: 'Total Energy E', valueText: `${fData.before.totalEnergy_J.toExponential(3)} J`, subText: `ΔE/E=${fData.energyResidualRel.toExponential(1)} · Δp=${fData.momentumResidualRel.toExponential(1)}`, cls: 'exact', res },
     ]);
+    if (activeSubTab === 'collisions') {
+      const curEta = Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0));
+      syncVelocityAdaptive(curEta, Math.cosh(curEta), Math.tanh(curEta));
+    }
   }
 
   function setSubTab(name) {
@@ -1061,6 +1464,9 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
 
     measStage.style.display = showMeas ? 'block' : 'none';
     optStage.style.display = showOpt ? 'block' : 'none';
+    lcStage.style.display = activeSubTab === 'lightclock' ? 'block' : 'none';
+    dopplerStage.style.display = activeSubTab === 'doppler' ? 'block' : 'none';
+    colStage.style.display = activeSubTab === 'collisions' ? 'block' : 'none';
     frameRow.style.display = showMeas ? 'flex' : 'none';
     shapeRow.style.display = showOpt ? 'flex' : 'none';
     boostToolbar.style.display = isBoost ? 'flex' : 'none';
@@ -1160,6 +1566,7 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
     const causalRes = renderCausality(eta);
     renderBeaming(eta);
     syncBoostDiagram(eta, causalRes);
+    syncVelocityAdaptive(eta, gamma, beta);
   }
 
   function applyVelocityIntent(intent) {
@@ -1195,11 +1602,13 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
 
   modeMeasBtn.addEventListener('click', () => {
     activeSubTab = 'motion';
+    setVelLayerSafe('ruler-frame', true);
     if (engine.bus.getSnapshot().representationMode !== 'MEASUREMENT') engine.bus.publish({ representationMode: 'MEASUREMENT' });
     setSubTab('motion');
   });
   modeOptBtn.addEventListener('click', () => {
     activeSubTab = 'motion';
+    setVelLayerSafe('terrell-optical', true);
     if (engine.bus.getSnapshot().representationMode !== 'OPTICAL') engine.bus.publish({ representationMode: 'OPTICAL' });
     setSubTab('motion');
   });
@@ -1208,10 +1617,10 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   shapeCubeBtn.addEventListener('click', () => { terrellShape = 'cube'; update(); });
   shapeSphereBtn.addEventListener('click', () => { terrellShape = 'sphere'; update(); });
   shapeGridBtn.addEventListener('click', () => { terrellShape = 'grid'; update(); });
-  overlayBtn.addEventListener('click', () => { terrellOverlay = !terrellOverlay; update(); });
+  overlayBtn.addEventListener('click', () => { terrellOverlay = !terrellOverlay; setVelLayerSafe('terrell-overlay', terrellOverlay); update(); });
 
-  modeAndrBtn.addEventListener('click', () => { spacetimeMode = 'andromeda'; setSubTab('spacetime'); });
-  modeBoostBtn.addEventListener('click', () => { spacetimeMode = 'boost'; setSubTab('spacetime'); });
+  modeAndrBtn.addEventListener('click', () => { spacetimeMode = 'andromeda'; setVelLayerSafe('andromeda-now', true); setSubTab('spacetime'); });
+  modeBoostBtn.addEventListener('click', () => { spacetimeMode = 'boost'; setVelLayerSafe('boost-diagram', true); setSubTab('spacetime'); });
 
   lcPlayBtn.addEventListener('click', () => {
     if (lightClockRenderer.isRunning()) {
@@ -1229,7 +1638,7 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
     btn.addEventListener('click', () => { lcHeight_m = Number(btn.dataset.lch); update(); });
   });
 
-  walkSlider.addEventListener('input', () => { walkSpeed_ms = Number(walkSlider.value) / 10; update(); });
+  walkSlider.addEventListener('input', () => { walkSpeed_ms = Number(walkSlider.value) / 10; scheduler.schedule(); });
   container.querySelector('#vel-walk-minus').addEventListener('click', () => { walkSpeed_ms = Math.max(-10, Math.round((walkSpeed_ms - 0.1) * 10) / 10); update(); });
   container.querySelector('#vel-walk-plus').addEventListener('click', () => { walkSpeed_ms = Math.min(10, Math.round((walkSpeed_ms + 0.1) * 10) / 10); update(); });
   container.querySelectorAll('[data-walkms]').forEach((btn) => btn.addEventListener('click', () => { walkSpeed_ms = Number(btn.dataset.walkms); update(); }));
@@ -1237,7 +1646,14 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   function setEta(nextEta) {
     engine.bus.publish({ rapidity: Math.max(0, Math.min(MAX_ETA, nextEta)) });
   }
-  slider.addEventListener('input', () => setEta(sliderToEta(Number(slider.value))));
+  slider.addEventListener('input', () => {
+    const nextEta = sliderToEta(Number(slider.value));
+    if (isRealBrowser) {
+      engine.bus.publish({ rapidity: Math.max(0, Math.min(MAX_ETA, nextEta)) });
+    } else {
+      setEta(nextEta);
+    }
+  });
   container.querySelector('#vel-minus').addEventListener('click', () => {
     const cur = engine.bus.getSnapshot().rapidity;
     setEta(cur > 0.2 ? cur - 0.05 : cur - 0.01);
@@ -1258,8 +1674,8 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
 
   baselineSel.addEventListener('change', update);
   massSel.addEventListener('change', update);
-  addUSlider.addEventListener('input', () => { addU = Number(addUSlider.value) / 1000; renderVelocityAddition(); });
-  addVSlider.addEventListener('input', () => { addV = Number(addVSlider.value) / 1000; renderVelocityAddition(); });
+  addUSlider.addEventListener('input', () => { addU = Number(addUSlider.value) / 1000; scheduler.schedule({ only: 'add' }); });
+  addVSlider.addEventListener('input', () => { addV = Number(addVSlider.value) / 1000; scheduler.schedule({ only: 'add' }); });
   container.querySelector('#vel-add-sync').addEventListener('click', () => {
     const curBeta = engine.sr.betaFromRapidity(engine.bus.getSnapshot().rapidity || 0).value.beta;
     addU = Math.min(0.99, Math.round(curBeta * 1000) / 1000);
@@ -1283,13 +1699,11 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   });
   causalDtSlider.addEventListener('input', () => {
     causalDt_ms = Number(causalDtSlider.value) / 10;
-    const eta = Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0));
-    syncBoostDiagram(eta, renderCausality(eta));
+    scheduler.schedule({ only: 'causal' });
   });
   causalDxSlider.addEventListener('input', () => {
     causalDx_km = Number(causalDxSlider.value);
-    const eta = Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0));
-    syncBoostDiagram(eta, renderCausality(eta));
+    scheduler.schedule({ only: 'causal' });
   });
   container.querySelector('#vel-causal-sync').addEventListener('click', () => {
     const snap = engine.bus.getSnapshot();
@@ -1299,9 +1713,7 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   });
   beamAngleSlider.addEventListener('input', () => {
     beamAngleDeg = Number(beamAngleSlider.value);
-    const eta = Math.max(0, Math.min(MAX_ETA, engine.bus.getSnapshot().rapidity || 0));
-    renderSpectrum(eta);
-    renderBeaming(eta);
+    scheduler.schedule({ only: 'beam' });
   });
   container.querySelectorAll('[data-bdeg]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1386,10 +1798,10 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   colFrameComBtn.addEventListener('click', () => { colFrame = 'com'; renderCollision(); });
   colInelasticBtn.addEventListener('click', () => { colElasticity = 0; colActivePreset = ''; renderCollision(); });
   colElasticBtn.addEventListener('click', () => { colElasticity = 1; colActivePreset = ''; renderCollision(); });
-  colMaSlider.addEventListener('input', () => { colMa = Number(colMaSlider.value); colActivePreset = ''; renderCollision(); });
-  colMbSlider.addEventListener('input', () => { colMb = Number(colMbSlider.value); colActivePreset = ''; renderCollision(); });
-  colUaSlider.addEventListener('input', () => { colUa = Number(colUaSlider.value) / 1000; colActivePreset = ''; renderCollision(); });
-  colUbSlider.addEventListener('input', () => { colUb = Number(colUbSlider.value) / 1000; colActivePreset = ''; renderCollision(); });
+  colMaSlider.addEventListener('input', () => { colMa = Number(colMaSlider.value); colActivePreset = ''; scheduler.schedule({ only: 'collision' }); });
+  colMbSlider.addEventListener('input', () => { colMb = Number(colMbSlider.value); colActivePreset = ''; scheduler.schedule({ only: 'collision' }); });
+  colUaSlider.addEventListener('input', () => { colUa = Number(colUaSlider.value) / 1000; colActivePreset = ''; scheduler.schedule({ only: 'collision' }); });
+  colUbSlider.addEventListener('input', () => { colUb = Number(colUbSlider.value) / 1000; colActivePreset = ''; scheduler.schedule({ only: 'collision' }); });
   container.querySelectorAll('[data-cpre]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.dataset.cpre;
@@ -1540,7 +1952,10 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
     },
     destroy() {
       destroyed = true;
+      scheduler.destroy();
+      unsubscribeLayers?.();
       unsubscribe();
+      adaptive.destroy();
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
       if (typeof window !== 'undefined') window.removeEventListener('pagehide', onPageHide);
       renderer.destroy();

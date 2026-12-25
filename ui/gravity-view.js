@@ -19,6 +19,13 @@ import { buildCosmosIntentFromGravity } from '../core/cosmos-handoff.js';
 import { buildAtlasIntentFromGravity } from '../core/atlas-handoff.js';
 import { buildVerifyIntentFromWorkspace } from '../core/verify-handoff.js';
 import { escapeHtml } from './badges.js';
+import { mountAdaptiveWorkspace } from './adaptive-workspace.js';
+import {
+  VIEWPORT_MODES,
+  createLayerManager,
+  createExperimentStateManager,
+  createParameterScheduler,
+} from '../core/interaction-engine.js';
 
 const LADDER_PRESETS = [
   { id: 'jila', label: '1 mm (JILA)', h: 0.001, orbital: false },
@@ -67,10 +74,13 @@ function getShadowScaleReference(bodyId, rs_m, constants) {
 }
 
 export function mountGravityView(container, { engine, inspector, toast, exportDialog }) {
+  const isRealBrowser = typeof window !== 'undefined' && typeof window.innerWidth === 'number';
+  let isDestroyed = false;
+
   container.innerHTML = `
-    <ul class="guide-points">
-      <li><strong>Choose a Gravity tool:</strong> Clock Ladder (Earth heights &amp; orbits), Spacetime (black holes), Hafele&ndash;Keating (1971 flights), Muons (cosmic rays), Lensing, Eclipse 1919, or Orbits &amp; Neutron Star bending.</li>
-    </ul>
+    <div id="g-banner-host">
+      <div id="gl-handoff-banner" class="scenario-banner" style="display:none;margin-bottom:8px;"></div>
+    </div>
     <div class="subtab-row wrap-7" role="tablist" aria-label="Gravity Lab modules">
       <button type="button" class="subtab-btn active" data-gsub="ladder">Clock Ladder</button>
       <button type="button" class="subtab-btn" data-gsub="spacetime">Spacetime</button>
@@ -81,43 +91,72 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       <button type="button" class="subtab-btn" data-gsub="orbits">Orbits &amp; NS</button>
     </div>
 
-    <div id="g-panel-ladder" class="list-stack"></div>
-    <div id="g-panel-spacetime" class="list-stack" style="display:none;">
-      <div class="canvas-stage spacetime-stage pan-y-stage">
+    <div id="g-viewport-stage-wrap" class="list-stack" style="gap:4px;">
+      <div id="g-stage-ladder" class="canvas-stage clock-stage pan-y-stage">
+        <canvas id="clock-lab-canvas" aria-label="Side-by-side Reference and Probe gravitational clock dial simulation"></canvas>
+      </div>
+      <div id="g-stage-spacetime" class="canvas-stage spacetime-stage pan-y-stage" style="display:none;">
         <canvas id="spacetime-canvas" aria-label="Flamm paraboloid spatial slice and compact object radii"></canvas>
       </div>
-      <div id="g-spacetime-controls" class="list-stack"></div>
-    </div>
-    <div id="g-panel-hk" class="list-stack" style="display:none;">
-      <div class="canvas-stage spacetime-stage pan-y-stage">
+      <div id="g-stage-hk" class="canvas-stage spacetime-stage pan-y-stage" style="display:none;">
         <canvas id="hk-canvas" aria-label="Hafele-Keating GR, SR, and Net drift chart"></canvas>
       </div>
-      <div id="g-hk-controls" class="list-stack"></div>
-    </div>
-    <div id="g-panel-muons" class="list-stack" style="display:none;"></div>
-    <div id="g-panel-lensing" class="list-stack" style="display:none;">
-      <div class="canvas-stage spacetime-stage">
+      <div id="g-stage-muons" class="canvas-stage muon-canvas-stage pan-y-stage" style="display:none;">
+        <canvas id="muon-canvas" aria-label="Deterministic cosmic-ray muon atmospheric survival cohort"></canvas>
+      </div>
+      <div id="g-stage-lensing" class="canvas-stage spacetime-stage" style="display:none;">
         <canvas id="lensing-canvas" aria-label="Draggable point-mass weak-field gravitational lensing grid"></canvas>
       </div>
-      <div id="g-lensing-controls" class="list-stack"></div>
-    </div>
-    <div id="g-panel-eclipse" class="list-stack" style="display:none;">
-      <div class="canvas-stage spacetime-stage pan-y-stage">
+      <div id="g-stage-eclipse" class="canvas-stage spacetime-stage pan-y-stage" style="display:none;">
         <canvas id="eclipse-canvas" aria-label="Eddington 1919 solar eclipse star shift comparison"></canvas>
       </div>
-      <div id="g-eclipse-controls" class="list-stack"></div>
-    </div>
-    <div id="g-panel-orbits" class="list-stack" style="display:none;">
-      <div class="canvas-stage spacetime-stage pan-y-stage">
+      <div id="g-stage-orbits" class="canvas-stage spacetime-stage pan-y-stage" style="display:none;">
         <canvas id="orbits-canvas" aria-label="Schwarzschild RK4 rosette orbit precession vs Newtonian ellipse"></canvas>
       </div>
-      <div id="g-orbits-controls" class="list-stack"></div>
     </div>
 
-    <div class="btn-row">
-      <button type="button" class="btn btn-primary" id="g-export-card">Export Active Sub-Tab Card (1080×1920)</button>
+    <div id="g-controls-stack" class="list-stack">
+      <ul class="guide-points">
+        <li><strong>Choose a Gravity tool:</strong> Clock Ladder (Earth heights &amp; orbits), Spacetime (black holes), Hafele&ndash;Keating (1971 flights), Muons (cosmic rays), Lensing, Eclipse 1919, or Orbits &amp; Neutron Star bending.</li>
+      </ul>
+
+      <div id="g-panel-ladder" class="list-stack"></div>
+      <div id="g-panel-spacetime" class="list-stack" style="display:none;">
+        <div id="g-spacetime-controls" class="list-stack"></div>
+      </div>
+      <div id="g-panel-hk" class="list-stack" style="display:none;">
+        <div id="g-hk-controls" class="list-stack"></div>
+      </div>
+      <div id="g-panel-muons" class="list-stack" style="display:none;"></div>
+      <div id="g-panel-lensing" class="list-stack" style="display:none;">
+        <div id="g-lensing-controls" class="list-stack"></div>
+      </div>
+      <div id="g-panel-eclipse" class="list-stack" style="display:none;">
+        <div id="g-eclipse-controls" class="list-stack"></div>
+      </div>
+      <div id="g-panel-orbits" class="list-stack" style="display:none;">
+        <div id="g-orbits-controls" class="list-stack"></div>
+      </div>
+
+      <div class="btn-row">
+        <button type="button" class="btn btn-primary" id="g-export-card">Export Active Sub-Tab Card (1080×1920)</button>
+      </div>
     </div>
   `;
+
+  const bannerHost = container.querySelector('#g-banner-host');
+  const subtabsRow = container.querySelector('.subtab-row.wrap-7');
+  const viewportWrap = container.querySelector('#g-viewport-stage-wrap');
+  const controlsStack = container.querySelector('#g-controls-stack');
+  const subStages = {
+    ladder: container.querySelector('#g-stage-ladder'),
+    spacetime: container.querySelector('#g-stage-spacetime'),
+    hk: container.querySelector('#g-stage-hk'),
+    muons: container.querySelector('#g-stage-muons'),
+    lensing: container.querySelector('#g-stage-lensing'),
+    eclipse: container.querySelector('#g-stage-eclipse'),
+    orbits: container.querySelector('#g-stage-orbits'),
+  };
 
   const ladderEl = container.querySelector('#g-panel-ladder');
   const spacetimePanel = container.querySelector('#g-panel-spacetime');
@@ -228,6 +267,116 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   let orbitEvalCount = 0;
   let nsCompactness = 0.413; // 1.4 M_sun, 10 km canonical NS
   let gwWideLogScale = false; // false: 3..300 linear (stage17 contract); true: 3..300,000 log10
+  let syncingLayerFromUi = false;
+  let lastLadderSnap = null;
+  let lastSpacetimeSnap = null;
+  let lastHkSnap = null;
+  let lastMuonSnap = null;
+  let lastLensingSnap = null;
+  let lastEclipseSnap = null;
+  let lastOrbitsSnap = null;
+
+  const layerManager = createLayerManager([
+    {
+      id: 'flamm-slice',
+      label: 'Flamm Spatial Slice z(r)',
+      description: 'Equatorial t=const Schwarzschild embedding slice — NOT a Newtonian gravity funnel.',
+      dataSource: 'Flamm (1916) / Schwarzschild Metric',
+      tier: 'EDUCATIONAL_VISUAL',
+      exclusiveGroup: 'bh-view',
+      defaultActive: true,
+      opacityAdjustable: true,
+      defaultOpacity: 1.0,
+    },
+    {
+      id: 'scale-shadow',
+      label: 'Scale-Shadow Ring Overlay',
+      description: 'Hypothetical size comparison against b_crit = 2.598 r_s shadow disk & ZAMO swirl.',
+      dataSource: 'Schwarzschild / Kerr (1963)',
+      tier: 'HYPOTHETICAL',
+      exclusiveGroup: 'bh-view',
+      defaultActive: false,
+    },
+    {
+      id: 'grav-field',
+      label: 'Radial Gravity & Bending Vectors',
+      description: 'Newtonian -GM/r² and thin-lens α(θ) vector field overlay (Flamm, Lensing, Orbits).',
+      dataSource: 'Newtonian Inverse-Square / Thin-Lens Approx',
+      tier: 'WEAK_FIELD_APPROX',
+      defaultActive: false,
+      opacityAdjustable: true,
+      defaultOpacity: 0.7,
+    },
+    {
+      id: 'lens-grid',
+      label: 'Lensed Background Source Grid',
+      description: 'Reference sky lattice warped via point-mass inverse thin-lens ray mapping.',
+      dataSource: 'Thin-Lens Ray Map',
+      tier: 'WEAK_FIELD_APPROX',
+      defaultActive: true,
+      opacityAdjustable: true,
+      defaultOpacity: 0.36,
+    },
+    {
+      id: 'curve-gr',
+      label: 'GR Rosette & Light Bending',
+      description: 'Relativistic RK4 Binet rosette orbit and 4GM/(c²b) solar limb deflection.',
+      dataSource: 'RK4 Binet Geodesic / Dyson-Eddington',
+      tier: 'NUMERICAL_SIM',
+      defaultActive: true,
+    },
+    {
+      id: 'curve-newton',
+      label: 'Newtonian Reference Curve',
+      description: 'Kepler closed ellipse and Newtonian 2GM/(c²b) deflection baseline (exactly half GR).',
+      dataSource: 'Classical Kepler / Newton Gravity',
+      tier: 'EXACT_MODEL',
+      defaultActive: true,
+    },
+  ]);
+
+  const experimentManager = createExperimentStateManager({
+    workspace: 'gravity',
+    presets: [
+      {
+        id: 'gps-orbit',
+        label: 'GPS 20,189 km (+38.6 µs/d)',
+        description: 'Operational GNSS clock balance: +45.8 µs/d GR minus -7.2 µs/d SR orbital speed.',
+        tier: 'WEAK_FIELD_APPROX',
+        params: { sub: 'ladder', ladderScenario: 'earth', h_m: 20189000, ladderMode: 'orbital' },
+      },
+      {
+        id: 'kerr-gargantua',
+        label: 'Kerr Sgr A* (χ = 0.998)',
+        description: 'Near-extremal Kerr black hole showing outer horizon r_+ contraction & frame-drag spin.',
+        tier: 'EXACT_MODEL',
+        params: { sub: 'spacetime', bodyId: 'sgr-a-star', spinChi: 0.998, spacetimeVisualMode: 'shadow', rRatio: 2.2 },
+      },
+      {
+        id: 'eddington-limb',
+        label: 'Eddington 1919 Limb (1.05 R☉)',
+        description: 'Solar limb grazing deflection comparing GR (1.67") vs Newtonian half-value (0.83").',
+        tier: 'WEAK_FIELD_APPROX',
+        params: { sub: 'eclipse', probeB: 1.05, exag: 600, showGR: true, showNewton: true },
+      },
+      {
+        id: 'rosette-precession',
+        label: 'Strong-Field Rosette (ℓ̃ = 3.2)',
+        description: 'RK4 Binet relativistic perihelion advance diverging dramatically from closed Kepler ellipse.',
+        tier: 'NUMERICAL_SIM',
+        params: { sub: 'orbits', extVisualMode: 'orbits', ell: 3.2, ecc: 0.35 },
+      },
+    ],
+  });
+
+  function setLayerSafe(id, active) {
+    syncingLayerFromUi = true;
+    try {
+      layerManager.setActive(id, active);
+    } finally {
+      syncingLayerFromUi = false;
+    }
+  }
 
   function makeMetricCard(label, value, sub, cls, res) {
     const box = document.createElement('div');
@@ -250,9 +399,6 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
 
   // Build Gravity Clock Lab DOM shell ONCE so dragging range sliders never drops touch capture on Android
   ladderEl.innerHTML = `
-    <div class="canvas-stage clock-stage pan-y-stage">
-      <canvas id="clock-lab-canvas" aria-label="Side-by-side Reference and Probe gravitational clock dial simulation"></canvas>
-    </div>
     <div class="card">
       <div class="card-header">
         <h2 class="card-title">Gravity Clock Lab</h2>
@@ -278,7 +424,6 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         <button type="button" class="pill-btn" data-cscale="31557600">1 yr/s</button>
         <button type="button" class="pill-btn" data-cscale="3155760000">100 yr/s</button>
       </div>
-      <div id="gl-handoff-banner" class="scenario-banner" style="display:none;"></div>
       <ul class="guide-points" style="margin-top:8px;">
         <li><strong>Altitude / Radius slider:</strong> sweeps logarithmically from <strong>1 mm</strong> (JILA) to <strong>GEO</strong> (or dynamically wider for Moon handoffs), or <strong>1.05 &ndash; 100 r<sub>s</sub></strong> in compact-object scenarios.</li>
         <li><strong>Circular Orbit vs Static Hover:</strong> orbits add SR velocity slowdown (cyan) against GR gravitational speedup (amber).</li>
@@ -334,11 +479,11 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     </div>
   `;
 
-  const clocksRenderer = createGravityClocksRenderer(ladderEl.querySelector('#clock-lab-canvas'));
+  const clocksRenderer = createGravityClocksRenderer(container.querySelector('#clock-lab-canvas'));
   const glClockToggleBtn = ladderEl.querySelector('#gl-clock-toggle');
   const glClockResetBtn = ladderEl.querySelector('#gl-clock-reset');
   const glScenBodyBtn = ladderEl.querySelector('#gl-scen-body');
-  const glHandoffBanner = ladderEl.querySelector('#gl-handoff-banner');
+  const glHandoffBanner = container.querySelector('#gl-handoff-banner');
   const glEarthOnlyEl = ladderEl.querySelector('#gl-earth-only-controls');
   const glBodyActionsEl = ladderEl.querySelector('#gl-body-actions');
   const glEqBody = ladderEl.querySelector('#gl-eq-body');
@@ -457,7 +602,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     } else {
       ladderHeight_m = glHFromSlider(Number(glSlider.value));
     }
-    renderLadder();
+    scheduler.schedule({ sub: 'ladder' });
   });
   ladderEl.querySelector('#gl-mode-orb').addEventListener('click', () => {
     ladderMode = 'orbital';
@@ -724,12 +869,12 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     glEarthOnlyEl.style.display = ladderScenario === 'earth' ? 'block' : 'none';
     glBodyActionsEl.style.display = ladderScenario === 'body' && activeHandoffBody ? 'flex' : 'none';
 
-    if (ladderScenario === 'earth' && atlasAltitudePair) {
+    if (activeSub === 'ladder' && ladderScenario === 'earth' && atlasAltitudePair) {
       const pairRes = engine.gr.evaluateHeightClockDelta({ altA_m: atlasAltitudePair.altA_m, altB_m: atlasAltitudePair.altB_m });
       const sign = pairRes.value.nsPerDay >= 0 ? '+' : '';
       glHandoffBanner.style.display = 'block';
       glHandoffBanner.innerHTML = `<strong>Atlas Pair:</strong> ${escapeHtml(atlasAltitudePair.labelA)} (${Math.round(atlasAltitudePair.altA_m)} m) &rarr; ${escapeHtml(atlasAltitudePair.labelB)} (${Math.round(atlasAltitudePair.altB_m)} m) = <span class="mono" style="color:var(--color-exact);">${sign}${pairRes.value.nsPerDay.toFixed(3)} ns/d</span>.`;
-    } else if (ladderScenario === 'body' && activeHandoffBody) {
+    } else if (activeSub === 'ladder' && ladderScenario === 'body' && activeHandoffBody) {
       glHandoffBanner.style.display = 'block';
       glHandoffBanner.innerHTML = `<strong>Loaded from ${escapeHtml(activeHandoffBody.provenance)}:</strong> ${escapeHtml(activeHandoffBody.name)}${activeHandoffBody.parentName ? ` (parent: ${escapeHtml(activeHandoffBody.parentName)})` : ''}.`;
     } else {
@@ -806,6 +951,18 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       `;
       geoidTable.appendChild(rEl);
     }
+
+    lastLadderSnap = {
+      heightLabel: data.heightLabel,
+      grUs,
+      srUs,
+      netUs,
+      tier: resObj.tier,
+      isStrongField: data.isStrongField,
+      fractionalDiff: data.fractionalDiff,
+      model: resObj.model,
+    };
+    if (activeSub === 'ladder') syncGravityAdaptive();
   }
 
   // Persistent DOM for Spacetime, HK, and Muon sliders
@@ -927,15 +1084,24 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       stSwirlBtn.textContent = started ? 'Pause Swirl' : 'Step Swirl';
     }
   });
-  stModeFlammBtn.addEventListener('click', () => { spacetimeVisualMode = 'flamm'; stSwirlBtn.innerHTML = '&#9654; Animate Swirl'; renderSpacetime(); });
-  stModeShadowBtn.addEventListener('click', () => { spacetimeVisualMode = 'shadow'; renderSpacetime(); });
+  stModeFlammBtn.addEventListener('click', () => {
+    spacetimeVisualMode = 'flamm';
+    setLayerSafe('flamm-slice', true);
+    stSwirlBtn.innerHTML = '&#9654; Animate Swirl';
+    renderSpacetime();
+  });
+  stModeShadowBtn.addEventListener('click', () => {
+    spacetimeVisualMode = 'shadow';
+    setLayerSafe('scale-shadow', true);
+    renderSpacetime();
+  });
   stCustomSlider.addEventListener('input', () => {
     customBhMassSolar = Math.pow(10, Number(stCustomSlider.value) / 100);
-    renderSpacetime();
+    scheduler.schedule({ sub: 'spacetime' });
   });
   stSpinSlider.addEventListener('input', () => {
     spinChi = Number(stSpinSlider.value) / 1000;
-    renderSpacetime();
+    scheduler.schedule({ sub: 'spacetime' });
   });
   spacetimeControls.querySelectorAll('[data-chi]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -943,7 +1109,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       renderSpacetime();
     });
   });
-  stSlider.addEventListener('input', () => { radiusSliderVal = Number(stSlider.value); renderSpacetime(); });
+  stSlider.addEventListener('input', () => { radiusSliderVal = Number(stSlider.value); scheduler.schedule({ sub: 'spacetime' }); });
 
   function getActiveSpacetimeBody() {
     if (selectedBodyId === 'external-handoff' && externalSpacetimeBody?.gm_m3s2) {
@@ -1022,9 +1188,20 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         rPlusOverRs: kerrRes.value.rPlusFactor / 2,
         progradeIscoOverRs: kerrRes.value.progradeIscoFactor / 2,
         progradePhotonOverRs: kerrRes.value.progradePhotonFactor / 2,
+        showFieldVectors: layerManager.isActive('grav-field'),
+        fieldOpacity: layerManager.getOpacity('grav-field'),
       });
     } else {
-      flammRenderer.setFlamm({ bodyName: body.name, rRatio, dtauOverDt: clockRes.value.dtauOverDt, surfaceRatio, spinChi });
+      flammRenderer.setFlamm({
+        bodyName: body.name,
+        rRatio,
+        dtauOverDt: clockRes.value.dtauOverDt,
+        surfaceRatio,
+        spinChi,
+        showFieldVectors: layerManager.isActive('grav-field'),
+        fieldOpacity: layerManager.getOpacity('grav-field'),
+        sliceOpacity: layerManager.getOpacity('flamm-slice'),
+      });
     }
     const logTide = Math.max(-9, Math.min(12, Math.log10(Math.max(1e-9, tideRes.value.accelDiff_g))));
     const tidePct = ((logTide + 9) / 21) * 100;
@@ -1110,6 +1287,19 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         tideRes,
       ),
     );
+    lastSpacetimeSnap = {
+      bodyName: body.name,
+      rRatio,
+      r_m,
+      rs_m,
+      rPlus_m: kerrRes.value.rPlus_m,
+      dtauOverDt: clockRes.value.dtauOverDt,
+      accelDiff_g: tideRes.value.accelDiff_g,
+      omegaZamo_rads: zamoRes.value.omegaZamo_rads,
+      spinChi,
+      visualMode: spacetimeVisualMode,
+    };
+    if (activeSub === 'spacetime') syncGravityAdaptive();
   }
 
   hkControls.innerHTML = `
@@ -1270,9 +1460,9 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     hkMode = 'multileg';
     renderHk();
   });
-  hkAlt.addEventListener('input', () => { hkMode = 'single'; hkAltitude_m = Number(hkAlt.value); renderHk(); });
-  hkSpd.addEventListener('input', () => { hkMode = 'single'; hkAirspeed_ms = Number(hkSpd.value); renderHk(); });
-  hkLat.addEventListener('input', () => { hkMode = 'single'; hkLatitude_deg = Number(hkLat.value); renderHk(); });
+  hkAlt.addEventListener('input', () => { hkMode = 'single'; hkAltitude_m = Number(hkAlt.value); scheduler.schedule({ sub: 'hk' }); });
+  hkSpd.addEventListener('input', () => { hkMode = 'single'; hkAirspeed_ms = Number(hkSpd.value); scheduler.schedule({ sub: 'hk' }); });
+  hkLat.addEventListener('input', () => { hkMode = 'single'; hkLatitude_deg = Number(hkLat.value); scheduler.schedule({ sub: 'hk' }); });
 
   function computeHkResult() {
     if (hkMode === 'multileg' && hkLegs.length > 0) {
@@ -1438,12 +1628,19 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         res,
       ),
     );
+    lastHkSnap = {
+      direction: isMulti ? 'Multi-Leg' : effDir,
+      grNs,
+      srNs,
+      netNs,
+      altitude_m: hkAltitude_m,
+      airspeed_ms: hkAirspeed_ms,
+      latitude_deg: hkLatitude_deg,
+    };
+    if (activeSub === 'hk') syncGravityAdaptive();
   }
 
   muonsEl.innerHTML = `
-    <div class="canvas-stage muon-canvas-stage pan-y-stage">
-      <canvas id="muon-canvas" aria-label="Deterministic cosmic-ray muon atmospheric survival cohort"></canvas>
-    </div>
     <div class="card">
       <div class="card-header">
         <h2 class="card-title">Cosmic-Ray Muon Survival Lab</h2>
@@ -1497,7 +1694,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     </div>
   `;
   const muDropBtn = muonsEl.querySelector('#mu-drop-btn');
-  const muonRenderer = createMuonRenderer(muonsEl.querySelector('#muon-canvas'), {
+  const muonRenderer = createMuonRenderer(container.querySelector('#muon-canvas'), {
     onDone() {
       muDropBtn.innerHTML = '&#9654; Drop Cohort';
     },
@@ -1521,9 +1718,9 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   muonsEl.querySelector('#mu-mw').addEventListener('click', () => { muonHeight_m = 1917; muonBeta = 0.994; muonTau0_us = 2.2; muH.value = '1917'; muB.value = '994'; muTau.value = '22'; renderMuons(); });
   muonsEl.querySelector('#mu-ev').addEventListener('click', () => { muonHeight_m = 8848.86; muH.value = '8849'; renderMuons(); });
   muonsEl.querySelector('#mu-atm').addEventListener('click', () => { muonHeight_m = 15000; muH.value = '15000'; renderMuons(); });
-  muH.addEventListener('input', () => { muonHeight_m = Number(muH.value); renderMuons(); });
-  muB.addEventListener('input', () => { muonBeta = Number(muB.value) / 1000; renderMuons(); });
-  muTau.addEventListener('input', () => { muonTau0_us = Number(muTau.value) / 10; renderMuons(); });
+  muH.addEventListener('input', () => { muonHeight_m = Number(muH.value); scheduler.schedule({ sub: 'muons' }); });
+  muB.addEventListener('input', () => { muonBeta = Number(muB.value) / 1000; scheduler.schedule({ sub: 'muons' }); });
+  muTau.addEventListener('input', () => { muonTau0_us = Number(muTau.value) / 10; scheduler.schedule({ sub: 'muons' }); });
 
   function renderMuons() {
     const tau0_s = muonTau0_us * 1e-6;
@@ -1573,6 +1770,15 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       makeMetricCard('Flight Time (Earth)', `${(res.value.coordTime_s * 1e6).toFixed(2)} us`, `Proper τ0 = ${muonTau0_us.toFixed(2)} us`, '', res),
       makeMetricCard('Mean Range (SR)', `${res.value.relativisticMeanRange_m.toFixed(1)} m`, `Classical: ${res.value.classicalMeanRange_m.toFixed(1)} m`, 'exact', res),
     );
+    lastMuonSnap = {
+      height_m: muonHeight_m,
+      beta: muonBeta,
+      gamma: res.value.gamma,
+      classicalPct: classPct,
+      relPct,
+      frame: muonFrame,
+    };
+    if (activeSub === 'muons') syncGravityAdaptive();
   }
 
   // Stage 4: Lensing, Eclipse 1919, RK4 Orbits + Neutron Star Visibility
@@ -1613,7 +1819,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   glensAstroSel.value = lensAstroId;
   glensMassSlider.addEventListener('input', () => {
     lensMassMult = Number(glensMassSlider.value) / 100;
-    renderLensing();
+    scheduler.schedule({ sub: 'lensing' });
   });
   glensAstroSel.addEventListener('change', () => {
     lensAstroId = glensAstroSel.value;
@@ -1668,7 +1874,16 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     }
     const thArc = einsteinRes.value.thetaE_arcsec;
     const thStr = thArc < 0.01 ? `${(thArc * 1000).toFixed(3)} mas` : `${thArc.toFixed(3)}"`;
-    lensingRenderer.setLensing({ srcX: lensSrcX, srcY: lensSrcY, thetaE: thetaEVis, physicalLabel: thStr });
+    lensingRenderer.setLensing({
+      srcX: lensSrcX,
+      srcY: lensSrcY,
+      thetaE: thetaEVis,
+      physicalLabel: thStr,
+      showGrid: layerManager.isActive('lens-grid'),
+      gridOpacity: layerManager.getOpacity('lens-grid'),
+      showVectorField: layerManager.isActive('grav-field'),
+      vectorOpacity: layerManager.getOpacity('grav-field'),
+    });
     const badge = lensingControls.querySelector('#glens-badge');
     badge.innerHTML = '';
     badge.appendChild(inspector.makeBadgeButton(res, 'Point-Mass Thin-Lens Equation'));
@@ -1680,6 +1895,14 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       makeMetricCard('Physical Ring θE', thStr, ringSub, 'gr', einsteinRes),
       makeMetricCard('Image Split (θ±)', `+${res.value.thetaPlus.toFixed(2)} / ${res.value.thetaMinus.toFixed(2)} θE₀`, '|θ+·θ−| = θE² conserved', 'sr', res),
     );
+    lastLensingSnap = {
+      u: betaNorm,
+      totalMag: res.value.totalMagnification,
+      thetaE_arcsec: thArc,
+      presetName: preset.name.split(' (')[0],
+      massMult: lensMassMult,
+    };
+    if (activeSub === 'lensing') syncGravityAdaptive();
   }
 
   eclipseControls.innerHTML = `
@@ -1737,10 +1960,10 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   eclipseControls.querySelector('#gecl-b-2').addEventListener('click', () => { eclipseProbeB = 2.0; geclBSlider.value = '200'; renderEclipse(); });
   eclipseControls.querySelector('#gecl-exag-1').addEventListener('click', () => { eclipseExag = 1; geclExagSlider.value = '1'; renderEclipse(); });
   eclipseControls.querySelector('#gecl-exag-600').addEventListener('click', () => { eclipseExag = 600; geclExagSlider.value = '600'; renderEclipse(); });
-  geclBSlider.addEventListener('input', () => { eclipseProbeB = Number(geclBSlider.value) / 100; renderEclipse(); });
-  geclExagSlider.addEventListener('input', () => { eclipseExag = Number(geclExagSlider.value); renderEclipse(); });
-  geclGrBtn.addEventListener('click', () => { showEclipseGR = !showEclipseGR; renderEclipse(); });
-  geclNwBtn.addEventListener('click', () => { showEclipseNewton = !showEclipseNewton; renderEclipse(); });
+  geclBSlider.addEventListener('input', () => { eclipseProbeB = Number(geclBSlider.value) / 100; scheduler.schedule({ sub: 'eclipse' }); });
+  geclExagSlider.addEventListener('input', () => { eclipseExag = Number(geclExagSlider.value); scheduler.schedule({ sub: 'eclipse' }); });
+  geclGrBtn.addEventListener('click', () => { showEclipseGR = !showEclipseGR; setLayerSafe('curve-gr', showEclipseGR); renderEclipse(); });
+  geclNwBtn.addEventListener('click', () => { showEclipseNewton = !showEclipseNewton; setLayerSafe('curve-newton', showEclipseNewton); renderEclipse(); });
 
   function renderEclipse() {
     const rSun = engine.constants.R_sun.value;
@@ -1785,6 +2008,13 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       makeMetricCard('GR @ Probe b', `${defl.value.deflection_arcsec.toFixed(4)}"`, `Limb (1.0 R☉): ${limbDefl.value.deflection_arcsec.toFixed(4)}"`, 'exact', defl),
       makeMetricCard('Newton @ Probe b', `${defl.value.newtonian_arcsec.toFixed(4)}"`, `Limb: ${limbDefl.value.newtonian_arcsec.toFixed(4)}" (exact ½ GR)`, 'sr', defl),
     );
+    lastEclipseSnap = {
+      probeB: eclipseProbeB,
+      exag: eclipseExag,
+      grArcsec: defl.value.deflection_arcsec,
+      newtonArcsec: defl.value.newtonian_arcsec,
+    };
+    if (activeSub === 'eclipse') syncGravityAdaptive();
   }
 
   orbitsControls.innerHTML = `
@@ -1921,7 +2151,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   });
   gnsCompactInput.addEventListener('input', () => {
     nsCompactness = Number(gnsCompactInput.value) / 1000;
-    renderOrbits();
+    scheduler.schedule({ sub: 'orbits' });
   });
   orbitsControls.querySelector('#ggw-sep-scale-close').addEventListener('click', () => {
     gwWideLogScale = false;
@@ -1954,14 +2184,14 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   }
   ggwSepInput.addEventListener('input', () => {
     gwSepOverRs = gwWideLogScale ? gwSepFromWideSlider(Number(ggwSepInput.value)) : Number(ggwSepInput.value);
-    renderOrbits();
+    scheduler.schedule({ sub: 'orbits' });
   });
   ggwDistInput.addEventListener('input', () => {
     gwDistMpc = gwDistFromSlider(Number(ggwDistInput.value));
-    renderOrbits();
+    scheduler.schedule({ sub: 'orbits' });
   });
-  gorbEll.addEventListener('input', () => { orbitEll = Number(gorbEll.value) / 10; renderOrbits(); });
-  gorbEcc.addEventListener('input', () => { orbitEcc = Number(gorbEcc.value) / 100; renderOrbits(); });
+  gorbEll.addEventListener('input', () => { orbitEll = Number(gorbEll.value) / 10; scheduler.schedule({ sub: 'orbits' }); });
+  gorbEcc.addEventListener('input', () => { orbitEcc = Number(gorbEcc.value) / 100; scheduler.schedule({ sub: 'orbits' }); });
   gorbScrub.addEventListener('input', () => {
     orbitsRenderer.stopOrbitAnim();
     gorbAnimBtn.innerHTML = '&#9654; Animate';
@@ -2048,6 +2278,10 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         ellTilde: orbitEll,
         plunged: grOrb.value.plunged,
         cursorFrac: orbitCursorFrac,
+        showGR: layerManager.isActive('curve-gr'),
+        showNewton: layerManager.isActive('curve-newton'),
+        showVectorField: layerManager.isActive('grav-field'),
+        vectorOpacity: layerManager.getOpacity('grav-field'),
       });
     }
 
@@ -2096,6 +2330,20 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       makeMetricCard('Orbital Speed', `${(gwVal.vOverC * 100).toFixed(2)}% c`, gwVal.isStrongFieldRegime ? 'Near-ISCO weak-field warning' : 'Weak-field circular', gwVal.isStrongFieldRegime ? 'warn' : '', gwRes),
       makeMetricCard('Merger Time τ', engine.units.formatDuration(gwVal.coalescenceTime_s), `a = ${engine.units.formatDistance(gwVal.separation_m, { auM: engine.constants.AU.value, lyM: engine.constants.ly.value })}`, 'gr', gwRes),
     );
+    lastOrbitsSnap = {
+      extVisualMode,
+      ell: orbitEll,
+      ecc: orbitEcc,
+      shiftDeg: grOrb.value.measuredShift_deg,
+      plunged: grOrb.value.plunged,
+      maxDrift: grOrb.value.maxEnergyDrift,
+      nsCompact: nsCompactness,
+      nsVisiblePct: vis.value.visibleFraction * 100,
+      gwPresetLabel: gwPreset.label.split(' (')[0],
+      gwFreq_hz: gwVal.gwFreq_hz,
+      gwStrain: gwVal.strainAmplitude,
+    };
+    if (activeSub === 'orbits') syncGravityAdaptive();
   }
 
   container.querySelector('#g-export-card').addEventListener('click', async () => {
@@ -2173,6 +2421,371 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     muDropBtn.innerHTML = '&#9654; Drop Cohort';
   }
 
+  function buildGravityInsightPayload() {
+    if (activeSub === 'spacetime' && lastSpacetimeSnap) {
+      const st = lastSpacetimeSnap;
+      return {
+        title: `${st.bodyName} · ${st.visualMode === 'shadow' ? 'Kerr Shadow Scale' : 'Flamm Spatial Slice'}`,
+        tier: st.visualMode === 'shadow' ? 'HYPOTHETICAL' : 'EXACT_MODEL',
+        equation: st.visualMode === 'shadow'
+          ? 'r_+ = (GM/c²)(1 + √(1 − χ²)),  b_crit = (3√3/2) r_s'
+          : 'z(r) = 2√(r_s(r − r_s)),  dτ/dt∞ = √(1 − r_s/r)',
+        summary: `Observer at ${st.rRatio.toFixed(2)} r_s has local clock factor ${st.dtauOverDt.toFixed(5)} and 2 m radial tide ${st.accelDiff_g.toExponential(2)} g.`,
+        assumptions: 'Static spherically symmetric Schwarzschild exterior (exact only for χ=0 Flamm slice) and equatorial Kerr r_+ / ISCO (analytical).',
+        uncertainty: 'Flamm embedding is an L5 EDUCATIONAL_VISUAL spatial slice at constant t; scale-shadow ring compares geometric radii hypothetically without physical star collapse.',
+        why: 'Why gravity is NOT a rubber funnel: Flamm z(r) shows purely spatial radial circumferences stretching near r_s; gravitational time slowdown comes from g_tt, not vertical drop!',
+        metrics: [
+          { label: 'Clock Rate dτ/dt∞', value: st.dtauOverDt.toFixed(5), unit: '' },
+          { label: 'Kerr Spin χ', value: st.spinChi.toFixed(3), unit: '' },
+          { label: 'Observer Radius', value: st.rRatio.toFixed(2), unit: 'r_s' },
+        ],
+      };
+    }
+    if (activeSub === 'hk' && lastHkSnap) {
+      const hk = lastHkSnap;
+      return {
+        title: `Hafele–Keating (${hk.direction})`,
+        tier: 'WEAK_FIELD_APPROX',
+        equation: 'Δτ/τ ≈ ΔΦ/c² − v_inert²/(2c²),  v_inert = ω_E R cos φ + v_ground',
+        summary: `Cumulative drift: GR +${hk.grNs.toFixed(1)} ns, SR ${hk.srNs.toFixed(1)} ns, Net ${hk.netNs.toFixed(1)} ns at φ=${hk.latitude_deg}°.`,
+        assumptions: 'Constant altitude/airspeed around rotating oblate Earth geoid (first-order weak-field Sagnac expansion).',
+        uncertainty: 'Real 1971 flights flew piecewise mid-latitude airline corridors (switch to Multi-Leg Plan for piecewise summation vs global 1971 error bands).',
+        why: 'Why Eastward clocks lost time while Westward clocks gained: Earth rotates eastward, so flying East adds to rotational inertial speed (large negative SR term overcoming positive GR altitude gain).',
+        metrics: [
+          { label: 'GR Altitude', value: hk.grNs.toFixed(1), unit: 'ns' },
+          { label: 'SR Speed', value: hk.srNs.toFixed(1), unit: 'ns' },
+          { label: 'Net Predicted', value: hk.netNs.toFixed(1), unit: 'ns' },
+        ],
+      };
+    }
+    if (activeSub === 'muons' && lastMuonSnap) {
+      const m = lastMuonSnap;
+      return {
+        title: `Cosmic-Ray Muon Arrival (${m.frame === 'muon' ? 'Muon Frame' : 'Earth Frame'})`,
+        tier: 'EXACT_MODEL',
+        equation: 'P_surv = exp(−h / (γβcτ₀)),  Earth: τ = γτ₀ | Muon: L = h/γ',
+        summary: `At β=${m.beta.toFixed(3)}c (γ=${m.gamma.toFixed(2)}) over ${Math.round(m.height_m)} m: SR predicts ${m.relPct.toFixed(2)}% arrival vs Newton ${m.classicalPct.toExponential(1)}%.`,
+        assumptions: 'Monoenergetic vertical beam ignoring geomagnetic bending and continuous ionization energy loss in air.',
+        uncertainty: 'Deterministic stratified cohort matches exact exponential survival within ±1/N binning tolerance.',
+        why: 'Why Earth & Muon observers agree on survivor count: Earth sees muon decay dilated by γ, whereas the muon sees atmospheric column length h contracted by 1/γ — invariant physics across frames!',
+        metrics: [
+          { label: 'Relativistic Survival', value: m.relPct.toFixed(2), unit: '%' },
+          { label: 'Classical Survival', value: m.classicalPct.toFixed(4), unit: '%' },
+          { label: 'Lorentz γ', value: m.gamma.toFixed(2), unit: '' },
+        ],
+      };
+    }
+    if (activeSub === 'lensing' && lastLensingSnap) {
+      const l = lastLensingSnap;
+      return {
+        title: `Point-Mass Thin Lens (${l.presetName})`,
+        tier: 'WEAK_FIELD_APPROX',
+        equation: 'θ² − u·θ_E·θ − θ_E² = 0,  θ_E = √(4GM D_LS / (c² D_L D_S))',
+        summary: `Source offset u=${l.u.toFixed(3)} θ_E gives magnification ${l.totalMag.toFixed(2)}× and physical θ_E=${l.thetaE_arcsec < 0.01 ? `${(l.thetaE_arcsec * 1000).toFixed(3)} mas` : `${l.thetaE_arcsec.toFixed(3)}"`}.`,
+        assumptions: 'Thin point-mass weak-field lens (Newtonian potential small-angle Born deflection) + optional flat ΛCDM angular diameter distances.',
+        uncertainty: 'Point-mass idealization omits elliptical galaxy halo shear (SIS/NFW); strong alignment u -> 0 diverges in geometric optics.',
+        why: 'Why gravity makes cosmic magnifying rings: two rays passing opposite sides of the lens mass both satisfy the lens equation, merging into a full Einstein Ring when u → 0!',
+        metrics: [
+          { label: 'Offset u', value: l.u.toFixed(3), unit: 'θ_E' },
+          { label: 'Total Mag μ', value: l.totalMag >= 999 ? '999+' : l.totalMag.toFixed(2), unit: '×' },
+          { label: 'Lens Mass Mult', value: l.massMult.toFixed(2), unit: '×' },
+        ],
+      };
+    }
+    if (activeSub === 'eclipse' && lastEclipseSnap) {
+      const e = lastEclipseSnap;
+      return {
+        title: 'Eddington 1919 Solar Limb Test',
+        tier: 'WEAK_FIELD_APPROX',
+        equation: 'θ_GR = 4GM_☉ / (c² b) = 1.7512″/(b/R_☉)  [exact 2× Newton]',
+        summary: `At b=${e.probeB.toFixed(2)} R_☉: GR predicts ${e.grArcsec.toFixed(4)}″ vs Newtonian half-value ${e.newtonArcsec.toFixed(4)}″ (plate scaled ${e.exag}×).`,
+        assumptions: 'Weak-field solar limb ray grazing (r_s,☉ / R_☉ ≈ 4.24e-6); starfield visual is an illustrative plate magnification.',
+        uncertainty: 'True 1.75″ deflection is ~1/550 R_☉ (invisible at 1×); Sobral/Príncipe 1919 plates had ±0.16–0.40″ astrometric scatter.',
+        why: 'Why GR predicts DOUBLE Newton: Newtonian particle optics bends only in time curvature (g_tt), whereas GR adds equal spatial radial curvature (g_rr) along the grazing photon path!',
+        metrics: [
+          { label: 'GR Deflection', value: e.grArcsec.toFixed(4), unit: 'arcsec' },
+          { label: 'Newton Half-Value', value: e.newtonArcsec.toFixed(4), unit: 'arcsec' },
+          { label: 'Impact b', value: e.probeB.toFixed(2), unit: 'R_☉' },
+        ],
+      };
+    }
+    if (activeSub === 'orbits' && lastOrbitsSnap) {
+      const o = lastOrbitsSnap;
+      return {
+        title: o.extVisualMode === 'gw-waveform' ? `GW Inspiral (${o.gwPresetLabel})` : o.extVisualMode === 'ns-bending' ? 'Beloborodov NS Sky Bending' : 'Schwarzschild RK4 Rosette',
+        tier: o.extVisualMode === 'gw-waveform' ? 'WEAK_FIELD_APPROX' : 'NUMERICAL_SIM',
+        equation: o.extVisualMode === 'gw-waveform'
+          ? 'h₀ = (4/D_L)(G M_c/c²)⁵ᐟ³ (π f_GW)⅔ / c²  [Peters–Mathews quadrupole]'
+          : o.extVisualMode === 'ns-bending'
+            ? '1 − cos α ≈ (1 − cos ψ)(1 − r_s/R)'
+            : 'd²u/dφ² + u = 1/(2ℓ̃²) + 3u²,  u = r_s/(2r)',
+        summary: o.extVisualMode === 'gw-waveform'
+          ? `f_GW = ${o.gwFreq_hz.toExponential(2)} Hz, strain h₀ = ${o.gwStrain.toExponential(2)}.`
+          : `RK4 precession: ${o.plunged ? 'PLUNGED inside r_s' : `${o.shiftDeg.toFixed(2)}°/orbit`} (|ΔE|=${o.maxDrift.toExponential(1)}); NS visible cap ${(o.nsVisiblePct).toFixed(1)}%.`,
+        assumptions: 'Geodesic RK4 integrates exact equatorial Schwarzschild test particle; Beloborodov formula & quadrupole waveform are validated analytical approximations.',
+        uncertainty: 'Quadrupole waveform is NOT full Numerical Relativity during late inspiral/merger ringdown near ISCO.',
+        why: 'Why Mercury/rosette orbits precess forward: the +3u² GR curvature term makes effective central attraction steeper close to r_s, advancing periapsis past 360° every lap!',
+        metrics: [
+          { label: 'Orbit Shift', value: o.plunged ? 'PLUNGED' : o.shiftDeg.toFixed(2), unit: o.plunged ? '' : '°/orb' },
+          { label: 'RK4 Drift |ΔE|', value: o.maxDrift.toExponential(2), unit: '' },
+          { label: 'NS Visible Fraction', value: o.nsVisiblePct.toFixed(1), unit: '%' },
+        ],
+      };
+    }
+    const lad = lastLadderSnap || { heightLabel: 'GPS', grUs: 0, srUs: 0, netUs: 0, tier: 'WEAK_FIELD_APPROX', isStrongField: false };
+    return {
+      title: `Gravity Clock Ladder (${lad.heightLabel})`,
+      tier: lad.tier,
+      equation: lad.isStrongField
+        ? 'Static: dτ/dt∞ = √(1 − r_s/r),  Circular: √(1 − 1.5 r_s/r)'
+        : 'Δf/f₀ ≈ ΔΦ/c² − v²/(2c²)  (WGS84 W₀ geoid ref)',
+      summary: `GR shift ${lad.grUs >= 0 ? '+' : ''}${lad.grUs.toFixed(3)} µs/d, SR velocity ${lad.srUs.toFixed(3)} µs/d, Net ${lad.netUs >= 0 ? '+' : ''}${lad.netUs.toFixed(3)} µs/d.`,
+      assumptions: 'WGS84 J2 geopotential W₀ baseline for Earth altitudes; exact Schwarzschild exterior for compact-object scenarios.',
+      uncertainty: 'Weak-field Taylor form holds accurately across all solar-system/Earth regimes (error < 1e-18 at GPS altitude).',
+      why: 'Why GPS satellites gain +38.6 µs/day net: flying at 20,189 km gives a +45.8 µs/d weaker-gravity blueshift that beats their −7.2 µs/d orbital speed slowdown!',
+      metrics: [
+        { label: 'GR Gain', value: lad.grUs.toFixed(3), unit: 'µs/d' },
+        { label: 'SR Loss', value: lad.srUs.toFixed(3), unit: 'µs/d' },
+        { label: 'Net Offset', value: lad.netUs.toFixed(3), unit: 'µs/d' },
+      ],
+    };
+  }
+
+  function syncGravityAdaptive() {
+    if (isDestroyed) return;
+    if (activeSub === 'ladder' && lastLadderSnap) {
+      adaptive.setSummaryHtml(
+        `<span class="overlay-chip">CLOCK LADDER · ${escapeHtml(lastLadderSnap.heightLabel)}</span>` +
+        `<span class="overlay-chip" style="color:var(--color-gr);">GR ${lastLadderSnap.grUs >= 0 ? '+' : ''}${lastLadderSnap.grUs.toFixed(2)} µs/d</span>` +
+        `<span class="overlay-chip" style="color:var(--color-exact);">Net ${lastLadderSnap.netUs >= 0 ? '+' : ''}${lastLadderSnap.netUs.toFixed(2)} µs/d</span>`,
+      );
+    } else if (activeSub === 'spacetime' && lastSpacetimeSnap) {
+      adaptive.setSummaryHtml(
+        `<span class="overlay-chip">${escapeHtml(lastSpacetimeSnap.bodyName)}</span>` +
+        `<span class="overlay-chip" style="color:var(--color-exact);">dτ/dt∞ = ${lastSpacetimeSnap.dtauOverDt.toFixed(4)}</span>` +
+        `<span class="overlay-chip" style="color:var(--color-sr);">χ = ${lastSpacetimeSnap.spinChi.toFixed(3)}</span>`,
+      );
+    } else if (activeSub === 'hk' && lastHkSnap) {
+      adaptive.setSummaryHtml(
+        `<span class="overlay-chip">HK ${escapeHtml(lastHkSnap.direction)}</span>` +
+        `<span class="overlay-chip" style="color:var(--color-exact);">Net ${lastHkSnap.netNs >= 0 ? '+' : ''}${lastHkSnap.netNs.toFixed(1)} ns</span>`,
+      );
+    } else if (activeSub === 'muons' && lastMuonSnap) {
+      adaptive.setSummaryHtml(
+        `<span class="overlay-chip">MUONS ${Math.round(lastMuonSnap.height_m)} m</span>` +
+        `<span class="overlay-chip" style="color:var(--color-exact);">SR ${lastMuonSnap.relPct.toFixed(1)}% vs ${lastMuonSnap.classicalPct.toExponential(1)}%</span>`,
+      );
+    } else if (activeSub === 'lensing' && lastLensingSnap) {
+      adaptive.setSummaryHtml(
+        `<span class="overlay-chip">LENSING u=${lastLensingSnap.u.toFixed(2)} θ_E</span>` +
+        `<span class="overlay-chip" style="color:var(--color-gr);">Mag ${lastLensingSnap.totalMag >= 999 ? '≫100×' : `${lastLensingSnap.totalMag.toFixed(2)}×`}</span>`,
+      );
+    } else if (activeSub === 'eclipse' && lastEclipseSnap) {
+      adaptive.setSummaryHtml(
+        `<span class="overlay-chip">ECLIPSE b=${lastEclipseSnap.probeB.toFixed(2)} R_☉</span>` +
+        `<span class="overlay-chip" style="color:var(--color-exact);">GR ${lastEclipseSnap.grArcsec.toFixed(3)}″ (2× Newton)</span>`,
+      );
+    } else if (activeSub === 'orbits' && lastOrbitsSnap) {
+      adaptive.setSummaryHtml(
+        `<span class="overlay-chip">${lastOrbitsSnap.extVisualMode === 'gw-waveform' ? 'GW INSPIRAL' : lastOrbitsSnap.extVisualMode === 'ns-bending' ? 'NS SKY BENDING' : 'RK4 ROSETTE'}</span>` +
+        `<span class="overlay-chip" style="color:var(--color-gr);">Shift ${lastOrbitsSnap.plunged ? 'PLUNGE' : `${lastOrbitsSnap.shiftDeg.toFixed(1)}°`}</span>`,
+      );
+    }
+    adaptive.setInsight(buildGravityInsightPayload());
+  }
+
+  const scheduler = createParameterScheduler({
+    debounceMs: isRealBrowser ? 45 : 0,
+    ...(isRealBrowser ? {} : { scheduleFrame: null, cancelFrame: null }),
+    onVisualUpdate() {
+      if (isDestroyed || typeof document === 'undefined') return;
+      if (activeSub === 'spacetime') {
+        const lbl = spacetimeControls.querySelector('#st-spin-label');
+        if (lbl) lbl.textContent = spinChi === 0 ? '0.000 (Schwarzschild)' : `${spinChi.toFixed(3)} (Kerr Rotating)`;
+      } else if (activeSub === 'muons') {
+        muonsEl.querySelector('#mu-h-lbl').textContent = `${Math.round(muonHeight_m)} m`;
+        muonsEl.querySelector('#mu-b-lbl').textContent = `${muonBeta.toFixed(3)}c`;
+        muonsEl.querySelector('#mu-tau-lbl').textContent = `${muonTau0_us.toFixed(2)} us${Math.abs(muonTau0_us - 2.2) < 0.01 ? ' (muon)' : ''}`;
+      } else if (activeSub === 'lensing') {
+        const thetaEVis = Math.sqrt(Math.max(0.05, lensMassMult));
+        glensMassLbl.textContent = `${lensMassMult.toFixed(2)}× (θE ×${thetaEVis.toFixed(2)})`;
+      } else if (activeSub === 'eclipse') {
+        eclipseControls.querySelector('#gecl-b-lbl').textContent = `${eclipseProbeB.toFixed(2)} R☉`;
+        eclipseControls.querySelector('#gecl-exag-lbl').textContent = eclipseExag <= 10 ? `${eclipseExag}× (near true)` : `${eclipseExag}×`;
+      } else if (activeSub === 'orbits') {
+        orbitsControls.querySelector('#gorb-ell-lbl').textContent = orbitEll.toFixed(1);
+        orbitsControls.querySelector('#gorb-ecc-lbl').textContent = orbitEcc.toFixed(2);
+        orbitsControls.querySelector('#gns-compact-lbl').textContent = `${nsCompactness.toFixed(3)}`;
+      }
+    },
+    onCompute(opts = {}) {
+      if (isDestroyed || typeof document === 'undefined') return;
+      const targetSub = opts.sub || activeSub;
+      if (targetSub === 'ladder') renderLadder();
+      else if (targetSub === 'spacetime') renderSpacetime();
+      else if (targetSub === 'hk') renderHk();
+      else if (targetSub === 'muons') renderMuons();
+      else if (targetSub === 'lensing') renderLensing();
+      else if (targetSub === 'eclipse') renderEclipse();
+      else renderOrbits();
+    },
+  });
+
+  const adaptive = mountAdaptiveWorkspace(container, {
+    workspace: 'gravity',
+    title: 'Gravity Lab',
+    viewportEl: viewportWrap,
+    controlsEl: controlsStack,
+    subtabsEl: subtabsRow,
+    bannerEl: bannerHost,
+    defaultMode: VIEWPORT_MODES.NORMAL,
+    layerManager,
+    experimentManager,
+    toolbarGuideText: '<strong>Gravity Viewport Tools:</strong> Switch <em>Layers</em> (Flamm vs Shadow, <em>-GM/r²</em> vectors, GR vs Newton curves), read live <em>Insight</em> equations/WHY, capture <em>Compare A↔B</em>, or load <em>Presets</em>.',
+    controlsGuideText: '<strong>Interactive Gravity Controls:</strong> Pick any module tab above and adjust parameters below while the active diagram remains pinned at the top.',
+    onResetView() {
+      pauseAllAnimations();
+      if (activeSub === 'ladder') {
+        ladderScenario = 'earth';
+        ladderHeight_m = 20189000;
+        ladderMode = 'orbital';
+        glSlider.value = String(glSliderFromH(ladderHeight_m));
+        clocksRenderer.resetAccum();
+        renderLadder();
+      } else if (activeSub === 'spacetime') {
+        radiusSliderVal = 280;
+        spinChi = 0;
+        stSlider.value = String(radiusSliderVal);
+        renderSpacetime();
+      } else if (activeSub === 'lensing') {
+        lensSrcX = 0.45;
+        lensSrcY = 0;
+        lensMassMult = 1.0;
+        glensMassSlider.value = '100';
+        renderLensing();
+      } else if (activeSub === 'eclipse') {
+        eclipseProbeB = 1.15;
+        eclipseExag = 600;
+        geclBSlider.value = '115';
+        geclExagSlider.value = '600';
+        renderEclipse();
+      } else if (activeSub === 'orbits') {
+        orbitEll = 3.8;
+        orbitEcc = 0.3;
+        orbitCursorFrac = -1;
+        gorbEll.value = '38';
+        gorbEcc.value = '30';
+        renderOrbits();
+      }
+      toast?.('Reset active Gravity view');
+    },
+    onCaptureScenario() {
+      if (activeSub === 'spacetime' && lastSpacetimeSnap) {
+        return {
+          label: `${lastSpacetimeSnap.bodyName} (${lastSpacetimeSnap.rRatio.toFixed(2)} r_s, χ=${lastSpacetimeSnap.spinChi.toFixed(2)})`,
+          summary: `dτ/dt∞ = ${lastSpacetimeSnap.dtauOverDt.toFixed(5)}`,
+          params: { sub: 'spacetime', bodyId: selectedBodyId, spinChi, rRatio: lastSpacetimeSnap.rRatio, spacetimeVisualMode },
+          metrics: [
+            { key: 'clockRate', label: 'Clock Rate dτ/dt∞', unit: '', value: lastSpacetimeSnap.dtauOverDt },
+            { key: 'radiusRs', label: 'Observer Radius', unit: 'r_s', value: lastSpacetimeSnap.rRatio },
+            { key: 'spinChi', label: 'Kerr Spin χ', unit: '', value: lastSpacetimeSnap.spinChi },
+            { key: 'tidalG', label: '2 m Radial Tide', unit: 'g', value: lastSpacetimeSnap.accelDiff_g },
+          ],
+        };
+      }
+      if (activeSub === 'eclipse' && lastEclipseSnap) {
+        return {
+          label: `Eclipse b=${lastEclipseSnap.probeB.toFixed(2)} R_☉`,
+          summary: `GR ${lastEclipseSnap.grArcsec.toFixed(4)}" vs Newton ${lastEclipseSnap.newtonArcsec.toFixed(4)}"`,
+          params: { sub: 'eclipse', probeB: eclipseProbeB, exag: eclipseExag },
+          metrics: [
+            { key: 'grArcsec', label: 'GR Deflection', unit: '"', value: lastEclipseSnap.grArcsec },
+            { key: 'newtonArcsec', label: 'Newton Deflection', unit: '"', value: lastEclipseSnap.newtonArcsec },
+            { key: 'probeB', label: 'Probe Limb b', unit: 'R_☉', value: lastEclipseSnap.probeB },
+          ],
+        };
+      }
+      if (activeSub === 'orbits' && lastOrbitsSnap) {
+        return {
+          label: `Orbit ℓ̃=${orbitEll.toFixed(1)}, e=${orbitEcc.toFixed(2)}`,
+          summary: `Shift ${lastOrbitsSnap.shiftDeg.toFixed(2)}°/orbit`,
+          params: { sub: 'orbits', extVisualMode, ell: orbitEll, ecc: orbitEcc },
+          metrics: [
+            { key: 'shiftDeg', label: 'Precession Shift', unit: '°/orb', value: lastOrbitsSnap.shiftDeg },
+            { key: 'gwFreq', label: 'GW Freq', unit: 'Hz', value: lastOrbitsSnap.gwFreq_hz },
+            { key: 'nsVis', label: 'NS Visible Surface', unit: '%', value: lastOrbitsSnap.nsVisiblePct },
+          ],
+        };
+      }
+      const lad = lastLadderSnap || { heightLabel: 'GPS', grUs: 0, srUs: 0, netUs: 0 };
+      return {
+        label: `Clock ${lad.heightLabel} (${ladderMode})`,
+        summary: `Net ${lad.netUs >= 0 ? '+' : ''}${lad.netUs.toFixed(3)} µs/d`,
+        params: { sub: 'ladder', ladderScenario, h_m: ladderHeight_m, ladderMode },
+        metrics: [
+          { key: 'netUs', label: 'Net Offset', unit: 'µs/d', value: lad.netUs },
+          { key: 'grUs', label: 'GR Potential Gain', unit: 'µs/d', value: lad.grUs },
+          { key: 'srUs', label: 'SR Speed Loss', unit: 'µs/d', value: lad.srUs },
+        ],
+      };
+    },
+    onApplyExperiment(item) {
+      const p = item?.params || {};
+      if (p.sub === 'spacetime') {
+        if (p.bodyId) selectedBodyId = p.bodyId;
+        if (typeof p.spinChi === 'number') spinChi = p.spinChi;
+        if (typeof p.rRatio === 'number') {
+          radiusSliderVal = Math.max(0, Math.min(1000, Math.round((Math.log(Math.max(1.01, Math.min(100, p.rRatio)) / 1.01) / Math.log(100 / 1.01)) * 1000)));
+          stSlider.value = String(radiusSliderVal);
+        }
+        if (p.spacetimeVisualMode) {
+          spacetimeVisualMode = p.spacetimeVisualMode;
+          setLayerSafe(spacetimeVisualMode === 'shadow' ? 'scale-shadow' : 'flamm-slice', true);
+        }
+        switchSub('spacetime');
+      } else if (p.sub === 'eclipse') {
+        if (typeof p.probeB === 'number') { eclipseProbeB = p.probeB; geclBSlider.value = String(Math.round(p.probeB * 100)); }
+        if (typeof p.exag === 'number') { eclipseExag = p.exag; geclExagSlider.value = String(p.exag); }
+        if (typeof p.showGR === 'boolean') { showEclipseGR = p.showGR; setLayerSafe('curve-gr', showEclipseGR); }
+        if (typeof p.showNewton === 'boolean') { showEclipseNewton = p.showNewton; setLayerSafe('curve-newton', showEclipseNewton); }
+        switchSub('eclipse');
+      } else if (p.sub === 'orbits') {
+        if (p.extVisualMode) extVisualMode = p.extVisualMode;
+        if (typeof p.ell === 'number') { orbitEll = p.ell; gorbEll.value = String(Math.round(p.ell * 10)); }
+        if (typeof p.ecc === 'number') { orbitEcc = p.ecc; gorbEcc.value = String(Math.round(p.ecc * 100)); }
+        switchSub('orbits');
+      } else {
+        ladderScenario = p.ladderScenario || 'earth';
+        if (typeof p.h_m === 'number') { ladderHeight_m = p.h_m; glSlider.value = String(glSliderFromH(p.h_m)); }
+        if (p.ladderMode) ladderMode = p.ladderMode;
+        switchSub('ladder');
+      }
+      toast?.(`Loaded ${item.label || 'preset'}`);
+    },
+    onViewportResize() {
+      if (isDestroyed) return;
+      if (activeSub === 'ladder') clocksRenderer.resize();
+      else if (activeSub === 'spacetime') flammRenderer.resize();
+      else if (activeSub === 'hk') hkRenderer.resize();
+      else if (activeSub === 'muons') muonRenderer.resize();
+      else if (activeSub === 'lensing') lensingRenderer.resize();
+      else if (activeSub === 'eclipse') eclipseRenderer.resize();
+      else orbitsRenderer.resize();
+    },
+  });
+
+  const unsubscribeLayers = layerManager.subscribe(() => {
+    if (syncingLayerFromUi || isDestroyed) return;
+    const nextVis = layerManager.isActive('scale-shadow') ? 'shadow' : 'flamm';
+    spacetimeVisualMode = nextVis;
+    showEclipseGR = layerManager.isActive('curve-gr');
+    showEclipseNewton = layerManager.isActive('curve-newton');
+    if (activeSub === 'spacetime') renderSpacetime();
+    else if (activeSub === 'lensing') renderLensing();
+    else if (activeSub === 'eclipse') renderEclipse();
+    else if (activeSub === 'orbits') renderOrbits();
+  });
+
   function switchSub(name) {
     activeSub = name;
     if (name !== 'orbits') {
@@ -2197,6 +2810,9 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       hkPlayBtn.innerHTML = '&#9654; Play Lap';
     }
     container.querySelectorAll('[data-gsub]').forEach((b) => b.classList.toggle('active', b.dataset.gsub === name));
+    for (const [k, stageEl] of Object.entries(subStages)) {
+      if (stageEl) stageEl.style.display = k === name ? 'block' : 'none';
+    }
     ladderEl.style.display = name === 'ladder' ? 'flex' : 'none';
     spacetimePanel.style.display = name === 'spacetime' ? 'flex' : 'none';
     hkPanel.style.display = name === 'hk' ? 'flex' : 'none';
@@ -2332,7 +2948,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     window.addEventListener('pagehide', onPageHide);
   }
 
-  renderLadder();
+  switchSub('ladder');
 
   return {
     onShow() {
@@ -2362,8 +2978,12 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
     getGwState: () => ({ sepOverRs: gwSepOverRs, distMpc: gwDistMpc, wideLog: gwWideLogScale }),
     getGwRunning: () => orbitsRenderer.isGwAnimating(),
     destroy() {
+      isDestroyed = true;
       pauseAllAnimations();
+      scheduler.destroy();
+      unsubscribeLayers?.();
       unsubscribeBus?.();
+      adaptive.destroy();
       if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
         document.removeEventListener('visibilitychange', onVisibilityOrPageHide);
       }

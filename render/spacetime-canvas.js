@@ -19,6 +19,9 @@ export function createSpacetimeRenderer(canvas, { onRadiusDrag } = {}) {
     dtauOverDt: 0.77,
     surfaceRatio: null, // r_surface / r_s if physical surface exists
     spinChi: 0,
+    showFieldVectors: false,
+    fieldOpacity: 0.7,
+    sliceOpacity: 1.0,
   };
   let shadowState = {
     bodyId: 'neutron-star-ref',
@@ -34,6 +37,8 @@ export function createSpacetimeRenderer(canvas, { onRadiusDrag } = {}) {
     progradeIscoOverRs: 3.0,
     progradePhotonOverRs: 1.5,
     swirlPhase: 0,
+    showFieldVectors: false,
+    fieldOpacity: 0.7,
   };
   let hkState = {
     direction: 'east',
@@ -230,8 +235,9 @@ export function createSpacetimeRenderer(canvas, { onRadiusDrag } = {}) {
     }
 
     // Draw symmetric Flamm embedding curve z(r) = 2 * sqrt(r - 1) (normalized by r_s)
+    const sliceAlpha = Math.max(0.1, Math.min(1, flammState.sliceOpacity ?? 1));
     const drawBranch = (sign) => {
-      ctx.strokeStyle = '#F59E0B';
+      ctx.strokeStyle = `rgba(245, 158, 11, ${sliceAlpha})`;
       ctx.lineWidth = 2.2;
       ctx.beginPath();
       const steps = 100;
@@ -249,6 +255,32 @@ export function createSpacetimeRenderer(canvas, { onRadiusDrag } = {}) {
     };
     drawBranch(1);
     drawBranch(-1);
+
+    // Optional radial gravitational vector field overlay (-GM/r^2 arrows pointing toward center)
+    if (flammState.showFieldVectors) {
+      const fAlpha = Math.max(0.1, Math.min(1, flammState.fieldOpacity ?? 0.7));
+      ctx.strokeStyle = `rgba(56, 189, 248, ${fAlpha})`;
+      ctx.fillStyle = `rgba(56, 189, 248, ${Math.min(1, fAlpha + 0.15)})`;
+      ctx.lineWidth = 1.4;
+      const baseY = padTop + plotH - 8;
+      for (const rVal of [1.6, 2.5, 4.0, 6.2, 8.8]) {
+        const lenPx = Math.max(8, Math.min(34, 62 / (rVal * rVal)));
+        for (const sgn of [-1, 1]) {
+          const x0 = mapX(sgn * rVal);
+          const x1 = x0 - sgn * lenPx;
+          ctx.beginPath();
+          ctx.moveTo(x0, baseY);
+          ctx.lineTo(x1, baseY);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(x1, baseY);
+          ctx.lineTo(x1 + sgn * 4.5, baseY - 3);
+          ctx.lineTo(x1 + sgn * 4.5, baseY + 3);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    }
 
     // Key analytical radii markers on right wing
     const markers = [
@@ -648,6 +680,35 @@ export function createSpacetimeRenderer(canvas, { onRadiusDrag } = {}) {
     ctx.arc(cx, cy, Math.max(3, rPlusOverRs * pxPerRs), 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+
+    // Optional radial inverse-square field vectors (distinct from spacetime metric)
+    if (shadowState.showFieldVectors) {
+      const fAlpha = Math.max(0.1, Math.min(1, shadowState.fieldOpacity ?? 0.7));
+      ctx.strokeStyle = `rgba(56, 189, 248, ${fAlpha})`;
+      ctx.fillStyle = `rgba(56, 189, 248, ${Math.min(1, fAlpha + 0.15)})`;
+      ctx.lineWidth = 1.25;
+      for (let a = 0; a < 8; a += 1) {
+        const th = (a * Math.PI) / 4;
+        const ux = Math.cos(th);
+        const uy = Math.sin(th);
+        const rOuter = Math.min(maxPx * 0.95, Math.max(rShadowPx + 18, 2.8 * pxPerRs));
+        const rInner = Math.max(rPlusOverRs * pxPerRs + 6, rOuter - 14);
+        const x0 = cx + ux * rOuter;
+        const y0 = cy + uy * rOuter;
+        const x1 = cx + ux * rInner;
+        const y1 = cy + uy * rInner;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x1 + ux * 4 - uy * 2.4, y1 + uy * 4 + ux * 2.4);
+        ctx.lineTo(x1 + ux * 4 + uy * 2.4, y1 + uy * 4 - ux * 2.4);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
 
     // Reference comparison orbit or real surface ring
     if (typeof shadowState.refRatio === 'number' && shadowState.refRatio > 0 && shadowState.refRatio <= maxPlotR * 1.1) {
