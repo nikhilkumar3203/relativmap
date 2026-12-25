@@ -24,8 +24,18 @@ import { buildTransitIntentFromObservatory } from '../core/transit-handoff.js';
 import { buildAtlasIntentFromObservatory } from '../core/atlas-handoff.js';
 import { buildVerifyIntentFromWorkspace } from '../core/verify-handoff.js';
 import { buildObservatoryCardSpec } from './observatory-export.js';
+import { mountAdaptiveWorkspace } from './adaptive-workspace.js';
+import {
+  VIEWPORT_MODES,
+  createLayerManager,
+  createExperimentStateManager,
+  createParameterScheduler,
+} from '../core/interaction-engine.js';
 
 export function mountObservatoryView(container, { engine, inspector, toast, runsStore, exportDialog }) {
+  const isRealBrowser = typeof window !== 'undefined' && typeof window.innerWidth === 'number';
+  let isDestroyed = false;
+
   const stars = engine.astrophysics.stars;
   const exoplanets = engine.astrophysics.exoplanets;
   const galaxies = engine.astrophysics.galaxies;
@@ -34,9 +44,6 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
   const bundledDatasets = engine.astrophysics.datasets;
 
   container.innerHTML = `
-    <ul class="guide-points">
-      <li><strong>Choose an Observatory lab:</strong> explore <em>Stars &amp; HR</em>, <em>Evolution Sim</em>, <em>Exoplanets</em>, <em>Galaxies &amp; Obs</em>, <em>Extremes</em>, <em>Multi-Messenger</em>, or inspect offline <em>Data Packs</em> &amp; custom IndexedDB imports.</li>
-    </ul>
     <div id="obs-handoff-banner" class="scenario-banner" style="display:none;margin-bottom:8px;">
       <div>
         <strong id="obs-banner-title"></strong>
@@ -54,16 +61,18 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       <button type="button" class="subtab-btn" data-osub="datapacks">Data Packs</button>
     </div>
 
-    <div class="split-layout">
-      <div>
-        <ul class="guide-points">
-          <li><strong>Hertzsprung&ndash;Russell Axes:</strong> hotter stars sit on the <strong>left</strong> (O/B blue) and cooler stars on the <strong>right</strong> (K/M red); brighter stars sit near the <strong>top</strong>. Dashed tracks show theoretical models separately from solid observed/catalog points.</li>
-        </ul>
-        <div class="canvas-stage spacetime-stage pan-y-stage">
-          <canvas id="obs-canvas" aria-label="Interactive Hertzsprung-Russell diagram and stellar evolution trajectory"></canvas>
-        </div>
-        <div class="callout" id="obs-visual-callout" style="margin-top:8px;"></div>
+    <div id="obs-viewport-stage-wrap" class="list-stack" style="gap:4px;">
+      <div class="canvas-stage spacetime-stage pan-y-stage">
+        <canvas id="obs-canvas" aria-label="Interactive Hertzsprung-Russell diagram, Celestial Sphere, and observatory charts"></canvas>
       </div>
+    </div>
+
+    <div id="obs-controls-stack" class="list-stack">
+      <ul class="guide-points">
+        <li><strong>Choose an Observatory lab:</strong> explore <em>Stars &amp; HR / Sky Map</em>, <em>Evolution Sim</em>, <em>Exoplanets</em>, <em>Galaxies &amp; Obs</em>, <em>Extremes</em>, <em>Multi-Messenger</em>, or offline <em>Data Packs</em>.</li>
+        <li><strong>Hertzsprung&ndash;Russell vs Celestial Sphere:</strong> open <strong>Layers</strong> above to toggle <em>HR Diagram</em> (<span class="mono">T_eff vs L</span>) against the <em>ICRS J2000 Celestial Sphere</em> (<span class="mono">RA/Dec</span>) and tap any dot on the pinned viewport!</li>
+      </ul>
+      <div class="callout" id="obs-visual-callout" style="margin-top:0;"></div>
 
       <div class="list-stack">
         <div id="obs-panel-stars" class="list-stack">
@@ -543,6 +552,9 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     </div>
   `;
 
+  const subtabsRow = container.querySelector('.subtab-row.wrap-5');
+  const viewportWrap = container.querySelector('#obs-viewport-stage-wrap');
+  const controlsStack = container.querySelector('#obs-controls-stack');
   const canvas = container.querySelector('#obs-canvas');
   const renderer = createObservatoryRenderer(canvas);
   const exoDetectCanvas = container.querySelector('#obs-exo-detect-canvas');
@@ -606,6 +618,104 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
   let starQuery = '';
   let hrTapTarget = 'a';
   let showTracks = true;
+  let starViewMode = 'hr'; // 'hr' | 'sky'
+  let syncingObsLayers = false;
+  let lastObsStarSnap = null;
+  let lastObsEvoSnap = null;
+  let lastObsExoSnap = null;
+  let lastObsGalSnap = null;
+  let lastObsExtSnap = null;
+  let lastObsMmSnap = null;
+
+  const obsLayerManager = createLayerManager([
+    {
+      id: 'hr-diagram',
+      label: 'Hertzsprung–Russell Diagram',
+      description: 'Plot catalog stars by effective temperature T_eff (cool right) vs luminosity L_☉.',
+      dataSource: 'ESA Gaia DR3 / HIP2 / IAU',
+      tier: 'EXACT_MODEL',
+      exclusiveGroup: 'stars-canvas',
+      defaultActive: true,
+    },
+    {
+      id: 'celestial-sphere',
+      label: 'ICRS J2000 Celestial Sphere',
+      description: 'All-sky RA/Dec projection of Gaia/HIP2 catalog stars + angular separation A↔B.',
+      dataSource: 'ICRS J2000 RA/Dec Coordinates',
+      tier: 'EXACT_MODEL',
+      exclusiveGroup: 'stars-canvas',
+      defaultActive: false,
+    },
+    {
+      id: 'hr-tracks',
+      label: 'Theoretical ZAMS & Post-MS Tracks',
+      description: 'Dashed qualitative stellar models drawn separately from measured catalog points.',
+      dataSource: 'Qualitative Stellar Theory Schematic',
+      tier: 'EDUCATIONAL_VISUAL',
+      defaultActive: true,
+    },
+    {
+      id: 'sky-grid',
+      label: 'Celestial Grid & Ecliptic Plane',
+      description: 'RA/Dec meridian parallels and tilted 23.4° ecliptic schematic on sky sphere.',
+      dataSource: 'IAU Equator & Ecliptic Geometry',
+      tier: 'EXACT_MODEL',
+      defaultActive: true,
+      opacityAdjustable: true,
+      defaultOpacity: 0.25,
+    },
+    {
+      id: 'accretion-glow',
+      label: 'Accretion Disk Glow (Extremes L5)',
+      description: 'Illustrative luminous disk overlay on black hole extreme objects.',
+      dataSource: 'Educational Accretion Visual',
+      tier: 'EDUCATIONAL_VISUAL',
+      defaultActive: false,
+    },
+  ]);
+
+  function setObsLayerSafe(id, active) {
+    syncingObsLayers = true;
+    try {
+      obsLayerManager.setActive(id, active);
+    } finally {
+      syncingObsLayers = false;
+    }
+  }
+
+  const obsExperimentManager = createExperimentStateManager({
+    workspace: 'observatory',
+    presets: [
+      {
+        id: 'betelgeuse-rigel',
+        label: 'Betelgeuse vs Rigel (Sky + HR)',
+        description: 'Compare cool red supergiant vs hot blue supergiant + their Orion angular separation.',
+        tier: 'EXACT_MODEL',
+        params: { sub: 'stars', starA: 'betelgeuse', starB: 'rigel', starViewMode: 'sky' },
+      },
+      {
+        id: 'massive-star-sn',
+        label: '20 M☉ Supergiant Collapse',
+        description: 'Track rapid O-star helium burning to supernova & compact remnant qualitatively.',
+        tier: 'EDUCATIONAL_VISUAL',
+        params: { sub: 'evolution', massSolar: 20, stageIdx: 3 },
+      },
+      {
+        id: 'trappist1-transit',
+        label: 'TRAPPIST-1e Transit & Insolation',
+        description: 'Inspect deep ~4,900 ppm red-dwarf transit dip and non-habitability flux caveats.',
+        tier: 'WEAK_FIELD_APPROX',
+        params: { sub: 'exoplanets', planetId: 'trappist-1-e', detMode: 'transit' },
+      },
+      {
+        id: 'm87-eht-kerr',
+        label: 'M87* EHT Shadow (Spin χ = 0.90)',
+        description: '6.5 billion solar-mass Kerr black hole Horizon r_+ and prograde ISCO vs 2 m tides.',
+        tier: 'EXACT_MODEL',
+        params: { sub: 'extremes', extremeId: 'm87-star-ext', spinChi: 0.9, accretion: true },
+      },
+    ],
+  });
   let evoMassSolar = 1.0;
   let evoStageIdx = 1;
   let evoProgress = 1.0;
@@ -878,16 +988,47 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     }
 
     if (activeSub === 'stars') {
+      const hasSkyA = Number.isFinite(starA.ra_deg) && Number.isFinite(starA.dec_deg);
+      const hasSkyB = Number.isFinite(starB.ra_deg) && Number.isFinite(starB.dec_deg);
+      let sepNote = '';
+      if (hasSkyA && hasSkyB) {
+        const d1 = (starA.dec_deg * Math.PI) / 180;
+        const d2 = (starB.dec_deg * Math.PI) / 180;
+        const da = ((starA.ra_deg - starB.ra_deg) * Math.PI) / 180;
+        const angSep = (Math.acos(Math.max(-1, Math.min(1, Math.sin(d1) * Math.sin(d2) + Math.cos(d1) * Math.cos(d2) * Math.cos(da)))) * 180) / Math.PI;
+        sepNote = ` Angular sep ${angSep.toFixed(2)}°.`;
+      }
       visualCallout.className = 'callout exact';
-      visualCallout.innerHTML = `<strong>HR Diagram Selection:</strong> <strong>${escapeHtml(starA.name)}</strong> (${escapeHtml(starA.spectralClass)}, <span class="mono">${starA.teff_K} K</span>) vs. <strong>${escapeHtml(starB.name)}</strong> (${escapeHtml(starB.spectralClass)}, <span class="mono">${starB.teff_K} K</span>).`;
+      visualCallout.innerHTML = starViewMode === 'sky'
+        ? `<strong>Celestial Sphere (ICRS J2000):</strong> <strong>${escapeHtml(starA.name)}</strong> (${hasSkyA ? `RA ${(starA.ra_deg / 15).toFixed(2)}h, Dec ${starA.dec_deg.toFixed(1)}°` : 'Solar System'}) vs. <strong>${escapeHtml(starB.name)}</strong>.${escapeHtml(sepNote)}`
+        : `<strong>HR Diagram Selection:</strong> <strong>${escapeHtml(starA.name)}</strong> (${escapeHtml(starA.spectralClass)}, <span class="mono">${starA.teff_K} K</span>) vs. <strong>${escapeHtml(starB.name)}</strong> (${escapeHtml(starB.spectralClass)}, <span class="mono">${starB.teff_K} K</span>).`;
       renderer.setState({
-        mode: 'hr',
+        mode: starViewMode === 'sky' ? 'sky' : 'hr',
         stars,
         starAId: starA.id,
         starBId: starB.id,
         showTracks,
+        showSkyGrid: obsLayerManager.isActive('sky-grid'),
+        showEcliptic: obsLayerManager.isActive('sky-grid'),
+        gridOpacity: obsLayerManager.getOpacity('sky-grid'),
       });
     }
+    lastObsStarSnap = {
+      starAName: starA.name,
+      starBName: starB.name,
+      massSolarA: starA.mass_solar,
+      radiusSolarA: starA.radius_solar,
+      lumSbA: sbA.value.luminosity_solar,
+      lumCatA: starA.luminosity_solar,
+      distPcA: starA.distance_pc,
+      distErrPcA: starA.distance_err_pc ?? 0,
+      teffA: starA.teff_K,
+      logGA: grA.value.logG_cgs,
+      teffB: starB.teff_K,
+      lumSbB: sbB.value.luminosity_solar,
+      dModA: dmA.value.distanceModulus,
+    };
+    if (activeSub === 'stars') syncObsAdaptive();
   }
 
   function prefersReducedMotion() {
@@ -1021,6 +1162,15 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
         evoProgress,
       });
     }
+    lastObsEvoSnap = {
+      massSolar: track.initialMass_solar,
+      phase: stage.phase,
+      remnant: track.remnant,
+      ageLabel: stage.ageLabel || '—',
+      rSolar: stage.rSolar,
+      logR: Number.isFinite(stage.logR_solar) ? stage.logR_solar : Math.log10(Math.max(1e-4, stage.rSolar || 1)),
+    };
+    if (activeSub === 'evolution') syncObsAdaptive();
   }
 
   function filteredExoplanets() {
@@ -1280,6 +1430,17 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
         rvData: rvRes.value,
       });
     }
+    lastObsExoSnap = {
+      planetName: pA.name,
+      hostName: pA.hostName,
+      periodDays: pA.period_days,
+      distPc: pA.distance_pc,
+      teqK: isPulsarA ? null : (kepA.value.teq_K ?? null),
+      isPulsar: isPulsarA,
+      depthPpm: isPulsarA || !transitRes.value.available ? 0 : transitRes.value.transitDepth_ppm,
+      rvSemiMs: rvRes.value.available && Number.isFinite(rvRes.value.semiAmplitude_ms) ? rvRes.value.semiAmplitude_ms : null,
+    };
+    if (activeSub === 'exoplanets') syncObsAdaptive();
   }
 
   function formatAngleDisplay(arcsec) {
@@ -1471,6 +1632,16 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
         obsWavelength_nm,
       });
     }
+    lastObsGalSnap = {
+      galName: gA.name,
+      redshift: gA.redshift,
+      angArcsec: obsRes.value.angularArcsec,
+      diffArcsec: obsRes.value.diffractionLimit_arcsec,
+      resolved: obsRes.value.isResolved,
+      dAPc: obsRes.value.dA_pc,
+      apertureLabel: obsApertureLabel,
+    };
+    if (activeSub === 'galaxies') syncObsAdaptive();
   }
 
   function updateExtremes() {
@@ -1602,6 +1773,17 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
         extScaleRefs,
       });
     }
+    lastObsExtSnap = {
+      extName: ext.name,
+      category: ext.category,
+      massSolar: ext.mass_solar,
+      isBH: isBlackHole,
+      spinChi: canvasData.spinChi ?? 0,
+      rPlusKm: canvasData.rPlus_m ? canvasData.rPlus_m / 1000 : 0,
+      compactness: canvasData.compactness ?? 1,
+      horizonTidalG: canvasData.horizonTidal_g ?? 0,
+    };
+    if (activeSub === 'extremes') syncObsAdaptive();
   }
 
   function updateMultiMessenger() {
@@ -1699,6 +1881,13 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
         mmPhoton: photonRes ? photonRes.value : null,
       });
     }
+    lastObsMmSnap = {
+      evName: ev.name,
+      detectedChannels: channelOrder.filter(([k]) => ev.channels?.[k]?.observed).length,
+      energyEv: photonRes ? photonRes.value.energy_eV : 0,
+      wavelengthM: mmWavelength_m,
+    };
+    if (activeSub === 'multimessenger') syncObsAdaptive();
   }
 
   const manifestRecordCounts = {
@@ -1810,6 +1999,289 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     else updateStars();
   }
 
+  function buildObsInsightPayload() {
+    if (activeSub === 'evolution' && lastObsEvoSnap) {
+      const e = lastObsEvoSnap;
+      return {
+        title: `Stellar Evolution (${e.massSolar.toFixed(2)} M☉ · ${e.phase})`,
+        tier: 'EDUCATIONAL_VISUAL',
+        equation: 't_MS ≈ 10 Gyr · (M/M_☉)/(L/L_☉)  [qualitative mass branching]',
+        summary: `Initial mass ${e.massSolar.toFixed(2)} M☉ at stage ${e.phase} (${e.ageLabel}) → end remnant: ${e.remnant}.`,
+        assumptions: 'Qualitative zero-age scaling + canonical remnant mass boundaries (WD / NS / BH).',
+        uncertainty: 'EDUCATIONAL_VISUAL: Not a 1D Henyey stellar-structure ODE solver; real metallicity, binarity & mass-loss winds shift boundaries.',
+        why: 'Why massive stars die in millions of years while red dwarfs live trillions: luminosity grows steeply (~M^3.5), burning through nuclear fuel thousands of times faster!',
+        metrics: [
+          { label: 'Initial Mass', value: e.massSolar.toFixed(2), unit: 'M☉' },
+          { label: 'Stage Span', value: e.ageLabel, unit: '' },
+          { label: 'Log10 Radius', value: Number.isFinite(e.logR) ? e.logR.toFixed(2) : '—', unit: 'R☉' },
+        ],
+      };
+    }
+    if (activeSub === 'exoplanets' && lastObsExoSnap) {
+      const x = lastObsExoSnap;
+      const rvText = Number.isFinite(x.rvSemiMs) ? `${x.rvSemiMs.toFixed(2)} m/s` : 'N/A';
+      return {
+        title: `${x.planetName} (${x.hostName})`,
+        tier: 'WEAK_FIELD_APPROX',
+        equation: 'ΔF/F ≈ (R_p/R_*)²,  K = (28.43 m/s)(P/1yr)^(-1/3)(M_p sin i/M_J)(M_*/M_☉)^(-2/3)',
+        summary: x.isPulsar
+          ? `${x.planetName} orbits a non-blackbody pulsar (equilibrium flux T_eq suppressed).`
+          : `Transit dip ${Math.round(x.depthPpm)} ppm, RV semi-amplitude ${rvText}, Bond-albedo T_eq = ${Math.round(x.teqK || 0)} K.`,
+        assumptions: 'Uniform-disc transit (zero limb darkening); edge-on or inclination-scaled RV & blackbody Bond albedo A.',
+        uncertainty: 'Zero atmospheric greenhouse, tidal locking, XUV stellar wind flare stripping, or magnetic shielding modeled — T_eq NEVER predicts habitability.',
+        why: 'Why M-dwarf planets produce huge transits despite tiny radii: fractional dimming scales as (R_p/R_*)², so an Earth-sized world blocks ~50× more light on a 0.12 R_☉ dwarf than on the Sun!',
+        metrics: [
+          { label: 'Period P', value: x.periodDays.toFixed(2), unit: 'd' },
+          { label: 'Transit Depth', value: Math.round(x.depthPpm), unit: 'ppm' },
+          { label: 'RV Wobble K', value: Number.isFinite(x.rvSemiMs) ? x.rvSemiMs.toFixed(2) : 'N/A', unit: Number.isFinite(x.rvSemiMs) ? 'm/s' : '' },
+        ],
+      };
+    }
+    if (activeSub === 'galaxies' && lastObsGalSnap) {
+      const g = lastObsGalSnap;
+      return {
+        title: `${g.galName} (${g.apertureLabel})`,
+        tier: 'WEAK_FIELD_APPROX',
+        equation: 'θ_diff = 1.22 λ / D_aperture,  θ_target = L / D_A(z),  I_obs ∝ (1+z)^(-4)',
+        summary: `Angular span ${g.angArcsec.toFixed(3)}" vs ${g.apertureLabel} diffraction limit ${g.diffArcsec.toFixed(3)}" (${g.resolved ? 'RESOLVED' : 'UNRESOLVED'}).`,
+        assumptions: 'Diffraction-limited circular aperture (ignoring Earth atmospheric seeing r0) + Etherington surface-brightness dimming.',
+        uncertainty: 'High-z angular diameter distance D_A(z) depends on the active Cosmos FLRW cosmological parameter set.',
+        why: 'Why high-z galaxies look faint even at large angular size: cosmic expansion stretches photon energy, slows arrival rate, and dilutes Etherington bolometric brightness by (1+z)⁴!',
+        metrics: [
+          { label: 'Redshift z', value: g.redshift.toFixed(4), unit: '' },
+          { label: 'Angular Size', value: g.angArcsec.toFixed(3), unit: '"' },
+          { label: 'Diff Limit', value: g.diffArcsec.toFixed(3), unit: '"' },
+        ],
+      };
+    }
+    if (activeSub === 'extremes' && lastObsExtSnap) {
+      const ex = lastObsExtSnap;
+      return {
+        title: `${ex.extName}`,
+        tier: 'EXACT_MODEL',
+        equation: ex.isBH ? 'r_+ = (GM/c²)(1 + √(1−χ²)),  Δa_tide ≈ 2GM·Δr / r³' : 'r_s/R = 2GM/(c²R),  z_grav = (1 − r_s/R)^(-1/2) − 1',
+        summary: ex.isBH
+          ? `Spin χ=${ex.spinChi.toFixed(3)}, outer horizon r_+=${ex.rPlusKm.toFixed(1)} km, 2 m horizon tide ${ex.horizonTidalG.toExponential(2)} g.`
+          : `Compactness r_s/R=${ex.compactness.toFixed(4)} (${ex.category}).`,
+        assumptions: 'Vacuum exterior Kerr/Schwarzschild geometry; neutron-star radii depend on nuclear EOS uncertainty (~10–13 km).',
+        uncertainty: 'Accretion glow toggle is strictly an L5 EDUCATIONAL_VISUAL context ring (not ray-traced GRMHD).',
+        why: 'Why supermassive black holes have gentle horizons while stellar BHs rip astronauts outside r_s: horizon tidal gradient scales as 1/M², dropping trillions of times for SMBHs!',
+        metrics: [
+          { label: 'Mass', value: ex.massSolar.toExponential(2), unit: 'M☉' },
+          { label: 'Spin χ', value: ex.spinChi.toFixed(3), unit: '' },
+          { label: 'Horizon Tide', value: ex.horizonTidalG.toExponential(2), unit: 'g' },
+        ],
+      };
+    }
+    if (activeSub === 'multimessenger' && lastObsMmSnap) {
+      const mm = lastObsMmSnap;
+      return {
+        title: `Multi-Messenger (${mm.evName.split('(')[0].trim()})`,
+        tier: 'EXACT_MODEL',
+        equation: 'E = h·ν = h·c / λ  (exact Planck–Einstein photon relation)',
+        summary: `${mm.detectedChannels}/8 messenger channels observed; probe photon energy E = ${mm.energyEv.toExponential(3)} eV.`,
+        assumptions: 'Catalog detection records from LVK/IceCube/Fermi/CHIME + CODATA 2022 h & c.',
+        uncertainty: 'Non-detections are separated explicitly from missing sky coverage or off-axis relativistic jet orientation.',
+        why: 'Why GW170817 arrived 1.74 s before its gamma-ray burst: gravitational waves travel unobstructed through dense kilonova ejecta while gamma photons wait for the relativistic jet breakout!',
+        metrics: [
+          { label: 'Channels', value: `${mm.detectedChannels}/8`, unit: '' },
+          { label: 'Probe E', value: mm.energyEv.toExponential(2), unit: 'eV' },
+          { label: 'λ', value: mm.wavelengthM.toExponential(2), unit: 'm' },
+        ],
+      };
+    }
+    const st = lastObsStarSnap || { starAName: 'Sun', starBName: 'Sirius A', massSolarA: 1, lumSbA: 1, distPcA: 0, distErrPcA: 0, teffA: 5772 };
+    return {
+      title: `${st.starAName} vs ${st.starBName} (${starViewMode === 'sky' ? 'Celestial Sphere' : 'HR Diagram'})`,
+      tier: 'EXACT_MODEL',
+      equation: 'L_SB = 4π R² σ T_eff⁴,  m − M = 5 log10(d_pc) − 5,  log g = log10(GM/R²)',
+      summary: `M=${st.massSolarA.toFixed(2)} M☉, T=${st.teffA} K, SB L=${st.lumSbA.toExponential(2)} L☉, d=${st.distPcA.toFixed(2)}${st.distErrPcA ? ` ± ${st.distErrPcA}` : ''} pc.`,
+      assumptions: 'Catalog parallaxes/magnitudes from Gaia DR3 / HIP2 ICRS J2000; L_SB treats photosphere as an ideal grey blackbody.',
+      uncertainty: 'Dashed ZAMS/post-MS curves are qualitative L5 tracks; non-blackbody UV blanketing or radius/epoch mismatch separates L_SB from catalog L on giants & white dwarfs.',
+      why: 'Why white dwarfs like Sirius B sit far below the main sequence at 25,200 K: despite scorching surface temperature, Earth-like radius leaves surface area 10,000× smaller than the Sun!',
+      metrics: [
+        { label: 'Temp T_eff', value: st.teffA, unit: 'K' },
+        { label: 'SB Lum L', value: st.lumSbA.toExponential(2), unit: 'L☉' },
+        { label: 'Distance d', value: st.distPcA.toFixed(2), unit: 'pc' },
+      ],
+    };
+  }
+
+  function syncObsAdaptive() {
+    if (isDestroyed) return;
+    if (activeSub === 'stars' && lastObsStarSnap) {
+      adaptive.setSummaryHtml(
+        `<span class="overlay-chip">${starViewMode === 'sky' ? 'SKY SPHERE' : 'HR'} · ${escapeHtml(lastObsStarSnap.starAName.split(' (')[0])}</span>` +
+        `<span class="overlay-chip" style="color:var(--color-sr);">${lastObsStarSnap.teffA} K</span>` +
+        `<span class="overlay-chip" style="color:var(--color-exact);">${fmtSciSolar(lastObsStarSnap.lumSbA, 'L☉')}</span>`,
+      );
+    } else if (activeSub === 'exoplanets' && lastObsExoSnap) {
+      const kChip = Number.isFinite(lastObsExoSnap.rvSemiMs) ? `K=${lastObsExoSnap.rvSemiMs.toFixed(1)} m/s` : 'K=N/A';
+      adaptive.setSummaryHtml(
+        `<span class="overlay-chip">${escapeHtml(lastObsExoSnap.planetName)}</span>` +
+        `<span class="overlay-chip" style="color:var(--color-exact);">${Math.round(lastObsExoSnap.depthPpm)} ppm</span>` +
+        `<span class="overlay-chip" style="color:var(--color-sr);">${kChip}</span>`,
+      );
+    } else if (activeSub === 'galaxies' && lastObsGalSnap) {
+      adaptive.setSummaryHtml(
+        `<span class="overlay-chip">${escapeHtml(lastObsGalSnap.galName.split(' (')[0])}</span>` +
+        `<span class="overlay-chip" style="color:var(--color-exact);">z=${lastObsGalSnap.redshift.toFixed(3)}</span>`,
+      );
+    } else if (activeSub === 'extremes' && lastObsExtSnap) {
+      adaptive.setSummaryHtml(
+        `<span class="overlay-chip">${escapeHtml(lastObsExtSnap.extName.split(' (')[0])}</span>` +
+        `<span class="overlay-chip" style="color:var(--color-gr);">χ=${lastObsExtSnap.spinChi.toFixed(3)}</span>`,
+      );
+    } else if (activeSub === 'datapacks') {
+      adaptive.setSummaryHtml('<span class="overlay-chip">OFFLINE CATALOG PACKS &amp; IDB</span>');
+    }
+    adaptive.setInsight(buildObsInsightPayload());
+  }
+
+  const obsScheduler = createParameterScheduler({
+    debounceMs: isRealBrowser ? 45 : 0,
+    ...(isRealBrowser ? {} : { scheduleFrame: null, cancelFrame: null }),
+    onVisualUpdate() {
+      if (isDestroyed || typeof document === 'undefined') return;
+      if (activeSub === 'evolution') evoMassLbl.textContent = `${evoMassSolar.toFixed(2)} M☉`;
+      else if (activeSub === 'exoplanets') exoAlbedoLbl.textContent = `A = ${exoBondAlbedo.toFixed(2)}`;
+      else if (activeSub === 'galaxies') obsApLbl.textContent = obsApertureLabel;
+      else if (activeSub === 'extremes') extSpinLbl.textContent = `${(extSpinOverride ?? 0).toFixed(3)}`;
+    },
+    onCompute(opts = {}) {
+      if (isDestroyed || typeof document === 'undefined') return;
+      const target = opts.sub || activeSub;
+      if (target === 'stars') updateStars();
+      else if (target === 'evolution') updateEvolution();
+      else if (target === 'exoplanets') updateExoplanets();
+      else if (target === 'galaxies') updateGalaxies();
+      else if (target === 'extremes') updateExtremes();
+      else if (target === 'multimessenger') updateMultiMessenger();
+    },
+  });
+
+  const adaptive = mountAdaptiveWorkspace(container, {
+    workspace: 'observatory',
+    title: 'Observatory',
+    viewportEl: viewportWrap,
+    controlsEl: controlsStack,
+    subtabsEl: subtabsRow,
+    bannerEl: container.querySelector('#obs-handoff-banner'),
+    defaultMode: VIEWPORT_MODES.NORMAL,
+    layerManager: obsLayerManager,
+    experimentManager: obsExperimentManager,
+    toolbarGuideText: '<strong>Observatory Viewport Tools:</strong> Switch <em>Layers</em> (<em>HR Diagram</em> vs <em>ICRS Celestial Sphere</em>, ZAMS tracks, Accretion L5), read <em>Insight</em> WHY/equations, capture <em>Compare A↔B</em>, or load <em>Presets</em>.',
+    controlsGuideText: '<strong>Astronomical Exploration Controls:</strong> Filter real Gaia DR3 / NASA Exoplanet / NED / LVK records below while the sky/HR/system chart remains pinned.',
+    onResetView() {
+      stopEvoPlayback();
+      stopExoPlayback();
+      starFilter = 'all';
+      starQuery = '';
+      if (starSearchInput) starSearchInput.value = '';
+      showTracks = true;
+      starViewMode = 'hr';
+      setObsLayerSafe('hr-diagram', true);
+      setObsLayerSafe('hr-tracks', true);
+      tracksChk.checked = true;
+      extSpinOverride = null;
+      obsAperture_m = 2.4;
+      obsApertureLabel = 'HST 2.4 m';
+      engine.bus.publish({ obsStarId: 'sun', obsCompareStarId: 'sirius-a' });
+      switchSub('stars');
+      toast?.('Reset Observatory to Sun vs Sirius A HR');
+    },
+    onCaptureScenario() {
+      if (activeSub === 'exoplanets' && lastObsExoSnap) {
+        return {
+          label: `${lastObsExoSnap.planetName}`,
+          summary: `P=${lastObsExoSnap.periodDays.toFixed(1)} d · ${Math.round(lastObsExoSnap.depthPpm)} ppm`,
+          params: { sub: 'exoplanets', planetId: engine.bus.getSnapshot().obsPlanetId },
+          metrics: [
+            { key: 'period', label: 'Orbital Period', unit: 'd', value: lastObsExoSnap.periodDays },
+            { key: 'depthPpm', label: 'Transit Depth', unit: 'ppm', value: lastObsExoSnap.depthPpm },
+            { key: 'rvMs', label: 'RV Wobble K', unit: 'm/s', value: lastObsExoSnap.rvSemiMs },
+            { key: 'distPc', label: 'Distance', unit: 'pc', value: lastObsExoSnap.distPc },
+          ],
+        };
+      }
+      if (activeSub === 'extremes' && lastObsExtSnap) {
+        return {
+          label: `${lastObsExtSnap.extName.split(' (')[0]}`,
+          summary: `M=${lastObsExtSnap.massSolar.toExponential(1)} M☉ · χ=${lastObsExtSnap.spinChi.toFixed(2)}`,
+          params: { sub: 'extremes', extremeId: engine.bus.getSnapshot().obsExtremeId, spinChi: extSpinOverride },
+          metrics: [
+            { key: 'massSolar', label: 'Mass', unit: 'M☉', value: lastObsExtSnap.massSolar },
+            { key: 'spinChi', label: 'Spin χ', unit: '', value: lastObsExtSnap.spinChi },
+            { key: 'tidalG', label: 'Horizon Tide', unit: 'g', value: lastObsExtSnap.horizonTidalG },
+          ],
+        };
+      }
+      const s = lastObsStarSnap || { starAName: 'Sun', massSolarA: 1, radiusSolarA: 1, lumSbA: 1, teffA: 5772, distPcA: 0 };
+      return {
+        label: `${s.starAName.split(' (')[0]}`,
+        summary: `${s.teffA} K · ${fmtSciSolar(s.lumSbA, 'L☉')}`,
+        params: { sub: 'stars', starA: engine.bus.getSnapshot().obsStarId, starViewMode },
+        metrics: [
+          { key: 'massSolar', label: 'Mass', unit: 'M☉', value: s.massSolarA },
+          { key: 'radiusSolar', label: 'Radius', unit: 'R☉', value: s.radiusSolarA },
+          { key: 'lumSolar', label: 'Luminosity', unit: 'L☉', value: s.lumSbA },
+          { key: 'teffK', label: 'Temp T_eff', unit: 'K', value: s.teffA },
+          { key: 'distPc', label: 'Distance', unit: 'pc', value: s.distPcA },
+        ],
+      };
+    },
+    onApplyExperiment(item) {
+      const p = item?.params || {};
+      if (p.sub === 'stars') {
+        if (p.starViewMode) {
+          starViewMode = p.starViewMode;
+          setObsLayerSafe(starViewMode === 'sky' ? 'celestial-sphere' : 'hr-diagram', true);
+        }
+        engine.bus.publish({
+          ...(p.starA ? { obsStarId: p.starA } : {}),
+          ...(p.starB ? { obsCompareStarId: p.starB } : {}),
+        });
+        switchSub('stars');
+      } else if (p.sub === 'evolution') {
+        stopEvoPlayback();
+        evoMassSolar = p.massSolar ?? 20;
+        evoStageIdx = p.stageIdx ?? 3;
+        evoProgress = evoStageIdx;
+        switchSub('evolution');
+      } else if (p.sub === 'exoplanets') {
+        if (p.detMode) exoDetectMode = p.detMode;
+        engine.bus.publish({ ...(p.planetId ? { obsPlanetId: p.planetId } : {}) });
+        switchSub('exoplanets');
+      } else if (p.sub === 'extremes') {
+        extFilter = 'all';
+        extSpinOverride = p.spinChi ?? null;
+        if (typeof p.accretion === 'boolean') {
+          extShowAccretion = p.accretion;
+          extAccChk.checked = p.accretion;
+          setObsLayerSafe('accretion-glow', p.accretion);
+        }
+        engine.bus.publish({ ...(p.extremeId ? { obsExtremeId: p.extremeId } : {}) });
+        switchSub('extremes');
+      }
+      toast?.(`Loaded ${item.label || 'preset'}`);
+    },
+    onViewportResize() {
+      if (isDestroyed) return;
+      renderer.resize();
+      exoDetectRenderer?.resize();
+    },
+  });
+
+  const unsubObsLayers = obsLayerManager.subscribe(() => {
+    if (syncingObsLayers || isDestroyed) return;
+    starViewMode = obsLayerManager.isActive('celestial-sphere') ? 'sky' : 'hr';
+    showTracks = obsLayerManager.isActive('hr-tracks');
+    if (tracksChk) tracksChk.checked = showTracks;
+    extShowAccretion = obsLayerManager.isActive('accretion-glow');
+    if (extAccChk) extAccChk.checked = extShowAccretion;
+    update();
+  });
+
   function switchSub(sub) {
     if (!OBSERVATORY_SUBTABS.includes(sub)) return;
     if (sub !== 'evolution') stopEvoPlayback();
@@ -1823,7 +2295,9 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     extPanel.style.display = sub === 'extremes' ? 'flex' : 'none';
     mmPanel.style.display = sub === 'multimessenger' ? 'flex' : 'none';
     dpPanel.style.display = sub === 'datapacks' ? 'flex' : 'none';
+    renderer.resize();
     update({ forceDataPacks: sub === 'datapacks' });
+    if (sub === 'datapacks') syncObsAdaptive();
   }
 
   function showHandoffBanner(norm) {
@@ -1907,6 +2381,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
   });
   tracksChk.addEventListener('change', () => {
     showTracks = tracksChk.checked;
+    setObsLayerSafe('hr-tracks', showTracks);
     update();
   });
 
@@ -1921,7 +2396,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
 
   starSearchInput?.addEventListener('input', () => {
     starQuery = starSearchInput.value;
-    updateStars();
+    obsScheduler.schedule({ sub: 'stars' });
   });
   container.querySelectorAll('#obs-hr-tap-mode [data-hrtap]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -2003,7 +2478,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     const frac = Number(evoScrub.value) / 100;
     evoProgress = frac;
     evoStageIdx = Math.round(frac);
-    updateEvolution();
+    obsScheduler.schedule({ sub: 'evolution' });
   });
 
   evoMassSlider.addEventListener('input', () => {
@@ -2011,7 +2486,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     evoMassSolar = sliderToMass(Number(evoMassSlider.value));
     evoStageIdx = 1;
     evoProgress = 1.0;
-    updateEvolution();
+    obsScheduler.schedule({ sub: 'evolution' });
   });
 
   container.querySelectorAll('#obs-evo-mass-pills [data-emass]').forEach((btn) => {
@@ -2104,14 +2579,14 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
   });
   exoImpactSlider?.addEventListener('input', () => {
     exoImpactParam = Number(exoImpactSlider.value) / 100;
-    updateExoplanets();
+    obsScheduler.schedule({ sub: 'exoplanets' });
   });
   exoInclSlider?.addEventListener('input', () => {
     exoInclDeg = Number(exoInclSlider.value);
     container.querySelectorAll('#obs-exo-incl-pills [data-incl]').forEach((b) => {
       b.className = `pill-btn ${Number(b.dataset.incl) === exoInclDeg ? 'active active-exact' : ''}`;
     });
-    updateExoplanets();
+    obsScheduler.schedule({ sub: 'exoplanets' });
   });
   container.querySelectorAll('#obs-exo-incl-pills [data-incl]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -2175,7 +2650,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
   });
   exoAlbedoSlider.addEventListener('input', () => {
     exoBondAlbedo = Number(exoAlbedoSlider.value) / 100;
-    updateExoplanets();
+    obsScheduler.schedule({ sub: 'exoplanets' });
   });
 
   container.querySelectorAll('#obs-gal-filters [data-gfilt]').forEach((btn) => {
@@ -2333,7 +2808,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     container.querySelectorAll('#obs-obs-ap-pills [data-ap]').forEach((b) => {
       b.className = 'pill-btn';
     });
-    updateGalaxies();
+    obsScheduler.schedule({ sub: 'galaxies' });
   });
 
   obsEthChk?.addEventListener('change', () => {
@@ -2343,6 +2818,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
 
   extAccChk?.addEventListener('change', () => {
     extShowAccretion = extAccChk.checked;
+    setObsLayerSafe('accretion-glow', extShowAccretion);
     updateExtremes();
   });
 
@@ -2445,7 +2921,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
 
   extSpinSlider.addEventListener('input', () => {
     extSpinOverride = Number(extSpinSlider.value) / 1000;
-    updateExtremes();
+    obsScheduler.schedule({ sub: 'extremes' });
   });
 
   container.querySelector('#obs-ext-gravity-btn').addEventListener('click', () => {
@@ -2486,7 +2962,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     const parsed = Number(mmWaveInput.value.trim());
     if (Number.isFinite(parsed) && parsed > 0) {
       mmWavelength_m = parsed;
-      updateMultiMessenger();
+      obsScheduler.schedule({ sub: 'multimessenger' });
     }
   });
 
@@ -2599,9 +3075,13 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       stopExoPlayback();
     },
     destroy() {
+      isDestroyed = true;
       stopEvoPlayback();
       stopExoPlayback();
+      obsScheduler.destroy();
+      unsubObsLayers?.();
       unsubBus();
+      adaptive.destroy();
       canvas.removeEventListener('pointerdown', onCanvasPointerDown);
       canvas.removeEventListener('pointerup', onCanvasPointerUp);
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibilityChange);

@@ -18,18 +18,25 @@ import { buildAtlasIntentFromCosmos } from '../core/atlas-handoff.js';
 import { buildVerifyIntentFromWorkspace } from '../core/verify-handoff.js';
 import { COSMOS_SUBTABS, normalizeCosmosHandoff } from '../core/cosmos-handoff.js';
 import { buildCosmosCardSpec } from './cosmos-export.js';
+import { mountAdaptiveWorkspace } from './adaptive-workspace.js';
+import {
+  VIEWPORT_MODES,
+  createLayerManager,
+  createExperimentStateManager,
+  createParameterScheduler,
+} from '../core/interaction-engine.js';
 
 const Z_SLIDER_MAX = 20;
 
 export function mountCosmosView(container, { engine, inspector, toast, exportDialog }) {
+  const isRealBrowser = typeof window !== 'undefined' && typeof window.innerWidth === 'number';
+  let isDestroyed = false;
+
   const presets = engine.cosmology.presets;
   const targets = engine.cosmology.referenceObjects;
   const milestones = engine.cosmology.milestones;
 
   container.innerHTML = `
-    <ul class="guide-points">
-      <li><strong>Choose a Cosmos tool:</strong> <em>Expansion</em> (comoving grid), <em>Distances</em> (6 FLRW measures &amp; redshift contrast), <em>Horizons</em> (Particle vs Event vs Hubble sphere), <em>Timeline</em> (cosmic epochs), or <em>Compare &amp; Bridges</em> (custom FLRW + Velocity/Gravity/Transit links).</li>
-    </ul>
     <div id="cos-handoff-banner" class="scenario-banner" style="display:none;margin-bottom:8px;">
       <div>
         <strong id="cos-banner-title"></strong>
@@ -45,16 +52,18 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
       <button type="button" class="subtab-btn" data-csub="compare">Compare</button>
     </div>
 
-    <div class="split-layout">
-      <div>
-        <ul class="guide-points">
-          <li><strong>Expansion View:</strong> press <em>&#9654; Animate</em> or scrub progress to watch comoving grid cells stretch from <span class="mono">a<sub>emit</sub></span> to <span class="mono">1</span> as a photon crosses — proving why <span class="mono">D<sub>now</sub> &gt; c&middot;t<sub>lookback</sub></span>.</li>
-        </ul>
-        <div class="canvas-stage spacetime-stage pan-y-stage">
-          <canvas id="cosmos-canvas" aria-label="Interactive FLRW comoving expansion grid and cosmological distance curves"></canvas>
-        </div>
-        <div class="callout" id="cos-visual-callout" style="margin-top:8px;"></div>
+    <div id="cos-viewport-stage-wrap" class="list-stack" style="gap:4px;">
+      <div class="canvas-stage spacetime-stage pan-y-stage">
+        <canvas id="cosmos-canvas" aria-label="Interactive FLRW comoving expansion grid and cosmological distance curves"></canvas>
       </div>
+    </div>
+
+    <div id="cos-controls-stack" class="list-stack">
+      <ul class="guide-points">
+        <li><strong>Choose a Cosmos tool:</strong> <em>Expansion</em> (comoving grid), <em>Distances</em> (6 FLRW measures &amp; redshift contrast), <em>Horizons</em> (Particle vs Event vs Hubble sphere), <em>Timeline</em> (cosmic epochs), or <em>Compare &amp; Bridges</em>.</li>
+        <li><strong>Expansion &amp; Timeline Layers:</strong> tap <strong>Layers</strong> above the canvas to toggle Horizon boundaries or switch Timeline between <em>Scale Factor a(t)</em>, <em>Real 13-Galaxy Wedge</em>, and the explicitly procedural <em>Cosmic Web (L5)</em>!</li>
+      </ul>
+      <div class="callout" id="cos-visual-callout" style="margin-top:0;"></div>
 
       <div class="list-stack">
         <div class="card">
@@ -330,6 +339,9 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
     </div>
   `;
 
+  const subtabsRow = container.querySelector('.subtab-row.wrap-5');
+  const viewportWrap = container.querySelector('#cos-viewport-stage-wrap');
+  const controlsStack = container.querySelector('#cos-controls-stack');
   const canvas = container.querySelector('#cosmos-canvas');
   const renderer = createCosmosRenderer(canvas, engine.cosmology);
 
@@ -419,6 +431,105 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
   let cachedBridgeKey = '';
   let coreEvals = 0;
   let animFrames = 0;
+  let syncingCosLayers = false;
+  let lastCosSnap = null;
+
+  const cosLayerManager = createLayerManager([
+    {
+      id: 'hor-ph',
+      label: 'Particle Horizon (D_ph)',
+      description: 'Furthest region whose Big Bang light has reached us at cosmic epoch a.',
+      dataSource: 'FLRW Null Integral c∫dt/a(t)',
+      tier: 'EXACT_MODEL',
+      defaultActive: true,
+    },
+    {
+      id: 'hor-eh',
+      label: 'Cosmic Event Horizon (D_eh)',
+      description: 'Boundary beyond which photons emitted now never reach us under Λ acceleration.',
+      dataSource: 'FLRW Future Integral c∫_t^∞ dt/a',
+      tier: 'EXACT_MODEL',
+      defaultActive: true,
+    },
+    {
+      id: 'hor-rh',
+      label: 'Hubble Sphere (R_H = c/H)',
+      description: 'Proper distance where recessional flow hits v_rec = c (NOT a physical horizon!).',
+      dataSource: 'H(a) Friedmann Solution',
+      tier: 'EXACT_MODEL',
+      defaultActive: true,
+    },
+    {
+      id: 'tl-scale',
+      label: 'Scale Factor Trajectory a(t)',
+      description: 'Cosmic expansion factor vs time showing matter deceleration & Λ acceleration.',
+      dataSource: 'FLRW Scale History Solver',
+      tier: 'EXACT_MODEL',
+      exclusiveGroup: 'cos-tl-view',
+      defaultActive: true,
+    },
+    {
+      id: 'tl-wedge',
+      label: 'Real 13-Galaxy Redshift Wedge',
+      description: 'Polar RA vs log(1+D_C) plotting exclusively curated NED/JADES catalog targets.',
+      dataSource: 'Observatory NED/JWST Catalog',
+      tier: 'EXACT_MODEL',
+      exclusiveGroup: 'cos-tl-view',
+      defaultActive: false,
+    },
+    {
+      id: 'tl-filament',
+      label: 'Procedural Cosmic Web (L5 — NOT Survey!)',
+      description: 'Seeded procedural filament illustration showing scale stretch; NEVER survey data.',
+      dataSource: 'Seeded Procedural Schematic (L5)',
+      tier: 'EDUCATIONAL_VISUAL',
+      exclusiveGroup: 'cos-tl-view',
+      defaultActive: false,
+    },
+  ]);
+
+  function setCosLayerSafe(id, active) {
+    syncingCosLayers = true;
+    try {
+      cosLayerManager.setActive(id, active);
+    } finally {
+      syncingCosLayers = false;
+    }
+  }
+
+  const cosExperimentManager = createExperimentStateManager({
+    workspace: 'cosmos',
+    presets: [
+      {
+        id: 'hubble-tension',
+        label: 'Planck 2018 vs SH0ES (z = 1.0)',
+        description: 'Direct comparison of early-CMB (67.4) vs local-ladder (73.0 km/s/Mpc) Hubble tension.',
+        tier: 'EXACT_MODEL',
+        params: { sub: 'compare', modelId: 'planck-2018', compareB: 'shoes-2022', z: 1.0 },
+      },
+      {
+        id: 'da-turnaround',
+        label: 'Angular Diameter Peak (z = 1.60)',
+        description: 'Inspect why distant galaxies appear larger again beyond the D_A maximum near z ≈ 1.6.',
+        tier: 'EXACT_MODEL',
+        params: { sub: 'distances', modelId: 'planck-2018', z: 1.6 },
+      },
+      {
+        id: 'recombination-cmb',
+        label: 'CMB Recombination (z = 1089.9)',
+        description: 'Examine radiation-to-matter dawn at T = 3,000 K and ~380 kyr cosmic age.',
+        tier: 'EXACT_MODEL',
+        params: { sub: 'timeline', modelId: 'planck-2018', z: 1089.92, tlViewMode: 'scale', milestoneId: 'recombination' },
+      },
+      {
+        id: 'future-event-horizon',
+        label: 'Accelerating Horizons (a = 0.04..1.4)',
+        description: 'Trace Particle Horizon, Hubble Sphere & Asymptotic Λ Event Horizon across epochs.',
+        tier: 'EXACT_MODEL',
+        params: { sub: 'horizons', modelId: 'planck-2018', z: 1.5 },
+      },
+    ],
+  });
 
   const getZMax = () => (extendedZ ? 1100 : Z_SLIDER_MAX);
   const sliderToZ = (s) => getZMax() * Math.pow(s / 1000, extendedZ ? 3.5 : 2.5);
@@ -1382,11 +1493,176 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
         cmpHistB: cmpMetric === 'at' ? (cachedCmpHistB ?? []) : [],
       });
     }
+    lastCosSnap = {
+      modelName: presetObj.modelName,
+      H0: presetObj.H0_km_s_Mpc,
+      omegaM: presetObj.omegaM,
+      omegaLambda: presetObj.omegaLambda,
+      w0: presetObj.w0,
+      z,
+      a: hub.a,
+      H_z: hub.H_km_s_Mpc,
+      dC_Gly: dist.comovingDistance_Gly,
+      dA_Gly: dist.angularDiameterDistance_Gly,
+      dL_Gly: dist.luminosityDistance_Gly,
+      tLookback_Gyr: dist.lookbackTime_Gyr,
+      dPh_Gly: hor.properParticleHorizon_Gly,
+      rH_Gly: hor.hubbleRadius_Gly,
+      tAge_Gyr: hor.ageAtZ_Gyr,
+    };
+    syncCosAdaptive();
   }
 
   function zLabels(z) {
     return z >= 100 ? z.toFixed(1) : z.toFixed(2);
   }
+
+  function buildCosInsightPayload() {
+    const c = lastCosSnap || {
+      modelName: 'Planck 2018',
+      H0: 67.36,
+      z: 1,
+      a: 0.5,
+      H_z: 118,
+      dC_Gly: 11,
+      dA_Gly: 5.5,
+      dL_Gly: 22,
+      tLookback_Gyr: 7.9,
+      rH_Gly: 8.2,
+    };
+    const isFil = activeSub === 'timeline' && tlViewMode === 'filament';
+    return {
+      title: `${c.modelName} · ${activeSub.charAt(0).toUpperCase() + activeSub.slice(1)} (z=${c.z >= 100 ? c.z.toFixed(1) : c.z.toFixed(3)})`,
+      tier: isFil ? 'EDUCATIONAL_VISUAL' : 'EXACT_MODEL',
+      equation: 'H²/H₀² = Ω_r a⁻⁴ + Ω_m a⁻³ + Ω_k a⁻² + Ω_Λ a⁻³⁽¹⁺ʷ⁾,  D_C = c ∫₀^z dz′/H(z′)',
+      summary: `Scale factor a=${c.a < 1e-3 ? c.a.toExponential(2) : c.a.toFixed(4)}, H(z)=${c.H_z.toFixed(1)} km/s/Mpc, comoving D_C=${c.dC_Gly.toFixed(2)} Gly vs light travel c·t_L=${c.tLookback_Gyr.toFixed(2)} Gly.`,
+      assumptions: isFil
+        ? 'L5 EDUCATIONAL_VISUAL seeded filament illustration expanding with a(t) — explicitly NOT SDSS/DESI galaxy survey observations.'
+        : 'Homogeneous & isotropic flat/curved FLRW background metric integrated via Gauss–Kronrod G7-K15 quadrature.',
+      uncertainty: 'Early-universe Planck 2018 (H₀=67.36) and late-time SH0ES (H₀=73.04) differ by ~8% (Hubble tension). Custom w₀<-1 triggers finite future Big-Rip time.',
+      why: activeSub === 'distances'
+        ? 'Why D_A stops growing and shrinks past z ≈ 1.6: photons from high-z galaxies left when the universe was tiny (D_emit = D_C/(1+z)), so those ancient galaxies still subtended huge angles on the sky!'
+        : activeSub === 'horizons'
+          ? 'Why galaxies outside the Hubble sphere (v_rec > c) stay observable: Hubble radius R_H grows over time so photons initially swept back by expansion later enter R_H!'
+          : 'Why D_now exceeds c·t_lookback without breaking SR: space between galaxy and photon keeps stretching AFTER emission while the light travels to our telescope.',
+      metrics: [
+        { label: 'Comoving D_C', value: c.dC_Gly.toFixed(2), unit: 'Gly' },
+        { label: 'Lookback t_L', value: c.tLookback_Gyr.toFixed(2), unit: 'Gyr' },
+        { label: 'Angular D_A', value: c.dA_Gly.toFixed(2), unit: 'Gly' },
+      ],
+    };
+  }
+
+  function syncCosAdaptive() {
+    if (isDestroyed || !lastCosSnap) return;
+    const c = lastCosSnap;
+    adaptive.setSummaryHtml(
+      `<span class="overlay-chip">${escapeHtml(c.modelName.split(' (')[0])}</span>` +
+      `<span class="overlay-chip" style="color:var(--color-exact);">z=${c.z >= 100 ? c.z.toFixed(1) : c.z.toFixed(2)} · a=${c.a < 1e-3 ? c.a.toExponential(1) : c.a.toFixed(3)}</span>` +
+      `<span class="overlay-chip" style="color:var(--color-sr);">D_C=${c.dC_Gly.toFixed(1)} Gly</span>`,
+    );
+    adaptive.setInsight(buildCosInsightPayload());
+  }
+
+  const cosScheduler = createParameterScheduler({
+    debounceMs: isRealBrowser ? 45 : 0,
+    ...(isRealBrowser ? {} : { scheduleFrame: null, cancelFrame: null }),
+    onVisualUpdate() {
+      if (isDestroyed || typeof document === 'undefined') return;
+      const z = Math.max(0, Number(engine.bus.getSnapshot().cosmoRedshift ?? 1.0));
+      zLbl.textContent = z >= 100 ? z.toFixed(2) : z >= 10 ? z.toFixed(2) : z.toFixed(3);
+    },
+    onCompute() {
+      if (isDestroyed || typeof document === 'undefined') return;
+      update();
+    },
+  });
+
+  const adaptive = mountAdaptiveWorkspace(container, {
+    workspace: 'cosmos',
+    title: 'Cosmos',
+    viewportEl: viewportWrap,
+    controlsEl: controlsStack,
+    subtabsEl: subtabsRow,
+    bannerEl: container.querySelector('#cos-handoff-banner'),
+    defaultMode: VIEWPORT_MODES.NORMAL,
+    layerManager: cosLayerManager,
+    experimentManager: cosExperimentManager,
+    toolbarGuideText: '<strong>Cosmos Viewport Tools:</strong> Toggle <em>Layers</em> (Horizons <em>D_ph/D_eh/R_H</em>, <em>Real Galaxy Wedge</em> vs explicitly procedural <em>Cosmic Web L5</em>), read live <em>Insight</em> Friedmann equations/WHY, capture <em>Compare A↔B</em>, or load <em>Presets</em>.',
+    controlsGuideText: '<strong>Cosmological Parameter Controls:</strong> Adjust redshift, parameter sets, or custom Ω densities below while Expansion/Distances/Horizons stays pinned.',
+    onResetView() {
+      stopGridAnim();
+      horScrubA = null;
+      simProgress = 1.0;
+      tlViewMode = 'scale';
+      setCosLayerSafe('tl-scale', true);
+      horizonLayers = { ph: true, eh: true, rh: true };
+      setCosLayerSafe('hor-ph', true);
+      setCosLayerSafe('hor-eh', true);
+      setCosLayerSafe('hor-rh', true);
+      if (horTogglePh) horTogglePh.checked = true;
+      if (horToggleEh) horToggleEh.checked = true;
+      if (horToggleRh) horToggleRh.checked = true;
+      engine.bus.publish({ cosmoModelId: 'planck-2018', cosmoCustomParams: null, cosmoRedshift: 1.0 });
+      toast?.('Reset Cosmos to Planck 2018 (z=1.0)');
+    },
+    onCaptureScenario() {
+      const c = lastCosSnap || { modelName: 'Planck 2018', z: 1, H0: 67.36, dC_Gly: 11, dA_Gly: 5.5, dL_Gly: 22, tLookback_Gyr: 7.9, rH_Gly: 8.2 };
+      return {
+        label: `${c.modelName.split(' (')[0]} (z=${c.z.toFixed(2)})`,
+        summary: `D_C=${c.dC_Gly.toFixed(2)} Gly · t_L=${c.tLookback_Gyr.toFixed(2)} Gyr`,
+        params: { sub: activeSub, z: c.z, modelId: engine.bus.getSnapshot().cosmoModelId },
+        metrics: [
+          { key: 'H0', label: 'H₀', unit: 'km/s/Mpc', value: c.H0 },
+          { key: 'dC', label: 'Comoving D_C', unit: 'Gly', value: c.dC_Gly },
+          { key: 'dA', label: 'Angular D_A', unit: 'Gly', value: c.dA_Gly },
+          { key: 'dL', label: 'Luminosity D_L', unit: 'Gly', value: c.dL_Gly },
+          { key: 'tL', label: 'Lookback t_L', unit: 'Gyr', value: c.tLookback_Gyr },
+          { key: 'rH', label: 'Hubble R_H', unit: 'Gly', value: c.rH_Gly },
+        ],
+      };
+    },
+    onApplyExperiment(item) {
+      const p = item?.params || {};
+      if (p.compareB) compareModelBId = p.compareB;
+      if (p.tlViewMode) {
+        tlViewMode = p.tlViewMode;
+        setCosLayerSafe(`tl-${tlViewMode}`, true);
+      }
+      if (p.milestoneId) {
+        const idx = milestones.findIndex((m) => m.id === p.milestoneId);
+        if (idx >= 0) milestoneIdx = idx;
+      }
+      if (p.z > Z_SLIDER_MAX && zExtChk) {
+        extendedZ = true;
+        zExtChk.checked = true;
+      }
+      engine.bus.publish({
+        ...(p.modelId ? { cosmoModelId: p.modelId, cosmoCustomParams: null } : {}),
+        ...(typeof p.z === 'number' ? { cosmoRedshift: p.z } : {}),
+      });
+      switchSub(p.sub || 'expansion');
+      toast?.(`Loaded ${item.label || 'preset'}`);
+    },
+    onViewportResize() {
+      if (isDestroyed) return;
+      renderer.resize();
+    },
+  });
+
+  const unsubCosLayers = cosLayerManager.subscribe(() => {
+    if (syncingCosLayers || isDestroyed) return;
+    horizonLayers = {
+      ph: cosLayerManager.isActive('hor-ph'),
+      eh: cosLayerManager.isActive('hor-eh'),
+      rh: cosLayerManager.isActive('hor-rh'),
+    };
+    if (horTogglePh) horTogglePh.checked = horizonLayers.ph;
+    if (horToggleEh) horToggleEh.checked = horizonLayers.eh;
+    if (horToggleRh) horToggleRh.checked = horizonLayers.rh;
+    tlViewMode = cosLayerManager.isActive('tl-filament') ? 'filament' : cosLayerManager.isActive('tl-wedge') ? 'wedge' : 'scale';
+    update();
+  });
 
   function switchSub(sub) {
     if (!COSMOS_SUBTABS.includes(sub)) return;
@@ -1398,6 +1674,7 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
     horPanel.style.display = sub === 'horizons' ? 'flex' : 'none';
     tlPanel.style.display = sub === 'timeline' ? 'flex' : 'none';
     cmpPanel.style.display = sub === 'compare' ? 'flex' : 'none';
+    renderer.resize();
     update();
   }
 
@@ -1476,7 +1753,13 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
   });
 
   zSlider.addEventListener('input', () => {
-    engine.bus.publish({ cosmoRedshift: sliderToZ(Number(zSlider.value)) });
+    const targetZ = sliderToZ(Number(zSlider.value));
+    if (isRealBrowser) {
+      cosScheduler.schedule({ z: targetZ });
+      engine.bus.publish({ cosmoRedshift: targetZ });
+    } else {
+      engine.bus.publish({ cosmoRedshift: targetZ });
+    }
   });
 
   function setProgressFast(p) {
@@ -1541,6 +1824,9 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
       eh: Boolean(horToggleEh?.checked),
       rh: Boolean(horToggleRh?.checked),
     };
+    setCosLayerSafe('hor-ph', horizonLayers.ph);
+    setCosLayerSafe('hor-eh', horizonLayers.eh);
+    setCosLayerSafe('hor-rh', horizonLayers.rh);
     renderer.setState({ horizonLayers: { ...horizonLayers } });
   };
   [horTogglePh, horToggleEh, horToggleRh].forEach((chk) => {
@@ -1749,6 +2035,7 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
   container.querySelectorAll('#cos-tl-view-pills [data-tlview]').forEach((btn) => {
     btn.addEventListener('click', () => {
       tlViewMode = btn.dataset.tlview;
+      setCosLayerSafe(tlViewMode === 'filament' ? 'tl-filament' : tlViewMode === 'wedge' ? 'tl-wedge' : 'tl-scale', true);
       update();
     });
   });
@@ -1857,8 +2144,12 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
       stopGridAnim();
     },
     destroy() {
+      isDestroyed = true;
       stopGridAnim();
+      cosScheduler.destroy();
+      unsubCosLayers?.();
       unsubBus();
+      adaptive.destroy();
       canvas.removeEventListener('pointerdown', onCanvasPointerDown);
       canvas.removeEventListener('pointermove', onCanvasPointerMove);
       canvas.removeEventListener('pointerup', onCanvasPointerUp);

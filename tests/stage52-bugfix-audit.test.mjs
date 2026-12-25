@@ -144,6 +144,7 @@ function makeFakeHudCtx(canvas, trace) {
     rotate() {},
     setTransform() {},
     clearRect() {},
+    rect() {},
     fillRect() {},
     strokeRect() {},
     beginPath() {},
@@ -151,6 +152,8 @@ function makeFakeHudCtx(canvas, trace) {
     moveTo(x, y) { trace?.push({ op: 'moveTo', x, y }); },
     lineTo(x, y) { trace?.push({ op: 'lineTo', x, y }); },
     arc() {},
+    arcTo() {},
+    ellipse() {},
     fill() {},
     stroke() {},
     setLineDash() {},
@@ -163,6 +166,7 @@ function makeFakeHudCtx(canvas, trace) {
 
 function installCanvasContextStubs() {
   const origGetCtx = MockElement.prototype.getContext;
+  const origRect = MockElement.prototype.getBoundingClientRect;
   MockElement.prototype.getContext = function getContext(type) {
     if (type === '2d') return makeFakeHudCtx(this);
     if (type === 'webgl2') return makeMockGL();
@@ -173,6 +177,7 @@ function installCanvasContextStubs() {
   };
   return () => {
     MockElement.prototype.getContext = origGetCtx;
+    MockElement.prototype.getBoundingClientRect = origRect;
   };
 }
 

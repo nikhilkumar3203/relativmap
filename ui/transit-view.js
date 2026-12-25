@@ -19,12 +19,19 @@ import { nextVelocityIntentSeq } from '../core/velocity-handoff.js';
 import { nextObservatoryIntentSeq } from '../core/observatory-handoff.js';
 import { buildTransitVoyageCardSpec, buildTransitTwinCardSpec, buildTransitPingCardSpec } from './transit-export.js';
 import { escapeHtml } from './badges.js';
+import { mountAdaptiveWorkspace } from './adaptive-workspace.js';
+import {
+  VIEWPORT_MODES,
+  createLayerManager,
+  createExperimentStateManager,
+  createParameterScheduler,
+} from '../core/interaction-engine.js';
 
 export function mountTransitView(container, { engine, inspector, toast, runsStore, exportDialog }) {
+  const isRealBrowser = typeof window !== 'undefined' && typeof window.innerWidth === 'number';
+  let isDestroyed = false;
+
   container.innerHTML = `
-    <ul class="guide-points">
-      <li><strong>Choose a Transit tool:</strong> Voyages (constant-<em>g</em> star trips + PNG card export), Twin Lab (Minkowski spacetime), Shapiro/Ping (solar delay &amp; Moon echo), or Saved runs (offline storage).</li>
-    </ul>
     <div id="tv-handoff-banner" class="scenario-banner" style="display:none;margin-bottom:8px;">
       <div>
         <strong id="tv-banner-title"></strong>
@@ -39,21 +46,41 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       <button type="button" class="subtab-btn" data-tsub="saved">Saved</button>
     </div>
 
-    <div id="t-panel-voyages" class="list-stack"></div>
-    <div id="t-panel-twin" class="list-stack" style="display:none;">
-      <div class="canvas-stage spacetime-stage pan-y-stage">
+    <div id="tv-viewport-stage-wrap" class="list-stack" style="gap:4px;">
+      <div id="tv-stage-voyages" class="canvas-stage voyage-stage pan-y-stage">
+        <canvas id="voyage-canvas" aria-label="Dual-frame relativistic journey track and velocity curve"></canvas>
+      </div>
+      <div id="tv-stage-twin" class="canvas-stage spacetime-stage pan-y-stage" style="display:none;">
         <canvas id="minkowski-canvas" aria-label="Twin paradox Minkowski spacetime diagram"></canvas>
       </div>
-      <div id="t-twin-controls" class="list-stack"></div>
-    </div>
-    <div id="t-panel-ping" class="list-stack" style="display:none;">
-      <div class="canvas-stage spacetime-stage pan-y-stage">
+      <div id="tv-stage-ping" class="canvas-stage spacetime-stage pan-y-stage" style="display:none;">
         <canvas id="solar-canvas" aria-label="Earth-Sun-Mars conjunction and Moon ping diagram"></canvas>
       </div>
-      <div id="t-ping-controls" class="list-stack"></div>
     </div>
-    <div id="t-panel-saved" class="list-stack" style="display:none;"></div>
+
+    <div id="tv-controls-stack" class="list-stack">
+      <ul class="guide-points">
+        <li><strong>Choose a Transit tool:</strong> Voyages (constant-<em>g</em> star trips + PNG card export), Twin Lab (Minkowski spacetime), Shapiro/Ping (solar delay &amp; Moon echo), or Saved runs (offline storage).</li>
+        <li><strong>Adaptive Sandbox Viewport:</strong> switch visual <em>Layers</em> (Dual-Frame Track vs &beta;/&gamma; Profile, Earth t vs Ship &tau; axis), inspect Rindler/Ackeret equations in <em>Insight</em>, compare two drives/trips in <em>Compare A&harr;B</em>, or load <em>Presets</em>.</li>
+      </ul>
+
+      <div id="t-panel-voyages" class="list-stack"></div>
+      <div id="t-panel-twin" class="list-stack" style="display:none;">
+        <div id="t-twin-controls" class="list-stack"></div>
+      </div>
+      <div id="t-panel-ping" class="list-stack" style="display:none;">
+        <div id="t-ping-controls" class="list-stack"></div>
+      </div>
+      <div id="t-panel-saved" class="list-stack" style="display:none;"></div>
+    </div>
   `;
+
+  const subtabsRow = container.querySelector('.subtab-row');
+  const viewportWrap = container.querySelector('#tv-viewport-stage-wrap');
+  const controlsStack = container.querySelector('#tv-controls-stack');
+  const stageVoyages = container.querySelector('#tv-stage-voyages');
+  const stageTwin = container.querySelector('#tv-stage-twin');
+  const stagePing = container.querySelector('#tv-stage-ping');
 
   const handoffBanner = container.querySelector('#tv-handoff-banner');
   const bannerTitle = container.querySelector('#tv-banner-title');
@@ -120,6 +147,100 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   let pingMode = 'mars'; // 'mars' | 'moon' | 'ladder'
   let marsPhaseDeg = 175.0;
   let ladderTargetId = 'voyager-scale';
+  let syncingTvLayers = false;
+  let lastVoyageSnap = null;
+  let lastTwinSnap = null;
+  let lastPingSnap = null;
+
+  const tvLayerManager = createLayerManager([
+    {
+      id: 'voyage-track',
+      label: 'Dual-Frame Journey Track (D vs D/γ)',
+      description: 'Side-by-side Earth fixed span vs Lorentz-contracted ship perspective.',
+      dataSource: 'Flat SR Rindler Kinematics (HYPOTHETICAL)',
+      tier: 'EDUCATIONAL_VISUAL',
+      exclusiveGroup: 'tv-voyage-viz',
+      defaultActive: true,
+    },
+    {
+      id: 'voyage-profile',
+      label: 'Velocity β(t) & Lorentz γ(t) Profile',
+      description: 'Time-series curve of asymptotic hyperbolic approach below c.',
+      dataSource: 'Rindler & Coast Integration',
+      tier: 'EXACT_MODEL',
+      exclusiveGroup: 'tv-voyage-viz',
+      defaultActive: false,
+    },
+    {
+      id: 'axis-coord',
+      label: 'Earth Coordinate Clock Axis (t)',
+      description: 'Sample 64 journey points evenly across rest-frame coordinate time.',
+      dataSource: 'Earth Frame Coordinate Grid',
+      tier: 'EXACT_MODEL',
+      exclusiveGroup: 'tv-axis',
+      defaultActive: true,
+    },
+    {
+      id: 'axis-proper',
+      label: 'Ship Cabin Clock Axis (τ)',
+      description: 'Sample 64 journey points evenly across traveler proper time.',
+      dataSource: 'Ship Cabin Proper-Time Parameterization',
+      tier: 'EXACT_MODEL',
+      exclusiveGroup: 'tv-axis',
+      defaultActive: false,
+    },
+    {
+      id: 'twin-rindler',
+      label: 'Finite Rindler Turnaround (Twin Lab)',
+      description: 'Curved constant-g braking & re-acceleration vs Instant Kink frame switch.',
+      dataSource: 'Smooth Rindler Horizon Turn',
+      tier: 'EXACT_MODEL',
+      defaultActive: false,
+    },
+  ]);
+
+  function setTvLayerSafe(id, active) {
+    syncingTvLayers = true;
+    try {
+      tvLayerManager.setActive(id, active);
+    } finally {
+      syncingTvLayers = false;
+    }
+  }
+
+  const tvExperimentManager = createExperimentStateManager({
+    workspace: 'transit',
+    presets: [
+      {
+        id: 'proxima-1g',
+        label: '1g Flip-and-Burn → Proxima (4.24 ly)',
+        description: 'Constant 1g artificial gravity flips halfway: ~3.56 yr ship vs ~5.93 yr Earth.',
+        tier: 'HYPOTHETICAL',
+        params: { sub: 'voyages', destId: 'proxima-centauri', tripMode: 'brach', accelG: 1.0, driveId: 'photon' },
+      },
+      {
+        id: 'proxima-90c',
+        label: '0.90c Inertial Cruise → Proxima',
+        description: 'Fixed 0.90c ship-contracted path (~2.05 yr cabin clock vs ~4.71 yr Earth clock).',
+        tier: 'HYPOTHETICAL',
+        params: { sub: 'voyages', destId: 'proxima-centauri', tripMode: 'cruise-custom', cruiseBeta: 0.9, driveId: 'photon' },
+      },
+      {
+        id: 'twin-rindler-asymmetric',
+        label: 'Asymmetric Rindler Twin (0.80 / 0.60c)',
+        description: '10g curved turnaround with distinct outbound/inbound speeds & conserved pings.',
+        tier: 'EXACT_MODEL',
+        params: { sub: 'twin', distLy: 4.0, betaOut: 0.8, betaIn: 0.6, symmetric: false, turnMode: 'rindler', turnAccelG: 10 },
+      },
+      {
+        id: 'mars-shapiro-conj',
+        label: 'Mars 179° Sun-Grazing Shapiro Test',
+        description: 'Radio signal skims solar limb adding ~220+ µs GR gravitational time delay.',
+        tier: 'WEAK_FIELD_APPROX',
+        params: { sub: 'ping', pingMode: 'mars', marsPhaseDeg: 179.0 },
+      },
+    ],
+  });
 
   function makeMetricCard(label, value, sub, cls, res) {
     const box = document.createElement('div');
@@ -158,9 +279,6 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
         <button type="button" class="pill-btn" data-tviz="profile">&beta; &amp; &gamma; Profile</button>
         <button type="button" class="pill-btn active active-sr" data-tvaxis="coord">Earth t</button>
         <button type="button" class="pill-btn" data-tvaxis="proper">Ship &tau;</button>
-      </div>
-      <div class="canvas-stage voyage-stage pan-y-stage">
-        <canvas id="voyage-canvas" aria-label="Dual-frame relativistic journey track and velocity curve"></canvas>
       </div>
       <div class="tv-clock-pair">
         <div class="tv-clock-box">
@@ -292,7 +410,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   `;
 
   const distOpts = { auM: engine.constants.AU.value, lyM: engine.constants.ly.value };
-  const voyageRenderer = createVoyageRenderer(voyagesEl.querySelector('#voyage-canvas'), {
+  const voyageRenderer = createVoyageRenderer(container.querySelector('#voyage-canvas'), {
     formatDuration: (s) => engine.units.formatDuration(s),
     formatDistance: (m, opts) => engine.units.formatDistance(m, opts),
     distOpts,
@@ -372,9 +490,9 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
 
   tvDestSel.addEventListener('change', () => { selectedDestId = tvDestSel.value; renderVoyages(); });
   tvTripSel.addEventListener('change', () => { selectedTripMode = tvTripSel.value; renderVoyages(); });
-  tvAccelInput.addEventListener('input', () => { accelG = Math.max(0.01, Number(tvAccelInput.value) / 100); renderVoyages(); });
-  tvCruiseInput?.addEventListener('input', () => { customCruiseBeta = Number(tvCruiseInput.value) / 1000; renderVoyages(); });
-  tvVmaxInput.addEventListener('input', () => { maxCruiseBeta = Number(tvVmaxInput.value) / 1000; renderVoyages(); });
+  tvAccelInput.addEventListener('input', () => { accelG = Math.max(0.01, Number(tvAccelInput.value) / 100); tvScheduler.schedule({ sub: 'voyages' }); });
+  tvCruiseInput?.addEventListener('input', () => { customCruiseBeta = Number(tvCruiseInput.value) / 1000; tvScheduler.schedule({ sub: 'voyages' }); });
+  tvVmaxInput.addEventListener('input', () => { maxCruiseBeta = Number(tvVmaxInput.value) / 1000; tvScheduler.schedule({ sub: 'voyages' }); });
   tvDriveSel.addEventListener('change', () => { selectedDriveId = tvDriveSel.value; renderVoyages(); });
 
   voyagesEl.querySelectorAll('#tv-accel-pills [data-ag]').forEach((btn) => {
@@ -413,6 +531,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   voyagesEl.querySelectorAll('#tv-viz-pills [data-tviz]').forEach((btn) => {
     btn.addEventListener('click', () => {
       voyageViewMode = btn.dataset.tviz;
+      setTvLayerSafe(voyageViewMode === 'profile' ? 'voyage-profile' : 'voyage-track', true);
       voyagesEl.querySelectorAll('#tv-viz-pills [data-tviz]').forEach((b) => {
         b.className = `pill-btn ${b.dataset.tviz === voyageViewMode ? 'active active-exact' : ''}`;
       });
@@ -422,6 +541,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   voyagesEl.querySelectorAll('#tv-viz-pills [data-tvaxis]').forEach((btn) => {
     btn.addEventListener('click', () => {
       voyageAxis = btn.dataset.tvaxis;
+      setTvLayerSafe(voyageAxis === 'proper' ? 'axis-proper' : 'axis-coord', true);
       voyagesEl.querySelectorAll('#tv-viz-pills [data-tvaxis]').forEach((b) => {
         b.className = `pill-btn ${b.dataset.tvaxis === voyageAxis ? 'active active-sr' : ''}`;
       });
@@ -793,6 +913,19 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       `;
       listEl.appendChild(row);
     }
+    lastVoyageSnap = {
+      destName: dest.name,
+      mode: v.mode,
+      accelG,
+      coordYr: engine.units.sToYears(v.coordTime_s),
+      properYr: engine.units.sToYears(v.properTime_s),
+      peakBeta: Math.tanh(v.peakRapidity),
+      peakGamma: v.peakGamma,
+      log10MassRatio: rocket.value.log10MassRatio,
+      massRatioTxt: formatMassRatioValue(rocket.value),
+      driveName: drive.name,
+    };
+    if (activeSub === 'voyages') syncTvAdaptive();
   }
 
   // --- Sub-tab 2: Twin Lab (persistent slider DOM) ---
@@ -959,6 +1092,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   twinControls.querySelectorAll('#tw-turn-pills [data-tturn]').forEach((btn) => {
     btn.addEventListener('click', () => {
       twinTurnMode = btn.dataset.tturn;
+      setTvLayerSafe('twin-rindler', twinTurnMode === 'rindler');
       renderTwin();
     });
   });
@@ -970,21 +1104,21 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     }
     renderTwin();
   });
-  twDist.addEventListener('input', () => { twinDistLy = Number(twDist.value); renderTwin(); });
+  twDist.addEventListener('input', () => { twinDistLy = Number(twDist.value); tvScheduler.schedule({ sub: 'twin' }); });
   twBeta.addEventListener('input', () => {
     twinBeta = Number(twBeta.value) / 1000;
     if (twinSymmetric) twinBetaIn = twinBeta;
-    renderTwin();
+    tvScheduler.schedule({ sub: 'twin' });
   });
   twBetaIn?.addEventListener('input', () => {
     twinSymmetric = false;
     if (twSymChk) twSymChk.checked = false;
     twinBetaIn = Number(twBetaIn.value) / 1000;
-    renderTwin();
+    tvScheduler.schedule({ sub: 'twin' });
   });
   twTurnAccel?.addEventListener('input', () => {
     twinTurnAccelG = Number(twTurnAccel.value) / 10;
-    renderTwin();
+    tvScheduler.schedule({ sub: 'twin' });
   });
   twProg.addEventListener('input', () => {
     stopTwinAnim();
@@ -1106,6 +1240,17 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     twinControls.querySelector('#tw-callout').innerHTML = prof.turnMode === 'rindler'
       ? `<strong>Smooth Rindler Turnaround:</strong> Finite acceleration (<span class="mono">${twinTurnAccelG.toFixed(1)} g</span>) curves the turnaround cleanly; Earth pings sum identically to <strong>${earthYr.toFixed(2)} yr</strong> and the age deficit persists even in the high-<span class="mono">g</span> Triplets frame-switch limit.`
       : `<strong>No Paradox:</strong> Switching inertial frames at <span class="mono">x = ${twinDistLy.toFixed(1)} ly</span> rotates Earth&rsquo;s simultaneity slice by <strong>+${jumpYr.toFixed(2)} yr</strong> (not acceleration alone — Triplets passing a baton match this exact proper-time gap).`;
+    lastTwinSnap = {
+      distLy: twinDistLy,
+      betaOut: prof.betaOut,
+      betaIn: prof.betaIn,
+      earthYr,
+      shipYr,
+      ageDiffYr: earthYr - shipYr,
+      turnMode: prof.turnMode,
+      jumpYr,
+    };
+    if (activeSub === 'twin') syncTvAdaptive();
   }
 
   // --- Sub-tab 3: Shapiro Mars Conjunction & Moon Ping ---
@@ -1156,7 +1301,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   pingControls.querySelector('#tp-mode-mars').addEventListener('click', () => { pingMode = 'mars'; renderPing(); });
   pingControls.querySelector('#tp-mode-moon').addEventListener('click', () => { pingMode = 'moon'; renderPing(); });
   pingControls.querySelector('#tp-mode-ladder').addEventListener('click', () => { pingMode = 'ladder'; renderPing(); });
-  tpPhase.addEventListener('input', () => { marsPhaseDeg = Number(tpPhase.value) / 10; renderPing(); });
+  tpPhase.addEventListener('input', () => { marsPhaseDeg = Number(tpPhase.value) / 10; tvScheduler.schedule({ sub: 'ping' }); });
   pingControls.querySelector('#tp-send-ping').addEventListener('click', () => {
     if (pingMode === 'moon') {
       toast('Real-time light ping sent (2.56 s round trip)...');
@@ -1217,6 +1362,8 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
         makeMetricCard('Round-Trip Wait', rtStr, target.id === 'moon' ? 'Live 1:1 timing' : 'Autonomous onboard AI/nav needed!', 'sr', lt),
       );
       pingControls.querySelector('#tp-callout').innerHTML = `<strong>Causality &amp; Mission Control:</strong> Sending a question to <span class="mono">${escapeHtml(target.name)}</span> and waiting for telemetry takes <strong>${escapeHtml(rtStr)}</strong> — zero workaround exists at any energy budget.`;
+      lastPingSnap = { pingMode: 'ladder', label: target.name, lightRt_s: lt.value * 2, shapiroUs: 0 };
+      if (activeSub === 'ping') syncTvAdaptive();
       return;
     }
 
@@ -1230,6 +1377,8 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
         makeMetricCard('Round-Trip Ping', `${(lt.value * 2).toFixed(3)} s`, 'Press Send Ping to feel real lag!', 'sr', lt),
       );
       pingControls.querySelector('#tp-callout').innerHTML = `<strong>1:1 Real Time:</strong> Clicking <em>Send Ping</em> animates the actual <strong>2.56-second</strong> radio delay Apollo astronauts lived with.`;
+      lastPingSnap = { pingMode: 'moon', label: 'Moon Real-Time', lightRt_s: lt.value * 2, shapiroUs: 0 };
+      if (activeSub === 'ping') syncTvAdaptive();
       return;
     }
 
@@ -1261,16 +1410,26 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     pingControls.querySelector('#tp-callout').innerHTML = mars.blackout
       ? `<strong>Solar Conjunction Blackout:</strong> Radio signal intersects the solar limb — real Mars rovers pause commands during blackout!`
       : `<strong>Simplified Circular Plane:</strong> Drag toward <span class="mono">179°</span> to watch gravity near the Sun add <strong>~215–240 µs</strong> of extra round-trip travel time (measured by Viking &amp; Cassini).`;
+    lastPingSnap = {
+      pingMode: 'mars',
+      label: `Mars ${marsPhaseDeg.toFixed(1)}°`,
+      lightRt_s: mars.lightRoundTrip_s,
+      shapiroUs: mars.shapiroRoundTrip_s ? mars.shapiroRoundTrip_s * 1e6 : 0,
+      distAu: mars.dist_AU,
+    };
+    if (activeSub === 'ping') syncTvAdaptive();
   }
 
   // --- Sub-tab 4: Saved Runs (IndexedDB) ---
   async function renderSaved() {
-    const rows = await runsStore.list();
+    if (isDestroyed) return;
+    const rows = runsStore && typeof runsStore.list === 'function' ? await runsStore.list() : [];
+    if (isDestroyed) return;
     savedEl.innerHTML = `
       <div class="card">
         <div class="card-header">
           <h2 class="card-title">Saved Experiment Runs (${rows.length})</h2>
-          <span class="mono muted-note">Store: ${escapeHtml(runsStore.backend)}</span>
+          <span class="mono muted-note">Store: ${escapeHtml(runsStore?.backend || 'unavailable')}</span>
         </div>
         <ul class="guide-points">
           <li><strong>Offline storage:</strong> runs save locally in IndexedDB inside your browser/APK (no cloud account). Tap <strong>Load</strong> to restore a mission in <em>Voyages</em>, or back up via <em>Export</em> / <em>Copy JSON</em> / <em>Import</em>.</li>
@@ -1396,6 +1555,215 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     });
   }
 
+  function buildTvInsightPayload() {
+    if (activeSub === 'twin' && lastTwinSnap) {
+      const tw = lastTwinSnap;
+      return {
+        title: `Twin Paradox (${tw.turnMode === 'rindler' ? 'Smooth Rindler Turn' : 'Instant Frame Switch'})`,
+        tier: 'EXACT_MODEL',
+        equation: 'τ_trip = D(1/(β_out γ_out) + 1/(β_in γ_in)),  Δt_slice = (β_out + β_in) D / c',
+        summary: `${tw.distLy.toFixed(1)} ly one-way at ${tw.betaOut.toFixed(2)}/${tw.betaIn.toFixed(2)}c: Earth ages ${tw.earthYr.toFixed(3)} yr vs Traveler ${tw.shipYr.toFixed(3)} yr.`,
+        assumptions: 'Flat Minkowski spacetime ignoring stellar gravity wells.',
+        uncertainty: 'Finite-Rindler turnaround clamps speed safely to pure brachistochrone limit when turning radius exceeds 2·D.',
+        why: 'Why the traveling twin returns younger even though velocity looks mutual: changing inertial frames at turnaround rotates the plane of simultaneity forward across Earth by +(β_out+β_in)D!',
+        metrics: [
+          { label: 'Earth Total', value: tw.earthYr.toFixed(3), unit: 'yr' },
+          { label: 'Ship Proper τ', value: tw.shipYr.toFixed(3), unit: 'yr' },
+          { label: 'Now-Slice Jump', value: tw.jumpYr.toFixed(2), unit: 'yr' },
+        ],
+      };
+    }
+    if (activeSub === 'ping' && lastPingSnap) {
+      const pg = lastPingSnap;
+      return {
+        title: `Light-Time Ping (${pg.label})`,
+        tier: 'WEAK_FIELD_APPROX',
+        equation: 'Δt_Shapiro ≈ (4GM_☉/c³) · ln(4 r_E r_M / b²)  [weak-field PPN γ = 1]',
+        summary: pg.pingMode === 'mars'
+          ? `Round-trip vacuum signal ${engine.units.formatDuration(pg.lightRt_s)} + Solar GR Shapiro delay ${pg.shapiroUs.toFixed(1)} µs.`
+          : `Finite vacuum speed c enforces ${engine.units.formatDuration(pg.lightRt_s)} round-trip lag with zero shortcut.`,
+        assumptions: 'Coplanar circular planetary orbits; solar limb blackout triggers for impact parameter b ≤ R_☉.',
+        uncertainty: 'Circular orbit approx omits ~10% Mars orbital eccentricity (compare against elliptical Timeflow handoff).',
+        why: 'Why Mars signals slow near solar conjunction: photons grazing the Sun travel deeper through curved static gravitational potential, stretching coordinate travel time beyond Euclid’s path!',
+        metrics: [
+          { label: 'Round-Trip Light', value: engine.units.formatDuration(pg.lightRt_s), unit: '' },
+          { label: 'Shapiro GR Delay', value: pg.shapiroUs.toFixed(1), unit: 'µs' },
+          { label: 'Earth–Target', value: (pg.distAu || 0).toFixed(3), unit: 'AU' },
+        ],
+      };
+    }
+    const v = lastVoyageSnap || { destName: 'Proxima', mode: 'brach', coordYr: 5.9, properYr: 3.6, peakBeta: 0.95, peakGamma: 3.2, log10MassRatio: 1.5, massRatioTxt: '32:1' };
+    return {
+      title: `Relativistic Voyage → ${v.destName}`,
+      tier: 'HYPOTHETICAL',
+      equation: 'τ_flip = (2c/a)·arcosh(1 + aD/(2c²)),  M₀/M_f = exp(Δη / β_exhaust)  [Ackeret]',
+      summary: `Earth time ${v.coordYr.toFixed(2)} yr vs Ship τ=${v.properYr.toFixed(2)} yr (peak ${v.peakBeta.toFixed(4)}c, γ=${v.peakGamma.toFixed(2)}), mass ratio ${v.massRatioTxt}.`,
+      assumptions: 'Flat Minkowski SR (valid below ~1 Mly; omits FLRW expansion & interstellar dust plasma shielding); ideal lossless reaction drive.',
+      uncertainty: 'Time-compressed playback does NOT depict physical speed on screen — clocks read exact analytical Rindler integrations.',
+      why: 'Why constant 1g propulsion cannot bypass the mass bottleneck: even with ideal antimatter exhaust (β_e=1), exponential rocket ratio exp(Δη) dominates once Δη > 3!',
+      metrics: [
+        { label: 'Earth Time', value: v.coordYr.toFixed(2), unit: 'yr' },
+        { label: 'Ship Cabin τ', value: v.properYr.toFixed(2), unit: 'yr' },
+        { label: 'Peak γ', value: v.peakGamma.toFixed(2), unit: '' },
+      ],
+    };
+  }
+
+  function syncTvAdaptive() {
+    if (isDestroyed) return;
+    if (activeSub === 'voyages' && lastVoyageSnap) {
+      adaptive.setSummaryHtml(
+        `<span class="overlay-chip">${escapeHtml(lastVoyageSnap.destName.split(' (')[0])}</span>` +
+        `<span class="overlay-chip" style="color:var(--color-sr);">Earth ${lastVoyageSnap.coordYr.toFixed(2)} yr</span>` +
+        `<span class="overlay-chip" style="color:var(--color-exact);">Ship ${lastVoyageSnap.properYr.toFixed(2)} yr</span>`,
+      );
+    } else if (activeSub === 'twin' && lastTwinSnap) {
+      adaptive.setSummaryHtml(
+        `<span class="overlay-chip">TWIN ${lastTwinSnap.distLy.toFixed(1)} ly</span>` +
+        `<span class="overlay-chip" style="color:var(--color-exact);">ΔAge ${(lastTwinSnap.ageDiffYr).toFixed(2)} yr</span>`,
+      );
+    } else if (activeSub === 'ping' && lastPingSnap) {
+      adaptive.setSummaryHtml(
+        `<span class="overlay-chip">${escapeHtml(lastPingSnap.label)}</span>` +
+        `<span class="overlay-chip" style="color:var(--color-gr);">Shapiro +${lastPingSnap.shapiroUs.toFixed(1)} µs</span>`,
+      );
+    } else if (activeSub === 'saved') {
+      adaptive.setSummaryHtml('<span class="overlay-chip">OFFLINE SAVED RUNS</span>');
+    }
+    adaptive.setInsight(buildTvInsightPayload());
+  }
+
+  const tvScheduler = createParameterScheduler({
+    debounceMs: isRealBrowser ? 45 : 0,
+    ...(isRealBrowser ? {} : { scheduleFrame: null, cancelFrame: null }),
+    onVisualUpdate() {
+      if (isDestroyed || typeof document === 'undefined') return;
+      if (activeSub === 'twin') {
+        twinControls.querySelector('#tw-dist-lbl').textContent = `${twinDistLy.toFixed(1)} ly`;
+        twinControls.querySelector('#tw-beta-lbl').textContent = `${twinBeta.toFixed(3)}c`;
+      } else if (activeSub === 'ping') {
+        pingControls.querySelector('#tp-phase-lbl').textContent = `${marsPhaseDeg.toFixed(1)}°`;
+      } else if (activeSub === 'voyages') {
+        voyagesEl.querySelector('#tv-accel-lbl').textContent = `${accelG.toFixed(2)} g`;
+      }
+    },
+    onCompute(opts = {}) {
+      if (isDestroyed || typeof document === 'undefined') return;
+      const target = opts.sub || activeSub;
+      if (target === 'twin') renderTwin();
+      else if (target === 'ping') renderPing();
+      else renderVoyages();
+    },
+  });
+
+  const adaptive = mountAdaptiveWorkspace(container, {
+    workspace: 'transit',
+    title: 'Transit',
+    viewportEl: viewportWrap,
+    controlsEl: controlsStack,
+    subtabsEl: subtabsRow,
+    bannerEl: container.querySelector('#tv-handoff-banner'),
+    defaultMode: VIEWPORT_MODES.NORMAL,
+    layerManager: tvLayerManager,
+    experimentManager: tvExperimentManager,
+    toolbarGuideText: '<strong>Transit Viewport Tools:</strong> Switch <em>Layers</em> (<em>Dual-Frame Track</em> vs <em>β & γ Profile</em>, Earth <em>t</em> vs Ship <em>τ</em>, Rindler curve), inspect Ackeret/Shapiro <em>Insight</em>, compare trips in <em>Compare A↔B</em>, or load <em>Presets</em>.',
+    controlsGuideText: '<strong>Spaceflight Experiment Controls:</strong> Tune acceleration, drive exhaust, twin turnaround, or solar conjunction below while the diagram stays pinned.',
+    onResetView() {
+      stopVoyageAnim();
+      stopTwinAnim();
+      solarRenderer.stopPing();
+      voyageProgress = 0;
+      accelG = 1.0;
+      selectedTripMode = 'brach';
+      selectedDestId = 'proxima-centauri';
+      tvDestSel.value = selectedDestId;
+      tvTripSel.value = selectedTripMode;
+      tvAccelInput.value = '100';
+      switchSub('voyages');
+      toast?.('Reset Transit to 1g Proxima Flip-and-Burn');
+    },
+    onCaptureScenario() {
+      if (activeSub === 'twin' && lastTwinSnap) {
+        return {
+          label: `Twin ${lastTwinSnap.distLy.toFixed(1)} ly (${lastTwinSnap.betaOut.toFixed(2)}/${lastTwinSnap.betaIn.toFixed(2)}c)`,
+          summary: `Earth ${lastTwinSnap.earthYr.toFixed(2)} yr vs Ship ${lastTwinSnap.shipYr.toFixed(2)} yr`,
+          params: { sub: 'twin', distLy: twinDistLy, betaOut: lastTwinSnap.betaOut, betaIn: lastTwinSnap.betaIn, turnMode: twinTurnMode },
+          metrics: [
+            { key: 'earthYr', label: 'Earth Time', unit: 'yr', value: lastTwinSnap.earthYr },
+            { key: 'shipYr', label: 'Ship Time τ', unit: 'yr', value: lastTwinSnap.shipYr },
+            { key: 'ageDiffYr', label: 'Age Difference', unit: 'yr', value: lastTwinSnap.ageDiffYr },
+          ],
+        };
+      }
+      const v = lastVoyageSnap || { destName: 'Proxima', mode: 'brach', coordYr: 5.9, properYr: 3.6, peakGamma: 3.2, log10MassRatio: 1.5 };
+      return {
+        label: `${v.destName.split(' (')[0]} (${v.mode}, ${accelG.toFixed(1)}g)`,
+        summary: `Earth ${v.coordYr.toFixed(2)} yr · Ship ${v.properYr.toFixed(2)} yr`,
+        params: { sub: 'voyages', destId: selectedDestId, tripMode: selectedTripMode, accelG, driveId: selectedDriveId },
+        metrics: [
+          { key: 'coordYr', label: 'Earth Time', unit: 'yr', value: v.coordYr },
+          { key: 'properYr', label: 'Ship Cabin τ', unit: 'yr', value: v.properYr },
+          { key: 'peakGamma', label: 'Peak Lorentz γ', unit: '', value: v.peakGamma },
+          { key: 'logMassRatio', label: 'log10(M0/Mf)', unit: '', value: v.log10MassRatio },
+        ],
+      };
+    },
+    onApplyExperiment(item) {
+      const p = item?.params || {};
+      if (p.sub === 'twin') {
+        twinDistLy = p.distLy ?? 4.0;
+        twinBeta = p.betaOut ?? 0.8;
+        twinBetaIn = p.betaIn ?? 0.6;
+        twinSymmetric = p.symmetric ?? false;
+        twinTurnMode = p.turnMode ?? 'rindler';
+        twinTurnAccelG = p.turnAccelG ?? 10;
+        twDist.value = String(twinDistLy);
+        twBeta.value = String(Math.round(twinBeta * 1000));
+        if (twBetaIn) twBetaIn.value = String(Math.round(twinBetaIn * 1000));
+        if (twSymChk) twSymChk.checked = twinSymmetric;
+        if (twTurnAccel) twTurnAccel.value = String(Math.round(twinTurnAccelG * 10));
+        setTvLayerSafe('twin-rindler', twinTurnMode === 'rindler');
+        switchSub('twin');
+      } else if (p.sub === 'ping') {
+        pingMode = p.pingMode ?? 'mars';
+        if (typeof p.marsPhaseDeg === 'number') {
+          marsPhaseDeg = p.marsPhaseDeg;
+          tpPhase.value = String(Math.round(marsPhaseDeg * 10));
+        }
+        switchSub('ping');
+      } else {
+        if (p.destId) { selectedDestId = p.destId; tvDestSel.value = p.destId; }
+        if (p.tripMode) { selectedTripMode = p.tripMode; tvTripSel.value = p.tripMode; }
+        if (typeof p.accelG === 'number') { accelG = p.accelG; tvAccelInput.value = String(Math.round(accelG * 100)); }
+        if (typeof p.cruiseBeta === 'number') { customCruiseBeta = p.cruiseBeta; if (tvCruiseInput) tvCruiseInput.value = String(Math.round(p.cruiseBeta * 1000)); }
+        if (p.driveId) { selectedDriveId = p.driveId; tvDriveSel.value = p.driveId; }
+        switchSub('voyages');
+      }
+      toast?.(`Loaded ${item.label || 'preset'}`);
+    },
+    onViewportResize() {
+      if (isDestroyed) return;
+      if (activeSub === 'voyages') voyageRenderer.resize();
+      else if (activeSub === 'twin') minkowskiRenderer.resize();
+      else if (activeSub === 'ping') solarRenderer.resize();
+    },
+  });
+
+  const unsubTvLayers = tvLayerManager.subscribe(() => {
+    if (syncingTvLayers || isDestroyed) return;
+    voyageViewMode = tvLayerManager.isActive('voyage-profile') ? 'profile' : 'track';
+    voyageAxis = tvLayerManager.isActive('axis-proper') ? 'proper' : 'coord';
+    twinTurnMode = tvLayerManager.isActive('twin-rindler') ? 'rindler' : 'instant';
+    voyagesEl.querySelectorAll('#tv-viz-pills [data-tviz]').forEach((b) => {
+      b.className = `pill-btn ${b.dataset.tviz === voyageViewMode ? 'active active-exact' : ''}`;
+    });
+    voyagesEl.querySelectorAll('#tv-viz-pills [data-tvaxis]').forEach((b) => {
+      b.className = `pill-btn ${b.dataset.tvaxis === voyageAxis ? 'active active-sr' : ''}`;
+    });
+    if (activeSub === 'voyages') renderVoyages();
+    else if (activeSub === 'twin') renderTwin();
+  });
+
   function switchSub(name) {
     if (!TRANSIT_SUBTABS.includes(name)) return;
     activeSub = name;
@@ -1403,6 +1771,10 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     if (name !== 'twin') stopTwinAnim();
     if (name !== 'ping') solarRenderer.stopPing();
     container.querySelectorAll('[data-tsub]').forEach((b) => b.classList.toggle('active', b.dataset.tsub === name));
+    if (stageVoyages) stageVoyages.style.display = name === 'voyages' ? 'block' : 'none';
+    if (stageTwin) stageTwin.style.display = name === 'twin' ? 'block' : 'none';
+    if (stagePing) stagePing.style.display = name === 'ping' ? 'block' : 'none';
+    adaptive.setDockVisible(name !== 'saved');
     voyagesEl.style.display = name === 'voyages' ? 'flex' : 'none';
     twinPanel.style.display = name === 'twin' ? 'flex' : 'none';
     pingPanel.style.display = name === 'ping' ? 'flex' : 'none';
@@ -1410,7 +1782,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     if (name === 'voyages') { voyageRenderer.resize(); renderVoyages(); }
     else if (name === 'twin') { minkowskiRenderer.resize(); renderTwin(); }
     else if (name === 'ping') { solarRenderer.resize(); renderPing(); }
-    else renderSaved();
+    else { syncTvAdaptive(); renderSaved(); }
   }
 
   function showHandoffBanner(norm) {
@@ -1601,7 +1973,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
 
   const bootSnap = engine.bus.getSnapshot();
   if (bootSnap.transitIntent) applyTransitIntent(bootSnap.transitIntent);
-  else renderVoyages();
+  else switchSub('voyages');
 
   return {
     onShow() {
@@ -1613,10 +1985,14 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       solarRenderer.stopPing();
     },
     destroy() {
+      isDestroyed = true;
       stopVoyageAnim();
       stopTwinAnim();
       solarRenderer.stopPing();
+      tvScheduler.destroy();
+      unsubTvLayers?.();
       unsubBus();
+      adaptive.destroy();
       minkCanvas?.removeEventListener('pointerdown', onMinkPointerDown);
       minkCanvas?.removeEventListener('pointermove', onMinkPointerMove);
       minkCanvas?.removeEventListener('pointerup', onMinkPointerUp);

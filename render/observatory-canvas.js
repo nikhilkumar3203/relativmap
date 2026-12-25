@@ -18,6 +18,9 @@ export function createObservatoryRenderer(canvas) {
     starAId: 'sun',
     starBId: 'sirius-a',
     showTracks: true,
+    showSkyGrid: true,
+    showEcliptic: true,
+    gridOpacity: 0.25,
     evoTrack: null,
     evoStageIdx: 0,
     evoProgress: null,
@@ -1195,11 +1198,160 @@ export function createObservatoryRenderer(canvas) {
     ctx.fillText(`Zero background network requests · User packs stored locally in IndexedDB (${s.userPacksCount} pack(s))`, width * 0.5, height - 10);
   }
 
+  function drawSkySphere() {
+    ctx.fillStyle = '#08101C';
+    ctx.fillRect(0, 0, width, height);
+
+    const cx = width * 0.5;
+    const cy = height * 0.53;
+    const rx = Math.max(80, width * 0.44);
+    const ry = Math.max(54, (height - 54) * 0.43);
+
+    const projectSky = (raDeg, decDeg) => {
+      const decRad = (decDeg * Math.PI) / 180;
+      const latFrac = Math.max(-1, Math.min(1, decDeg / 90));
+      const lonNorm = (180 - (((raDeg % 360) + 360) % 360)) / 180;
+      const ovalScale = Math.sqrt(Math.max(0.08, 1 - latFrac * latFrac * 0.72)) * (0.25 + 0.75 * Math.cos(decRad));
+      return {
+        x: cx + lonNorm * rx * ovalScale,
+        y: cy - latFrac * ry,
+      };
+    };
+
+    ctx.font = '600 10px ui-monospace, monospace';
+    ctx.fillStyle = '#9FB0C4';
+    ctx.textAlign = 'left';
+    ctx.fillText('ICRS J2000 CELESTIAL SPHERE  ·  TAP STAR TO INSPECT', 12, 16);
+
+    // Outer celestial sphere boundary
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.36)';
+    ctx.fillStyle = 'rgba(12, 20, 34, 0.72)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // RA/Dec Coordinate Grid
+    const gAlpha = Math.max(0.08, Math.min(1, state.gridOpacity ?? 0.25));
+    if (state.showSkyGrid !== false) {
+      ctx.strokeStyle = `rgba(122, 140, 163, ${gAlpha})`;
+      ctx.lineWidth = 0.8;
+      for (const dec of [-45, 0, 45]) {
+        ctx.beginPath();
+        for (let ra = 0; ra <= 360; ra += 12) {
+          const p = projectSky(ra, dec);
+          if (ra === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        }
+        ctx.stroke();
+      }
+      for (const ra of [0, 90, 180, 270]) {
+        ctx.beginPath();
+        for (let dec = -85; dec <= 85; dec += 5) {
+          const p = projectSky(ra, dec);
+          if (dec === -85) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        }
+        ctx.stroke();
+      }
+      ctx.font = '600 8px ui-monospace, monospace';
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.65)';
+      ctx.textAlign = 'center';
+      ctx.fillText('24h/0h', cx + rx + 14, cy + 3);
+      ctx.fillText('12h', cx, cy + ry + 11);
+      ctx.fillText('+90° N', cx, cy - ry - 5);
+    }
+
+    // Optional Ecliptic plane schematic
+    if (state.showEcliptic !== false) {
+      ctx.strokeStyle = `rgba(245, 158, 11, ${Math.min(0.85, gAlpha + 0.18)})`;
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      for (let ra = 0; ra <= 360; ra += 10) {
+        const decEcl = 23.439 * Math.sin((ra * Math.PI) / 180);
+        const p = projectSky(ra, decEcl);
+        if (ra === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    let ptA = null;
+    let ptB = null;
+    for (const s of state.stars) {
+      if (!Number.isFinite(s.ra_deg) || !Number.isFinite(s.dec_deg)) continue;
+      const pos = projectSky(s.ra_deg, s.dec_deg);
+      const isA = s.id === state.starAId;
+      const isB = s.id === state.starBId;
+      if (isA) ptA = { s, ...pos };
+      if (isB) ptB = { s, ...pos };
+      hitTargets.push({ kind: 'star', id: s.id, x: pos.x, y: pos.y, r: 12 });
+
+      const magScale = Number.isFinite(s.appMag_V) ? Math.max(2.6, Math.min(5.6, 4.6 - s.appMag_V * 0.28)) : 3.2;
+      ctx.fillStyle = colorForTeff(s.teff_K || 5772);
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, isA || isB ? magScale + 1.4 : magScale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    let sepStr = 'Select non-solar stars with ICRS coordinates for angular separation';
+    if (ptA && ptB && ptA.s.id !== ptB.s.id) {
+      ctx.strokeStyle = 'rgba(45, 212, 191, 0.45)';
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(ptA.x, ptA.y);
+      ctx.lineTo(ptB.x, ptB.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const d1 = (ptA.s.dec_deg * Math.PI) / 180;
+      const d2 = (ptB.s.dec_deg * Math.PI) / 180;
+      const da = ((ptA.s.ra_deg - ptB.s.ra_deg) * Math.PI) / 180;
+      const cosSep = Math.max(-1, Math.min(1, Math.sin(d1) * Math.sin(d2) + Math.cos(d1) * Math.cos(d2) * Math.cos(da)));
+      const sepDeg = (Math.acos(cosSep) * 180) / Math.PI;
+      sepStr = `Angular Sep(A↔B) = ${sepDeg.toFixed(2)}°  ·  ICRS J2000 (Gaia/HIP2)`;
+    }
+
+    if (ptB && ptB.s.id !== ptA?.s.id) {
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.arc(ptB.x, ptB.y, 8.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#F59E0B';
+      ctx.font = '700 9px ui-monospace, monospace';
+      ctx.textAlign = ptB.x > width - 105 ? 'right' : 'left';
+      ctx.fillText(`B: ${ptB.s.name.split(' (')[0]}`, ptB.x + (ptB.x > width - 105 ? -10 : 10), ptB.y + 11);
+    }
+
+    if (ptA) {
+      ctx.strokeStyle = '#2DD4BF';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(ptA.x, ptA.y, 9.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#2DD4BF';
+      ctx.font = '700 9px ui-monospace, monospace';
+      ctx.textAlign = ptA.x > width - 105 ? 'right' : 'left';
+      ctx.fillText(`A: ${ptA.s.name.split(' (')[0]}`, ptA.x + (ptA.x > width - 105 ? -11 : 11), ptA.y - 6);
+    }
+
+    ctx.fillStyle = '#9FB0C4';
+    ctx.textAlign = 'center';
+    ctx.font = '600 8.5px ui-monospace, monospace';
+    ctx.fillText(sepStr, cx, height - 8);
+  }
+
   function draw() {
     hitTargets = [];
     if (width < 10 || height < 10) return;
     ctx.clearRect(0, 0, width, height);
-    if (state.mode === 'evolution') drawEvolutionCurve();
+    if (state.mode === 'sky') drawSkySphere();
+    else if (state.mode === 'evolution') drawEvolutionCurve();
     else if (state.mode === 'exoplanets') drawExoplanetSystem();
     else if (state.mode === 'galaxies') drawGalaxiesChart();
     else if (state.mode === 'extremes') drawExtremesDiagram();

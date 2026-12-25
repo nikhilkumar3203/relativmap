@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '7.3.0-alpha.1';
+export const MANUAL_VERSION = '7.4.0-alpha.1';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -423,8 +423,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
     title: 'Transit — Voyages, Twin Lab, Pings & Challenges',
     workspace: 'transit',
     guidePoints: [
-      'Explore 4 sub-tabs: Voyages (Dual-Frame Track, β & γ Profile, Earth t / Ship τ clocks, and 4 Predict-First Spaceflight Challenges), Twin Lab (Instant Kink vs Finite Rindler Turnaround with asymmetric β_out / β_in & annual Bondi Doppler ping tally), Shapiro / Ping (solar delay & live Moon echo), and Saved Runs (full offline IndexedDB restore).',
-      'Export any of the 4 Transit sub-tabs as a 1080×1920 vertical PNG summary card ready for sharing or explainer videos, or hand off parameters between Velocity, Observatory, Timeflow, and Cosmos.',
+      'Explore 4 sub-tabs inside the Sticky Adaptive Viewport (automatically hidden on Saved Runs): Voyages (Dual-Frame Track vs β & γ Profile, Earth t / Ship τ axis toggle, and 4 Predict-First Spaceflight Challenges), Twin Lab (Instant Kink vs Finite Rindler Turnaround with asymmetric β_out / β_in & annual Bondi Doppler ping tally), Shapiro / Ping (solar delay & live Moon echo), and Saved Runs (full offline IndexedDB restore).',
+      'Use the floating toolbar to switch Layers, open Insight WHY/equations (disclosing flat Minkowski SR domain), Compare A↔B journeys side by side, load 4 Presets (Proxima 1g, Proxima 0.90c, Rindler Twin, Mars Shapiro), or export 1080×1920 vertical PNG cards.',
     ],
     sections: [
       {
@@ -445,6 +445,10 @@ export const MANUAL_CHAPTERS = Object.freeze([
           {
             term: 'Save Snapshot, Export & Share Card',
             detail: 'Save full Voyage configurations locally into IndexedDB, download a context-aware 1080×1920 PNG summary card across all 4 Transit tabs with accuracy checks and energy sanity check, or tap "Share / Preview" inside Android APKs.',
+          },
+          {
+            term: 'Sticky Adaptive Viewport, Layers, Insight WHY & Compare A↔B',
+            detail: 'Keeps Voyages, Twin Lab, and Shapiro/Ping pinned above scrollable mission controls (hiding automatically on Saved Runs). Use Layers to swap Dual-Frame Track vs β & γ Profile, Earth t vs Ship τ axis, and Finite Rindler Turnaround; open Insight WHY/equations (disclosing flat Minkowski SR regime limits); capture Compare A↔B runs; or launch 4 presets (Proxima 1g, Proxima 0.90c, Rindler Twin, Mars Shapiro).',
           },
         ],
       },
@@ -496,8 +500,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
     title: 'Cosmos — Cosmic Evolution & Expansion',
     workspace: 'cosmos',
     guidePoints: [
-      'Explore how FLRW spacetime expands between galaxies: choose a cosmology parameter set (Planck 2018, SH0ES 2022, Einstein–de Sitter, Milne, de Sitter) and slide redshift z (0–20 standard or 0–1100 extended CMB mode, plus z = 0 Today pill).',
-      'Cosmological recession velocities above c reflect metric expansion between comoving coordinates — galaxies never break c locally! Expansion has no center, and the observable universe is NOT the entire universe.',
+      'Explore how FLRW spacetime expands between galaxies inside the Sticky Adaptive Viewport: choose a cosmology parameter set (Planck 2018, SH0ES 2022, Einstein–de Sitter, Milne, de Sitter) and slide redshift z (0–20 standard or 0–1100 extended CMB mode, plus z = 0 Today pill).',
+      'Use Layers to toggle Horizon boundaries (D_ph, D_eh, R_H) or switch Timeline between Scale Factor a(t), Real 13-Galaxy Wedge, and explicitly procedural Cosmic Web (L5 schematic — never survey data), inspect Insight Friedmann equations/WHY, Compare A↔B models, or load 4 Presets (SH0ES Hubble Tension, D_A Turnaround, Recombination CMB, Future Event Horizon). Cosmological v_rec > c never breaks c locally!',
     ],
     sections: [
       {
@@ -571,6 +575,10 @@ export const MANUAL_CHAPTERS = Object.freeze([
             term: 'Velocity, Gravity (Hogg 1999 Lensing), Transit, Observatory & Atlas Bridges',
             detail: 'Exchange typed cosmosIntent handoffs with Observatory, Gravity (curved/expanding FLRW lensing D_A(zL, zS)), Velocity (β_naive contrast), Transit (Andromeda 1g vs Event Horizon), and Atlas.',
           },
+          {
+            term: 'Sticky Adaptive Viewport, Layers, Insight WHY & Compare A↔B',
+            detail: 'Keeps Expansion, D(z), Horizons, and Timeline pinned while scrolling FLRW parameters below. Use Layers to toggle Particle Horizon, Event Horizon, and Hubble Sphere or swap Timeline views cleanly between Scale Factor a(t), Real 13-Galaxy Wedge, and explicitly procedural Cosmic Web L5 (never survey data); open Insight Friedmann equations/WHY; capture Compare A↔B cosmologies; or load 4 presets (SH0ES Hubble Tension, D_A Turnaround, Recombination CMB, Future Event Horizon).',
+          },
         ],
       },
     ],
@@ -582,8 +590,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
     title: 'Observatory — Stars, Exoplanets, Galaxies & Extremes',
     workspace: 'observatory',
     guidePoints: [
-      'Explore 26 benchmark stars on a tappable Hertzsprung–Russell diagram (Gaia DR3 / Hipparcos), 19 exoplanets (NASA Archive), 13 galaxies/quasars spanning Milky Way to z=14.32, 11 compact/black-hole extremes, and 5 multi-messenger events.',
-      'Observed/catalog measurements stay visibly separate from dashed theoretical ZAMS tracks, radiative T_eq approximations (suppressed for pulsar hosts), FLRW D_A/D_L distances, Hubble class schematics, illustrative accretion glows, and explicit non-detection channel caveats.',
+      'Explore 26 benchmark stars across either a tappable Hertzsprung–Russell diagram or an interactive ICRS J2000 Celestial Sphere (Gaia DR3 / Hipparcos RA/Dec, 23.4° ecliptic, Star A↔B angular separation), plus 19 exoplanets (NASA Archive), 13 galaxies/quasars spanning Milky Way to z=14.32, 11 compact/black-hole extremes, and 5 multi-messenger events.',
+      'Keeps the active plot pinned in the Sticky Adaptive Viewport while scrolling filters below: toggle Layers (HR vs Celestial Sphere, Sky Grid, ZAMS Tracks, Illustrative Accretion L5), read Insight WHY/equations, capture Compare A↔B properties, or launch 4 Presets (Betelgeuse vs Rigel, 20 M☉ SN, TRAPPIST-1 e, M87* Kerr).',
     ],
     sections: [
       {
@@ -665,6 +673,10 @@ export const MANUAL_CHAPTERS = Object.freeze([
           {
             term: 'Cross-Workspace Bridges & Universal 1080×1920 PNG Cards',
             detail: 'Every science sub-tab exports a dedicated 1080×1920 PNG card. Observatory integrates internal cross-links (Stars ↔ Evolution / Exoplanets / Extremes ↔ Multi-Messenger) plus handoff bridges with Timeflow, Gravity, Velocity, Cosmos, Transit, and Verify Backup.',
+          },
+          {
+            term: 'Sticky Adaptive Viewport, ICRS Celestial Sphere & Presets',
+            detail: 'Pins the active sky/HR/evolution/exoplanet/galaxy/compact/multi-messenger plot above filters. Open Layers to swap HR Diagram vs interactive ICRS J2000 Celestial Sphere (Gaia DR3 / HIP2 RA/Dec coordinates, 23.4° ecliptic schematic, and great-circle Star A↔B angular separation), toggle ZAMS Tracks, adjust Sky Grid opacity, or enable Illustrative Accretion L5; read Insight WHY/equations; capture Compare A↔B metrics; or launch 4 presets (Betelgeuse vs Rigel, 20 M☉ Core-Collapse, TRAPPIST-1 e, M87* Kerr).',
           },
         ],
       },
@@ -1012,7 +1024,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Updates & Signed Release APKs',
-            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v7.3.0-alpha.1 Stage 3 Gravity & Velocity test build, versionCode 70300, upgrading seamlessly in place over v5.1.0–v7.2.0-alpha.1 versionCode 50100–70200), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
+            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v7.4.0-alpha.1 Stage 4 Observatory, Cosmos & Transit test build, versionCode 70400, upgrading seamlessly in place over v5.1.0–v7.3.0-alpha.1 versionCode 50100–70300), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
           },
         ],
       },
