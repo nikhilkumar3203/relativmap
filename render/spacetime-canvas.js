@@ -8,11 +8,26 @@
  *             vs the 1971 multi-leg observed error bars.
  */
 
+import {
+  createOrbitCameraController,
+  createUnifiedPointerController,
+  projectPoint3D,
+} from './visual-engine.js';
+
 export function createSpacetimeRenderer(canvas, { onRadiusDrag } = {}) {
   const ctx = canvas.getContext('2d');
   let width = 0;
   let height = 0;
   let mode = 'flamm';
+  const wellCamera = createOrbitCameraController({
+    lonDeg: 34,
+    latDeg: 28,
+    zoom: 1.08,
+    minZoom: 0.72,
+    maxZoom: 2.5,
+    baseDistance: 4.4,
+    fovDeg: 38,
+  });
   let flammState = {
     bodyName: 'Neutron Star',
     rRatio: 2.5,
@@ -22,6 +37,7 @@ export function createSpacetimeRenderer(canvas, { onRadiusDrag } = {}) {
     showFieldVectors: false,
     fieldOpacity: 0.7,
     sliceOpacity: 1.0,
+    view3d: false,
   };
   let shadowState = {
     bodyId: 'neutron-star-ref',
@@ -180,6 +196,10 @@ export function createSpacetimeRenderer(canvas, { onRadiusDrag } = {}) {
   }
 
   function drawFlamm() {
+    if (flammState.view3d) {
+      drawFlamm3D();
+      return;
+    }
     const padX = 18;
     const padTop = 30;
     const cx = width / 2;
@@ -337,6 +357,119 @@ export function createSpacetimeRenderer(canvas, { onRadiusDrag } = {}) {
     ctx.fillText(
       `1.5 r_s = photon sphere  ·  2.6* = shadow  ·  3.0 r_s = ISCO  ·  r = ${flammState.rRatio.toFixed(2)} r_s`,
       cx,
+      height - 9,
+    );
+  }
+
+  function drawFlamm3D() {
+    const basis = wellCamera.getBasis();
+    const cam = wellCamera.getState();
+    const rMaxPlot = 10;
+    const zMax = 2 * Math.sqrt(rMaxPlot - 1);
+    const mapWell3 = (r, thetaRad) => {
+      const nr = Math.max(1.0, Math.min(rMaxPlot, r));
+      const nz = (2 * Math.sqrt(nr - 1)) / zMax - 0.55;
+      const radNorm = (nr / rMaxPlot) * 1.45;
+      return projectPoint3D(
+        [radNorm * Math.cos(thetaRad), radNorm * Math.sin(thetaRad), nz * 1.15],
+        { basis, width, height, fovDeg: cam.fovDeg, panX: cam.panX, panY: cam.panY },
+      );
+    };
+
+    ctx.font = '600 9.8px ui-monospace, monospace';
+    ctx.fillStyle = '#9FB0C4';
+    ctx.textAlign = 'left';
+    ctx.fillText(`3D FLAMM EMBEDDING (L5 ILLUSTRATIVE) · ${flammState.bodyName} · NOT 4D GRAVITY FUNNEL`, 12, 16);
+    if (flammState.spinChi > 0.01) {
+      ctx.font = '500 8.6px ui-monospace, monospace';
+      ctx.fillStyle = '#F59E0B';
+      ctx.fillText(`Note: Flamm slice is exact for χ = 0 only · χ=${flammState.spinChi.toFixed(2)}`, 12, 27);
+    }
+
+    const alpha = Math.max(0.15, Math.min(1, flammState.sliceOpacity ?? 1));
+    ctx.lineWidth = 1.05;
+    // Radial latitude rings on the revolved surface
+    for (const rVal of [1.0, 1.5, 2.598, 3.0, 4.8, 7.2, 10.0]) {
+      const isHorizon = rVal === 1.0;
+      const isPhoton = rVal === 1.5;
+      const isIsco = rVal === 3.0;
+      ctx.strokeStyle = isHorizon
+        ? 'rgba(244, 63, 94, 0.92)'
+        : isPhoton
+          ? 'rgba(56, 189, 248, 0.78)'
+          : isIsco
+            ? 'rgba(45, 212, 191, 0.75)'
+            : `rgba(245, 158, 11, ${0.42 * alpha})`;
+      ctx.lineWidth = isHorizon ? 1.8 : 1.05;
+      ctx.beginPath();
+      let started = false;
+      for (let d = 0; d <= 360; d += 12) {
+        const pt = mapWell3(rVal, (d * Math.PI) / 180);
+        if (pt) {
+          if (!started) { ctx.moveTo(pt.x, pt.y); started = true; }
+          else ctx.lineTo(pt.x, pt.y);
+        }
+      }
+      ctx.stroke();
+    }
+
+    // 16 Azimuthal Flamm curves z(r) = 2 sqrt(r - 1)
+    ctx.strokeStyle = `rgba(245, 158, 11, ${0.52 * alpha})`;
+    ctx.lineWidth = 1.0;
+    for (let m = 0; m < 16; m += 1) {
+      const th = (m / 16) * Math.PI * 2;
+      ctx.beginPath();
+      let started = false;
+      for (let s = 0; s <= 18; s += 1) {
+        const u = s / 18;
+        const r = 1.0 + (rMaxPlot - 1.0) * (u * u);
+        const pt = mapWell3(r, th);
+        if (pt) {
+          if (!started) { ctx.moveTo(pt.x, pt.y); started = true; }
+          else ctx.lineTo(pt.x, pt.y);
+        }
+      }
+      ctx.stroke();
+    }
+
+    if (flammState.showFieldVectors) {
+      const fAlpha = Math.max(0.15, Math.min(1, flammState.fieldOpacity ?? 0.7));
+      ctx.strokeStyle = `rgba(56, 189, 248, ${fAlpha})`;
+      ctx.lineWidth = 1.4;
+      for (const az of [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5]) {
+        const pOuter = mapWell3(7.5, az);
+        const pInner = mapWell3(4.2, az);
+        if (pOuter && pInner) {
+          ctx.beginPath();
+          ctx.moveTo(pOuter.x, pOuter.y);
+          ctx.lineTo(pInner.x, pInner.y);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // Glowing Observer Bead on revolved 3D throat + exact clock rate readout
+    const rPlot = Math.max(1.01, Math.min(rMaxPlot, flammState.rRatio));
+    const obsPt = mapWell3(rPlot, 0.35);
+    if (obsPt) {
+      ctx.fillStyle = '#2DD4BF';
+      ctx.beginPath();
+      ctx.arc(obsPt.x, obsPt.y, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#080B10';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.font = '600 9.5px ui-monospace, monospace';
+      ctx.fillStyle = '#2DD4BF';
+      ctx.fillText(`dτ/dt∞ = ${flammState.dtauOverDt.toFixed(4)}`, obsPt.x + 8, obsPt.y - 6);
+    }
+
+    ctx.font = '600 9px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#9FB0C4';
+    ctx.fillText(
+      `Drag/Pinch to orbit 3D Flamm well · r = ${flammState.rRatio.toFixed(2)} r_s · Crimson=r_s · Cyan=1.5r_s · Teal=3.0r_s`,
+      width / 2,
       height - 9,
     );
   }
@@ -826,7 +959,33 @@ export function createSpacetimeRenderer(canvas, { onRadiusDrag } = {}) {
     return false;
   }
 
+  const wellPointerCtrl = createUnifiedPointerController(canvas, {
+    tapSlopPx: 10,
+    capturePointer: false,
+    onDrag: ({ dx, dy }) => {
+      if (mode !== 'flamm' || !flammState.view3d) return;
+      wellCamera.orbitBy(-dx * 0.5, dy * 0.45);
+      draw();
+    },
+    onPinch: ({ scaleFactor }) => {
+      if (mode !== 'flamm' || !flammState.view3d) return;
+      wellCamera.zoomBy(scaleFactor);
+      draw();
+    },
+    onWheel: ({ factor }) => {
+      if (mode !== 'flamm' || !flammState.view3d) return;
+      wellCamera.zoomBy(factor);
+      draw();
+    },
+    onTap: () => {
+      if (mode !== 'flamm' || !flammState.view3d) return;
+      wellCamera.reset({ instant: true });
+      draw();
+    },
+  });
+
   const onPointerDown = (e) => {
+    if (mode === 'flamm' && flammState.view3d) return;
     if ((mode !== 'flamm' && mode !== 'shadow') || typeof onRadiusDrag !== 'function') return;
     if (activePointerId !== null) return;
     if (!isNearObserverHandle(e)) return;
@@ -864,9 +1023,11 @@ export function createSpacetimeRenderer(canvas, { onRadiusDrag } = {}) {
     startHkAnim,
     stopHkAnim,
     isHkAnimating: () => hkRunning,
+    getWellCameraState: () => wellCamera.getState(),
     destroy() {
       stopSwirlAnim();
       stopHkAnim();
+      wellPointerCtrl.destroy();
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerup', onPointerEnd);

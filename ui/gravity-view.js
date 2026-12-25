@@ -239,6 +239,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   let cosmosLensOverride = null; // { zLens, zSource, lensSolarMass, modelId } from Cosmos bridge
   let externalSpacetimeBody = null; // preserves spinChi, radius_m, exact name/source for Spacetime tab
   let spacetimeVisualMode = 'flamm'; // 'flamm' | 'shadow'
+  let flammView3D = true; // Interactive 3D Flamm well vs flat 2D radial slice
   let customBhMassSolar = 1e8; // 100M solar masses (supermassive BH preset)
   let spinChi = 0; // Kerr spin parameter chi in [0, 0.998]
   let ladderHeight_m = 20189000; // start on GPS
@@ -983,6 +984,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       </div>
       <div class="pill-row" style="margin-bottom:8px;">
         <button type="button" class="pill-btn active active-gr" id="st-mode-flamm">Flamm Spatial Slice</button>
+        <button type="button" class="pill-btn active active-exact" id="st-flamm-3d-btn" title="Toggle interactive 3D revolved Flamm well vs flat 2D slice">3D Well (L5)</button>
         <button type="button" class="pill-btn" id="st-mode-shadow">Scale-Shadow Overlay</button>
       </div>
       <div class="pill-row" id="st-body-pills"></div>
@@ -1067,6 +1069,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   });
   const stDragLockBtn = spacetimeControls.querySelector('#st-drag-lock');
   const stSwirlBtn = spacetimeControls.querySelector('#st-swirl-btn');
+  const stFlamm3dBtn = spacetimeControls.querySelector('#st-flamm-3d-btn');
   const spacetimeStageEl = container.querySelector('#spacetime-canvas').parentElement;
   stDragLockBtn.addEventListener('click', () => {
     stDragLocked = !stDragLocked;
@@ -1094,6 +1097,14 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   stModeShadowBtn.addEventListener('click', () => {
     spacetimeVisualMode = 'shadow';
     setLayerSafe('scale-shadow', true);
+    renderSpacetime();
+  });
+  stFlamm3dBtn?.addEventListener('click', () => {
+    flammView3D = !flammView3D;
+    if (spacetimeVisualMode !== 'flamm') {
+      spacetimeVisualMode = 'flamm';
+      setLayerSafe('flamm-slice', true);
+    }
     renderSpacetime();
   });
   stCustomSlider.addEventListener('input', () => {
@@ -1168,6 +1179,11 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
 
     stModeFlammBtn.className = `pill-btn ${spacetimeVisualMode === 'flamm' ? 'active active-gr' : ''}`;
     stModeShadowBtn.className = `pill-btn ${spacetimeVisualMode === 'shadow' ? 'active active-warn' : ''}`;
+    if (stFlamm3dBtn) {
+      stFlamm3dBtn.style.display = spacetimeVisualMode === 'flamm' ? 'inline-flex' : 'none';
+      stFlamm3dBtn.className = `pill-btn ${flammView3D ? 'active active-exact' : ''}`;
+      stFlamm3dBtn.textContent = flammView3D ? '3D Well (L5)' : '2D Radial Slice';
+    }
 
     stSwirlBtn.style.display = spacetimeVisualMode === 'shadow' && spinChi > 0.01 ? 'inline-flex' : 'none';
     if (spacetimeVisualMode !== 'shadow' || spinChi <= 0.01) {
@@ -1202,6 +1218,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         showFieldVectors: layerManager.isActive('grav-field'),
         fieldOpacity: layerManager.getOpacity('grav-field'),
         sliceOpacity: layerManager.getOpacity('flamm-slice'),
+        view3d: flammView3D,
       });
     }
     const logTide = Math.max(-9, Math.min(12, Math.log10(Math.max(1e-9, tideRes.value.accelDiff_g))));
