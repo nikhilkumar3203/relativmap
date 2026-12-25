@@ -31,21 +31,21 @@ function makeInspector(document, engine) {
   return createInspectorController(dlg, t, b, c, engine.accuracy);
 }
 
-test('Stage 7 RelativMap v8.0.0 release parity: versionCode 80000, manual, SW complete precache, CI APK & strict offline purity', () => {
+test('Stage 7 RelativMap v8.0.0+ release parity: versionCode >= 80000, manual, SW complete precache, CI APK & strict offline purity', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '8.0.0');
-  assert.equal(MANUAL_VERSION, '8.0.0');
-  assert.equal(semverToVersionCode(pkg.version), 80000);
+  assert.match(pkg.version, /^(8|9)\.\d+\.\d+$/);
+  assert.equal(MANUAL_VERSION, pkg.version);
+  assert.ok(semverToVersionCode(pkg.version) >= 80000);
 
   const patchedGradle = patchAndroidBuildGradle('android {\n  defaultConfig {\n    versionCode 70000\n    versionName "7.0.0"\n  }\n}\n', pkg.version);
-  assert.equal(patchedGradle.versionCode, 80000);
-  assert.equal(patchedGradle.versionName, '8.0.0');
+  assert.equal(patchedGradle.versionCode, semverToVersionCode(pkg.version));
+  assert.equal(patchedGradle.versionName, pkg.version);
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  assert.ok(html.includes('>v8.0.0<'), 'index.html manual version badge must show v8.0.0');
+  assert.ok(html.includes(`>v${pkg.version}<`), `index.html manual version badge must show v${pkg.version}`);
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes("const CACHE_VERSION = 'relativmap-v8.0.0-release';"), 'sw.js must use relativmap-v8.0.0-release');
+  assert.ok(sw.includes(`const CACHE_VERSION = 'relativmap-v${pkg.version}-release';`), `sw.js must use relativmap-v${pkg.version}-release`);
 
   const missingSw = [];
   for (const dir of ['core', 'render', 'ui', 'workers']) {

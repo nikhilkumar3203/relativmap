@@ -62,7 +62,7 @@ test('zero external URLs, zero geolocation calls, zero AI/WebGL dependencies in 
     const rel = path.relative(ROOT, f).replace(/\\/g, '/');
     assert.equal(/https?:\/\//i.test(text), false, `External URL found in ${rel}`);
     assert.equal(/navigator\s*\.\s*geolocation/i.test(text), false, `Geolocation API found in ${rel}`);
-    if (rel !== 'render/timeflow-webgl.js') {
+    if (!['render/timeflow-webgl.js', 'render/visual-engine.js', 'render/atlas-webgl.js'].includes(rel)) {
       assert.equal(/getContext\(\s*['"]webgl/i.test(text), false, `WebGL context found in ${rel}`);
     }
   }

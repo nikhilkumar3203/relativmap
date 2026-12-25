@@ -1637,7 +1637,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       } catch {
         // Safe skip when localStorage unavailable
       }
-      const verBadge = document.getElementById('manual-version')?.textContent?.replace(/^v/, '') || '8.0.0';
+      const verBadge = document.getElementById('manual-version')?.textContent?.replace(/^v/, '') || '9.0.0';
       const adaptiveExperiments = {};
       for (const ws of ['atlas', 'gravity', 'velocity', 'observatory', 'cosmos', 'transit', 'timeflow', 'verify']) {
         try {

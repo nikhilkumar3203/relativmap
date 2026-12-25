@@ -20,7 +20,7 @@ test('Atlas Stage E: v6.5.0-alpha.1 (versionCode 60500), manual, SW precache & A
   assert.ok(html.includes(`>v${pkg.version}<`));
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.match(sw, /const CACHE_VERSION = 'relativmap-v[678]\./);
+  assert.match(sw, /const CACHE_VERSION = 'relativmap-v[6789]\./);
 
   const missing = [];
   for (const dir of ['core', 'render', 'ui', 'workers']) {

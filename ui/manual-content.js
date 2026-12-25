@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '8.0.0';
+export const MANUAL_VERSION = '9.0.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -323,7 +323,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: '2. Spacetime (Black Hole Explorer)',
         items: [
           {
-            term: '3D Flamm Curvature Well (L5), 2D Flamm Slice, Scale-Shadow & Probe Drag',
+            term: '3D Flamm Curvature Well (L5), 2D Flamm Slice, Scale-Shadow Overlay & Probe Drag',
             detail: 'Toggle 3D Well (L5) ↔ 2D Radial Slice to orbit and pinch-zoom the revolved 3D Flamm paraboloid embedding with horizon/photon/shadow/ISCO rings, optional 3D -GM/r² radial vectors, and interactive dτ/dt∞ probe readout (explicitly disclosed as t=const embedding geometry, NEVER a funnel pulling matter), or drag the teal observer probe directly on 2D Slice / Scale-Shadow (44 px handle zone). Flamm displays a clear static-only note whenever Kerr spin χ > 0.',
           },
           {
@@ -1019,7 +1019,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: 'Android & Mobile Tips (Realme 12x / PWA)',
         items: [
           {
-            term: 'Shared Visual Engine, WebGL 2/1 & Adaptive Performance Tiers',
+            term: 'Hybrid WebGL 2/1 + Adaptive Performance Tier & Shared Visual Engine',
             detail: 'TIMEFLOW and Atlas’s True 3D Earth share render/visual-engine.js GPU resource tracking, context-loss recovery, and Performance 2D / Balanced WebGL / High GL tiers (with mobile pixel-ratio capping and adaptive 30 fps 1× battery throttling), while Observatory, Cosmos, Transit, Gravity, Velocity, and Verify share unified pointer orbit/pinch/tap arbitration and crisp Canvas 2D rendering. Physical Realme 12x Android WebView GPU frame rate/thermal benchmarks stay UNVERIFIED when testing in headless Node.',
           },
           {
@@ -1028,7 +1028,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Updates & Signed Release APKs',
-            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v8.0.0 "The Interactive Science Revolution" release, versionCode 80000, upgrading seamlessly in place over v5.1.0–v7.6.0-alpha.1 versionCode 50100–70600), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
+            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v9.0.0 "Immersive Scientific Worlds" release, versionCode 90000, upgrading seamlessly in place over v5.1.0–v8.0.0 versionCode 50100–80000), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
           },
         ],
       },
