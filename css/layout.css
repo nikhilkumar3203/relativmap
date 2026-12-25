@@ -2602,6 +2602,427 @@ dialog.manual-dialog::backdrop {
   line-height: 1.45;
 }
 
+/* =========================================================================
+ * RelativMap v8.0 Adaptive Persistent Viewport & Controls Sheet Framework
+ * Scroll-Safe Rule: `.workspace-area` keeps `overflow-y: auto` at ALL times;
+ * `.rm-viewport-dock` uses CSS `position: sticky` rather than `overflow: hidden`
+ * so portrait Android WebView touch scrolling NEVER locks up.
+ * ========================================================================= */
+
+.workspace-panel.rm-has-adaptive {
+  height: auto;
+  min-height: 100%;
+  overflow: visible;
+}
+
+.rm-adaptive-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: auto;
+  overflow: visible;
+}
+
+.rm-adaptive-subtabs {
+  flex-shrink: 0;
+}
+
+.rm-top-guide,
+.rm-sheet-guide {
+  margin: 0;
+}
+
+.rm-viewport-dock {
+  position: sticky;
+  top: -10px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 0 6px;
+  background: var(--bg-canvas);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.rm-adaptive-shell.rm-mode-unpinned .rm-viewport-dock {
+  position: static;
+  padding: 0;
+  background: transparent;
+  border-bottom: none;
+}
+
+.rm-viewport-summary {
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  background: rgba(13, 18, 28, 0.9);
+  border: 1px solid var(--border-subtle);
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.rm-viewport-frame {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rm-viewport-stage-slot {
+  width: 100%;
+}
+
+/* Strict height ceilings in sticky portrait modes so controls remain generously visible & scrollable */
+.rm-adaptive-shell.rm-mode-compact .rm-viewport-stage-slot .canvas-stage,
+.rm-adaptive-shell.rm-mode-compact .rm-viewport-stage-slot #tf-canvas-stage {
+  height: clamp(140px, 20dvh, 190px) !important;
+}
+
+.rm-adaptive-shell.rm-mode-normal .rm-viewport-stage-slot .canvas-stage,
+.rm-adaptive-shell.rm-mode-normal .rm-viewport-stage-slot #tf-canvas-stage {
+  height: clamp(190px, 28dvh, 250px) !important;
+}
+
+.rm-adaptive-shell.rm-mode-fullscreen .rm-viewport-stage-slot .canvas-stage,
+.rm-adaptive-shell.rm-mode-fullscreen .rm-viewport-stage-slot #tf-canvas-stage {
+  height: clamp(290px, 56dvh, 560px) !important;
+}
+
+.rm-viewport-toolbar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  background: rgba(13, 18, 28, 0.94);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.rm-viewport-toolbar::-webkit-scrollbar {
+  display: none;
+}
+
+.rm-tb-btn,
+.rm-tb-mode,
+.rm-sheet-toggle,
+.rm-tl-play,
+.rm-tl-prev,
+.rm-tl-next,
+.rm-tl-reset {
+  min-height: 40px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.rm-tb-divider {
+  width: 1px;
+  height: 24px;
+  background: var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.rm-tb-btn.active,
+.rm-tb-mode.active,
+.rm-preset-btn.active {
+  border-color: var(--color-exact);
+  background: var(--tint-exact);
+  color: var(--text-primary);
+}
+
+.rm-timeline-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  background: rgba(12, 17, 25, 0.92);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.rm-tl-range {
+  flex: 1;
+  min-width: 64px;
+}
+
+.rm-tl-readout {
+  font-size: 11px;
+  color: var(--color-exact);
+  min-width: 62px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.rm-drawer-host {
+  max-height: 36dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: rgba(10, 14, 22, 0.97);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 10px;
+}
+
+.rm-layer-popover,
+.rm-insight-drawer,
+.rm-compare-drawer,
+.rm-presets-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rm-drawer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+
+.rm-layer-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+
+.rm-layer-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rm-layer-row {
+  text-align: left;
+  padding: 8px 10px;
+  min-height: 42px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: rgba(20, 27, 40, 0.82);
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  cursor: pointer;
+}
+
+.rm-layer-row.active {
+  border-color: var(--color-exact);
+  background: rgba(45, 212, 191, 0.12);
+}
+
+.rm-layer-main {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rm-layer-meta {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--color-exact);
+}
+
+.rm-layer-desc {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.rm-layer-src {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.rm-layer-opacity-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  background: rgba(13, 18, 28, 0.72);
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+}
+
+.rm-layer-opacity-lbl {
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.rm-layer-opacity-range {
+  flex: 1;
+}
+
+.rm-layer-warn {
+  font-size: 10.5px;
+  color: #FBBF24;
+}
+
+.rm-insight-eq {
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  background: rgba(6, 9, 15, 0.72);
+  border: 1px solid var(--border-subtle);
+  font-size: 11.5px;
+  color: var(--color-exact);
+  overflow-x: auto;
+}
+
+.rm-insight-summary,
+.rm-insight-details {
+  margin: 4px 0;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rm-insight-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 6px;
+}
+
+.rm-insight-metric {
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: rgba(15, 21, 32, 0.85);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+}
+
+.rm-compare-actions,
+.rm-compare-badges,
+.rm-preset-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.rm-compare-grid,
+.rm-saved-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rm-compare-row {
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: rgba(15, 21, 32, 0.85);
+}
+
+.rm-compare-label {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.rm-compare-vals {
+  font-size: 11px;
+  color: var(--text-primary);
+  margin: 2px 0 4px;
+}
+
+.rm-compare-bar-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.2);
+  overflow: hidden;
+}
+
+.rm-compare-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--color-exact), #38BDF8);
+}
+
+.rm-saved-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rm-preset-btn,
+.rm-saved-load {
+  min-height: 40px;
+}
+
+.rm-controls-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: rgba(10, 14, 21, 0.9);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 10px;
+}
+
+.rm-sheet-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rm-sheet-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.rm-controls-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: visible;
+}
+
+@media (min-width: 900px) {
+  .rm-adaptive-shell:not(.rm-mode-fullscreen):not(.rm-mode-unpinned) {
+    display: grid;
+    grid-template-columns: minmax(340px, 1.15fr) minmax(320px, 1fr);
+    column-gap: 14px;
+    row-gap: 8px;
+    align-items: start;
+  }
+
+  .rm-adaptive-shell:not(.rm-mode-fullscreen):not(.rm-mode-unpinned) .rm-adaptive-subtabs,
+  .rm-adaptive-shell:not(.rm-mode-fullscreen):not(.rm-mode-unpinned) .scenario-banner,
+  .rm-adaptive-shell:not(.rm-mode-fullscreen):not(.rm-mode-unpinned) .rm-top-guide {
+    grid-column: 1 / -1;
+  }
+
+  .rm-adaptive-shell:not(.rm-mode-fullscreen):not(.rm-mode-unpinned) .rm-viewport-dock {
+    grid-column: 1;
+    position: sticky;
+    top: 0;
+    padding: 0;
+    border-bottom: none;
+    background: transparent;
+  }
+
+  .rm-adaptive-shell:not(.rm-mode-fullscreen):not(.rm-mode-unpinned) .rm-viewport-toolbar {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+
+  .rm-adaptive-shell:not(.rm-mode-fullscreen):not(.rm-mode-unpinned) .rm-controls-sheet {
+    grid-column: 2;
+  }
+}
+
 
 
 
