@@ -6,6 +6,7 @@
  */
 
 import { createTimeflowHybridRenderer, GRAPHICS_TIERS } from '../render/timeflow-webgl.js';
+import { createVisualTierManager } from '../render/visual-engine.js';
 import { createTextureManager, TEXTURE_CATALOG } from '../render/texture-manager.js';
 import { TIMEFLOW_SCALE_MODES, ZOOM_LEVELS, computeObjectFramingInfo } from '../render/camera3d.js';
 import { exportVerticalCardPng } from '../render/card-exporter.js';
@@ -116,7 +117,8 @@ export function mountTimeflowView(
     }
   };
   const gfxPrefs = readGfxPrefs();
-  let gfxTier = gfxPrefs.tier;
+  const visualTierMgr = createVisualTierManager({ initialTier: gfxPrefs.tier });
+  let gfxTier = visualTierMgr.get();
   let showConstellations = gfxPrefs.constellations;
   let venusRadar = gfxPrefs.venusRadar;
   let camSensitivity = gfxPrefs.camSensitivity;
@@ -173,6 +175,7 @@ export function mountTimeflowView(
   let showTrails = true;
   let showLabels = true;
   let showRefBeam = true;
+  let showApsisMarkers = true;
   let isolateOrbit = false;
   let showPredictedArc = true;
   let followSelected = false;
@@ -2855,6 +2858,7 @@ export function mountTimeflowView(
       predicted: showPredictedArc,
       predictedPaths: latestPredictedPaths,
       constellations: showConstellations,
+      apsisMarkers: showApsisMarkers,
       filter: activeFilter,
       favourites: Array.from(favouriteIds),
       select: selectedId,
@@ -3816,7 +3820,8 @@ export function mountTimeflowView(
     renderSnapshot(false);
   });
   gfxTierEl?.addEventListener('change', () => {
-    gfxTier = gfxTierEl.value;
+    visualTierMgr.set(gfxTierEl.value);
+    gfxTier = visualTierMgr.get();
     renderer.setTier(gfxTier);
     persistGfxPrefs();
     updateRendererBadges(renderer.getDiagnostics());
@@ -4168,6 +4173,14 @@ export function mountTimeflowView(
       description: 'Declutters view to active object orbit only.',
       defaultActive: isolateOrbit,
     },
+    {
+      id: 'tf-apsis-markers',
+      label: 'Apsis Markers (q/Q) & Reticle',
+      tier: 'EXACT_MODEL',
+      level: 1,
+      description: 'Draws calibrated quadrant reticle and perihelion/aphelion diamonds on eccentric orbits.',
+      defaultActive: showApsisMarkers,
+    },
   ]);
 
   function syncTfLayerManagerFromState() {
@@ -4182,6 +4195,7 @@ export function mountTimeflowView(
       tfLayerManager.setActive('tf-retarded', showRetarded);
       tfLayerManager.setActive('tf-constellations', showConstellations);
       tfLayerManager.setActive('tf-isolate', isolateOrbit);
+      tfLayerManager.setActive('tf-apsis-markers', showApsisMarkers);
     } finally {
       syncingTfLayers = false;
     }
@@ -4404,6 +4418,7 @@ export function mountTimeflowView(
       persistGfxPrefs();
     }
     isolateOrbit = tfLayerManager.isActive('tf-isolate');
+    showApsisMarkers = tfLayerManager.isActive('tf-apsis-markers');
     renderSnapshot(false);
   });
 
@@ -4589,6 +4604,7 @@ export function mountTimeflowView(
     getNavigationState: () => explorationNavigation?.getState() ?? null,
     travelToBody,
     stepExploration: (dt_s) => stepExplorationFrame(dt_s),
+    getVisualTierManager: () => visualTierMgr,
     destroy() {
       isDestroyed = true;
       isVisible = false;
@@ -4596,6 +4612,7 @@ export function mountTimeflowView(
       cancelCameraGlideLoop();
       cancelExplorationLoop();
       unsubTfLayers?.();
+      visualTierMgr.destroy();
       adaptive?.destroy?.();
       explorationHud?.destroy();
       explorationControls?.destroy();

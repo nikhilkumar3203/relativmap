@@ -38,6 +38,7 @@ export function createTimeflowRenderer(
   let showLabels = true;
   let showRefBeam = true;
   let showConstellations = false;
+  let showApsisMarkers = true;
   let isolateOrbit = false;
   let showPredicted = true;
   let activeFilter = 'all'; // 'all' | 'planet' | 'moon' | 'dwarf-planet' | 'asteroid' | 'comet' | 'spacecraft' | 'fav'
@@ -853,6 +854,71 @@ export function createTimeflowRenderer(
         ctx.beginPath();
         ctx.arc(proj.x, proj.y, ringR, 0, Math.PI * 2);
         ctx.stroke();
+        if (isSel && showApsisMarkers) {
+          ctx.beginPath();
+          ctx.moveTo(proj.x - ringR - 4, proj.y);
+          ctx.lineTo(proj.x - ringR, proj.y);
+          ctx.moveTo(proj.x + ringR, proj.y);
+          ctx.lineTo(proj.x + ringR + 4, proj.y);
+          ctx.moveTo(proj.x, proj.y - ringR - 4);
+          ctx.lineTo(proj.x, proj.y - ringR);
+          ctx.moveTo(proj.x, proj.y + ringR);
+          ctx.lineTo(proj.x, proj.y + ringR + 4);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // Selected elliptical apsis markers (Perihelion q / Aphelion Q) for orbital geometry inspection
+    if (
+      showApsisMarkers &&
+      showOrbits &&
+      camera.state.scaleMode !== 'schematic' &&
+      selItem &&
+      selItem.body.id !== 'sun' &&
+      selItem.body.elements
+    ) {
+      const el = selItem.body.elements;
+      const e = Number(el.e ?? 0);
+      const aAU = Number.isFinite(el.a_AU) ? el.a_AU : Number.isFinite(el.a_km) ? (el.a_km * 1000) / auM : 0;
+      if (e >= 0.015 && aAU > 0 && !selItem.body.elements.a_km) {
+        const inc = (Number(el.i_deg ?? 0)) * DEG2RAD;
+        const ran = (Number(el.Omega_deg ?? 0)) * DEG2RAD;
+        const argp = (Number(el.omega_deg ?? 0)) * DEG2RAD;
+        const rotOrb = (xOrb) => {
+          const cw = Math.cos(argp);
+          const sw = Math.sin(argp);
+          const ci = Math.cos(inc);
+          const si = Math.sin(inc);
+          const cO = Math.cos(ran);
+          const sO = Math.sin(ran);
+          const x1 = xOrb * cw;
+          const y1 = xOrb * sw;
+          const y2 = y1 * ci;
+          const z2 = y1 * si;
+          return [cO * x1 - sO * y2, sO * x1 + cO * y2, z2];
+        };
+        const qAU = aAU * (1 - e);
+        const QAU = aAU * (1 + e);
+        for (const [valAU, tag, col] of [[qAU, `q ${qAU.toFixed(2)}`, '#38BDF8'], [-QAU, `Q ${QAU.toFixed(2)}`, '#F59E0B']]) {
+          const p3 = rotOrb(valAU);
+          const scPos = camera.mapBodyScenePos(p3, focusPosAU, null, focusMeta);
+          const p2 = camera.projectPoint(scPos, width, height, basis);
+          if (!p2.visible) continue;
+          ctx.save();
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(p2.x, p2.y - 4);
+          ctx.lineTo(p2.x + 4, p2.y);
+          ctx.lineTo(p2.x, p2.y + 4);
+          ctx.lineTo(p2.x - 4, p2.y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.font = '600 9px ui-monospace, monospace';
+          ctx.textAlign = 'left';
+          ctx.fillText(tag, p2.x + 6, p2.y + 3);
+          ctx.restore();
+        }
       }
     }
 
@@ -1186,6 +1252,7 @@ export function createTimeflowRenderer(
       predictedPaths: nextPredPaths,
       hudOnly: nextHudOnly,
       constellations,
+      apsisMarkers,
     } = {}) {
       if (orbits !== undefined) showOrbits = Boolean(orbits);
       if (trails !== undefined) showTrails = Boolean(trails);
@@ -1195,6 +1262,7 @@ export function createTimeflowRenderer(
       if (nextPredicted !== undefined) showPredicted = Boolean(nextPredicted);
       if (nextHudOnly !== undefined) hudOverlayMode = Boolean(nextHudOnly);
       if (constellations !== undefined) showConstellations = Boolean(constellations);
+      if (apsisMarkers !== undefined) showApsisMarkers = Boolean(apsisMarkers);
       if (filter !== undefined) activeFilter = filter;
       if (favourites !== undefined) favouriteIds = new Set(Array.isArray(favourites) ? favourites : Array.from(favourites || []));
       if (select !== undefined) selectedId = select;

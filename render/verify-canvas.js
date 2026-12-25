@@ -7,14 +7,15 @@
  * Zero idle rAF loops; safe in bare Node and mock-dom environments.
  */
 
-export function createVerifyRenderer(canvas, { onSelectExp } = {}) {
+export function createVerifyRenderer(canvas, { onSelectExp, onInspectBench } = {}) {
   const ctx = canvas.getContext('2d');
   let width = 360;
   let height = 220;
   let dpr = 1;
+  let benchRowBoxes = [];
 
   let state = {
-    mode: 'precision', // 'precision' | 'status'
+    mode: 'precision', // 'precision' | 'status' | 'bench-error'
     fnId: 'rationalized-sqrt',
     testX: 1e-12,
     formula: '1 − √(1 − x)  vs  x / (1 + √(1 − x))',
@@ -24,6 +25,7 @@ export function createVerifyRenderer(canvas, { onSelectExp } = {}) {
     benchmarkStats: { passed: 85, total: 85 },
     benchmarkResults: [],
     showToleranceBounds: true,
+    selectedBenchId: null,
     audits: [],
   };
 
@@ -169,6 +171,15 @@ export function createVerifyRenderer(canvas, { onSelectExp } = {}) {
       ctx.beginPath();
       ctx.arc(probeX, pySafe, 4.5, 0, Math.PI * 2);
       ctx.fill();
+
+      const lostD = Number(state.point.naiveLostDigits ?? 0).toFixed(1);
+      const safeD = Number(state.point.safeDigitsRetained ?? 15.95).toFixed(1);
+      const probeReadout = `Probe x=10^${Math.round(testExp)} · Lost ${lostD} dig · Safe ${safeD} dig`;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.fillRect(box.left + 4, box.bottom - 20, Math.min(plotW - 8, probeReadout.length * 6.5 + 10), 16);
+      ctx.fillStyle = '#FDE68A';
+      ctx.font = 'bold 10px monospace';
+      ctx.fillText(probeReadout, box.left + 9, box.bottom - 8);
     }
 
     // Legend pills bottom right
@@ -234,9 +245,10 @@ export function createVerifyRenderer(canvas, { onSelectExp } = {}) {
   }
 
   function drawBenchErrorMode() {
+    benchRowBoxes = [];
     ctx.fillStyle = '#E2E8F0';
     ctx.font = 'bold 11.5px sans-serif';
-    ctx.fillText('MODEL vs REFERENCE RESIDUALS (LOG10 REL ERR)', 14, 18);
+    ctx.fillText('MODEL vs REFERENCE RESIDUALS (LOG10 REL ERR · TAP ROW)', 14, 18);
     ctx.fillStyle = '#38BDF8';
     ctx.font = 'bold 11px monospace';
     ctx.fillText('[L1–L3 TOLERANCE]', Math.max(14, width - 132), 18);
@@ -276,10 +288,20 @@ export function createVerifyRenderer(canvas, { onSelectExp } = {}) {
       ctx.fillText(lg === 0 ? '1' : `1e${lg}`, Math.max(leftX, Math.min(rightX - 18, gx - 10)), height - 8);
     }
 
+    let inspected = null;
     rows.forEach((r, idx) => {
       const y = 34 + idx * 22;
+      const isSel = state.selectedBenchId && r.id === state.selectedBenchId;
+      if (isSel) inspected = r;
+      benchRowBoxes.push({ id: r.id, row: r, x: 8, y: y - 2, w: width - 16, h: 17 });
+      if (isSel) {
+        ctx.strokeStyle = '#F59E0B';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(8, y - 2, width - 16, 17);
+      }
+
       const shortTitle = String(r.title || r.id || '').slice(0, 17);
-      ctx.fillStyle = '#CBD5E1';
+      ctx.fillStyle = isSel ? '#FDE68A' : '#CBD5E1';
       ctx.font = '10.5px monospace';
       ctx.fillText(shortTitle, 10, y + 11);
 
@@ -308,6 +330,17 @@ export function createVerifyRenderer(canvas, { onSelectExp } = {}) {
       ctx.font = '10.5px monospace';
       ctx.fillText(Number(r.relError).toExponential(1), rightX + 6, y + 11);
     });
+
+    const summaryRow = inspected || rows[0];
+    if (summaryRow) {
+      ctx.fillStyle = '#FDE68A';
+      ctx.font = '10px monospace';
+      ctx.fillText(
+        `${inspected ? 'INSPECT' : 'TOP'}: ${String(summaryRow.title || summaryRow.id).slice(0, 26)} (${Number(summaryRow.relError).toExponential(2)} · ${summaryRow.toleranceDesc || 'tol'})`,
+        10,
+        height - 20,
+      );
+    }
   }
 
   function draw() {
@@ -315,18 +348,30 @@ export function createVerifyRenderer(canvas, { onSelectExp } = {}) {
     ctx.clearRect(0, 0, width, height);
     ctx.fillStyle = '#090E17';
     ctx.fillRect(0, 0, width, height);
+    if (state.mode !== 'bench-error') benchRowBoxes = [];
     if (state.mode === 'status') drawStatusMode();
     else if (state.mode === 'bench-error') drawBenchErrorMode();
     else drawPrecisionMode();
   }
 
   let pointerActive = false;
-  function handlePointer(e) {
-    if (state.mode !== 'precision' || typeof onSelectExp !== 'function') return;
+  function handlePointer(e, isTapDown = false) {
     const rect = canvas.getBoundingClientRect?.();
-    if (!rect || rect.width <= 0) return;
-    const box = getPlotBox();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return;
     const x = ((e.clientX - rect.left) / rect.width) * width;
+    const y = ((e.clientY - rect.top) / rect.height) * height;
+    if (state.mode === 'bench-error') {
+      if (!isTapDown) return;
+      const hit = benchRowBoxes.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
+      if (hit?.row) {
+        state = { ...state, selectedBenchId: hit.id };
+        draw();
+        onInspectBench?.(hit.row);
+      }
+      return;
+    }
+    if (state.mode !== 'precision' || typeof onSelectExp !== 'function') return;
+    const box = getPlotBox();
     const frac = Math.max(0, Math.min(1, (x - box.left) / Math.max(1, box.right - box.left)));
     const exp = -2 - Math.round(frac * 14);
     onSelectExp(exp);
@@ -334,10 +379,10 @@ export function createVerifyRenderer(canvas, { onSelectExp } = {}) {
 
   const onPointerDown = (e) => {
     pointerActive = true;
-    handlePointer(e);
+    handlePointer(e, true);
   };
   const onPointerMove = (e) => {
-    if (pointerActive) handlePointer(e);
+    if (pointerActive) handlePointer(e, false);
   };
   const onPointerUp = () => {
     pointerActive = false;
@@ -354,6 +399,7 @@ export function createVerifyRenderer(canvas, { onSelectExp } = {}) {
   return {
     resize,
     setState,
+    getInteractiveRows: () => benchRowBoxes.slice(),
     destroy() {
       ro?.disconnect();
       canvas.removeEventListener('pointerdown', onPointerDown);

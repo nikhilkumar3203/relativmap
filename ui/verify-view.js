@@ -126,8 +126,9 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
           </div>
         </div>
         <ul class="guide-points">
-          <li>Switch between <strong>Audit Bars</strong> (live 7-workspace + benchmark tallies), <strong>Float64 Precision</strong> (drag/tap <span class="mono">10⁻²..10⁻¹⁶</span> to probe subtraction cancellation), and <strong>Benchmark Residuals</strong> (compare <span class="mono">log10(relErr)</span> vs tolerance bounds).</li>
+          <li>Switch between <strong>Audit Bars</strong> (live 7-workspace + benchmark tallies), <strong>Float64 Precision</strong> (drag/tap <span class="mono">10⁻²..10⁻¹⁶</span> to probe subtraction cancellation), and <strong>Benchmark Residuals</strong> (tap any residual bar row to inspect computed vs reference error against tolerance bounds).</li>
         </ul>
+        <div id="ver-plot-inspect" class="callout exact mono" style="display:none;margin-top:8px;font-size:11.5px;"></div>
       </div>
 
     <!-- SUBTAB 1: CROSS-MENU SCIENTIFIC AUDITOR -->
@@ -597,6 +598,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
     ],
   });
   let canvasRenderer = null;
+  const plotInspectEl = container.querySelector('#ver-plot-inspect');
   try {
     canvasRenderer = createVerifyRenderer(canvasEl, {
       onSelectExp(exp) {
@@ -605,6 +607,11 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
         if (expSlider) expSlider.value = String(exp);
         renderNumericalLab();
       },
+      onInspectBench(row) {
+        if (!plotInspectEl || !row) return;
+        plotInspectEl.style.display = 'block';
+        plotInspectEl.textContent = `${row.passed ? 'PASS' : 'FAIL'} · ${row.title || row.id} · relErr=${Number(row.relError).toExponential(2)} · tol=${row.toleranceDesc || 'n/a'}`;
+      },
     });
   } catch {
     canvasRenderer = null;
@@ -612,6 +619,9 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
 
   function syncCanvas() {
     updatePlotModeButtons();
+    if (plotInspectEl && plotMode !== 'bench-error') {
+      plotInspectEl.style.display = 'none';
+    }
     if (!canvasRenderer) return;
     canvasRenderer.resize();
     canvasRenderer.setState({
