@@ -224,7 +224,7 @@ function buildBodyRotationMatrix(tiltDeg = 0, spinRad = 0, out = null) {
   return m;
 }
 
-function compileProgram(gl, vsSrc, fsSrc) {
+export function compileProgram(gl, vsSrc, fsSrc) {
   const vs = gl.createShader(gl.VERTEX_SHADER);
   const fs = gl.createShader(gl.FRAGMENT_SHADER);
   gl.shaderSource(vs, vsSrc);

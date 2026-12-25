@@ -118,6 +118,7 @@ const PRECACHE_ASSETS = [
   './render/starfield.js',
   './render/texture-manager.js',
   './render/timeflow-webgl.js',
+  './render/visual-engine.js',
   './render/timeflow-canvas.js',
   './render/exploration-camera.js',
   './render/exploration-navigation.js',
