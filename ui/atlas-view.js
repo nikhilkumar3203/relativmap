@@ -21,14 +21,52 @@ import { buildObservatoryIntentFromAtlas } from '../core/observatory-handoff.js'
 import { buildCosmosIntentFromAtlas } from '../core/cosmos-handoff.js';
 import { buildVerifyIntentFromWorkspace } from '../core/verify-handoff.js';
 import { buildAtlasCardSpec } from './atlas-export.js';
+import { mountAdaptiveWorkspace } from './adaptive-workspace.js';
+import {
+  VIEWPORT_MODES,
+  createLayerManager,
+  createExperimentStateManager,
+  createParameterScheduler,
+  createTimelineController,
+} from '../core/interaction-engine.js';
+
+function lerpHex(a, b, t) {
+  const c = Math.max(0, Math.min(1, t));
+  const ar = (a >> 16) & 255;
+  const ag = (a >> 8) & 255;
+  const ab = a & 255;
+  const br = (b >> 16) & 255;
+  const bg = (b >> 8) & 255;
+  const bb = b & 255;
+  const r = Math.round(ar + (br - ar) * c);
+  const g = Math.round(ag + (bg - ag) * c);
+  const bl = Math.round(ab + (bb - ab) * c);
+  return `rgb(${r},${g},${bl})`;
+}
+
+function buildScalarGridCells(stepDeg, evalColorFn) {
+  const cells = [];
+  for (let lat = -75; lat < 75; lat += stepDeg) {
+    const midLat = lat + stepDeg * 0.5;
+    for (let lon = -180; lon < 180; lon += stepDeg) {
+      const midLon = lon + stepDeg * 0.5;
+      const fill = evalColorFn(midLat, midLon);
+      cells.push({
+        fill,
+        geometry: {
+          type: 'Polygon',
+          coordinates: [[[lon, lat], [lon + stepDeg, lat], [lon + stepDeg, lat + stepDeg], [lon, lat + stepDeg], [lon, lat]]],
+        },
+      });
+    }
+  }
+  return cells;
+}
 
 export function mountAtlasView(container, { engine, countriesTopo, inspector, toast, onGazetteerChange, exportDialog }) {
   const countriesGeo = decodeWorldCountries(countriesTopo);
 
   container.innerHTML = `
-    <ul class="guide-points">
-      <li><strong>Atlas Spatial Instrument:</strong> explore <em>Explorer &amp; Layers</em> (globe, solar terminator, light/GPS/height), <em>Coordinates</em> (DD/DMS/ECEF), <em>Geodesy &amp; Gravity</em> (WGS84 ellipsoid &amp; WHY drawers), or <em>Distance &amp; Orbits</em> (3D chord &amp; 4-place matrix).</li>
-    </ul>
     <div id="atlas-handoff-banner" class="scenario-banner" style="display:none;margin-bottom:8px;">
       <div>
         <strong id="atlas-banner-title"></strong>
@@ -43,12 +81,12 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
       <button type="button" class="subtab-btn" data-asub="compare">Distance &amp; Orbits</button>
     </div>
 
-    <div class="split-layout">
-      <div>
-        <ul class="guide-points">
-          <li><strong>Drag</strong> the globe to rotate; use <strong>+ / &minus; / Home</strong> or scroll wheel to zoom or glide back to Origin (A).</li>
-          <li><strong>Tap any pin OR tap anywhere on Earth</strong> to place Destination (B) — zero location permission is ever used.</li>
-        </ul>
+    <div id="atlas-vp-wrap" class="list-stack" style="gap:4px;">
+      <div class="pill-row" id="atlas-vp-mode-row" role="group" aria-label="Atlas viewport mode">
+        <button type="button" class="pill-btn active active-exact" id="atlas-vp-view-globe">Globe Viewport</button>
+        <button type="button" class="pill-btn" id="atlas-vp-view-geo">WGS84 Meridian Slice</button>
+      </div>
+      <div id="atlas-globe-stage-wrap">
         <div class="canvas-stage globe-stage">
           <canvas id="atlas-canvas" aria-label="Interactive offline Earth globe and map"></canvas>
           <div class="canvas-overlay-tl">
@@ -65,12 +103,21 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
             <button type="button" class="icon-btn" id="atlas-reset" aria-label="Reset globe view">&#8962;</button>
           </div>
         </div>
-        <p class="muted-note" style="margin-top:6px;">Visual globe uses spherical d3-geo projection for interaction; all distances, chords &amp; gravity metrics compute rigorously on the WGS84 ellipsoid.</p>
       </div>
+      <div id="atlas-geodesy-stage-wrap" style="display:none;">
+        <div class="canvas-stage geodesy-stage pan-y-stage">
+          <canvas id="atlas-geodesy-canvas" aria-label="Exaggerated WGS84 ellipsoid vs mean sphere cross-section"></canvas>
+        </div>
+      </div>
+    </div>
 
-      <div class="list-stack">
+    <div id="atlas-controls-stack" class="list-stack">
         <!-- SUBTAB 1: EXPLORER & SPATIAL LAYERS -->
         <div id="atlas-panel-explorer" class="list-stack">
+          <ul class="guide-points">
+            <li><strong>Interactive Earth Laboratory:</strong> drag Earth to rotate, tap any ground pin, satellite (<span class="mono">ISS/GPS/GEO</span>), or coordinate to compare corridors, or toggle <em>EGM96</em> / <em>Somigliana</em> / <em>11&deg; Dipole</em> in <strong>Layers</strong>.</li>
+            <li><strong>Live Visual Projection Note:</strong> the canvas uses a spherical projection for responsiveness; every metric computes rigorously on the WGS84 ellipsoid.</li>
+          </ul>
           <div class="card">
             <div class="card-header">
               <h2 class="card-title">Corridor &amp; Projection</h2>
@@ -189,6 +236,25 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
                 <input id="atlas-gps-days" type="range" min="1" max="30" step="1" value="1" />
               </div>
             </div>
+            <div id="atlas-height-controls" style="display:none; margin-top:10px;">
+              <ul class="guide-points">
+                <li><strong>Linked Altitude Clock Lab:</strong> slide Site A &amp; B elevations to watch orbital/globe height rings and accumulated relativistic clock drift (<span class="mono">1 day</span> / <span class="mono">1 year</span> / <span class="mono">100 years</span>) respond live.</li>
+              </ul>
+              <div class="field-grid">
+                <div class="field">
+                  <label for="atlas-alt-a-slider">Origin (A) Altitude: <span id="atlas-alt-a-lbl" class="mono">0 m</span></label>
+                  <input id="atlas-alt-a-slider" type="range" min="-500" max="20000" step="25" value="0" />
+                </div>
+                <div class="field">
+                  <label for="atlas-alt-b-slider">Destination (B) Altitude: <span id="atlas-alt-b-lbl" class="mono">0 m</span></label>
+                  <input id="atlas-alt-b-slider" type="range" min="-500" max="20000" step="25" value="0" />
+                </div>
+              </div>
+              <div class="btn-row" style="margin-top:6px;">
+                <button type="button" class="btn btn-sm" id="atlas-alt-reset-btn">Reset to Site Elevations</button>
+              </div>
+              <div id="atlas-alt-compare" class="atlas-alt-compare"></div>
+            </div>
             <div class="metric-grid" id="atlas-metrics" style="margin-top:10px;"></div>
             <div id="atlas-callout" style="margin-top:10px;"></div>
             <div class="btn-row" style="margin-top:10px;">
@@ -287,13 +353,9 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
               <span id="atlas-geodesy-badge"></span>
             </div>
             <ul class="guide-points">
-              <li><strong>48&times; Flattening Exaggeration (L5 Illustrative):</strong> real WGS84 flattening (<span class="mono">f = 1/298.257</span>) is too subtle to see by eye; this cross-section magnifies the equatorial bulge so Geodetic Normal (&phi;) vs Geocentric Radius (&psi;) diverge visibly.</li>
-              <li><strong>Tap or slide Latitude &amp; Altitude:</strong> explore how gravity <span class="mono">g(&phi;, h)</span> and vertical clock sensitivity shift from Equator (<span class="mono">9.780 m/s&sup2;</span>) to Pole (<span class="mono">9.832 m/s&sup2;</span>).</li>
+              <li><strong>48&times; Flattening Exaggeration (L5 Illustrative):</strong> real WGS84 flattening (<span class="mono">f = 1/298.257</span>) is shown in the <em>WGS84 Meridian Slice</em> viewport above so Geodetic Normal (&phi;) vs Geocentric Radius (&psi;) diverge visibly as you slide Latitude &amp; Altitude below.</li>
             </ul>
-            <div class="canvas-stage geodesy-stage pan-y-stage">
-              <canvas id="atlas-geodesy-canvas" aria-label="Exaggerated WGS84 ellipsoid vs mean sphere cross-section"></canvas>
-            </div>
-            <div class="field-grid" style="margin-top:10px;">
+            <div class="field-grid" style="margin-top:6px;">
               <div class="field">
                 <label for="atlas-geo-lat">Probe Latitude &phi;: <span id="atlas-geo-lat-lbl" class="mono">45.0°</span></label>
                 <input id="atlas-geo-lat" type="range" min="-90" max="90" step="0.5" value="45" />
@@ -444,11 +506,17 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
             <div id="atlas-scale-links" class="list-stack"></div>
           </div>
         </div>
-      </div>
     </div>
   `;
 
   const handoffBanner = container.querySelector('#atlas-handoff-banner');
+  const subtabsRow = container.querySelector('.subtab-row');
+  const vpWrap = container.querySelector('#atlas-vp-wrap');
+  const controlsStack = container.querySelector('#atlas-controls-stack');
+  const vpGlobeBtn = container.querySelector('#atlas-vp-view-globe');
+  const vpGeoBtn = container.querySelector('#atlas-vp-view-geo');
+  const globeStageWrap = container.querySelector('#atlas-globe-stage-wrap');
+  const geodesyStageWrap = container.querySelector('#atlas-geodesy-stage-wrap');
   const bannerTitle = container.querySelector('#atlas-banner-title');
   const bannerBody = container.querySelector('#atlas-banner-body');
   const subtabPanels = {
@@ -474,6 +542,13 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
   const gpsDaysLabel = container.querySelector('#atlas-gps-days-label');
   const einsteinOffBtn = container.querySelector('#atlas-einstein-off');
   const einsteinOnBtn = container.querySelector('#atlas-einstein-on');
+  const heightControls = container.querySelector('#atlas-height-controls');
+  const altASlider = container.querySelector('#atlas-alt-a-slider');
+  const altBSlider = container.querySelector('#atlas-alt-b-slider');
+  const altALbl = container.querySelector('#atlas-alt-a-lbl');
+  const altBLbl = container.querySelector('#atlas-alt-b-lbl');
+  const altResetBtn = container.querySelector('#atlas-alt-reset-btn');
+  const altCompareEl = container.querySelector('#atlas-alt-compare');
   const metricsEl = container.querySelector('#atlas-metrics');
   const calloutEl = container.querySelector('#atlas-callout');
   const projBadgeSlot = container.querySelector('#atlas-proj-badge-slot');
@@ -546,6 +621,14 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
   let layer = 'light';
   let gpsDays = 1;
   let gpsEinsteinOff = true;
+  let vpStageMode = 'globe'; // 'globe' | 'geodesy'
+  let altAOverride_m = null;
+  let altBOverride_m = null;
+  let egm96CellsCache = null;
+  let somiglianaCellsCache = null;
+  let lastCompareSnap = null;
+  let isSyncingLayers = false;
+  let timelineInterval = null;
   let droppedDest = null;
   let selectedOrbitId = 'orb-iss';
   let cmpCId = 'np-everest';
@@ -571,13 +654,109 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
   let cachedCosmoKey = '';
   let cachedCosmoGly = null;
   let isUpdating = false;
+  let isDestroyed = false;
   const challengeChoices = {};
+  const isRealBrowser = typeof window !== 'undefined' && typeof window.innerWidth === 'number';
 
   const ORBIT_META = {
     'orb-iss': { inclinationDeg: 51.6, shortTag: 'ISS' },
     'orb-gps': { inclinationDeg: 55.0, shortTag: 'GPS' },
     'orb-geo': { inclinationDeg: 0.0, shortTag: 'GEO' },
   };
+
+  function getScalarCellsForField(fieldId) {
+    if (fieldId === 'egm96-geoid') {
+      if (!egm96CellsCache && engine.geo.estimateGeoidUndulation) {
+        egm96CellsCache = buildScalarGridCells(18, (lat, lon) => {
+          const n = engine.geo.estimateGeoidUndulation({ lat, lon }).value.undulation_m;
+          const t = Math.max(-1, Math.min(1, n / 85));
+          return t >= 0 ? lerpHex(0x1e293b, 0xf59e0b, t) : lerpHex(0x1e293b, 0x38bdf8, -t);
+        });
+      }
+      return egm96CellsCache ?? [];
+    }
+    if (fieldId === 'somigliana-g') {
+      if (!somiglianaCellsCache) {
+        somiglianaCellsCache = buildScalarGridCells(15, (lat) => {
+          const g = engine.gr.somiglianaGravity(lat, 0).value.gamma0_ms2;
+          const t = Math.max(0, Math.min(1, (g - 9.78032) / (9.83219 - 9.78032)));
+          return lerpHex(0x0ea5e9, 0x2dd4bf, t);
+        });
+      }
+      return somiglianaCellsCache ?? [];
+    }
+    return [];
+  }
+
+  function formatUtcTimeLabel(mins) {
+    const clean = ((Math.round(mins) % 1440) + 1440) % 1440;
+    const h = String(Math.floor(clean / 60)).padStart(2, '0');
+    const m = String(clean % 60).padStart(2, '0');
+    return `${h}:${m} UTC`;
+  }
+
+  const layerManager = createLayerManager([
+    { id: 'boundaries', label: 'Political Borders', description: 'Natural Earth 110m / 50m coastlines and borders', dataSource: 'Natural Earth Dataset', tier: 'EXACT_MODEL', defaultActive: true },
+    { id: 'ref-grid', label: 'Reference Grid & Poles', description: '10° graticule, Equator, Prime Meridian, Tropics & Polar Circles', dataSource: 'IAU / Geometric Spheres', tier: 'EXACT_MODEL', defaultActive: true },
+    { id: 'terminator', label: 'Day / Night Terminator', description: 'Sunlit vs night hemisphere driven by Solar UTC timeline', dataSource: 'J2000 Ephemeris + IAU ERA', tier: 'WEAK_FIELD_APPROX', defaultActive: true, opacityAdjustable: true, defaultOpacity: 0.44 },
+    { id: 'isochrones', label: '10/20/30 ms Light Cones', description: 'Vacuum surface isochrone rings centered on Origin (A)', dataSource: 'CODATA 2022 c', tier: 'EXACT_MODEL', defaultActive: true },
+    { id: 'orbital-shells', label: 'Orbital Satellite Nodes', description: 'Clickable ISS (408 km), GPS (20,200 km) & GEO markers', dataSource: 'Orbital Shell Parameters', tier: 'NUMERICAL_SIM', defaultActive: true },
+    { id: 'egm96-geoid', label: 'EGM96 Geoid Field (n<=4)', description: 'Long-wavelength geopotential undulation (-106..+85 m)', dataSource: 'NASA/NIMA EGM96 deg<=4', tier: 'WEAK_FIELD_APPROX', exclusiveGroup: 'earth-field', defaultActive: false, opacityAdjustable: true, defaultOpacity: 0.55 },
+    { id: 'somigliana-g', label: 'Somigliana Gravity g(φ)', description: 'Latitude gravity gradient 9.780..9.832 m/s² across oblate Earth', dataSource: 'WGS84 Somigliana 1929', tier: 'EXACT_MODEL', exclusiveGroup: 'earth-field', defaultActive: false, opacityAdjustable: true, defaultOpacity: 0.5 },
+    { id: 'dipole-mag', label: '11° Magnetic Dipole (Schematic)', description: 'Tilted dipole meridian field lines (~79°N pole schematic; omits solar wind/crustal anomalies)', dataSource: 'Educational Dipole Schematic', tier: 'EDUCATIONAL_VISUAL', defaultActive: false, opacityAdjustable: true, defaultOpacity: 0.65 },
+    { id: 'atmosphere', label: 'Atmospheric Limb Glow (L5)', description: 'Exaggerated ~100 km limb halo for spatial context', dataSource: 'Educational Visual Shader', tier: 'EDUCATIONAL_VISUAL', defaultActive: false, opacityAdjustable: true, defaultOpacity: 0.6 },
+    { id: 'tissot', label: 'Tissot Distortion Shield', description: '5° equal circles revealing 2D map projection stretch', dataSource: 'd3-geo Spherical Circles', tier: 'EDUCATIONAL_VISUAL', defaultActive: false },
+  ]);
+
+  const experimentManager = createExperimentStateManager({
+    workspace: 'atlas',
+    presets: [
+      { id: 'sea-everest', label: 'Sea ↔ Everest (8,849 m)', description: 'Zero elevation vs Mount Everest height clock blueshift (+83.5 ns/d)', tier: 'WEAK_FIELD_APPROX', params: { originId: 'in-mumbai', destId: 'np-everest', layer: 'height', altA: 0, altB: 8848.86 } },
+      { id: 'mumbai-nyc', label: 'Mumbai ↔ NYC Fiber Race', description: 'WGS84 vacuum light vs 0.67c fiber vs 3D interior ECEF chord', tier: 'EXACT_MODEL', params: { originId: 'in-mumbai', destId: 'us-nyc', layer: 'light' } },
+      { id: 'pole-eq', label: 'Equator ↔ Pole (W0 Geoid)', description: 'Compare g(0°) vs g(90°) while W0 geoid keeps sea-level clocks equal', tier: 'EXACT_MODEL', params: { originId: 'ke-nairobi', destId: 'no-svalbard', layer: 'height', probeLat: 45 } },
+      { id: 'gps-drift', label: 'GPS 20,200 km (+38.6 µs/d)', description: 'Uncorrected orbital clock drift ranging error on Earth', tier: 'EXACT_MODEL', params: { layer: 'gps', gpsEinsteinOff: true, gpsDays: 1, selectedOrbitId: 'orb-gps' } },
+    ],
+  });
+
+  const timelineController = createTimelineController({
+    min: 0,
+    max: 1440,
+    step: 15,
+    initial: utcMinutes,
+    loop: true,
+    formatLabel: formatUtcTimeLabel,
+  });
+
+  const scheduler = createParameterScheduler({
+    debounceMs: isRealBrowser ? 45 : 0,
+    ...(isRealBrowser ? {} : { scheduleFrame: null, cancelFrame: null }),
+    onVisualUpdate: () => {
+      if (isDestroyed || typeof document === 'undefined') return;
+      if (altALbl && altASlider) altALbl.textContent = `${Number(altASlider.value).toFixed(0)} m`;
+      if (altBLbl && altBSlider) altBLbl.textContent = `${Number(altBSlider.value).toFixed(0)} m`;
+      if (gpsDaysLabel && gpsDaysInput) {
+        const d = Number(gpsDaysInput.value);
+        gpsDaysLabel.textContent = d === 1 ? '1 day' : `${d} days`;
+      }
+      if (geoLatLbl && geoLatInput) geoLatLbl.textContent = `${Number(geoLatInput.value).toFixed(1)}°`;
+      if (geoAltLbl && geoAltInput) geoAltLbl.textContent = `${Number(geoAltInput.value).toFixed(0)} m`;
+    },
+    onCompute: (opts = {}) => {
+      if (isDestroyed || typeof document === 'undefined') return;
+      if (opts.geodesyOnly && activeSub === 'geodesy') {
+        updateGeodesySection();
+      } else {
+        update();
+      }
+    },
+  });
+
+  function stopTimelineLoop() {
+    if (timelineInterval !== null) {
+      clearInterval(timelineInterval);
+      timelineInterval = null;
+    }
+  }
 
   const renderer = createGlobeRenderer(canvas, countriesGeo, {
     onSelectEntry(entry) {
@@ -587,10 +766,18 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
         return;
       }
       if (entry.id !== 'custom-tap-pin') droppedDest = null;
+      altBOverride_m = null;
       engine.bus.publish({ destId: entry.id, destLabel: null, altB_m: entry.elevation_m });
       coordChip.textContent = `${entry.name}: ${entry.lat.toFixed(4)}°, ${entry.lon.toFixed(4)}°`;
       toast(`Destination set to ${entry.name}`);
       if (layer === 'light') renderer.replayPulse();
+    },
+    onSelectOrbit(sat) {
+      if (!sat) return;
+      selectedOrbitId = sat.id;
+      renderer.focusOn(sat.lon, sat.lat);
+      update();
+      toast(`Selected ${sat.name} (${Math.round(sat.elevation_m / 1000)} km) — see Distance & Orbits or Insight`);
     },
     onTapCoordinates({ lat, lon }) {
       const label = `Pin (${lat.toFixed(2)}°, ${lon.toFixed(2)}°)`;
@@ -604,6 +791,7 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
         lon,
         elevation_m: Number.isFinite(Number(tapElevInput.value)) ? Number(tapElevInput.value) : 0,
       };
+      altBOverride_m = null;
       tapNameInput.value = label;
       tapElevInput.value = String(droppedDest.elevation_m);
       coordChip.textContent = `Pin: ${lat.toFixed(4)}°, ${lon.toFixed(4)}°`;
@@ -626,6 +814,92 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
     },
   });
 
+  function setViewportStage(stageName) {
+    vpStageMode = stageName === 'geodesy' ? 'geodesy' : 'globe';
+    globeStageWrap.style.display = vpStageMode === 'globe' ? '' : 'none';
+    geodesyStageWrap.style.display = vpStageMode === 'geodesy' ? '' : 'none';
+    vpGlobeBtn?.classList.toggle('active', vpStageMode === 'globe');
+    vpGlobeBtn?.classList.toggle('active-exact', vpStageMode === 'globe');
+    vpGeoBtn?.classList.toggle('active', vpStageMode === 'geodesy');
+    vpGeoBtn?.classList.toggle('active-exact', vpStageMode === 'geodesy');
+    if (vpStageMode === 'geodesy') {
+      geodesyRenderer.resize();
+      updateGeodesySection();
+    } else {
+      renderer.resize();
+    }
+  }
+
+  function applyAtlasPreset(presetObj) {
+    const p = presetObj?.params ?? {};
+    if (p.originId && engine.gazetteer.getById(p.originId)) {
+      droppedDest = null;
+      engine.bus.publish({ originId: p.originId });
+    }
+    if (p.destId && engine.gazetteer.getById(p.destId)) {
+      droppedDest = null;
+      engine.bus.publish({ destId: p.destId, destLabel: null });
+    }
+    altAOverride_m = typeof p.altA === 'number' ? p.altA : null;
+    altBOverride_m = typeof p.altB === 'number' ? p.altB : null;
+    if (typeof p.gpsEinsteinOff === 'boolean') {
+      gpsEinsteinOff = p.gpsEinsteinOff;
+      einsteinOffBtn.classList.toggle('active', gpsEinsteinOff);
+      einsteinOffBtn.classList.toggle('active-warn', gpsEinsteinOff);
+      einsteinOnBtn.classList.toggle('active', !gpsEinsteinOff);
+      einsteinOnBtn.classList.toggle('active-exact', !gpsEinsteinOff);
+    }
+    if (typeof p.gpsDays === 'number') {
+      gpsDays = p.gpsDays;
+      gpsDaysInput.value = String(gpsDays);
+    }
+    if (p.selectedOrbitId) selectedOrbitId = p.selectedOrbitId;
+    if (typeof p.probeLat === 'number') {
+      probeLat = p.probeLat;
+      geoLatInput.value = String(probeLat);
+    }
+    if (p.layer && ['light', 'gps', 'height'].includes(p.layer)) {
+      layer = p.layer;
+      container.querySelectorAll('[data-layer]').forEach((b) => {
+        b.classList.remove('active', 'active-exact', 'active-gr', 'active-warn');
+        if (b.dataset.layer === layer) {
+          b.classList.add('active', layer === 'light' ? 'active-exact' : layer === 'gps' ? 'active-warn' : 'active-gr');
+        }
+      });
+    }
+    update();
+    const o = engine.gazetteer.getById(originSel.value);
+    if (o) renderer.focusOn(o.lon, o.lat);
+    if (layer === 'light') renderer.replayPulse();
+    else renderer.stopPulse();
+    toast(`Preset applied: ${presetObj.label}`);
+  }
+
+  const adaptiveUi = mountAdaptiveWorkspace(container, {
+    workspace: 'atlas',
+    title: 'Atlas Earth Lab',
+    viewportEl: vpWrap,
+    controlsEl: controlsStack,
+    subtabsEl: subtabsRow,
+    bannerEl: handoffBanner,
+    defaultMode: VIEWPORT_MODES.NORMAL,
+    layerManager,
+    experimentManager,
+    timelineController,
+    toolbarGuideText:
+      '<strong>Viewport Tools:</strong> Toggle <em>Layers</em> (EGM96/Somigliana/11° Dipole + Opacity), inspect live <em>Insight</em> equations &amp; WHY, run <em>Compare A↔B</em>, apply <em>Presets</em>, or switch <em>Compact</em>/<em>Normal</em>/<em>Full</em>/<em>Scroll</em>.',
+    onResetView: () => {
+      if (vpStageMode === 'geodesy') geodesyRenderer.resize();
+      else renderer.resetView();
+    },
+    onViewportResize: () => {
+      renderer.resize();
+      if (vpStageMode === 'geodesy') geodesyRenderer.resize();
+    },
+    onCaptureScenario: () => lastCompareSnap,
+    onApplyExperiment: (item) => applyAtlasPreset(item),
+  });
+
   function setSubTab(sub) {
     activeSub = ATLAS_SUBTABS.includes(sub) ? sub : 'explorer';
     container.querySelectorAll('[data-asub]').forEach((b) => {
@@ -637,10 +911,12 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
       if (el) el.style.display = k === activeSub ? 'flex' : 'none';
     }
     if (activeSub === 'geodesy') {
-      geodesyRenderer.resize();
-      updateGeodesySection();
+      setViewportStage('geodesy');
+    } else if (vpStageMode === 'geodesy') {
+      setViewportStage('globe');
+    } else {
+      renderer.resize();
     }
-    renderer.resize();
   }
 
   function showHandoffBanner(norm) {
@@ -1054,9 +1330,14 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
 
   function updateInner() {
     const { originId, destId, surfaceEntries, orbitEntries } = populateSelects();
-    const origin = engine.gazetteer.getById(originId);
-    const dest = droppedDest && destId === droppedDest.id ? droppedDest : engine.gazetteer.getById(destId);
-    if (!origin || !dest) return;
+    const baseOrigin = engine.gazetteer.getById(originId);
+    const baseDest = droppedDest && destId === droppedDest.id ? droppedDest : engine.gazetteer.getById(destId);
+    if (!baseOrigin || !baseDest) return;
+
+    const effAltA = altAOverride_m !== null ? altAOverride_m : baseOrigin.elevation_m;
+    const effAltB = altBOverride_m !== null ? altBOverride_m : baseDest.elevation_m;
+    const origin = { ...baseOrigin, elevation_m: effAltA };
+    const dest = { ...baseDest, elevation_m: effAltB };
 
     tapCard.style.display = droppedDest && dest.id === droppedDest.id ? 'block' : 'none';
 
@@ -1080,6 +1361,29 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
     const rotARes = engine.geo.earthRotationSpeedAtLat(origin.lat);
     const rotBRes = engine.geo.earthRotationSpeedAtLat(dest.lat);
 
+    if (altASlider) altASlider.value = String(Math.max(-500, Math.min(20000, Math.round(origin.elevation_m))));
+    if (altBSlider) altBSlider.value = String(Math.max(-500, Math.min(20000, Math.round(dest.elevation_m))));
+    if (altALbl) altALbl.textContent = `${origin.elevation_m.toFixed(0)} m`;
+    if (altBLbl) altBLbl.textContent = `${dest.elevation_m.toFixed(0)} m`;
+    if (heightControls) heightControls.style.display = layer === 'height' ? 'block' : 'none';
+    if (altCompareEl) {
+      const nsDay = hShiftRes.value.nsPerDay;
+      const nsYr = hShiftRes.value.nsPerYear;
+      const us100Yr = (nsYr * 100) / 1000;
+      const fillPct = Math.min(100, Math.max(4, Math.round((Math.abs(nsDay) / 100) * 100)));
+      altCompareEl.innerHTML = `
+        <div class="atlas-alt-bar-row">
+          <div class="atlas-alt-bar-head"><span><strong>1 Day</strong> Offset (B vs A)</span><span class="mono">${nsDay >= 0 ? '+' : ''}${nsDay.toFixed(3)} ns</span></div>
+          <div class="atlas-alt-bar-track"><div class="atlas-alt-bar-fill" style="width:${fillPct}%"></div></div>
+        </div>
+        <div class="atlas-alt-bar-row">
+          <div class="atlas-alt-bar-head"><span><strong>1 Year</strong> Offset</span><span class="mono">${nsYr >= 0 ? '+' : ''}${nsYr.toFixed(1)} ns</span></div>
+          <div class="atlas-alt-bar-head"><span><strong>100 Years</strong> Offset</span><span class="mono">${us100Yr >= 0 ? '+' : ''}${us100Yr.toFixed(3)} µs</span></div>
+        </div>
+        <div class="muted-note">Somigliana g(A)=<span class="mono">${somA.value.gamma0_ms2.toFixed(4)}</span> vs g(B)=<span class="mono">${somB.value.gamma0_ms2.toFixed(4)} m/s²</span>. Sea-level clocks at different latitudes tick identically on rotating geoid <span class="mono">W0</span>; altitude alone does not capture crustal EGM geoid undulation <span class="mono">N</span>.</div>
+      `;
+    }
+
     const solarRes = getSubsolarCached(origin);
     const sol = solarRes.value;
     utcLbl.textContent = `${sol.utcIso.slice(11, 16)} UTC (${sol.utcIso.slice(0, 10)})`;
@@ -1098,6 +1402,7 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
       snap.destId !== dest.id ||
       snap.destLabel !== nextDestLabel ||
       Math.abs(snap.distance_m - cmpVal.surfaceGeodesic_m) > 1 ||
+      snap.altA_m !== origin.elevation_m ||
       snap.altB_m !== dest.elevation_m
     ) {
       engine.bus.publish({
@@ -1321,14 +1626,114 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
 
     updateScaleLinks(origin, cmpVal);
 
+    // Clickable Orbit Satellites (phase driven smoothly by UTC clock)
+    const phaseShiftDeg = ((utcMinutes - 720) / 1440) * 360;
+    const orbitMarkers = layerManager.isActive('orbital-shells')
+      ? orbitEntries.map((o, idx) => {
+          const meta = ORBIT_META[o.id] ?? { inclinationDeg: 0, shortTag: 'SAT' };
+          const baseLon = (origin.lon + idx * 55 + phaseShiftDeg * (o.id === 'orb-geo' ? 0 : o.id === 'orb-gps' ? 2 : 15)) % 360;
+          const wrappedLon = baseLon > 180 ? baseLon - 360 : baseLon < -180 ? baseLon + 360 : baseLon;
+          const lat = meta.inclinationDeg === 0 ? 0 : meta.inclinationDeg * Math.sin((wrappedLon * Math.PI) / 180);
+          return {
+            ...o,
+            shortTag: meta.shortTag,
+            inclinationDeg: meta.inclinationDeg,
+            lon: wrappedLon,
+            lat,
+            color: o.id === 'orb-gps' ? '#38BDF8' : o.id === 'orb-geo' ? '#F59E0B' : '#2DD4BF',
+          };
+        })
+      : [];
+
+    if (globeOrbitObj && orbitMarkers.length) {
+      const m = orbitMarkers.find((x) => x.id === globeOrbitObj.id);
+      if (m) globeOrbitObj.phaseLonDeg = m.lon;
+    }
+
+    const activeScalarField = layerManager.isActive('egm96-geoid')
+      ? 'egm96-geoid'
+      : layerManager.isActive('somigliana-g')
+        ? 'somigliana-g'
+        : 'none';
+
+    lastCompareSnap = {
+      label: `${origin.name} (${origin.elevation_m.toFixed(0)}m) → ${dest.name} (${dest.elevation_m.toFixed(0)}m)`,
+      params: { originId: origin.id, destId: dest.id, layer, altA_m: origin.elevation_m, altB_m: dest.elevation_m },
+      metrics: {
+        distance_km: { label: 'WGS84 Distance', value: vInfo.distance_m / 1000, unit: 'km' },
+        light_ms: { label: 'Vacuum Light', value: (vInfo.distance_m / engine.constants.c.value) * 1000, unit: 'ms' },
+        deltaH_m: { label: 'Elevation Δh', value: dh, unit: 'm' },
+        clock_nsDay: { label: 'Height Clock Shift', value: hShiftRes.value.nsPerDay, unit: 'ns/d' },
+        gravityA_ms2: { label: 'Somigliana g(A)', value: somA.value.gamma0_ms2, unit: 'm/s²' },
+      },
+    };
+
+    const insightPayload =
+      layer === 'gps'
+        ? {
+            title: 'GPS Orbital Clock Relativistic Balance',
+            tier: gpsRes.tier,
+            equation: 'dTau/dt = +45.85 us/d (GR) - 7.21 us/d (SR) = +38.64 us/d',
+            summary: `${gpsDays}-day uncalibrated single-range bias: ${(driftRes.value.radius_m / 1000).toFixed(2)} km.`,
+            metrics: [
+              { label: 'Net Drift', value: `+${gpsRes.value.netUsPerDay.toFixed(3)}`, unit: 'us/d' },
+              { label: 'Range Error', value: gpsEinsteinOff ? (driftRes.value.radius_m / 1000).toFixed(1) : 'Calibrated', unit: gpsEinsteinOff ? 'km' : '' },
+            ],
+            assumptions: gpsRes.approximationNote || 'Circular 26,560 km GPS orbit vs IAG W0 geoid.',
+            uncertainty: 'Actual GNSS timing also accounts for ionosphere & broadcast ephemeris error.',
+            why: 'Higher GPS altitude speeds clocks up (+45.85 us/d) faster than orbital velocity slows them (-7.21 us/d).',
+          }
+        : layer === 'height'
+          ? {
+              title: 'Height & Rotating Geoid Clock Comparison',
+              tier: hShiftRes.tier,
+              equation: 'Delta f / f ~ (g_mean * Delta h) / c^2 (equipotential W0 sea-level baseline)',
+              summary: `${origin.name} (${origin.elevation_m.toFixed(0)} m) -> ${dest.name} (${dest.elevation_m.toFixed(0)} m).`,
+              metrics: [
+                { label: 'Δh', value: `${dh >= 0 ? '+' : ''}${dh.toFixed(1)}`, unit: 'm' },
+                { label: 'Clock Shift', value: `${hShiftRes.value.nsPerDay >= 0 ? '+' : ''}${hShiftRes.value.nsPerDay.toFixed(3)}`, unit: 'ns/d' },
+                { label: 'g(A)', value: somA.value.gamma0_ms2.toFixed(4), unit: 'm/s²' },
+              ],
+              assumptions: hShiftRes.approximationNote || 'Weak-field inverse-square / mean-g potential over IAG W0.',
+              uncertainty: 'Orthometric H omits crustal geoid undulation N (EGM96 deg<=4 gives long-wavelength estimate).',
+              why: 'Sea-level equator clocks spin at 465 m/s but sit 21.4 km higher in gravity, keeping all W0 clocks synchronized.',
+            }
+          : {
+              title: 'WGS84 Geodesic, Light vs Fiber & 3D Chord',
+              tier: vincentyRes.tier,
+              equation: 't_light = s_WGS84 / c ;  DeltaPhi = -(g*Delta h)/c^2',
+              summary: `${origin.name} -> ${dest.name}: ${(vInfo.distance_m / 1000).toFixed(2)} km surface geodesic vs ${(cmpVal.euclidean3D_m / 1000).toFixed(2)} km interior chord.`,
+              metrics: [
+                { label: 'Surface Light', value: ((vInfo.distance_m / engine.constants.c.value) * 1000).toFixed(3), unit: 'ms' },
+                { label: 'Fiber (~0.67c)', value: ((vInfo.distance_m / (engine.constants.fiber_speed_fraction.value * engine.constants.c.value)) * 1000).toFixed(2), unit: 'ms' },
+                { label: 'Clock Shift', value: `${hShiftRes.value.nsPerDay >= 0 ? '+' : ''}${hShiftRes.value.nsPerDay.toFixed(2)}`, unit: 'ns/d' },
+              ],
+              assumptions: vincentyRes.approximationNote || 'WGS84 ellipsoid inverse Vincenty (<1 mm surface ellipsoid math).',
+              uncertainty: 'Sea-level topographic terrain variations omitted outside elevation parameters.',
+              why: 'Earth oblateness (~21.4 km flattening) makes spherical Haversine drift up to 0.5% on intercontinental paths.',
+            };
+
+    adaptiveUi.update({
+      summaryHtml: `<span class="mono">${escapeHtml(origin.name)} → ${escapeHtml(dest.name)}: ${(vInfo.distance_m / 1000).toFixed(1)} km · c=${((vInfo.distance_m / engine.constants.c.value) * 1000).toFixed(2)} ms · Δh=${dh >= 0 ? '+' : ''}${dh.toFixed(0)} m (${hShiftRes.value.nsPerDay >= 0 ? '+' : ''}${hShiftRes.value.nsPerDay.toFixed(2)} ns/d)</span>`,
+      insight: insightPayload,
+    });
+
     renderer.setState({
       mode: projMode,
       showBoundaries,
       showGrid,
       showRefLines,
       showTerminator,
+      terminatorOpacity: layerManager.getOpacity('terminator'),
       showIsochrones,
       showTissot,
+      showAtmosphere: layerManager.isActive('atmosphere'),
+      atmosphereOpacity: layerManager.getOpacity('atmosphere'),
+      showDipoleField: layerManager.isActive('dipole-mag'),
+      dipoleOpacity: layerManager.getOpacity('dipole-mag'),
+      scalarField: activeScalarField,
+      scalarFieldOpacity: activeScalarField !== 'none' ? layerManager.getOpacity(activeScalarField) : 0.55,
+      scalarCells: getScalarCellsForField(activeScalarField),
       subsolar: { lat: sol.subsolarLatDeg, lon: sol.subsolarLonDeg },
       layer,
       entries: surfaceEntries,
@@ -1341,7 +1746,8 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
       gpsDriftRadius_m: driftRes.value.radius_m,
       gpsDriftDays: gpsDays,
       gpsEinsteinOff,
-      activeOrbit: globeOrbitObj,
+      activeOrbit: layerManager.isActive('orbital-shells') ? globeOrbitObj : null,
+      orbitMarkers,
     });
   }
 
@@ -1549,9 +1955,13 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
     handoffBanner.style.display = 'none';
   });
 
+  vpGlobeBtn?.addEventListener('click', () => setViewportStage('globe'));
+  vpGeoBtn?.addEventListener('click', () => setViewportStage('geodesy'));
+
   originSel.addEventListener('change', () => {
     const e = engine.gazetteer.getById(originSel.value);
     if (!e) return;
+    altAOverride_m = null;
     engine.bus.publish({ originId: e.id, altA_m: e.elevation_m });
     renderer.focusOn(e.lon, e.lat);
     if (layer === 'light') renderer.replayPulse();
@@ -1559,12 +1969,14 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
 
   destSel.addEventListener('change', () => {
     if (droppedDest && destSel.value === droppedDest.id) {
+      altBOverride_m = null;
       engine.bus.publish({ destId: droppedDest.id, destLabel: droppedDest.name, altB_m: droppedDest.elevation_m });
       return;
     }
     const e = engine.gazetteer.getById(destSel.value);
     if (!e) return;
     droppedDest = null;
+    altBOverride_m = null;
     engine.bus.publish({ destId: e.id, destLabel: null, altB_m: e.elevation_m });
     if (layer === 'light') renderer.replayPulse();
   });
@@ -1624,35 +2036,91 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
     });
   });
 
-  lyrBound.addEventListener('change', () => { showBoundaries = lyrBound.checked; update(); });
-  lyrRef.addEventListener('change', () => { showRefLines = lyrRef.checked; update(); });
-  lyrGrid.addEventListener('change', () => { showGrid = lyrGrid.checked; update(); });
-  lyrSun.addEventListener('change', () => { showTerminator = lyrSun.checked; update(); });
-  lyrIso.addEventListener('change', () => { showIsochrones = lyrIso.checked; update(); });
+  lyrBound.addEventListener('change', () => { layerManager.setActive('boundaries', lyrBound.checked); });
+  lyrRef.addEventListener('change', () => { layerManager.setActive('ref-grid', lyrRef.checked); });
+  lyrGrid.addEventListener('change', () => { layerManager.setActive('ref-grid', lyrGrid.checked); });
+  lyrSun.addEventListener('change', () => { layerManager.setActive('terminator', lyrSun.checked); });
+  lyrIso.addEventListener('change', () => { layerManager.setActive('isochrones', lyrIso.checked); });
 
   utcSlider.addEventListener('input', () => {
     utcMinutes = Number(utcSlider.value);
-    showTerminator = true;
-    lyrSun.checked = true;
-    update();
+    timelineController.seek(utcMinutes);
+    layerManager.setActive('terminator', true);
+    scheduler.schedule({ utcMinutes });
   });
   container.querySelector('#atlas-utc-now').addEventListener('click', () => {
     const n = new Date();
     utcBaseDate = { year: n.getUTCFullYear(), month: n.getUTCMonth() + 1, day: n.getUTCDate() };
     utcMinutes = n.getUTCHours() * 60 + n.getUTCMinutes();
     utcSlider.value = String(utcMinutes);
-    showTerminator = true;
-    lyrSun.checked = true;
+    timelineController.pause();
+    timelineController.seek(utcMinutes);
+    layerManager.setActive('terminator', true);
     update();
     toast('Solar terminator synced to live UTC clock');
   });
 
   tissotBtn.addEventListener('click', () => {
-    showTissot = !showTissot;
-    tissotBtn.classList.toggle('active', showTissot);
-    tissotBtn.classList.toggle('active-gr', showTissot);
-    tissotBtn.setAttribute('aria-pressed', String(showTissot));
+    layerManager.toggle('tissot');
+  });
+
+  altASlider?.addEventListener('input', () => {
+    altAOverride_m = Number(altASlider.value);
+    scheduler.schedule({ altAOverride_m });
+  });
+  altBSlider?.addEventListener('input', () => {
+    altBOverride_m = Number(altBSlider.value);
+    scheduler.schedule({ altBOverride_m });
+  });
+  altResetBtn?.addEventListener('click', () => {
+    altAOverride_m = null;
+    altBOverride_m = null;
     update();
+    toast('Altitudes reset to site Gazetteer elevations');
+  });
+
+  const unsubLayers = layerManager.subscribe(() => {
+    if (isSyncingLayers) return;
+    isSyncingLayers = true;
+    try {
+      showBoundaries = layerManager.isActive('boundaries');
+      showRefLines = layerManager.isActive('ref-grid');
+      showGrid = layerManager.isActive('ref-grid');
+      showTerminator = layerManager.isActive('terminator');
+      showIsochrones = layerManager.isActive('isochrones');
+      showTissot = layerManager.isActive('tissot');
+
+      lyrBound.checked = showBoundaries;
+      lyrRef.checked = showRefLines;
+      lyrGrid.checked = showGrid;
+      lyrSun.checked = showTerminator;
+      lyrIso.checked = showIsochrones;
+      tissotBtn.classList.toggle('active', showTissot);
+      tissotBtn.classList.toggle('active-gr', showTissot);
+      tissotBtn.setAttribute('aria-pressed', String(showTissot));
+      update();
+    } finally {
+      isSyncingLayers = false;
+    }
+  });
+
+  const unsubTimeline = timelineController.subscribe((tlState) => {
+    if (Math.abs(tlState.value - utcMinutes) >= 0.5) {
+      utcMinutes = tlState.value;
+      utcSlider.value = String(Math.round(utcMinutes));
+      scheduler.schedule({ utcMinutes });
+    }
+    if (tlState.playing && timelineInterval === null && typeof setInterval === 'function') {
+      timelineInterval = setInterval(() => {
+        if (!timelineController.getState().playing) {
+          stopTimelineLoop();
+          return;
+        }
+        timelineController.tick(1, 1); // +15 min per step tick
+      }, 180);
+    } else if (!tlState.playing) {
+      stopTimelineLoop();
+    }
   });
 
   map50mBtn.addEventListener('click', async () => {
@@ -1706,7 +2174,7 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
 
   gpsDaysInput.addEventListener('input', () => {
     gpsDays = Number(gpsDaysInput.value);
-    update();
+    scheduler.schedule({ gpsDays });
   });
   einsteinOffBtn.addEventListener('click', () => {
     gpsEinsteinOff = true;
@@ -1749,11 +2217,11 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
   // Geodesy lab bindings
   geoLatInput.addEventListener('input', () => {
     probeLat = Number(geoLatInput.value);
-    updateGeodesySection();
+    scheduler.schedule({ geodesyOnly: true, probeLat });
   });
   geoAltInput.addEventListener('input', () => {
     probeAlt_m = Number(geoAltInput.value);
-    updateGeodesySection();
+    scheduler.schedule({ geodesyOnly: true, probeAlt_m });
   });
   container.querySelectorAll('[data-geopreset]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1956,6 +2424,9 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
     const a = engine.gazetteer.getById(snap.originId);
     const b = engine.gazetteer.getById(snap.destId);
     if (!a || !b || a.id === b.id) return;
+    const prevA = altAOverride_m;
+    altAOverride_m = altBOverride_m;
+    altBOverride_m = prevA;
     engine.bus.publish({ originId: b.id, destId: a.id, destLabel: null, altA_m: b.elevation_m, altB_m: a.elevation_m });
     renderer.focusOn(b.lon, b.lat);
     if (layer === 'light') renderer.replayPulse();
@@ -1976,6 +2447,8 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
   const onVisibilityOrHide = () => {
     if (typeof document !== 'undefined' && document.hidden) {
       renderer.stopPulse();
+      timelineController.pause();
+      stopTimelineLoop();
     }
   };
   if (typeof document !== 'undefined') {
@@ -1992,20 +2465,30 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
   }
 
   return {
+    adaptiveUi,
     onShow() {
       renderer.resize();
-      if (activeSub === 'geodesy') geodesyRenderer.resize();
+      if (activeSub === 'geodesy' || vpStageMode === 'geodesy') geodesyRenderer.resize();
       update();
       if (layer === 'light' && activeSub === 'explorer') renderer.replayPulse();
     },
     onHide() {
       renderer.stopPulse();
+      timelineController.pause();
+      stopTimelineLoop();
     },
     onGazetteerChange() {
       update();
     },
     destroy() {
+      isDestroyed = true;
+      stopTimelineLoop();
+      timelineController.pause();
+      unsubLayers?.();
+      unsubTimeline?.();
       unsubBus?.();
+      scheduler.destroy();
+      adaptiveUi.destroy();
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', onVisibilityOrHide);
       }

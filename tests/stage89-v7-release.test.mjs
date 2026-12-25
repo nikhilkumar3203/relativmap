@@ -10,17 +10,18 @@ import { semverToVersionCode } from '../tools/configure-android-release.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-test('Stage 7 RelativMap v7.0.0 release parity: versionCode 70000, manual, SW precache, APK CI, constants & 85 benchmarks', () => {
+test('Stage 7 RelativMap v7.0.0+ release parity: monotonic versionCode >= 70000, manual, SW precache, APK CI, constants & 85 benchmarks', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '7.0.0');
-  assert.equal(MANUAL_VERSION, '7.0.0');
-  assert.equal(semverToVersionCode(pkg.version), 70000);
+  assert.equal(MANUAL_VERSION, pkg.version);
+  assert.ok(semverToVersionCode(pkg.version) >= 70000);
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  assert.ok(html.includes('>v7.0.0<'));
+  assert.ok(html.includes(`>v${pkg.version}<`));
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes("const CACHE_VERSION = 'relativmap-v7.0.0-release';"));
+  const [baseVer, preVer] = pkg.version.split('-');
+  const expectedCache = `relativmap-v${baseVer}-${(preVer || 'release').replace(/\./g, '-')}`;
+  assert.ok(sw.includes(`const CACHE_VERSION = '${expectedCache}';`));
 
   const missingSw = [];
   for (const dir of ['core', 'render', 'ui', 'workers']) {

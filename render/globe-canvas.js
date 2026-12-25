@@ -13,7 +13,11 @@ import {
   isPointVisible,
 } from './projections.js';
 
-export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, onTapCoordinates, onHoverCoordinates } = {}) {
+export function createGlobeRenderer(
+  canvas,
+  countriesGeoJson,
+  { onSelectEntry, onSelectOrbit, onTapCoordinates, onHoverCoordinates } = {},
+) {
   const ctx = canvas.getContext('2d');
   const d3 = globalThis.d3;
   const graticule = d3.geoGraticule10();
@@ -29,8 +33,16 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
     showGrid: true,
     showRefLines: true,
     showTerminator: true,
+    terminatorOpacity: 0.44,
     showIsochrones: true,
     showTissot: false,
+    showAtmosphere: false,
+    atmosphereOpacity: 0.6,
+    showDipoleField: false,
+    dipoleOpacity: 0.65,
+    scalarField: 'none', // 'none' | 'egm96-geoid' | 'somigliana-g'
+    scalarFieldOpacity: 0.55,
+    scalarCells: [], // precomputed GeoJSON features with { geometry, fill }
     subsolar: null, // { lat, lon }
     layer: 'light', // 'light' | 'gps' | 'height'
     entries: [],
@@ -44,6 +56,7 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
     gpsDriftDays: 1,
     gpsEinsteinOff: true,
     activeOrbit: null, // { id, name, inclinationDeg, orbital_radius_m, elevation_m, horizonAngleDeg, phaseLonDeg }
+    orbitMarkers: [], // selectable orbital nodes [{ id, name, shortTag, lon, lat, color, elevation_m, ... }]
     pulseProgress: 0, // 0..1 relative to fiberDuration
     pulseRunning: false,
   };
@@ -276,6 +289,22 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
       ctx.clip();
     }
 
+    // Optional L5 Illustrative Atmospheric Limb Glow (orthographic only)
+    if (state.showAtmosphere && state.mode === 'orthographic') {
+      const rGlobe = Math.min(width, height) * 0.44 * state.zoom;
+      const alpha = Math.max(0.08, Math.min(1, state.atmosphereOpacity ?? 0.6));
+      const grad = ctx.createRadialGradient(width / 2, height / 2, rGlobe * 0.92, width / 2, height / 2, rGlobe * 1.13);
+      grad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+      grad.addColorStop(0.55, `rgba(56, 189, 248, ${(0.28 * alpha).toFixed(3)})`);
+      grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.save();
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(width / 2, height / 2, rGlobe * 1.13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     // Ocean / sphere backdrop
     ctx.beginPath();
     path(sphere);
@@ -294,11 +323,24 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
       ctx.stroke();
     }
 
+    // Scalar geophysical field layer: EGM96 n<=4 (L3) OR Somigliana g(phi) (L1)
+    if (state.scalarField !== 'none' && Array.isArray(state.scalarCells) && state.scalarCells.length) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0.05, Math.min(1, state.scalarFieldOpacity ?? 0.55));
+      for (const cell of state.scalarCells) {
+        ctx.beginPath();
+        path(cell.geometry);
+        ctx.fillStyle = cell.fill;
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     // Countries (Political boundary dataset 110m / 50m)
     if (state.showBoundaries && countriesGeoJson) {
       ctx.beginPath();
       path(countriesGeoJson);
-      ctx.fillStyle = '#182436';
+      ctx.fillStyle = state.scalarField !== 'none' ? 'rgba(24, 36, 54, 0.42)' : '#182436';
       ctx.fill();
       ctx.strokeStyle = '#334B69';
       ctx.lineWidth = 0.65;
@@ -309,9 +351,10 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
     if (state.showTerminator && state.subsolar && Number.isFinite(state.subsolar.lat) && Number.isFinite(state.subsolar.lon)) {
       const nightPoly = buildSolarNightPolygon(state.subsolar.lat, state.subsolar.lon);
       if (nightPoly) {
+        const termAlpha = Math.max(0.08, Math.min(0.85, state.terminatorOpacity ?? 0.44));
         ctx.beginPath();
         path(nightPoly);
-        ctx.fillStyle = 'rgba(3, 6, 14, 0.44)';
+        ctx.fillStyle = `rgba(3, 6, 14, ${termAlpha.toFixed(3)})`;
         ctx.fill();
         ctx.strokeStyle = 'rgba(245, 158, 11, 0.48)';
         ctx.lineWidth = 1.05;
@@ -428,12 +471,95 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
         const satXY = projection([satLon, satLat]);
         if (satXY) {
           ctx.fillStyle = '#38BDF8';
-          ctx.fillRect(satXY[0] - 3.5, satXY[1] - 3.5, 7, 7);
+          ctx.fillRect(satXY[0] - 4, satXY[1] - 4, 8, 8);
           ctx.font = '700 8.5px ui-monospace, monospace';
           ctx.textAlign = 'left';
           ctx.fillStyle = '#38BDF8';
           ctx.fillText(state.activeOrbit.shortTag || 'SAT', satXY[0] + 6, satXY[1] + 3);
         }
+      }
+    }
+
+    // Clickable Orbit Satellites (ISS / GPS / GEO) along current phase
+    if (Array.isArray(state.orbitMarkers) && state.orbitMarkers.length) {
+      for (const sat of state.orbitMarkers) {
+        if (!Number.isFinite(sat.lon) || !Number.isFinite(sat.lat)) continue;
+        if (!isPointVisible(projection, state.mode, sat.lon, sat.lat)) continue;
+        const satXY = projection([sat.lon, sat.lat]);
+        if (!satXY) continue;
+        const isSel = state.activeOrbit?.id === sat.id;
+        ctx.save();
+        ctx.strokeStyle = sat.color || '#38BDF8';
+        ctx.fillStyle = isSel ? '#38BDF8' : 'rgba(56, 189, 248, 0.35)';
+        ctx.lineWidth = isSel ? 1.8 : 1.1;
+        ctx.beginPath();
+        ctx.arc(satXY[0], satXY[1], isSel ? 6.5 : 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        if (!isSel) {
+          ctx.font = '700 8px ui-monospace, monospace';
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#93C5FD';
+          ctx.fillText(sat.shortTag || 'SAT', satXY[0] + 7, satXY[1] + 3);
+        }
+        ctx.restore();
+      }
+    }
+
+    // L5 EDUCATIONAL_VISUAL: 11-deg Tilted Geomagnetic Dipole Schematic (clearly labeled)
+    if (state.showDipoleField) {
+      const dipoleOpacity = Math.max(0.1, Math.min(1, state.dipoleOpacity ?? 0.65));
+      const tiltRad = (11.0 * Math.PI) / 180;
+      const lonOffset = -72;
+      ctx.save();
+      ctx.globalAlpha = dipoleOpacity;
+      for (const meridianDeg of [-135, -90, -45, 0, 45, 90, 135, 180]) {
+        const arcCoords = [];
+        for (let th = -80; th <= 80; th += 8) {
+          const lat = th + 11 * Math.cos(((meridianDeg - lonOffset) * Math.PI) / 180) * Math.cos((th * Math.PI) / 180) * Math.sin(tiltRad * 2.5);
+          arcCoords.push([meridianDeg, Math.max(-85, Math.min(85, lat))]);
+        }
+        ctx.beginPath();
+        path({ type: 'LineString', coordinates: arcCoords });
+        ctx.strokeStyle = 'rgba(167, 139, 250, 0.68)';
+        ctx.lineWidth = 1.0;
+        ctx.setLineDash([4, 3]);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      const magNPole = [-72, 79];
+      if (isPointVisible(projection, state.mode, magNPole[0], magNPole[1])) {
+        const mpXY = projection(magNPole);
+        if (mpXY) {
+          ctx.fillStyle = '#A78BFA';
+          ctx.beginPath();
+          ctx.arc(mpXY[0], mpXY[1], 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.font = '700 8.5px ui-monospace, monospace';
+          ctx.textAlign = 'left';
+          ctx.fillText('MAG ~79N (L5)', mpXY[0] + 6, mpXY[1] + 3);
+        }
+      }
+      ctx.restore();
+    }
+
+    // Height & Spin Layer: Elevation Halos on Origin (A) & Dest (B)
+    if (state.layer === 'height') {
+      for (const pt of [state.origin, state.dest]) {
+        if (!pt || !Number.isFinite(pt.elevation_m) || !isPointVisible(projection, state.mode, pt.lon, pt.lat)) continue;
+        const xy = projection([pt.lon, pt.lat]);
+        if (!xy) continue;
+        const hAbs = Math.abs(pt.elevation_m);
+        const rHalo = Math.min(24, 7 + Math.log10(1 + hAbs / 250) * 8);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(xy[0], xy[1], rHalo, 0, Math.PI * 2);
+        ctx.strokeStyle = pt === state.origin ? 'rgba(45, 212, 191, 0.78)' : 'rgba(245, 158, 11, 0.85)';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([3, 2]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
       }
     }
 
@@ -539,6 +665,26 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
 
     drawGpsInset(projection);
 
+    // Optional Scalar Field Legend or L5 Notice Badge (top-left below chips)
+    if (state.scalarField !== 'none' || state.showDipoleField || state.showAtmosphere) {
+      ctx.save();
+      ctx.font = '600 8.5px ui-monospace, monospace';
+      ctx.textAlign = 'left';
+      const tags = [];
+      if (state.scalarField === 'egm96-geoid') tags.push('EGM96 n<=4 [-106..+85m L3]');
+      else if (state.scalarField === 'somigliana-g') tags.push('SOMIGLIANA g(phi) [9.78..9.83 L1]');
+      if (state.showDipoleField) tags.push('11deg DIPOLE [L5 SCHEMATIC]');
+      if (state.showAtmosphere) tags.push('ATMOS HALO [L5]');
+      const badgeTxt = tags.join(' · ');
+      const padW = Math.min(width - 20, ctx.measureText(badgeTxt).width + 12);
+      ctx.fillStyle = 'rgba(8, 11, 16, 0.84)';
+      roundRect(ctx, 10, height - 34, padW, 16, 4);
+      ctx.fill();
+      ctx.fillStyle = '#FBBF24';
+      ctx.fillText(badgeTxt, 16, height - 23);
+      ctx.restore();
+    }
+
     // Clear visual vs geodetic distinction footer inside canvas
     ctx.save();
     ctx.font = '600 9px ui-monospace, monospace';
@@ -606,7 +752,24 @@ export function createGlobeRenderer(canvas, countriesGeoJson, { onSelectEntry, o
           best = entry;
         }
       }
-      if (best && typeof onSelectEntry === 'function') {
+      let bestSat = null;
+      let bestSatDist = 24;
+      if (Array.isArray(state.orbitMarkers)) {
+        for (const sat of state.orbitMarkers) {
+          if (!Number.isFinite(sat.lon) || !Number.isFinite(sat.lat)) continue;
+          if (!isPointVisible(currentProjection, state.mode, sat.lon, sat.lat)) continue;
+          const sxy = currentProjection([sat.lon, sat.lat]);
+          if (!sxy) continue;
+          const d = Math.hypot(sxy[0] - px, sxy[1] - py);
+          if (d < bestSatDist) {
+            bestSatDist = d;
+            bestSat = sat;
+          }
+        }
+      }
+      if (bestSat && typeof onSelectOrbit === 'function') {
+        onSelectOrbit(bestSat);
+      } else if (best && typeof onSelectEntry === 'function') {
         onSelectEntry(best);
       } else if (!best && typeof onTapCoordinates === 'function') {
         const coords = invertProjectionPoint(currentProjection, state.mode, width, height, px, py);

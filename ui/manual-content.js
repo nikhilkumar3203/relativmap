@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '7.0.0';
+export const MANUAL_VERSION = '7.2.0-alpha.1';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -83,6 +83,10 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Blue-bordered bullets appear above every control group, slider, and chart. Need an uncluttered dark UI for screenshots or Shorts? Tap "Clean" in the top bar anytime to hide/restore guide boxes cleanly.',
           },
           {
+            term: 'Sticky Adaptive Viewport & Controls Sheet (Atlas 2.0+)',
+            detail: 'In upgraded workspaces (starting with Atlas 2.0), the visualization stays sticky near the top while parameters scroll smoothly below without locking page touch scrolling. Switch Compact / Normal / Full / Scroll modes or open Layers, Insight, Compare A↔B, and Presets anytime.',
+          },
+          {
             term: 'Accuracy Badges',
             detail: 'Every telemetry card carries a badge (EXACT, WEAK-FIELD, NUMERICAL, ILLUSTRATIVE, or HYPOTHETICAL). Tap any badge to open its model inspector.',
           },
@@ -155,8 +159,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Toggle Political Borders (Dataset), Equator / Prime Meridian / Tropics (±23.44°) / Polar Circles (±66.56°) (Geometric), and live or UTC-stepped Day/Night Solar Terminator computed via J2000 Earth ephemeris + IAU ERA.',
           },
           {
-            term: 'Light vs Fiber, GPS Drift, Height & Spin & Surface Isochrone Rings',
-            detail: 'Races vacuum light (c) vs silica fiber (~0.67c) inside concentric 10 ms, 20 ms, and 30 ms Surface Isochrone Rings centered on Origin (A), inspects uncorrected GPS clock drift (11.56 km/day) with Einstein OFF/ON, compares elevation clock shifts using exact inverse-square potential above 50 km, and bridges to Velocity, Gravity, Transit, Observatory, Cosmos, and Timeflow alongside Escape Speed Bridge and Export 1080×1920 Card.',
+            term: 'Light vs Fiber, GPS Drift, Height & Spin, Linked Altitude Lab & Scientific Layers',
+            detail: 'Races vacuum light (c) vs silica fiber (~0.67c) inside concentric 10 ms, 20 ms, and 30 ms Surface Isochrone Rings centered on Origin (A), inspects uncorrected GPS clock drift (11.56 km/day) with Einstein OFF/ON, adjusts Origin/Destination altitudes directly using exact inverse-square potential above 50 km with live 1-day/1-yr/100-yr clock drift bars, toggles EGM96 Geoid (n<=4 L3) / Somigliana g(phi) (L1) / 11-deg Dipole Schematic (L5) / Atmosphere Glow (L5) overlays with opacity sliders, taps orbital satellites directly on Earth, animates Solar UTC terminator rotation, and bridges to Velocity, Gravity, Transit, Observatory, Cosmos, and Timeflow alongside Escape Speed Bridge and Export 1080×1920 Card.',
           },
         ],
       },
@@ -993,7 +997,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Updates & Signed Release APKs',
-            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v5.2.2, versionCode 50202, upgrading seamlessly in place over v5.1.0–v5.2.1 versionCode 50100–50201), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
+            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v7.2.0-alpha.1 Stage 2 Atlas test build, versionCode 70200, upgrading seamlessly in place over v5.1.0–v7.0.0 versionCode 50100–70000), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
           },
         ],
       },

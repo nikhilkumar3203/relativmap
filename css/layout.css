@@ -2678,12 +2678,21 @@ dialog.manual-dialog::backdrop {
 
 .rm-adaptive-shell.rm-mode-normal .rm-viewport-stage-slot .canvas-stage,
 .rm-adaptive-shell.rm-mode-normal .rm-viewport-stage-slot #tf-canvas-stage {
-  height: clamp(190px, 28dvh, 250px) !important;
+  height: clamp(170px, 26dvh, 230px) !important;
 }
 
 .rm-adaptive-shell.rm-mode-fullscreen .rm-viewport-stage-slot .canvas-stage,
 .rm-adaptive-shell.rm-mode-fullscreen .rm-viewport-stage-slot #tf-canvas-stage {
   height: clamp(290px, 56dvh, 560px) !important;
+}
+
+@media (max-height: 540px) {
+  .rm-viewport-dock {
+    position: static !important;
+    padding: 0;
+    border-bottom: none;
+    background: transparent;
+  }
 }
 
 .rm-viewport-toolbar {
@@ -3021,6 +3030,43 @@ dialog.manual-dialog::backdrop {
   .rm-adaptive-shell:not(.rm-mode-fullscreen):not(.rm-mode-unpinned) .rm-controls-sheet {
     grid-column: 2;
   }
+}
+
+/* Atlas 2.0 linked A<->B clock offset comparison bars */
+.atlas-alt-compare {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: rgba(12, 17, 25, 0.85);
+}
+
+.atlas-alt-bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+}
+
+.atlas-alt-bar-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.atlas-alt-bar-track {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.2);
+  overflow: hidden;
+}
+
+.atlas-alt-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #2DD4BF, #F59E0B);
 }
 
 
