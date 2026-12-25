@@ -13,6 +13,8 @@
  * Pure analytical projection of event (x, ct) parallel to x' onto ct' axis,
  * and parallel to ct' onto x' axis in unprimed (x, ct) coordinates.
  */
+import { drawFittedText, drawSplitHeader } from './visual-engine.js';
+
 export function projectEventOntoPrimedAxes(x, ct, beta) {
   const safeB = Math.max(-0.999999, Math.min(0.999999, beta || 0));
   const denom = 1 - safeB * safeB;
@@ -140,21 +142,15 @@ export function createBoostRenderer(canvas, { onEventDrag } = {}) {
     const tilt = (Math.atan(Math.abs(betaPlot)) * 180) / Math.PI;
     const isMovingView = state.viewFrame === 'moving';
 
-    // Header readout
-    ctx.font = '600 9.5px ui-monospace, monospace';
-    ctx.fillStyle = '#9FB0C4';
-    ctx.textAlign = 'left';
     const bTrue = Math.tanh(raw);
-    ctx.fillText(
-      `MINKOWSKI (${isMovingView ? "S' UPRIGHT" : 'LAB'}) · β=${bTrue >= 0 ? '+' : ''}${bTrue.toFixed(4)}c · tilt=${tilt.toFixed(1)}°`,
-      10,
+    drawSplitHeader(
+      ctx,
+      `MINKOWSKI (${isMovingView ? "S' UPRIGHT" : 'LAB'}) · β=${bTrue >= 0 ? '+' : ''}${bTrue.toFixed(3)}c · tilt=${tilt.toFixed(1)}°`,
+      isCapped ? 'Axes capped |η|=3.0' : '',
+      width,
       15,
+      { padX: 10, rightColor: '#F59E0B', leftFont: '600 9.5px ui-monospace, monospace' },
     );
-    if (isCapped) {
-      ctx.textAlign = 'right';
-      ctx.fillStyle = '#F59E0B';
-      ctx.fillText('Axes capped |η|=3.0', width - 10, 15);
-    }
 
     // Subtle background grid
     ctx.strokeStyle = 'rgba(122, 140, 163, 0.14)';
@@ -326,9 +322,15 @@ export function createBoostRenderer(canvas, { onEventDrag } = {}) {
     ctx.fillText(`A (${state.classification})`, Math.min(width - 108, Math.max(10, epx + 8)), Math.max(26, epy + 4));
 
     ctx.fillStyle = '#7A8CA3';
-    ctx.textAlign = 'center';
     ctx.font = '600 8.5px ui-monospace, monospace';
-    ctx.fillText("Light cone 45° invariant · projections hit primed ct' & x' axes", cx, height - 8);
+    drawFittedText(
+      ctx,
+      "Light cone 45° invariant · projections hit ct' & x' axes",
+      cx,
+      height - 8,
+      Math.max(80, width - 16),
+      'center',
+    );
   }
 
   function emitDrag(e) {

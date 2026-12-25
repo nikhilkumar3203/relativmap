@@ -276,11 +276,31 @@ body.clean-ui .guide-points {
   position: absolute;
   top: 8px;
   left: 8px;
+  right: 8px;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
   pointer-events: none;
   z-index: 3;
+}
+
+.canvas-overlay-bl {
+  position: absolute;
+  left: 8px;
+  bottom: 22px;
+  max-width: calc(100% - 160px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.canvas-overlay-bl .overlay-chip {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .canvas-overlay-br {
@@ -290,6 +310,17 @@ body.clean-ui .guide-points {
   bottom: 8px;
   display: flex;
   gap: 6px;
+}
+
+@media (max-width: 480px) {
+  .canvas-overlay-tl {
+    gap: 4px;
+  }
+
+  .canvas-overlay-tl .overlay-chip {
+    font-size: 9.5px;
+    padding: 2px 6px;
+  }
 }
 
 .overlay-chip {
@@ -1012,11 +1043,11 @@ input:focus-visible,
 }
 
 .subtab-row.wrap-5 {
-  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
 }
 
 .subtab-row.wrap-7 {
-  grid-template-columns: repeat(auto-fit, minmax(78px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
 }
 
 .subtab-btn {
@@ -2652,12 +2683,23 @@ dialog.manual-dialog::backdrop {
 }
 
 .rm-viewport-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
   padding: 4px 8px;
   border-radius: var(--radius-sm);
   background: rgba(13, 18, 28, 0.9);
   border: 1px solid var(--border-subtle);
   font-size: 11px;
   line-height: 1.3;
+}
+
+.rm-viewport-summary .overlay-chip {
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .rm-viewport-frame {
@@ -2699,19 +2741,25 @@ dialog.manual-dialog::backdrop {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   padding: 4px 6px;
   overflow-x: auto;
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(56, 189, 248, 0.35) transparent;
   background: rgba(13, 18, 28, 0.94);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
 }
 
 .rm-viewport-toolbar::-webkit-scrollbar {
-  display: none;
+  height: 3px;
+}
+
+.rm-viewport-toolbar::-webkit-scrollbar-thumb {
+  background: rgba(56, 189, 248, 0.35);
+  border-radius: 999px;
 }
 
 .rm-tb-btn,
@@ -2722,7 +2770,19 @@ dialog.manual-dialog::backdrop {
 .rm-tl-next,
 .rm-tl-reset {
   min-height: 40px;
+  padding: 0 8px;
+  font-size: 11px;
   flex-shrink: 0;
+  white-space: nowrap;
+}
+
+#atlas-vp-mode-row {
+  gap: 4px;
+}
+
+#atlas-vp-mode-row .pill-btn {
+  padding: 5px 8px;
+  font-size: 10.5px;
   white-space: nowrap;
 }
 
@@ -3172,48 +3232,6 @@ dialog.manual-dialog::backdrop {
 
 .rm-touch-viewport {
   touch-action: none;
-}
-
-.rm-story-overlay {
-  position: absolute;
-  top: 34px;
-  left: 8px;
-  right: 8px;
-  max-width: 340px;
-  padding: 5px 8px;
-  border-radius: var(--radius-sm);
-  background: rgba(8, 12, 20, 0.84);
-  border: 1px solid rgba(56, 189, 248, 0.28);
-  pointer-events: none;
-  z-index: 6;
-  font-size: 11px;
-  line-height: 1.3;
-  color: var(--text-primary);
-}
-
-.clean-mode .rm-story-overlay {
-  display: none !important;
-}
-
-.rm-story-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  font-weight: 600;
-}
-
-.rm-story-tier {
-  font-size: 9.5px;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: rgba(45, 212, 191, 0.16);
-  color: #5eead4;
-}
-
-.rm-story-detail {
-  color: var(--text-muted);
-  margin-top: 2px;
 }
 
 

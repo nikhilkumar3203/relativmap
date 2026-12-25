@@ -1,6 +1,8 @@
 import {
   createOrbitCameraController,
   createUnifiedPointerController,
+  drawFittedText,
+  drawSplitHeader,
   projectPoint3D,
 } from './visual-engine.js';
 
@@ -146,24 +148,21 @@ export function createVoyageRenderer(canvas, { formatDuration, formatDistance, d
     const isCosmic = D >= 9.4607304725808e21; // >= 1 Mly
     const xFrac = Math.max(0, Math.min(1, cur.x_m / D));
 
-    ctx.font = '600 10px ui-monospace, monospace';
-    ctx.fillStyle = '#9FB0C4';
-    ctx.textAlign = 'left';
-    ctx.fillText(`DUAL-FRAME TRACK · ${String(state.destName).toUpperCase().slice(0, 22)} · ${cur.phase.toUpperCase()}`, 12, 16);
-
-    if (isCosmic) {
-      ctx.font = '700 8px ui-monospace, monospace';
-      ctx.fillStyle = '#F59E0B';
-      ctx.textAlign = 'right';
-      ctx.fillText('FLAT SR LIMIT (omits H₀ expansion)', width - 12, 16);
-    }
+    const cleanDest = String(state.destName || 'Target').split(' (')[0].toUpperCase();
+    drawSplitHeader(
+      ctx,
+      `DUAL-FRAME TRACK · ${cleanDest} · ${cur.phase.toUpperCase()}`,
+      isCosmic ? 'FLAT SR LIMIT (omits H₀)' : '',
+      width,
+      15,
+      { rightColor: '#F59E0B', leftFont: '600 9.5px ui-monospace, monospace', rightFont: '700 8px ui-monospace, monospace' },
+    );
 
     // Upper lane: Earth Frame (fixed rest distance D)
     const yEarth = height * 0.34;
     ctx.font = '700 9px ui-monospace, monospace';
     ctx.fillStyle = '#38BDF8';
-    ctx.textAlign = 'left';
-    ctx.fillText(`EARTH FRAME (x, t) · D = ${fmtDist(D)} · t = ${fmtDur(cur.t_s)}`, padX, yEarth - 16);
+    drawFittedText(ctx, `EARTH FRAME (x, t) · D=${fmtDist(D)} · t=${fmtDur(cur.t_s)}`, padX, yEarth - 16, Math.max(80, width - padX - 10), 'left');
 
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
     ctx.lineWidth = 2;
@@ -205,11 +204,13 @@ export function createVoyageRenderer(canvas, { formatDuration, formatDistance, d
 
     ctx.font = '700 9px ui-monospace, monospace';
     ctx.fillStyle = '#2DD4BF';
-    ctx.textAlign = 'left';
-    ctx.fillText(
-      `SHIP FRAME (L', τ) · L' = D/γ = ${fmtDist(contracted_m)} · τ = ${fmtDur(cur.tau_s)}`,
+    drawFittedText(
+      ctx,
+      `SHIP FRAME (L', τ) · L'=D/γ=${fmtDist(contracted_m)} · τ=${fmtDur(cur.tau_s)}`,
       padX,
       yShip - 16,
+      Math.max(80, width - padX - 10),
+      'left',
     );
 
     ctx.strokeStyle = 'rgba(45, 212, 191, 0.45)';
@@ -228,31 +229,35 @@ export function createVoyageRenderer(canvas, { formatDuration, formatDistance, d
 
     ctx.font = '600 8px ui-monospace, monospace';
     ctx.fillStyle = rawFrac < 0.08 ? '#F59E0B' : '#94A3B8';
-    ctx.textAlign = 'center';
-    ctx.fillText(
+    drawFittedText(
+      ctx,
       rawFrac < 0.08
-        ? `Visual bar clamped ≥8% (true L'/D = 1/${gammaSafe >= 1e4 ? gammaSafe.toExponential(1) : gammaSafe.toFixed(1)})`
+        ? `Visual bar >=8% (true L'/D = 1/${gammaSafe >= 1e4 ? gammaSafe.toExponential(1) : gammaSafe.toFixed(1)})`
         : `Instantaneous Lorentz contraction γ = ${gammaSafe.toFixed(3)}`,
       width * 0.5,
       yShip + 18,
+      Math.max(80, width - 16),
+      'center',
     );
 
     // Explicit time-compression disclosure
     const ratePerSec = traj.coordTime_s / 6.0;
     ctx.fillStyle = '#7A8CA3';
     ctx.font = '600 8px ui-monospace, monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(
-      `VISUAL PLAYBACK ≠ PHYSICAL SPEED · Time-compressed (~${fmtDur(ratePerSec)} / s playback) · Analytical flat SR`,
+    drawFittedText(
+      ctx,
+      `VISUAL PLAYBACK ≠ PHYSICAL SPEED · Time-compressed (~${fmtDur(ratePerSec)} / s) · Flat SR`,
       width * 0.5,
       height - 8,
+      Math.max(80, width - 16),
+      'center',
     );
   }
 
   function drawProfile(traj, cur) {
     const pts = traj.samples ?? [];
     const padL = 44;
-    const padR = 40;
+    const padR = 54;
     const padT = 28;
     const padB = 34;
     const pw = Math.max(80, width - padL - padR);
@@ -260,11 +265,13 @@ export function createVoyageRenderer(canvas, { formatDuration, formatDistance, d
 
     ctx.font = '600 10px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
-    ctx.textAlign = 'left';
-    ctx.fillText(
+    drawFittedText(
+      ctx,
       `VELOCITY β & LORENTZ γ (${traj.axis === 'proper' ? 'vs Ship Proper τ' : 'vs Earth Coord t'})`,
       12,
       16,
+      Math.max(80, width - 24),
+      'left',
     );
 
     const maxBetaAxis = 1.05;
@@ -366,19 +373,24 @@ export function createVoyageRenderer(canvas, { formatDuration, formatDistance, d
 
     ctx.textAlign = 'left';
     ctx.fillStyle = '#F59E0B';
-    ctx.fillText(
+    drawFittedText(
+      ctx,
       maxGamma >= 1e3 ? `γ=${maxGamma.toExponential(1)}` : `γ=${maxGamma.toFixed(1)}`,
       padL + pw + 3,
       padT + 8,
+      Math.max(24, width - (padL + pw + 5)),
+      'left',
     );
     ctx.fillText('γ=1', padL + pw + 3, padT + ph);
 
     ctx.fillStyle = '#7A8CA3';
-    ctx.textAlign = 'center';
-    ctx.fillText(
-      `${logG ? 'Log10(γ) right axis · ' : ''}Massive ship approaches c asymptotically (never reaches 1.0c)`,
+    drawFittedText(
+      ctx,
+      `${logG ? 'Log10(γ) axis · ' : ''}Massive ship approaches c asymptotically`,
       width * 0.5,
       height - 8,
+      Math.max(80, width - 16),
+      'center',
     );
   }
 
@@ -394,18 +406,14 @@ export function createVoyageRenderer(canvas, { formatDuration, formatDistance, d
     const proj = (v) => projectPoint3D(v, { basis, width, height, fovDeg, panX: 0, panY: 4 });
     const halfSpan = 1.25;
 
-    ctx.font = '600 10px ui-monospace, monospace';
-    ctx.fillStyle = '#9FB0C4';
-    ctx.textAlign = 'left';
-    ctx.fillText(
-      `3D FLIGHT CORRIDOR · ${String(state.destName).toUpperCase().slice(0, 18)} · γ=${gammaSafe >= 1e3 ? gammaSafe.toExponential(1) : gammaSafe.toFixed(2)}`,
-      12,
-      16,
+    const cleanDest3d = String(state.destName || 'Target').split(' (')[0].toUpperCase();
+    drawSplitHeader(
+      ctx,
+      `3D FLIGHT CORRIDOR · ${cleanDest3d} · γ=${gammaSafe >= 1e3 ? gammaSafe.toExponential(1) : gammaSafe.toFixed(2)}`,
+      'Drag 3D · Pinch',
+      width,
+      15,
     );
-    ctx.fillStyle = '#94A3B8';
-    ctx.textAlign = 'right';
-    ctx.font = '600 9px ui-monospace, monospace';
-    ctx.fillText('Drag 3D · Pinch Zoom', width - 12, 16);
 
     // 3D Lorentz-contracted corridor frame rings along Earth->Target X axis
     const ringCount = 7;
@@ -507,12 +515,14 @@ export function createVoyageRenderer(canvas, { formatDuration, formatDistance, d
     }
 
     ctx.fillStyle = '#7A8CA3';
-    ctx.textAlign = 'center';
     ctx.font = '600 8px ui-monospace, monospace';
-    ctx.fillText(
-      `VISUAL CAMERA ≠ SPACECRAFT PROPULSION · VISUAL PLAYBACK ≠ PHYSICAL SPEED · β=${betaSafe.toFixed(4)}c · Analytical flat SR`,
+    drawFittedText(
+      ctx,
+      `VISUAL CAMERA ≠ SPACECRAFT PROPULSION · VISUAL PLAYBACK ≠ PHYSICAL SPEED · β=${betaSafe.toFixed(4)}c · Flat SR`,
       width * 0.5,
       height - 8,
+      Math.max(80, width - 16),
+      'center',
     );
   }
 

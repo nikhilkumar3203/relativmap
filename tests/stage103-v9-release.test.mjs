@@ -16,6 +16,7 @@ import { mountCosmosView } from '../ui/cosmos-view.js';
 import { mountTransitView } from '../ui/transit-view.js';
 import { mountTimeflowView } from '../ui/timeflow-view.js';
 import { mountVerifyView } from '../ui/verify-view.js';
+import { createGlobeRenderer } from '../render/globe-canvas.js';
 import { withMockDom } from './helpers/mock-dom.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -29,24 +30,28 @@ function makeInspector(document, engine) {
   return createInspectorController(dlg, t, b, c, engine.accuracy);
 }
 
-test('Stage 7 RelativMap v9.0.0 release parity: versionCode 90000, manual, SW complete precache & CI APK v9 assets', () => {
+test('Stage 7 RelativMap v9.0.1 release parity: versionCode 90001, manual, SW complete precache, CSS HUD & CI APK assets', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '9.0.0');
-  assert.equal(MANUAL_VERSION, '9.0.0');
-  assert.equal(semverToVersionCode(pkg.version), 90000);
+  assert.equal(pkg.version, '9.0.1');
+  assert.equal(MANUAL_VERSION, '9.0.1');
+  assert.equal(semverToVersionCode(pkg.version), 90001);
 
   const patchedGradle = patchAndroidBuildGradle(
-    'android {\n  defaultConfig {\n    versionCode 80000\n    versionName "8.0.0"\n  }\n}\n',
+    'android {\n  defaultConfig {\n    versionCode 90000\n    versionName "9.0.0"\n  }\n}\n',
     pkg.version,
   );
-  assert.equal(patchedGradle.versionCode, 90000);
-  assert.equal(patchedGradle.versionName, '9.0.0');
+  assert.equal(patchedGradle.versionCode, 90001);
+  assert.equal(patchedGradle.versionName, '9.0.1');
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  assert.ok(html.includes('>v9.0.0<'), 'index.html manual badge must display v9.0.0');
+  assert.ok(html.includes('>v9.0.1<'), 'index.html manual badge must display v9.0.1');
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes("const CACHE_VERSION = 'relativmap-v9.0.0-release';"));
+  assert.ok(sw.includes("const CACHE_VERSION = 'relativmap-v9.0.1-release';"));
+
+  const layoutCss = fs.readFileSync(path.join(ROOT, 'css/layout.css'), 'utf8');
+  assert.ok(layoutCss.includes('.canvas-overlay-bl'), 'css/layout.css must define .canvas-overlay-bl for Atlas coordinate HUD');
+  assert.ok(!layoutCss.includes('.rm-story-overlay'), 'css/layout.css must remove dead .rm-story-overlay rules');
 
   const missingSw = [];
   for (const dir of ['core', 'render', 'ui', 'workers']) {
@@ -85,12 +90,12 @@ test('Stage 7 RelativMap v9.0.0 release parity: versionCode 90000, manual, SW co
   assert.equal(rep.passedCount, 85);
 
   const manualText = JSON.stringify(MANUAL_CHAPTERS);
-  for (const kw of ['90000', 'earth.webp', 'render/visual-engine.js', 'Annot', 'UNVERIFIED']) {
-    assert.ok(manualText.includes(kw), `Manual missing v9 keyword: ${kw}`);
+  for (const kw of ['90001', 'earth.webp', 'render/visual-engine.js', 'Unobstructed Canvas', 'UNVERIFIED']) {
+    assert.ok(manualText.includes(kw), `Manual missing v9.0.1 keyword: ${kw}`);
   }
 });
 
-test('Stage 7 RelativMap v9.0.0 8-workspace visual & adaptive lifecycle parity (mount/show/hide/Annot/destroy)', async () => {
+test('Stage 7 RelativMap v9.0.1 8-workspace visual & adaptive lifecycle parity (mount/show/hide/no-story-overlay/3D-orbit-pan/destroy)', async () => {
   await withMockDom({ rootDir: ROOT }, async ({ document, localStorage }) => {
     const engine = createRelativEngine(loadDataBundleFromDisk());
     const countriesTopo = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/countries-110m.json'), 'utf8'));
@@ -119,10 +124,25 @@ test('Stage 7 RelativMap v9.0.0 8-workspace visual & adaptive lifecycle parity (
     try {
       for (const { name, panel, handle } of mounted) {
         assert.ok(panel.classList.contains('rm-has-adaptive'), `${name} missing .rm-has-adaptive`);
-        assert.ok(panel.querySelector('.rm-story-overlay'), `${name} missing .rm-story-overlay`);
-        assert.ok(panel.querySelector('.rm-tb-btn[data-tb="story"]'), `${name} missing Annot toggle`);
+        assert.equal(panel.querySelector('.rm-story-overlay'), null, `${name} must not mount blocking .rm-story-overlay`);
+        assert.equal(panel.querySelector('.rm-tb-btn[data-tb="story"]'), null, `${name} must not mount Annot button`);
         handle.onShow?.();
         handle.onHide?.();
+      }
+
+      // Active 3D Orbit stages must not lock vertical touch dragging with .pan-y-stage
+      const velOptStage = mounted.find((m) => m.name === 'velocity').panel.querySelector('#vel-opt-stage');
+      assert.ok(velOptStage && !velOptStage.classList.contains('pan-y-stage'), 'Velocity 3D Terrell cube must allow vertical pitch drag');
+      const cosStage = mounted.find((m) => m.name === 'cosmos').panel.querySelector('#cos-viewport-stage-wrap .canvas-stage');
+      assert.ok(cosStage && !cosStage.classList.contains('pan-y-stage'), 'Cosmos 3D Expansion lattice must allow vertical pitch drag');
+
+      // createGlobeRenderer.focusOn(lon, lat, null) must not throw TypeError in 2D projection modes
+      const g2Canvas = document.createElement('canvas');
+      const g2 = createGlobeRenderer(g2Canvas, { type: 'FeatureCollection', features: [] });
+      try {
+        assert.doesNotThrow(() => g2.focusOn(-74.006, 40.7128, null));
+      } finally {
+        g2.destroy();
       }
     } finally {
       for (const { panel, handle } of mounted) {
@@ -133,10 +153,11 @@ test('Stage 7 RelativMap v9.0.0 8-workspace visual & adaptive lifecycle parity (
   });
 });
 
-test('Stage 7 RelativMap v9.0.0 documentation deliverables & UNVERIFIED hardware honesty audit', () => {
+test('Stage 7 RelativMap v9.0.1 documentation deliverables & UNVERIFIED hardware honesty audit', () => {
   const relDoc = fs.readFileSync(path.join(ROOT, 'RELEASE.md'), 'utf8');
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
   for (const doc of [relDoc, readme]) {
+    assert.ok(doc.includes('v9.0.1') && doc.includes('90001'));
     assert.ok(doc.includes('v9.0.0') && doc.includes('90000'));
     assert.ok(doc.includes('v8.0.0') && doc.includes('80000') && doc.includes('UNVERIFIED'));
   }

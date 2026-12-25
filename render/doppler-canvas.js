@@ -11,6 +11,8 @@
  * Zero idle rAF loops.
  */
 
+import { drawFittedText, drawSplitHeader } from './visual-engine.js';
+
 function wavelengthToShort(nm) {
   if (nm >= 1e9) return `${(nm / 1e9).toExponential(1)}m`;
   if (nm >= 1e6) return `${(nm / 1e6).toFixed(1)}mm`;
@@ -271,25 +273,34 @@ export function createDopplerRenderer(canvas, { onAngleChange } = {}) {
     ctx.textAlign = 'center';
     ctx.fillText('90° Side', cx, cy - radius - 10);
 
+    const botAvail = Math.max(80, width - 26);
+    const leftBotW = Math.min(115, botAvail * 0.34);
+    const rightBotW = Math.max(80, botAvail - leftBotW - 8);
     ctx.fillStyle = '#2DD4BF';
-    ctx.textAlign = 'left';
-    ctx.fillText(`1/γ cone: ${coneDeg.toFixed(1)}°`, 14, height - 10);
-    ctx.textAlign = 'right';
+    drawFittedText(ctx, `1/γ cone: ${coneDeg.toFixed(1)}°`, 12, height - 10, leftBotW, 'left');
     ctx.fillStyle = '#E6EDF5';
-    ctx.fillText(`θ_emit=${Math.round(state.thetaEmitDeg)}° → θ_obs=${state.observedAngleDeg.toFixed(1)}°  ·  δ=${state.dopplerFactor >= 100 ? state.dopplerFactor.toExponential(2) : state.dopplerFactor.toFixed(3)}×`, width - 12, height - 10);
+    drawFittedText(
+      ctx,
+      `θe=${Math.round(state.thetaEmitDeg)}°→θo=${state.observedAngleDeg.toFixed(1)}° · δ=${state.dopplerFactor >= 100 ? state.dopplerFactor.toExponential(1) : state.dopplerFactor.toFixed(2)}×`,
+      width - 12,
+      height - 10,
+      rightBotW,
+      'right',
+    );
   }
 
   function draw() {
     if (width < 10 || height < 10) return;
     ctx.clearRect(0, 0, width, height);
 
-    ctx.font = '600 10px ui-monospace, monospace';
-    ctx.fillStyle = '#9FB0C4';
-    ctx.textAlign = 'left';
-    ctx.fillText(`DOPPLER & ABERRATION  ·  β = ${state.beta.toFixed(4)}c  ·  γ = ${state.gamma >= 1000 ? state.gamma.toExponential(2) : state.gamma.toFixed(3)}`, 12, 16);
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#7A8CA3';
-    ctx.fillText(dragLocked ? 'DRAG LOCKED' : 'Drag handle', width - 12, 16);
+    drawSplitHeader(
+      ctx,
+      `DOPPLER & ABERRATION · β=${state.beta.toFixed(3)}c · γ=${state.gamma >= 1000 ? state.gamma.toExponential(1) : state.gamma.toFixed(2)}`,
+      dragLocked ? 'DRAG LOCKED' : 'Drag handle',
+      width,
+      16,
+      { rightColor: '#7A8CA3' },
+    );
 
     drawSpectrumBand();
     drawPolarAberration();

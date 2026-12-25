@@ -5,6 +5,8 @@
  *  - 'orbits':     RK4 Schwarzschild rosette precession vs Newtonian ellipse
  */
 
+import { drawFittedText } from './visual-engine.js';
+
 export function createOpticsRenderer(canvas, lensingModule, { onLensDrag, onEclipseDrag } = {}) {
   const ctx = canvas.getContext('2d');
   let width = 0;
@@ -306,13 +308,12 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag, onEcli
     // Scale exaggeration: 1.7512" displayed outward by exag factor relative to 960" solar angular radius
     const pxPerArcsec = (rSun / 960) * eclipseState.exag;
 
-    ctx.font = '600 10px ui-monospace, monospace';
+    ctx.font = '600 9.5px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
-    ctx.textAlign = 'left';
     const exagTag = eclipseState.exag <= 10
       ? `NEAR TRUE SCALE (${eclipseState.exag}× · shift < 1 px!)`
       : `VECTORS MAGNIFIED ${eclipseState.exag}× (ILLUSTRATIVE)`;
-    ctx.fillText(`EDDINGTON 1919 PLATE  ·  ${exagTag}`, 12, 16);
+    drawFittedText(ctx, `EDDINGTON 1919 PLATE · ${exagTag}`, 12, 16, Math.max(80, width - 24), 'left');
 
     // Eclipsed Sun silhouette + corona glow
     const grad = ctx.createRadialGradient(cx, cy, rSun * 0.9, cx, cy, rSun * 1.45);
@@ -432,13 +433,15 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag, onEcli
       ctx.fill();
     }
 
-    ctx.textAlign = 'center';
     ctx.fillStyle = '#9FB0C4';
-    ctx.font = '600 9.2px ui-monospace, monospace';
-    ctx.fillText(
-      `Probe b=${pB.toFixed(2)} R☉ · Newton ${eclipseState.newtonArcsec.toFixed(3)}" · GR ${eclipseState.grArcsec.toFixed(3)}" (illustrative starfield)`,
+    ctx.font = '600 9px ui-monospace, monospace';
+    drawFittedText(
+      ctx,
+      `b=${pB.toFixed(2)} R☉ · Newton ${eclipseState.newtonArcsec.toFixed(3)}" · GR ${eclipseState.grArcsec.toFixed(3)}"`,
       cx,
       height - 10,
+      Math.max(80, width - 16),
+      'center',
     );
   }
 
@@ -537,15 +540,17 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag, onEcli
     ctx.arc(cx, cy, Math.max(3.5, 1 * scale), 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.textAlign = 'center';
     ctx.fillStyle = '#9FB0C4';
-    ctx.font = '600 9.5px ui-monospace, monospace';
-    ctx.fillText(
+    ctx.font = '600 9px ui-monospace, monospace';
+    drawFittedText(
+      ctx,
       orbitState.plunged
-        ? 'PLUNGED INTO EVENT HORIZON (r ≤ r_s)!'
-        : 'Dashed slate: Newton closed ellipse  ·  Amber: GR rosette precession',
+        ? 'PLUNGED INTO EVENT HORIZON (r <= r_s)!'
+        : 'Dashed: Newton ellipse · Amber: GR rosette',
       cx,
       height - 10,
+      Math.max(80, width - 16),
+      'center',
     );
   }
 
@@ -631,11 +636,13 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag, onEcli
 
     ctx.font = '600 9px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
-    ctx.textAlign = 'center';
-    ctx.fillText(
-      `Visible ${(nsState.visibleFraction * 100).toFixed(1)}% (flat = 50.0%) · ψ_max = ${nsState.psiMax_deg.toFixed(1)}° (+${nsState.extraHorizonDeg.toFixed(1)}° past limb)`,
+    drawFittedText(
+      ctx,
+      `Visible ${(nsState.visibleFraction * 100).toFixed(1)}% (flat 50%) · ψ=${nsState.psiMax_deg.toFixed(1)}° (+${nsState.extraHorizonDeg.toFixed(1)}°)`,
       width / 2,
       height - 10,
+      Math.max(80, width - 16),
+      'center',
     );
   }
 
@@ -728,14 +735,16 @@ export function createOpticsRenderer(canvas, lensingModule, { onLensDrag, onEcli
     }
     ctx.stroke();
 
-    ctx.textAlign = 'center';
-    ctx.font = '600 9px ui-monospace, monospace';
+    ctx.font = '600 8.5px ui-monospace, monospace';
     ctx.fillStyle = gwState.isStrongFieldRegime ? '#F59E0B' : '#9FB0C4';
     const fStr = gwState.gwFreq_hz >= 1 ? `${gwState.gwFreq_hz.toFixed(2)} Hz` : `${gwState.gwFreq_hz.toExponential(2)} Hz`;
-    ctx.fillText(
-      `h₀ ≈ ${gwState.strainAmplitude.toExponential(2)} · f_gw = ${fStr} · Leading-order quadrupole (not NR)`,
+    drawFittedText(
+      ctx,
+      `h₀≈${gwState.strainAmplitude.toExponential(2)} · f=${fStr} · Leading-order quadrupole (not NR)`,
       width / 2,
       height - 9,
+      Math.max(80, width - 16),
+      'center',
     );
   }
 

@@ -27,6 +27,7 @@ import {
   createUnifiedPointerController,
   createVisualSceneHost,
   createVisualTierManager,
+  drawFittedText,
   prefersReducedMotion,
 } from './visual-engine.js';
 
@@ -638,6 +639,53 @@ export function createAtlas3DRenderer(
       }
     }
 
+    // Bounding-box anti-overlap for satellites vs surface Gazetteer pins + top/bottom HUD zones
+    const hudTopReserve = w < 480 ? 54 : 38;
+    const placedLabelBoxes = [
+      { x0: 0, y0: 0, x1: w, y1: hudTopReserve },
+      { x0: Math.max(0, w - 160), y0: Math.max(0, h - 56), x1: w, y1: h },
+    ];
+    const overlapsBox = (b) =>
+      b.x0 < 4 || b.x1 > w - 4 || b.y0 < hudTopReserve || b.y1 > h - 38 ||
+      placedLabelBoxes.some((o) => !(b.x1 <= o.x0 || b.x0 >= o.x1 || b.y1 <= o.y0 || b.y0 >= o.y1));
+
+    const tryPlaceLabel = (anchorX, anchorY, labelStr, charW, fontStr, fillCol, outlineCol, forceIfImportant = false) => {
+      const tw = Math.min(w * 0.45, Math.max(22, labelStr.length * charW + 4));
+      const th = 12;
+      const slots = [
+        { tx: anchorX + 8, ty: anchorY + 3, align: 'left', bx: anchorX + 6, by: anchorY - 8 },
+        { tx: anchorX, ty: anchorY - 9, align: 'center', bx: anchorX - tw * 0.5, by: anchorY - 19 },
+        { tx: anchorX, ty: anchorY + 15, align: 'center', bx: anchorX - tw * 0.5, by: anchorY + 5 },
+        { tx: anchorX - 8, ty: anchorY + 3, align: 'right', bx: anchorX - tw - 8, by: anchorY - 8 },
+      ];
+      let chosen = null;
+      let chosenBox = null;
+      for (const s of slots) {
+        const box = { x0: s.bx, y0: s.by, x1: s.bx + tw, y1: s.by + th };
+        if (!overlapsBox(box)) {
+          chosen = s;
+          chosenBox = box;
+          break;
+        }
+      }
+      if (!chosen && forceIfImportant) {
+        const cx0 = Math.max(6, Math.min(w - tw - 6, anchorX + 8));
+        const cy0 = Math.max(hudTopReserve + 2, Math.min(h - 46, anchorY - 8));
+        chosenBox = { x0: cx0, y0: cy0, x1: cx0 + tw, y1: cy0 + th };
+        chosen = { tx: cx0, ty: cy0 + 10, align: 'left' };
+      }
+      if (!chosen || !chosenBox) return;
+      placedLabelBoxes.push(chosenBox);
+      ctx.font = fontStr;
+      ctx.textAlign = chosen.align;
+      if (outlineCol) {
+        ctx.fillStyle = outlineCol;
+        ctx.fillText(labelStr, chosen.tx + 1, chosen.ty + 1);
+      }
+      ctx.fillStyle = fillCol;
+      ctx.fillText(labelStr, chosen.tx, chosen.ty);
+    };
+
     // 3D Orbital Rings & Clickable Satellites (ISS, GPS, GEO)
     if (Array.isArray(state.orbitMarkers) && state.orbitMarkers.length > 0) {
       ctx.save();
@@ -675,9 +723,7 @@ export function createAtlas3DRenderer(
           ctx.beginPath();
           ctx.arc(sPt.x, sPt.y, 4.2, 0, Math.PI * 2);
           ctx.fill();
-          ctx.font = '700 9.5px ui-monospace, monospace';
-          ctx.fillStyle = '#E2E8F0';
-          ctx.fillText(sat.shortTag || sat.name, sPt.x + 6, sPt.y + 3);
+          tryPlaceLabel(sPt.x, sPt.y, sat.shortTag || sat.name, 5.8, '700 9.5px ui-monospace, monospace', '#E2E8F0', '#080B10', false);
         }
       }
       ctx.restore();
@@ -699,34 +745,30 @@ export function createAtlas3DRenderer(
       ctx.fillStyle = isOrigin ? '#2DD4BF' : isDest ? '#F59E0B' : '#94A3B8';
       ctx.fill();
       if (isOrigin || isDest || isHome) {
-        ctx.font = '600 10.5px system-ui, sans-serif';
-        ctx.fillStyle = '#080B10';
-        ctx.fillText(entry.name, pt.x + 9, pt.y + 4);
-        ctx.fillStyle = '#F1F5F9';
-        ctx.fillText(entry.name, pt.x + 8, pt.y + 3);
+        tryPlaceLabel(pt.x, pt.y, entry.name, 6.2, '600 10.5px system-ui, sans-serif', '#F1F5F9', '#080B10', isOrigin || isDest);
       }
     }
 
-    // Epistemic / Texture footer inside canvas
+    // Epistemic / Texture footer inside canvas (left-bounded strictly clear of bottom-right + / - / Home controls)
     ctx.save();
-    ctx.font = '600 9.5px ui-monospace, monospace';
-    ctx.textAlign = 'left';
+    const maxFootW = Math.max(96, w - 166);
+    ctx.font = '600 8.5px ui-monospace, monospace';
     if (state.scalarField !== 'none' || state.showDipoleField || state.showClouds) {
       const badges = [];
       if (state.scalarField === 'egm96-geoid') badges.push('EGM96 n<=4 [L3]');
       else if (state.scalarField === 'somigliana-g') badges.push('SOMIGLIANA g [L1]');
-      if (state.showDipoleField) badges.push('11deg DIPOLE [L5 SCHEMATIC]');
-      if (state.showClouds && webglActive) badges.push('CLOUDS [UTC DERIVED]');
+      if (state.showDipoleField) badges.push('11° DIPOLE [L5]');
+      if (state.showClouds && webglActive) badges.push('CLOUDS [UTC]');
       if (badges.length) {
         ctx.fillStyle = '#FBBF24';
-        ctx.fillText(badges.join(' · '), 10, h - 22);
+        drawFittedText(ctx, badges.join(' · '), 10, h - 22, maxFootW, 'left');
       }
     }
     const modeFoot = webglActive
-      ? `3D WEBGL EARTH (${profile.label.toUpperCase()}) · PICKABLE SPHERE · METRICS USE WGS84`
-      : '3D 2D-FALLBACK SPHERE · METRICS USE WGS84 ELLIPSOID';
+      ? `3D WebGL (${profile.label}) · WGS84 metrics`
+      : '3D 2D-Fallback · WGS84 metrics';
     ctx.fillStyle = 'rgba(159, 176, 196, 0.85)';
-    ctx.fillText(modeFoot, 10, h - 8);
+    drawFittedText(ctx, modeFoot, 10, h - 8, maxFootW, 'left');
     ctx.restore();
   }
 
@@ -806,7 +848,7 @@ export function createAtlas3DRenderer(
 
   function focusOn(lonDeg, latDeg, zoom = null, { instant = false } = {}) {
     if (!is3DMode()) {
-      globe2d.focusOn(lonDeg, latDeg, zoom);
+      globe2d.focusOn(lonDeg, latDeg, { instant });
       return;
     }
     const animating = camera.focusOn(lonDeg, latDeg, zoom, { instant });

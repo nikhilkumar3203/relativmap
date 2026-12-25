@@ -19,7 +19,8 @@
 | `pickUnitSphereRay` | Exact ray–unit-sphere intersection (`< 0.05°` lon/lat roundtrip agreement on Atlas Earth) | Maps screen taps accurately back to WGS84 `(lat, lon)` for site pins & satellites |
 | `createOrbitCameraController` | Smooth damped orbit / zoom / pan / `focusOn` / `setPreset` / `reset` controller (`prefersReducedMotion` snap support) | Isolates visual camera navigation completely from relativistic motion physics |
 | `createUnifiedPointerController` | Single-finger drag (`dragSlopPx = 4`), tap arbitration (`tapSlopPx = 10`), two-finger pinch/pan & wheel zoom | Cancels phantom taps cleanly whenever a second finger enters a pinch gesture |
-| `createVisualAnnotationOverlay` | Contextual `.rm-story-overlay` card (`title`, `tier` badge, concise causal `detail`) mounted inside `.rm-viewport-stage-slot` | Auto-hides under `Clean` mode CSS and is user-toggleable via toolbar `Annot` button |
+| `fitCanvasText` / `drawFittedText` / `drawSplitHeader` | Canvas 2D typography truncation/scaling & split-header helpers (added in `v9.0.1`) | Eliminates multi-label collisions and edge clipping on compact `338x150` / `338x195` phone canvases |
+| `createVisualAnnotationOverlay` | Legacy optional overlay helper (removed from `ui/adaptive-workspace.js` viewport chrome in `v9.0.1`) | Unmounted by default so floating annotation cards never block interactive canvases |
 
 ---
 

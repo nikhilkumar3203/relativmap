@@ -96,7 +96,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       <button type="button" class="btn btn-sm" id="ver-banner-dismiss">Dismiss</button>
     </div>
 
-    <div class="subtab-row" role="tablist" aria-label="Verify scientific modules">
+    <div class="subtab-row wrap-5" role="tablist" aria-label="Verify scientific modules">
       <button type="button" class="subtab-btn active" data-vsub="crossmenu">Cross-Menu Audit</button>
       <button type="button" class="subtab-btn" data-vsub="eq">Equations &amp; Laws</button>
       <button type="button" class="subtab-btn" data-vsub="numerical">Numerical &amp; Models</button>
@@ -1637,7 +1637,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       } catch {
         // Safe skip when localStorage unavailable
       }
-      const verBadge = document.getElementById('manual-version')?.textContent?.replace(/^v/, '') || '9.0.0';
+      const verBadge = document.getElementById('manual-version')?.textContent?.replace(/^v/, '') || '9.0.1';
       const adaptiveExperiments = {};
       for (const ws of ['atlas', 'gravity', 'velocity', 'observatory', 'cosmos', 'transit', 'timeflow', 'verify']) {
         try {

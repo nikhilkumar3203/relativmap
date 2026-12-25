@@ -11,6 +11,7 @@
 import {
   createOrbitCameraController,
   createUnifiedPointerController,
+  drawFittedText,
   projectPoint3D,
 } from './visual-engine.js';
 
@@ -211,14 +212,14 @@ export function createSpacetimeRenderer(canvas, { onRadiusDrag } = {}) {
     const mapY = (zNorm) => padTop + (1 - zNorm / zMax) * plotH;
 
     // Header
-    ctx.font = '600 10px ui-monospace, monospace';
+    ctx.font = '600 9.5px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
-    ctx.textAlign = 'left';
-    ctx.fillText(`FLAMM SPATIAL SLICE  ·  ${flammState.bodyName}  (NOT A GRAVITY FUNNEL)`, padX, 17);
+    const shortBody2d = String(flammState.bodyName || '').split(' (')[0];
+    drawFittedText(ctx, `FLAMM SLICE · ${shortBody2d} (NOT A GRAVITY FUNNEL)`, padX, 16, Math.max(80, width - padX * 2), 'left');
     if (flammState.spinChi > 0.01) {
-      ctx.font = '500 8.8px ui-monospace, monospace';
+      ctx.font = '500 8.5px ui-monospace, monospace';
       ctx.fillStyle = '#F59E0B';
-      ctx.fillText(`Note: Flamm slice is exact for χ = 0 only · switch to Scale-Shadow for Kerr r_+ (χ=${flammState.spinChi.toFixed(2)})`, padX, 28);
+      drawFittedText(ctx, `Exact for χ = 0 only · see Scale-Shadow for χ=${flammState.spinChi.toFixed(2)}`, padX, 27, Math.max(80, width - padX * 2), 'left');
     }
 
     // Subtle reference grid
@@ -349,15 +350,18 @@ export function createSpacetimeRenderer(canvas, { onRadiusDrag } = {}) {
     ctx.fillText(rateLabel, ox > width - 108 ? ox - 10 : ox + 10, Math.max(padTop + 12, oy - 9));
 
     // Footer legend
-    ctx.font = '600 9.5px ui-monospace, monospace';
+    ctx.font = '600 9px ui-monospace, monospace';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#F43F5E';
     ctx.fillText('r_s', cx, padTop + plotH + 14);
     ctx.fillStyle = '#9FB0C4';
-    ctx.fillText(
-      `1.5 r_s = photon sphere  ·  2.6* = shadow  ·  3.0 r_s = ISCO  ·  r = ${flammState.rRatio.toFixed(2)} r_s`,
+    drawFittedText(
+      ctx,
+      `1.5r_s photon · 2.6* shadow · 3.0r_s ISCO · r=${flammState.rRatio.toFixed(2)}r_s`,
       cx,
       height - 9,
+      Math.max(80, width - 16),
+      'center',
     );
   }
 
@@ -376,14 +380,14 @@ export function createSpacetimeRenderer(canvas, { onRadiusDrag } = {}) {
       );
     };
 
-    ctx.font = '600 9.8px ui-monospace, monospace';
+    ctx.font = '600 9.5px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
-    ctx.textAlign = 'left';
-    ctx.fillText(`3D FLAMM EMBEDDING (L5 ILLUSTRATIVE) · ${flammState.bodyName} · NOT 4D GRAVITY FUNNEL`, 12, 16);
+    const shortBody3d = String(flammState.bodyName || '').split(' (')[0];
+    drawFittedText(ctx, `3D FLAMM EMBEDDING (L5 ILLUSTRATIVE) · ${shortBody3d} · NOT FUNNEL`, 12, 16, Math.max(80, width - 24), 'left');
     if (flammState.spinChi > 0.01) {
-      ctx.font = '500 8.6px ui-monospace, monospace';
+      ctx.font = '500 8.5px ui-monospace, monospace';
       ctx.fillStyle = '#F59E0B';
-      ctx.fillText(`Note: Flamm slice is exact for χ = 0 only · χ=${flammState.spinChi.toFixed(2)}`, 12, 27);
+      drawFittedText(ctx, `Exact for χ = 0 only · χ=${flammState.spinChi.toFixed(2)}`, 12, 27, Math.max(80, width - 24), 'left');
     }
 
     const alpha = Math.max(0.15, Math.min(1, flammState.sliceOpacity ?? 1));
@@ -465,12 +469,14 @@ export function createSpacetimeRenderer(canvas, { onRadiusDrag } = {}) {
     }
 
     ctx.font = '600 9px ui-monospace, monospace';
-    ctx.textAlign = 'center';
     ctx.fillStyle = '#9FB0C4';
-    ctx.fillText(
-      `Drag/Pinch to orbit 3D Flamm well · r = ${flammState.rRatio.toFixed(2)} r_s · Crimson=r_s · Cyan=1.5r_s · Teal=3.0r_s`,
+    drawFittedText(
+      ctx,
+      `Drag/Pinch 3D · r=${flammState.rRatio.toFixed(2)} r_s · r_s | 1.5 | 3.0 r_s`,
       width / 2,
       height - 9,
+      Math.max(80, width - 16),
+      'center',
     );
   }
 
@@ -561,12 +567,8 @@ export function createSpacetimeRenderer(canvas, { onRadiusDrag } = {}) {
   function drawHafeleKeating() {
     const showInset = width >= 250;
     const insetR = showInset ? Math.min(28, Math.max(20, width * 0.075)) : 0;
-    const padL = 46;
-    const padR = showInset ? insetR * 2 + 28 : 16;
     const padT = 30;
     const padB = 34;
-    const pw = Math.max(80, width - padL - padR);
-    const ph = Math.max(90, height - padT - padB);
     const fracNow = Math.max(0, Math.min(1, hkState.progressFrac ?? 1));
 
     const hasObs = typeof hkState.observedNs === 'number' && typeof hkState.observedErrNs === 'number';
@@ -582,23 +584,29 @@ export function createSpacetimeRenderer(canvas, { onRadiusDrag } = {}) {
     }
     const minV = Math.min(...vals) * 1.18 - 20;
     const maxV = Math.max(...vals) * 1.18 + 20;
+    const padL = Math.max(48, Math.min(58, `${Math.round(minV)} ns`.length * 6.5 + 10));
+    const padR = showInset ? insetR * 2 + 28 : 16;
+    const pw = Math.max(80, width - padL - padR);
     const mapX = (frac) => padL + frac * pw;
+    const ph = Math.max(90, height - padT - padB);
     const mapY = (v) => padT + ((maxV - v) / (maxV - minV)) * ph;
 
     ctx.font = '600 10px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
-    ctx.textAlign = 'left';
     const latTag = hasLegs
-      ? ` ${hkState.legPoints.length}-LEG ROUTE PLAN`
+      ? `${hkState.legPoints.length}-LEG ROUTE`
       : hkState.latitudeDeg && hkState.latitudeDeg > 0
-        ? ` @ ${hkState.latitudeDeg.toFixed(0)}°N`
-        : ' IDEALIZED EQUATORIAL';
-    ctx.fillText(
+        ? `@ ${hkState.latitudeDeg.toFixed(0)}°N`
+        : 'EQUATORIAL';
+    drawFittedText(
+      ctx,
       hkState.direction === 'polar' && !hasLegs
-        ? `POLAR MERIDIAN LAP  ·  NO SPIN CROSS-TERM (${hkState.lapHours.toFixed(1)} h)`
-        : `HAFELE-KEATING ${hasLegs ? 'MULTI-LEG' : hkState.direction.toUpperCase()}  · ${latTag} (${hkState.lapHours.toFixed(1)} h)`,
+        ? `POLAR MERIDIAN · NO CROSS-TERM (${hkState.lapHours.toFixed(1)}h)`
+        : `HAFELE-KEATING ${hasLegs ? 'MULTI-LEG' : hkState.direction.toUpperCase()} · ${latTag} (${hkState.lapHours.toFixed(1)}h)`,
       12,
-      17,
+      16,
+      Math.max(80, width - 24),
+      'left',
     );
 
     // Zero line
@@ -717,14 +725,16 @@ export function createSpacetimeRenderer(canvas, { onRadiusDrag } = {}) {
     ctx.fillText('0 ns', padL - 5, y0 + 3);
     ctx.fillText(`${Math.round(minV)} ns`, padL - 5, padT + ph);
 
-    ctx.textAlign = 'center';
     ctx.fillStyle = '#9FB0C4';
-    ctx.fillText(
+    drawFittedText(
+      ctx,
       hasObs
-        ? `Amber: GR  ·  Cyan: SR  ·  Bold: Net (${hkState.netNs.toFixed(1)} ns)  ·  Band: 1971 Obs (${hkState.observedNs}±${hkState.observedErrNs} ns)`
-        : `Amber: GR  ·  Cyan: SR  ·  Bold: Net (${hkState.netNs.toFixed(1)} ns)  ·  Midpoint of East & West!`,
+        ? `Amber GR · Cyan SR · Net ${hkState.netNs.toFixed(1)}ns · Obs ${hkState.observedNs}±${hkState.observedErrNs}ns`
+        : `Amber GR · Cyan SR · Net ${hkState.netNs.toFixed(1)}ns · East/West midpoint`,
       width / 2,
       height - 10,
+      Math.max(80, width - 16),
+      'center',
     );
   }
 
@@ -736,10 +746,10 @@ export function createSpacetimeRenderer(canvas, { onRadiusDrag } = {}) {
     const pxPerRs = maxPx / maxPlotR;
     lastShadowLayout = { cx, cy, maxPlotR, pxPerRs };
 
-    ctx.font = '600 10px ui-monospace, monospace';
-    ctx.textAlign = 'left';
+    ctx.font = '600 9.5px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
-    ctx.fillText(`SCALE-SHADOW RING  ·  ${shadowState.bodyName} (HYPOTHETICAL SCALE ONLY)`, 12, 17);
+    const shortShadowBody = String(shadowState.bodyName || '').split(' (')[0];
+    drawFittedText(ctx, `SCALE-SHADOW RING · ${shortShadowBody} (HYPOTHETICAL SCALE)`, 12, 16, Math.max(80, width - 24), 'left');
 
     // Apparent EHT shadow capture disk (b_crit = 2.598 r_s)
     const rShadowPx = 2.598 * pxPerRs;

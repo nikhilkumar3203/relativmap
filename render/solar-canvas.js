@@ -3,6 +3,8 @@
  * Idle FPS = 0; requestAnimationFrame runs ONLY during active ping animation.
  */
 
+import { drawFittedText } from './visual-engine.js';
+
 export function createSolarRenderer(canvas) {
   const ctx = canvas.getContext('2d');
   let width = 0;
@@ -88,7 +90,7 @@ export function createSolarRenderer(canvas) {
     if (state.mode === 'moon') {
       const rMoon = Math.min(width, height) * 0.34;
       ctx.fillStyle = '#9FB0C4';
-      ctx.fillText('EARTH-MOON REAL-TIME PING  ·  384,400 km  ·  2.56 s ROUND TRIP', 12, 16);
+      drawFittedText(ctx, 'EARTH-MOON PING · 384,400 km · 2.56s RT', 12, 16, Math.max(80, width - 24), 'left');
 
       ctx.strokeStyle = 'rgba(122, 140, 163, 0.25)';
       ctx.lineWidth = 1;
@@ -133,11 +135,18 @@ export function createSolarRenderer(canvas) {
     }
 
     if (state.mode === 'ladder') {
-      const marginX = Math.max(46, width * 0.14);
+      const marginX = Math.max(54, width * 0.16);
       const ex = marginX;
       const tx = width - marginX;
       ctx.fillStyle = '#9FB0C4';
-      ctx.fillText(`RADIO LAG SIMULATOR  ·  ${String(state.targetName).toUpperCase()}  (${state.targetDistLabel})`, 12, 16);
+      drawFittedText(
+        ctx,
+        `RADIO LAG · ${String(state.targetName).split(' (')[0].toUpperCase()} (${state.targetDistLabel})`,
+        12,
+        16,
+        Math.max(80, width - 24),
+        'left',
+      );
 
       // Signal track
       ctx.strokeStyle = 'rgba(45, 212, 191, 0.35)';
@@ -162,7 +171,7 @@ export function createSolarRenderer(canvas) {
       ctx.textAlign = 'center';
       ctx.fillStyle = '#E6EDF5';
       ctx.fillText('Earth', ex, cy + 26);
-      ctx.fillText(String(state.targetName).split(' (')[0], tx, cy + 24);
+      drawFittedText(ctx, String(state.targetName).split(' (')[0], tx, cy + 24, Math.max(50, marginX * 1.8), 'center');
       ctx.fillStyle = '#2DD4BF';
       ctx.fillText(state.roundTripLabel, cx, cy - 22);
 
@@ -173,10 +182,10 @@ export function createSolarRenderer(canvas) {
         ctx.beginPath();
         ctx.arc(px, cy, 5.5, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillText(state.pingFrac <= 0.5 ? 'Command ->' : '<- Telemetry Reply', cx, cy + 40);
+        drawFittedText(ctx, state.pingFrac <= 0.5 ? 'Command ->' : '<- Telemetry Reply', cx, cy + 40, Math.max(80, width - 24), 'center');
       } else {
         ctx.fillStyle = '#7A8CA3';
-        ctx.fillText('Tap Send Ping to watch command + echo travel at c', cx, cy + 40);
+        drawFittedText(ctx, 'Tap Send Ping to watch command + echo at c', cx, cy + 40, Math.max(80, width - 24), 'center');
       }
       return;
     }
@@ -193,7 +202,7 @@ export function createSolarRenderer(canvas) {
     const my = cy - rMarsPx * Math.sin(phi);
 
     ctx.fillStyle = '#9FB0C4';
-    ctx.fillText(`EARTH-SUN-MARS  ·  PHASE ${state.phaseDeg.toFixed(1)}°  ·  SIMPLIFIED COPLANAR`, 12, 16);
+    drawFittedText(ctx, `EARTH-SUN-MARS · PHASE ${state.phaseDeg.toFixed(1)}° · COPLANAR`, 12, 16, Math.max(80, width - 24), 'left');
 
     // Orbits
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';

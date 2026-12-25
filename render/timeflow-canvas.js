@@ -904,7 +904,7 @@ export function createTimeflowRenderer(
           const p3 = rotOrb(valAU);
           const scPos = camera.mapBodyScenePos(p3, focusPosAU, null, focusMeta);
           const p2 = camera.projectPoint(scPos, width, height, basis);
-          if (!p2.visible) continue;
+          if (!p2.visible || p2.x < 4 || p2.x > width - 38 || p2.y < 14 || p2.y > height - 6) continue;
           ctx.save();
           ctx.fillStyle = col;
           ctx.beginPath();
@@ -951,9 +951,9 @@ export function createTimeflowRenderer(
       }
       labelCandidates.sort((a, b) => b.prio - a.prio || b.proj.depth - a.proj.depth);
 
-      // Reserve top-left floating overlay chip strip so labels never collide with epoch HUD pills
+      // Reserve top-left/top floating overlay chip strip so labels never collide with epoch HUD pills
       const hudReserveBottom = width < 480 ? 58 : 38;
-      const placedBoxes = [{ x0: 4, y0: 4, x1: Math.min(272, width * 0.72), y1: hudReserveBottom }];
+      const placedBoxes = [{ x0: 4, y0: 4, x1: width < 480 ? width - 4 : Math.min(340, width * 0.78), y1: hudReserveBottom }];
       const overlaps = (b) =>
         b.x0 < 4 ||
         b.x1 > width - 4 ||

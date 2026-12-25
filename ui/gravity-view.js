@@ -1184,6 +1184,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       stFlamm3dBtn.className = `pill-btn ${flammView3D ? 'active active-exact' : ''}`;
       stFlamm3dBtn.textContent = flammView3D ? '3D Well (L5)' : '2D Radial Slice';
     }
+    subStages.spacetime?.classList?.toggle('pan-y-stage', !(spacetimeVisualMode === 'flamm' && flammView3D));
 
     stSwirlBtn.style.display = spacetimeVisualMode === 'shadow' && spinChi > 0.01 ? 'inline-flex' : 'none';
     if (spacetimeVisualMode !== 'shadow' || spinChi <= 0.01) {

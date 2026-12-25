@@ -14,6 +14,8 @@ import { mountGravityView } from '../ui/gravity-view.js';
 import { mountObservatoryView } from '../ui/observatory-view.js';
 import { mountCosmosView } from '../ui/cosmos-view.js';
 import { mountTransitView } from '../ui/transit-view.js';
+import { mountTimeflowView } from '../ui/timeflow-view.js';
+import { mountVerifyView } from '../ui/verify-view.js';
 import { withMockDom } from './helpers/mock-dom.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -27,12 +29,13 @@ function makeInspector(document, engine) {
   return createInspectorController(dlg, t, b, c, engine.accuracy);
 }
 
-test('Stage 6 Adaptive Storytelling Overlay: Annot toggle, setInsight auto-sync, Clean mode CSS & cleanup across workspaces', async () => {
-  await withMockDom({ rootDir: ROOT }, async ({ document }) => {
+test('Stage 6 / v9.0.1 Unobstructed Adaptive Viewports: zero .rm-story-overlay, zero Annot toggle, safe stub compat & Insight preservation', async () => {
+  await withMockDom({ rootDir: ROOT }, async ({ document, localStorage }) => {
     const engine = createRelativEngine(loadDataBundleFromDisk());
     const countriesTopo = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/countries-110m.json'), 'utf8'));
     const toast = createToastController(document.createElement('div'));
     const inspector = makeInspector(document, engine);
+    const memStore = { get: (k) => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v) };
 
     const host = document.createElement('section');
     const vp = document.createElement('div');
@@ -47,43 +50,32 @@ test('Stage 6 Adaptive Storytelling Overlay: Annot toggle, setInsight auto-sync,
     });
 
     try {
-      assert.equal(adaptive.isStoryVisible(), true);
-      const annotBtn = host.querySelector('.rm-tb-btn[data-tb="story"]');
-      assert.ok(annotBtn && annotBtn.classList.contains('active'));
+      assert.equal(adaptive.isStoryVisible(), false);
+      assert.equal(host.querySelector('.rm-tb-btn[data-tb="story"]'), null, 'Annot toggle button must be removed');
+      assert.equal(host.querySelector('.rm-story-overlay'), null, 'Floating .rm-story-overlay must never block canvas');
 
-      // Setting insight automatically mirrors concise causal annotation onto .rm-story-overlay
+      // Setting insight updates drawer safely without mounting any floating overlay on viewport
       adaptive.setInsight({
         title: 'Jamshedpur vs New York (WGS84)',
         tier: 'WEAK_FIELD_APPROX',
         summary: 'Geodesic 12,186 km · Elevation Δτ = −12.4 ns/day',
         why: 'W0 rotating geoid cancels equatorial centrifugal slowdown.',
       });
-      const storyEl = host.querySelector('.rm-story-overlay');
-      assert.ok(storyEl);
-      assert.notEqual(storyEl.style.display, 'none');
-      assert.ok(storyEl.textContent.includes('Jamshedpur vs New York'));
-      assert.ok(storyEl.textContent.includes('Geodesic 12,186 km'));
-
-      // Toggling Annot button clears and restores annotation overlay without mutating drawers
-      const dock = host.querySelector('.rm-viewport-dock');
-      dock.dispatchEvent({ type: 'click', target: annotBtn });
+      assert.equal(host.querySelector('.rm-story-overlay'), null);
       assert.equal(adaptive.isStoryVisible(), false);
-      assert.equal(storyEl.style.display, 'none');
+      assert.ok(host.querySelector('.rm-insight-drawer')?.textContent.includes('Jamshedpur vs New York'));
 
-      dock.dispatchEvent({ type: 'click', target: annotBtn });
-      assert.equal(adaptive.isStoryVisible(), true);
-      assert.notEqual(storyEl.style.display, 'none');
-
-      // Explicit setStory & clearStory API
+      // Legacy setStory / clearStory / setStoryVisible remain harmless no-op stubs
+      adaptive.setStoryVisible(true);
       adaptive.setStory({ title: 'Solar Terminator', detail: 'Day/night twilight boundary at J2000 UTC', tier: 'EXACT_MODEL' });
-      assert.ok(storyEl.textContent.includes('Solar Terminator'));
       adaptive.clearStory();
-      assert.equal(storyEl.style.display, 'none');
+      assert.equal(host.querySelector('.rm-story-overlay'), null);
+      assert.equal(adaptive.isStoryVisible(), false);
     } finally {
       adaptive.destroy();
     }
 
-    // Verify mounted workspaces emit live story overlays and clean teardown without throwing
+    // Verify all 8 mounted workspaces keep viewports unobstructed without .rm-story-overlay or Annot button
     const mounts = [
       ['atlas', (el, ctx) => mountAtlasView(el, { ...ctx, countriesTopo, onGazetteerChange() {} })],
       ['velocity', mountVelocityView],
@@ -91,6 +83,8 @@ test('Stage 6 Adaptive Storytelling Overlay: Annot toggle, setInsight auto-sync,
       ['observatory', mountObservatoryView],
       ['cosmos', mountCosmosView],
       ['transit', mountTransitView],
+      ['timeflow', (el, ctx) => mountTimeflowView(el, { ...ctx, storageAdapter: memStore })],
+      ['verify', (el, ctx) => mountVerifyView(el, { ...ctx, runsStore: null, storageAdapter: memStore, onGazetteerChange() {}, onRunsChange() {}, onOpenManual() {}, deferInitialAudit: true })],
     ];
     for (const [name, mountFn] of mounts) {
       const panel = document.createElement('section');
@@ -98,9 +92,8 @@ test('Stage 6 Adaptive Storytelling Overlay: Annot toggle, setInsight auto-sync,
       document.body.appendChild(panel);
       const view = mountFn(panel, { engine, inspector, toast, exportDialog: null });
       try {
-        const storyOverlay = panel.querySelector('.rm-story-overlay');
-        assert.ok(storyOverlay, `${name} must mount .rm-story-overlay inside adaptive dock`);
-        assert.ok(panel.querySelector('.rm-tb-btn[data-tb="story"]'), `${name} must expose Annot toggle button`);
+        assert.equal(panel.querySelector('.rm-story-overlay'), null, `${name} must NOT mount .rm-story-overlay`);
+        assert.equal(panel.querySelector('.rm-tb-btn[data-tb="story"]'), null, `${name} must NOT expose Annot button`);
       } finally {
         view.destroy();
       }
@@ -108,14 +101,14 @@ test('Stage 6 Adaptive Storytelling Overlay: Annot toggle, setInsight auto-sync,
   });
 });
 
-test('Stage 6 User Manual v9 parity: documents 3D Earth, Visual Engine tiers, 3D wells/sky/lattice/corridor, apsis & residual inspector', () => {
+test('Stage 6 User Manual v9.0.1 parity: documents unobstructed viewports, 3D Earth, Visual Engine tiers, 3D wells/sky/lattice/corridor, apsis & residual inspector', () => {
   const manualJson = JSON.stringify(MANUAL_CHAPTERS);
   const expectedKeywords = [
     'render/visual-engine.js',
     'earth.webp',
     'earth-clouds.webp',
     'earth-night.webp',
-    'Annot',
+    'Unobstructed Canvas',
     'Terrell–Penrose',
     '3D Well (L5)',
     '3D Flight Corridor',
@@ -130,4 +123,5 @@ test('Stage 6 User Manual v9 parity: documents 3D Earth, Visual Engine tiers, 3D
   for (const kw of expectedKeywords) {
     assert.ok(manualJson.includes(kw), `Manual must document "${kw}"`);
   }
+  assert.ok(!manualJson.includes('toggle Annot') && !manualJson.includes('Annot callouts'), 'Manual must not advertise removed Annot overlay');
 });

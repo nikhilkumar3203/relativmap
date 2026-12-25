@@ -7,6 +7,8 @@
  * Zero idle rAF loops.
  */
 
+import { drawFittedText, drawSplitHeader } from './visual-engine.js';
+
 export function createCollisionRenderer(canvas, { onProgress, onStop } = {}) {
   const ctx = canvas.getContext('2d');
   let width = 0;
@@ -163,17 +165,14 @@ export function createCollisionRenderer(canvas, { onProgress, onStop } = {}) {
     const cx = width * 0.5;
 
     // Header
-    ctx.font = '600 9.5px ui-monospace, monospace';
-    ctx.fillStyle = '#9FB0C4';
-    ctx.textAlign = 'left';
-    ctx.fillText(
+    drawSplitHeader(
+      ctx,
       `1+1D COLLIDER (${isCom ? 'COM FRAME · p=0' : 'LAB FRAME'}) · ${r.elasticity === 0 ? 'INELASTIC STICK' : 'ELASTIC BOUNCE'}`,
-      12,
+      'EDUCATIONAL_VISUAL',
+      width,
       16,
+      { rightColor: '#F59E0B' },
     );
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#F59E0B';
-    ctx.fillText('EDUCATIONAL_VISUAL', width - 12, 16);
 
     // Upper lane: 1D track
     const trackY = 66;
@@ -301,13 +300,15 @@ export function createCollisionRenderer(canvas, { onProgress, onStop } = {}) {
 
     ctx.font = '600 8.5px ui-monospace, monospace';
     ctx.fillStyle = r.deltaMass_kg > 1e-6 ? '#F59E0B' : '#2DD4BF';
-    ctx.textAlign = 'center';
-    ctx.fillText(
+    drawFittedText(
+      ctx,
       r.deltaMass_kg > 1e-6
-        ? `Kinetic → new rest mass! ΔM = +${r.deltaMass_kg.toFixed(4)} kg  ·  M_inv = ${r.mInv_kg.toFixed(4)} kg`
-        : `Pure elastic: ΔM = 0 kg  ·  M_inv = ${r.mInv_kg.toFixed(4)} kg  ·  E & p strictly conserved`,
+        ? `Kinetic→mass! ΔM = +${r.deltaMass_kg.toFixed(4)} kg · M_inv=${r.mInv_kg.toFixed(4)} kg`
+        : `Elastic: ΔM = 0 kg · M_inv=${r.mInv_kg.toFixed(4)} kg · E,p conserved`,
       cx,
       height - 8,
+      Math.max(80, width - 16),
+      'center',
     );
   }
 

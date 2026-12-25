@@ -1,6 +1,6 @@
 # RelativMap v9.0.0 ("Immersive Scientific Worlds") — Release Report
 
-- **Release Version:** `v9.0.0` (Android `versionCode: 90000`)
+- **Current Release Version:** `v9.0.1` (`versionCode: 90001`, full-audit UX/canvas bugfix patch atop `v9.0.0` `90000`)
 - **Baseline:** `v8.0.0` (`main` commit `d6ca5d9`, tag `v8.0.0`, Android `versionCode 80000`)
 - **Development Branch:** `feat/rm9-immersive-worlds` → Stages 0–7 incremental implementation & QA
 - **Architecture Pillars:** **Hybrid** (focused scientific 3D/2D canvas worlds + precision instrumentation) · **Sandbox-First** (direct touch/drag manipulation + optional live challenges) · **Adaptive** (reuses v8 sticky viewport + unified pointer/GL engine)
@@ -21,6 +21,7 @@
 | **Stage 5** (`f3148d3`) | **TIMEFLOW 3.0 & Verify 3.0** | Unified TIMEFLOW tier preferences cleanly through `createVisualTierManager` ([ui/timeflow-view.js](../ui/timeflow-view.js)) and added calibrated quadrant focus reticles + Kepler `(q / Q)` Perihelion/Apoapsis orbit markers ([render/timeflow-canvas.js](../render/timeflow-canvas.js)); kept Verify strictly analytical 2D while adding an interactive on-canvas Float64 probe readout pill and clickable `Benchmark Residuals` row inspector ([render/verify-canvas.js](../render/verify-canvas.js), [ui/verify-view.js](../ui/verify-view.js)). Verified via `tests/stage101-timeflow-verify-v9.test.mjs`. |
 | **Stage 6** (`8c887ad`) | Direct Manipulation & Manual | Wired `createVisualAnnotationOverlay` + toolbar `Annot` toggle cleanly into [ui/adaptive-workspace.js](../ui/adaptive-workspace.js) (auto-mirroring live causal updates across all 8 views and hiding automatically in `Clean` mode), and updated [ui/manual-content.js](../ui/manual-content.js) across all 8 workspace chapters + Quick Start + Offline guides. Verified via `tests/stage102-direct-manip-storytelling-v9.test.mjs`. |
 | **Stage 7** | `v9.0.0` QA, Docs & Release APK | Synchronized `9.0.0` (`versionCode 90000`, `relativmap-v9.0.0-release`), `.github/workflows/build-apk.yml` asset assertions, `docs/RELATIVMAP_V9_*.md` deliverables, full test suite (`361/361` across `116` files) & `verify-cli.mjs` (`85/85`), plus signed Capacitor Release APK build & verification. |
+| **`v9.0.1`** | Full-Audit Viewport & Canvas Bugfix Patch | Removed floating `.rm-story-overlay` & `Annot` chrome blocking viewports (`ui/adaptive-workspace.js`, `css/layout.css`), fixed `globe2d.focusOn(lon, lat, null)` crash in 2D projections (`render/globe-canvas.js`, `render/atlas-webgl.js`), restored `.canvas-overlay-bl` coordinate readout CSS, added `fitCanvasText` / `drawFittedText` / `drawSplitHeader` eliminating canvas text clipping & overlap at `338x150` & `338x195` across all 20 2D renderers, added Atlas pin anti-overlap culling, bounded TIMEFLOW `(q/Q)` apsis/HUD markers, and removed `.pan-y-stage` vertical drag blocking on active 3D Orbit views. |
 
 ---
 

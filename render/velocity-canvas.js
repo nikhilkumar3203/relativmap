@@ -4,6 +4,8 @@
  * and the gamma(beta) curve — NEVER fake camera squashing.
  */
 
+import { drawFittedText } from './visual-engine.js';
+
 export function createVelocityRenderer(canvas) {
   const ctx = canvas.getContext('2d');
   let width = 0;
@@ -43,6 +45,7 @@ export function createVelocityRenderer(canvas) {
     if (width < 10 || height < 10) return;
     ctx.clearRect(0, 0, width, height);
 
+    const isCompact = height < 175;
     const padX = 16;
     const barW = Math.max(80, width - padX * 2);
     const isShip = state.framePerspective === 'ship';
@@ -50,70 +53,79 @@ export function createVelocityRenderer(canvas) {
     // Top section: Symmetric Ruler-Frame Coordinate Measurement
     ctx.font = '600 10px ui-monospace, monospace';
     ctx.fillStyle = '#7A8CA3';
-    ctx.textAlign = 'left';
-    ctx.fillText(
-      `MEASUREMENT (${isShip ? 'SHIP FRAME' : 'LAB FRAME'})  ·  ${state.baselineLabel}`,
+    drawFittedText(
+      ctx,
+      `MEASUREMENT (${isShip ? 'SHIP FRAME' : 'LAB FRAME'}) · ${state.baselineLabel}`,
       padX,
-      18,
+      isCompact ? 14 : 16,
+      Math.max(80, width - padX * 2),
+      'left',
     );
 
-    const yRest = 34;
+    const yRest = isCompact ? 21 : 32;
     ctx.strokeStyle = '#7A8CA3';
     ctx.lineWidth = 1.5;
     ctx.setLineDash([5, 4]);
     ctx.beginPath();
-    ctx.moveTo(padX, yRest + 12);
-    ctx.lineTo(padX + barW, yRest + 12);
+    ctx.moveTo(padX, yRest + 11);
+    ctx.lineTo(padX + barW, yRest + 11);
     ctx.stroke();
     ctx.setLineDash([]);
     for (let i = 0; i <= 10; i++) {
       const tx = padX + (barW * i) / 10;
       ctx.beginPath();
       ctx.moveTo(tx, yRest + (i % 5 === 0 ? 5 : 8));
-      ctx.lineTo(tx, yRest + 16);
+      ctx.lineTo(tx, yRest + 15);
       ctx.stroke();
     }
     ctx.fillStyle = '#9FB0C4';
-    ctx.fillText(
+    drawFittedText(
+      ctx,
       `${isShip ? 'Ship rest L0 (your frame)' : 'Lab rest L0 (your frame)'}: ${state.restLabel}`,
       padX,
-      yRest + 29,
+      yRest + (isCompact ? 25 : 28),
+      Math.max(80, width - padX * 2),
+      'left',
     );
 
     // Contracted ruler of the OTHER moving object (symmetric!)
-    const yMov = 78;
+    const yMov = isCompact ? 54 : 78;
+    const movBoxH = isCompact ? 13 : 18;
     const contractedW = Math.max(4, barW / Math.max(1, state.gamma));
     const xStart = padX + (barW - contractedW) / 2;
 
     ctx.fillStyle = isShip ? 'rgba(45, 212, 191, 0.22)' : 'rgba(56, 189, 248, 0.22)';
-    ctx.fillRect(xStart, yMov + 2, contractedW, 18);
+    ctx.fillRect(xStart, yMov + 2, contractedW, movBoxH);
     ctx.strokeStyle = isShip ? '#2DD4BF' : '#38BDF8';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(xStart, yMov + 11);
-    ctx.lineTo(xStart + contractedW, yMov + 11);
+    ctx.moveTo(xStart, yMov + 2 + movBoxH * 0.5);
+    ctx.lineTo(xStart + contractedW, yMov + 2 + movBoxH * 0.5);
     ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(xStart, yMov + 2);
-    ctx.lineTo(xStart, yMov + 20);
+    ctx.lineTo(xStart, yMov + 2 + movBoxH);
     ctx.moveTo(xStart + contractedW, yMov + 2);
-    ctx.lineTo(xStart + contractedW, yMov + 20);
+    ctx.lineTo(xStart + contractedW, yMov + 2 + movBoxH);
     ctx.stroke();
 
     ctx.fillStyle = isShip ? '#2DD4BF' : '#38BDF8';
-    ctx.fillText(
+    drawFittedText(
+      ctx,
       `${isShip ? 'Lab corridor' : 'Moving ship'} L = L0/γ: ${state.contractedLabel} (${(100 / Math.max(1, state.gamma)).toFixed(2)}%)`,
       padX,
-      yMov + 34,
+      yMov + (isCompact ? 26 : 32),
+      Math.max(80, width - padX * 2),
+      'left',
     );
 
     // Bottom section: Cancellation-free gamma(eta) / gamma(beta) curve
     // Switch cleanly to gamma(eta) log-y mode when gamma > 50 so ultra-relativistic speeds never clamp flat!
     const useEtaAxis = state.gamma > 50;
     const gx = padX + 34;
-    const gy = 128;
+    const gy = isCompact ? 91 : 122;
     const gw = width - gx - padX;
-    const gh = Math.max(54, height - gy - 22);
+    const gh = Math.max(26, height - gy - 17);
 
     ctx.strokeStyle = '#334155';
     ctx.lineWidth = 1;
@@ -176,17 +188,17 @@ export function createVelocityRenderer(canvas) {
 
     ctx.fillStyle = '#7A8CA3';
     ctx.font = '600 9px ui-monospace, monospace';
+    const axY = Math.min(height - 5, gy + gh + 11);
     ctx.textAlign = 'left';
-    ctx.fillText('0', gx, gy + gh + 12);
-    ctx.textAlign = 'center';
-    ctx.fillText(useEtaAxis ? 'rapidity η (log-γ scale)' : 'beta (v/c) · sampled in η', gx + gw / 2, gy + gh + 12);
+    ctx.fillText('0', gx, axY);
+    drawFittedText(ctx, useEtaAxis ? 'rapidity η (log-γ)' : 'beta (v/c) · sampled in η', gx + gw / 2, axY, Math.max(40, gw - 48), 'center');
     ctx.textAlign = 'right';
     ctx.fillStyle = useEtaAxis ? '#38BDF8' : '#F43F5E';
-    ctx.fillText(useEtaAxis ? `η=${maxEtaPlot.toFixed(1)}` : 'c', gx + gw, gy + gh + 12);
+    ctx.fillText(useEtaAxis ? `η=${maxEtaPlot.toFixed(1)}` : 'c', gx + gw, axY);
     ctx.fillStyle = '#7A8CA3';
     const topLabel = maxPlotGamma >= 1000 ? maxPlotGamma.toExponential(0) : `${Math.round(maxPlotGamma)}`;
-    ctx.fillText(topLabel, gx - 4, gy + 7);
-    ctx.fillText('1', gx - 4, gy + gh + 2);
+    ctx.fillText(topLabel, gx - 4, Math.min(height - 16, gy + 7));
+    ctx.fillText('1', gx - 4, Math.min(height - 5, gy + gh + 2));
   }
 
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => resize()) : null;

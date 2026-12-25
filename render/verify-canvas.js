@@ -7,6 +7,8 @@
  * Zero idle rAF loops; safe in bare Node and mock-dom environments.
  */
 
+import { drawFittedText, drawSplitHeader } from './visual-engine.js';
+
 export function createVerifyRenderer(canvas, { onSelectExp, onInspectBench } = {}) {
   const ctx = canvas.getContext('2d');
   let width = 360;
@@ -96,15 +98,17 @@ export function createVerifyRenderer(canvas, { onSelectExp, onInspectBench } = {
     const plotH = box.bottom - box.top;
 
     // Header banner inside canvas + Epistemic tier badge
-    ctx.fillStyle = '#E2E8F0';
-    ctx.font = 'bold 11.5px sans-serif';
-    ctx.fillText('IEEE-754 FLOAT64 PRECISION (DIGITS RETAINED)', 14, 17);
-    ctx.fillStyle = '#2DD4BF';
-    ctx.font = 'bold 11px monospace';
-    ctx.fillText('[L1 EXACT IDENTITY]', Math.max(14, width - 145), 17);
+    drawSplitHeader(
+      ctx,
+      'IEEE-754 FLOAT64 PRECISION',
+      '[L1 EXACT IDENTITY]',
+      width,
+      16,
+      { padX: 14, leftColor: '#E2E8F0', rightColor: '#2DD4BF', leftFont: 'bold 11px sans-serif', rightFont: 'bold 10px monospace' },
+    );
     ctx.fillStyle = '#94A3B8';
-    ctx.font = '11px monospace';
-    ctx.fillText(String(state.formula || '').slice(0, 52), 14, 31);
+    ctx.font = '10.5px monospace';
+    drawFittedText(ctx, String(state.formula || ''), 14, 30, Math.max(80, width - 28), 'left');
 
     drawGrid(box);
 
@@ -174,34 +178,36 @@ export function createVerifyRenderer(canvas, { onSelectExp, onInspectBench } = {
 
       const lostD = Number(state.point.naiveLostDigits ?? 0).toFixed(1);
       const safeD = Number(state.point.safeDigitsRetained ?? 15.95).toFixed(1);
-      const probeReadout = `Probe x=10^${Math.round(testExp)} · Lost ${lostD} dig · Safe ${safeD} dig`;
+      const probeReadout = `Probe x=10^${Math.round(testExp)} · Lost ${lostD} dig · Safe ${safeD}`;
       ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-      ctx.fillRect(box.left + 4, box.bottom - 20, Math.min(plotW - 8, probeReadout.length * 6.5 + 10), 16);
+      ctx.fillRect(box.left + 4, box.bottom - 20, Math.min(plotW - 8, probeReadout.length * 6.2 + 12), 16);
       ctx.fillStyle = '#FDE68A';
       ctx.font = 'bold 10px monospace';
-      ctx.fillText(probeReadout, box.left + 9, box.bottom - 8);
+      drawFittedText(ctx, probeReadout, box.left + 9, box.bottom - 8, Math.max(40, plotW - 14), 'left');
     }
 
     // Legend pills bottom right
+    ctx.font = 'bold 10px monospace';
     ctx.fillStyle = '#2DD4BF';
-    ctx.font = 'bold 11px monospace';
-    ctx.fillText('● Safe Identity', Math.max(box.left + 8, box.right - 208), box.top + 13);
+    drawFittedText(ctx, '● Safe', Math.max(box.left + 58, box.right - 92), box.top + 13, 86, 'right');
     ctx.fillStyle = '#F87171';
-    ctx.fillText('● Naive Cancel', Math.max(box.left + 8, box.right - 102), box.top + 13);
+    drawFittedText(ctx, '● Naive', box.right - 4, box.top + 13, 86, 'right');
 
     ctx.fillStyle = '#94A3B8';
-    ctx.font = '11px sans-serif';
-    ctx.fillText('Digits (left)', 6, box.top - 5);
-    ctx.fillText('Tap/drag x-axis to probe cancellation threshold', box.left + 4, height - 4);
+    ctx.font = '10.5px sans-serif';
+    drawFittedText(ctx, 'Digits (left)', 6, box.top - 5, 90, 'left');
+    drawFittedText(ctx, 'Tap/drag x-axis to probe threshold', width / 2, height - 4, Math.max(80, width - 20), 'center');
   }
 
   function drawStatusMode() {
-    ctx.fillStyle = '#E2E8F0';
-    ctx.font = 'bold 11.5px sans-serif';
-    ctx.fillText('SCIENTIFIC VERIFICATION & BENCHMARK AUDIT', 14, 18);
-    ctx.fillStyle = '#38BDF8';
-    ctx.font = 'bold 11px monospace';
-    ctx.fillText('[L1–L3 AUDIT]', Math.max(14, width - 106), 18);
+    drawSplitHeader(
+      ctx,
+      'VERIFICATION & BENCHMARK AUDIT',
+      '[L1–L3 AUDIT]',
+      width,
+      17,
+      { padX: 14, leftColor: '#E2E8F0', rightColor: '#38BDF8', leftFont: 'bold 11px sans-serif', rightFont: 'bold 10px monospace' },
+    );
 
     const sc = state.summaryCounts || {};
     const bars = [
@@ -212,62 +218,69 @@ export function createVerifyRenderer(canvas, { onSelectExp, onInspectBench } = {
       { key: 'UNVERIFIED', label: 'UNVERIFIED', count: sc.UNVERIFIED || 0, color: '#94A3B8' },
     ];
     const maxCount = Math.max(6, ...bars.map((b) => b.count));
-    const barLeft = 112;
-    const barW = Math.max(80, width - barLeft - 52);
+    const barLeft = Math.min(108, Math.round(width * 0.32));
+    const barW = Math.max(70, width - barLeft - 42);
+    const rowStep = Math.min(24, Math.max(18, Math.floor((height - 76) / bars.length)));
 
     bars.forEach((b, idx) => {
-      const y = 38 + idx * 24;
+      const y = 34 + idx * rowStep;
       ctx.fillStyle = '#CBD5E1';
-      ctx.font = 'bold 11px monospace';
-      ctx.fillText(b.label, 14, y + 11);
+      ctx.font = 'bold 10px monospace';
+      drawFittedText(ctx, b.label, 14, y + 10, barLeft - 18, 'left');
 
       ctx.fillStyle = '#1E293B';
-      ctx.fillRect(barLeft, y, barW, 14);
+      ctx.fillRect(barLeft, y, barW, 13);
       const fillW = (b.count / maxCount) * barW;
       ctx.fillStyle = b.color;
-      ctx.fillRect(barLeft, y, fillW, 14);
+      ctx.fillRect(barLeft, y, fillW, 13);
 
       ctx.fillStyle = '#E2E8F0';
-      ctx.font = 'bold 11px monospace';
-      ctx.fillText(String(b.count), barLeft + barW + 10, y + 11);
+      ctx.font = 'bold 10.5px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(String(b.count), barLeft + barW + 8, y + 10);
     });
 
     const bm = state.benchmarkStats || { passed: 0, total: 0 };
     const ratio = bm.total > 0 ? bm.passed / bm.total : 0;
-    const bmY = 172;
+    const bmY = height - 22;
     ctx.fillStyle = '#E2E8F0';
-    ctx.font = 'bold 11px sans-serif';
-    ctx.fillText(`Benchmarks Passed: ${bm.passed}/${bm.total} (Android WebView: UNVERIFIED in Node)`, 14, bmY - 6);
+    ctx.font = 'bold 10.5px sans-serif';
+    drawFittedText(ctx, `Benchmarks: ${bm.passed}/${bm.total} (WebView: UNVERIFIED in Node)`, 14, bmY - 6, Math.max(80, width - 28), 'left');
     ctx.fillStyle = '#1E293B';
-    ctx.fillRect(14, bmY, width - 28, 12);
+    ctx.fillRect(14, bmY, width - 28, 11);
     ctx.fillStyle = ratio >= 1 ? '#2DD4BF' : '#FBBF24';
-    ctx.fillRect(14, bmY, (width - 28) * Math.min(1, ratio), 12);
+    ctx.fillRect(14, bmY, (width - 28) * Math.min(1, ratio), 11);
   }
 
   function drawBenchErrorMode() {
     benchRowBoxes = [];
-    ctx.fillStyle = '#E2E8F0';
-    ctx.font = 'bold 11.5px sans-serif';
-    ctx.fillText('MODEL vs REFERENCE RESIDUALS (LOG10 REL ERR · TAP ROW)', 14, 18);
-    ctx.fillStyle = '#38BDF8';
-    ctx.font = 'bold 11px monospace';
-    ctx.fillText('[L1–L3 TOLERANCE]', Math.max(14, width - 132), 18);
+    drawSplitHeader(
+      ctx,
+      'MODEL vs REFERENCE RESIDUALS (TAP ROW)',
+      '[L1–L3 TOL]',
+      width,
+      17,
+      { padX: 12, leftColor: '#E2E8F0', rightColor: '#38BDF8', leftFont: 'bold 10.5px sans-serif', rightFont: 'bold 10px monospace' },
+    );
 
+    const rowStep = 20;
+    const topStart = 30;
+    const maxRows = Math.max(3, Math.floor((height - topStart - 38) / rowStep));
     const rows = (Array.isArray(state.benchmarkResults) ? state.benchmarkResults : [])
       .filter((r) => Number.isFinite(r?.relError))
       .slice()
       .sort((a, b) => (b.relError || 0) - (a.relError || 0))
-      .slice(0, 7);
+      .slice(0, maxRows);
 
     if (rows.length === 0) {
       ctx.fillStyle = '#94A3B8';
       ctx.font = '11px monospace';
-      ctx.fillText('Run Benchmarks to plot model-vs-reference residuals.', 14, 62);
+      drawFittedText(ctx, 'Run Benchmarks to plot model-vs-ref residuals.', 14, 62, Math.max(80, width - 28), 'left');
       return;
     }
 
-    const leftX = 128;
-    const rightX = Math.max(leftX + 80, width - 64);
+    const leftX = Math.min(120, Math.round(width * 0.35));
+    const rightX = Math.max(leftX + 76, width - 58);
     const barMaxW = rightX - leftX;
     const mapLogErr = (rel) => {
       const lg = Math.max(-16, Math.min(0, Math.log10(Math.max(1e-16, rel || 1e-16))));
@@ -277,40 +290,42 @@ export function createVerifyRenderer(canvas, { onSelectExp, onInspectBench } = {
     // Grid ticks at 10^-16, 10^-12, 10^-8, 10^-4, 1
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
     ctx.lineWidth = 1;
+    const gridBot = topStart + rows.length * rowStep + 2;
     for (const lg of [-16, -12, -8, -4, 0]) {
       const gx = leftX + ((lg + 16) / 16) * barMaxW;
       ctx.beginPath();
-      ctx.moveTo(gx, 30);
-      ctx.lineTo(gx, height - 24);
+      ctx.moveTo(gx, topStart);
+      ctx.lineTo(gx, gridBot);
       ctx.stroke();
       ctx.fillStyle = '#94A3B8';
-      ctx.font = '10px monospace';
-      ctx.fillText(lg === 0 ? '1' : `1e${lg}`, Math.max(leftX, Math.min(rightX - 18, gx - 10)), height - 8);
+      ctx.font = '9.5px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(lg === 0 ? '1' : `1e${lg}`, Math.max(leftX + 12, Math.min(rightX - 10, gx)), height - 6);
     }
 
     let inspected = null;
     rows.forEach((r, idx) => {
-      const y = 34 + idx * 22;
+      const y = topStart + idx * rowStep;
       const isSel = state.selectedBenchId && r.id === state.selectedBenchId;
       if (isSel) inspected = r;
-      benchRowBoxes.push({ id: r.id, row: r, x: 8, y: y - 2, w: width - 16, h: 17 });
+      benchRowBoxes.push({ id: r.id, row: r, x: 8, y: y - 2, w: width - 16, h: 16 });
       if (isSel) {
         ctx.strokeStyle = '#F59E0B';
         ctx.lineWidth = 1.2;
-        ctx.strokeRect(8, y - 2, width - 16, 17);
+        ctx.strokeRect(8, y - 2, width - 16, 16);
       }
 
-      const shortTitle = String(r.title || r.id || '').slice(0, 17);
+      const titleTxt = String(r.title || r.id || '');
       ctx.fillStyle = isSel ? '#FDE68A' : '#CBD5E1';
-      ctx.font = '10.5px monospace';
-      ctx.fillText(shortTitle, 10, y + 11);
+      ctx.font = '10px monospace';
+      drawFittedText(ctx, titleTxt, 10, y + 10, Math.max(40, leftX - 14), 'left');
 
       ctx.fillStyle = '#1E293B';
-      ctx.fillRect(leftX, y, barMaxW, 13);
+      ctx.fillRect(leftX, y, barMaxW, 12);
 
       const errW = Math.max(3, mapLogErr(r.relError));
       ctx.fillStyle = !r.passed ? '#F87171' : r.tier === 'EXACT_MODEL' ? '#2DD4BF' : '#38BDF8';
-      ctx.fillRect(leftX, y, errW, 13);
+      ctx.fillRect(leftX, y, errW, 12);
 
       if (state.showToleranceBounds !== false) {
         const m = String(r.toleranceDesc || '').match(/rel <= ([\d.eE+-]+)%/);
@@ -321,24 +336,28 @@ export function createVerifyRenderer(canvas, { onSelectExp, onInspectBench } = {
           ctx.lineWidth = 1.6;
           ctx.beginPath();
           ctx.moveTo(tx, y - 1);
-          ctx.lineTo(tx, y + 14);
+          ctx.lineTo(tx, y + 13);
           ctx.stroke();
         }
       }
 
       ctx.fillStyle = '#E2E8F0';
-      ctx.font = '10.5px monospace';
-      ctx.fillText(Number(r.relError).toExponential(1), rightX + 6, y + 11);
+      ctx.font = '10px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(Number(r.relError).toExponential(1), rightX + 4, y + 10);
     });
 
     const summaryRow = inspected || rows[0];
     if (summaryRow) {
       ctx.fillStyle = '#FDE68A';
-      ctx.font = '10px monospace';
-      ctx.fillText(
-        `${inspected ? 'INSPECT' : 'TOP'}: ${String(summaryRow.title || summaryRow.id).slice(0, 26)} (${Number(summaryRow.relError).toExponential(2)} · ${summaryRow.toleranceDesc || 'tol'})`,
+      ctx.font = '9.5px monospace';
+      drawFittedText(
+        ctx,
+        `${inspected ? 'INSPECT' : 'TOP'}: ${String(summaryRow.title || summaryRow.id)} (${Number(summaryRow.relError).toExponential(1)} · ${summaryRow.toleranceDesc || 'tol'})`,
         10,
         height - 20,
+        Math.max(80, width - 20),
+        'left',
       );
     }
   }

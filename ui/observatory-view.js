@@ -996,6 +996,8 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     }
 
     if (activeSub === 'stars') {
+      const obsStage = container.querySelector('#obs-viewport-stage-wrap .canvas-stage');
+      obsStage?.classList?.toggle('pan-y-stage', starViewMode !== 'sky');
       const skyPillBtn = container.querySelector('#obs-sky-mode-pill');
       const skyParallaxWrap = container.querySelector('#obs-sky-parallax-wrap');
       const skyResetBtn = container.querySelector('#obs-sky-reset');
@@ -2311,6 +2313,8 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     extPanel.style.display = sub === 'extremes' ? 'flex' : 'none';
     mmPanel.style.display = sub === 'multimessenger' ? 'flex' : 'none';
     dpPanel.style.display = sub === 'datapacks' ? 'flex' : 'none';
+    const obsStage = container.querySelector('#obs-viewport-stage-wrap .canvas-stage');
+    obsStage?.classList?.toggle('pan-y-stage', !(sub === 'stars' && starViewMode === 'sky'));
     renderer.resize();
     update({ forceDataPacks: sub === 'datapacks' });
     if (sub === 'datapacks') syncObsAdaptive();

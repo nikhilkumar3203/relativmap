@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '9.0.0';
+export const MANUAL_VERSION = '9.0.1';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -83,8 +83,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Blue-bordered bullets appear above every control group, slider, and chart. Need an uncluttered dark UI for screenshots or Shorts? Tap "Clean" in the top bar anytime to hide/restore guide boxes cleanly.',
           },
           {
-            term: 'Sticky Adaptive Viewport, Annot Overlay, Presets, Replay & Optional Predict Drawer',
-            detail: 'Across all 8 workspaces, visualizations stay sticky near the top backed by render/visual-engine.js unified orbit/pinch/tap gestures while parameters scroll smoothly below without locking page touch scrolling. Switch Compact / Normal / Full / Scroll modes; toggle Annot to show/hide live causal scientific callouts (also auto-hidden in Clean mode); open Layers, Insight, Compare A↔B, or Presets (name and save custom sandbox setups offline across reloads and replay Recent Experiment History); or open the optional Predict drawer to test scientific hypotheses live without mandatory locks or points.',
+            term: 'Sticky Adaptive Viewport, Unobstructed Canvas, Presets, Replay & Optional Predict Drawer',
+            detail: 'Across all 8 workspaces, visualizations stay sticky near the top backed by render/visual-engine.js unified orbit/pinch/tap gestures while parameters scroll smoothly below without locking page touch scrolling (3D Orbit stages accept full 360° touch pitch & yaw). Viewports remain unobstructed by floating callout popups: inspect live summary chips, open Layers, Insight, Compare A↔B, or Presets (name and save custom sandbox setups offline across reloads and replay Recent Experiment History), or open the optional Predict drawer to test scientific hypotheses live without mandatory locks or points.',
           },
           {
             term: 'Accuracy Badges',
@@ -906,7 +906,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
         items: [
           {
             term: 'Float64 Cancellation Plotter, Interactive Benchmark Residual Inspector & Sticky Tools',
-            detail: 'Compares naive subtraction vs cancellation-safe identities (1−√(1−x), cosh(x)−1, acosh(1+x)) across 10⁻²..10⁻¹⁶ with an on-canvas Float64 probe readout, and plots 2D log10 benchmark model-vs-reference residuals with gold tolerance markers (tap any residual row to inspect exact relErr and bounds interactively; kept strictly analytical 2D without fake 3D chrome). Also provides Annot callouts, Layers, Insight WHY drawers, Compare A↔B, and 4 reproducible Presets, while keeping Android WebView telemetry explicitly UNVERIFIED offline.',
+            detail: 'Compares naive subtraction vs cancellation-safe identities (1−√(1−x), cosh(x)−1, acosh(1+x)) across 10⁻²..10⁻¹⁶ with an on-canvas Float64 probe readout, and plots 2D log10 benchmark model-vs-reference residuals with gold tolerance markers (tap any residual row to inspect exact relErr and bounds interactively; kept strictly analytical 2D without fake 3D chrome). Also provides Layers, Insight WHY drawers, Compare A↔B, and 4 reproducible Presets, while keeping Android WebView telemetry explicitly UNVERIFIED offline.',
           },
         ],
       },
@@ -1028,7 +1028,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Updates & Signed Release APKs',
-            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v9.0.0 "Immersive Scientific Worlds" release, versionCode 90000, upgrading seamlessly in place over v5.1.0–v8.0.0 versionCode 50100–80000), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
+            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v9.0.1 patch release, versionCode 90001, upgrading seamlessly in place over v5.1.0–v9.0.0 versionCode 50100–90000 including v8.0.0 versionCode 80000), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
           },
         ],
       },

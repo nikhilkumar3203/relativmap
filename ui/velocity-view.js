@@ -46,7 +46,7 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
       <button type="button" class="pill-btn vel-banner-close" id="vel-banner-dismiss" aria-label="Dismiss scenario notice">Dismiss</button>
     </div>
 
-    <div class="subtab-row" role="tablist" aria-label="Velocity Lab modules">
+    <div class="subtab-row wrap-5" role="tablist" aria-label="Velocity Lab modules">
       <button type="button" class="subtab-btn active" role="tab" aria-selected="true" data-vsub="motion">Motion</button>
       <button type="button" class="subtab-btn" role="tab" aria-selected="false" data-vsub="lightclock">Light Clock</button>
       <button type="button" class="subtab-btn" role="tab" aria-selected="false" data-vsub="doppler">Doppler</button>
@@ -58,7 +58,7 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
       <div class="canvas-stage velocity-stage pan-y-stage" id="vel-meas-stage">
         <canvas id="velocity-canvas" aria-label="Ruler-frame Lorentz contraction and gamma curve"></canvas>
       </div>
-      <div class="canvas-stage velocity-stage pan-y-stage" id="vel-opt-stage" style="display:none;">
+      <div class="canvas-stage velocity-stage" id="vel-opt-stage" style="display:none;">
         <canvas id="terrell-canvas" aria-label="Terrell-Penrose optical appearance vs Lorentz contraction"></canvas>
       </div>
       <div class="canvas-stage lightclock-stage pan-y-stage" id="vel-lc-stage" style="display:none;">

@@ -56,7 +56,12 @@ function makeCanvas2dContext() {
     strokeText() {},
     setLineDash() {},
     drawImage() {},
-    measureText: (txt) => ({ width: String(txt ?? '').length * 7 }),
+    measureText(txt) {
+      const m = String(this.font || '').match(/([\d.]+)px/);
+      const px = m ? Number(m[1]) : 12;
+      const mono = String(this.font || '').includes('monospace');
+      return { width: String(txt ?? '').length * px * (mono ? 0.62 : 0.56) };
+    },
     createLinearGradient: () => ({ addColorStop() {} }),
     createRadialGradient: () => ({ addColorStop() {} }),
   };

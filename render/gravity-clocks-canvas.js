@@ -5,6 +5,8 @@
  * Zero idle animation: ticks ONLY after explicit start() call; pauses cleanly on hide/background.
  */
 
+import { drawFittedText } from './visual-engine.js';
+
 export function createGravityClocksRenderer(canvas, { onTick } = {}) {
   const ctx = canvas.getContext('2d');
   let width = 0;
@@ -207,17 +209,24 @@ export function createGravityClocksRenderer(canvas, { onTick } = {}) {
     // Subtle header
     ctx.font = '600 9.5px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
-    ctx.textAlign = 'left';
-    ctx.fillText(
-      `CLOCK LAB  ·  ${state.scenarioTitle.toUpperCase()}  ·  ${running ? `RUNNING (${state.timeScaleLabel})` : 'PAUSED'}`,
+    drawFittedText(
+      ctx,
+      `CLOCK LAB · ${state.scenarioTitle.toUpperCase()} · ${running ? `RUN (${state.timeScaleLabel})` : 'PAUSED'}`,
       12,
-      16,
+      15,
+      Math.max(80, width - 24),
+      'left',
     );
 
-    const dialAreaY = height * 0.48;
-    const dialR = Math.max(30, Math.min(54, width * 0.145, height * 0.25));
-    const leftCx = width * 0.26;
-    const rightCx = width * 0.74;
+    const barH = 30;
+    const barY = height - barH - 6;
+    const topLabelY = 30;
+    const dialGapBot = 20;
+    const availH = Math.max(54, barY - topLabelY - dialGapBot - 6);
+    const dialR = Math.max(22, Math.min(50, width * 0.135, availH * 0.48));
+    const dialAreaY = topLabelY + dialR + Math.max(0, (availH - dialR * 2) * 0.45);
+    const leftCx = width * 0.25;
+    const rightCx = width * 0.75;
     const midX = width * 0.5;
 
     // Center altitude / gravitational-well tower gauge
@@ -294,29 +303,26 @@ export function createGravityClocksRenderer(canvas, { onTick } = {}) {
     );
 
     // Bottom exact accumulated Delta tau strip
-    const barY = height - 42;
+    const boxW = Math.max(120, width - 24);
     ctx.fillStyle = 'rgba(12, 17, 25, 0.9)';
     ctx.strokeStyle = 'rgba(30, 41, 59, 0.95)';
     ctx.lineWidth = 1;
-    ctx.fillRect(12, barY, width - 24, 30);
-    ctx.strokeRect(12, barY, width - 24, 30);
+    ctx.fillRect(12, barY, boxW, barH);
+    ctx.strokeRect(12, barY, boxW, barH);
 
-    ctx.textAlign = 'left';
     ctx.font = '600 9.5px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
-    ctx.fillText(`ACCUMULATED Δτ (τ_probe − t_ref):`, 20, barY + 13);
-    ctx.textAlign = 'right';
-    ctx.font = '700 11px ui-monospace, monospace';
+    drawFittedText(ctx, 'ACCUMULATED Δτ (τ_probe − t_ref):', 18, barY + 12, Math.max(80, boxW - 92), 'left');
+    ctx.font = '700 10.5px ui-monospace, monospace';
     ctx.fillStyle = probeColor;
-    ctx.fillText(formatDeltaTau(deltaTauS), width - 20, barY + 13);
+    drawFittedText(ctx, formatDeltaTau(deltaTauS), width - 18, barY + 12, 86, 'right');
 
-    ctx.textAlign = 'center';
-    ctx.font = '500 8.8px ui-monospace, monospace';
+    ctx.font = '500 8.5px ui-monospace, monospace';
     ctx.fillStyle = '#7A8CA3';
     const handNote = Math.abs(state.fractionalDiff) < 1e-3 && state.elapsedRefS > 0
-      ? 'Dial hands match true fractional ratio (sub-pixel drift shown exactly in Δτ above)'
-      : 'Hands track exact elapsed ratio dτ/dt';
-    ctx.fillText(`${state.frameBadge} · ${handNote}`, width / 2, barY + 25);
+      ? 'Exact elapsed ratio (sub-px drift in Δτ)'
+      : 'Hands track elapsed ratio dτ/dt';
+    drawFittedText(ctx, `${state.frameBadge} · ${handNote}`, width / 2, barY + 24, Math.max(80, boxW - 12), 'center');
   }
 
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => resize()) : null;

@@ -11,6 +11,7 @@
 import {
   createOrbitCameraController,
   createUnifiedPointerController,
+  drawFittedText,
   prefersReducedMotion,
 } from './visual-engine.js';
 
@@ -155,13 +156,12 @@ export function createTerrellRenderer(canvas, terrellModule) {
 
     // MEASUREMENT (equal-time Lorentz ruler contraction)
     ctx.font = '600 9.5px ui-monospace, monospace';
-    ctx.textAlign = 'center';
     if (!state.overlayMode) {
       ctx.fillStyle = '#7A8CA3';
-      ctx.fillText('RULER MEASUREMENT (L0/γ)', cxL, 18);
+      drawFittedText(ctx, 'RULER MEAS. (L0/γ)', cxL, 16, Math.max(60, width * 0.44), 'center');
     } else {
       ctx.fillStyle = '#9FB0C4';
-      ctx.fillText('OVERLAY: DASHED MEASUREMENT vs TERRELL–PENROSE OPTICAL', width / 2, 18);
+      drawFittedText(ctx, 'OVERLAY: MEASUREMENT vs TERRELL OPTICAL', width / 2, 16, Math.max(80, width - 20), 'center');
     }
 
     const measPts = measRes.value.vertices.map((v) => rotateVertex(v, yawRad, pitchRad, cam.zoom, scale, cxL, cy));
@@ -181,7 +181,7 @@ export function createTerrellRenderer(canvas, terrellModule) {
     // OPTICAL (Terrell-Penrose retarded camera appearance + translucent Doppler cube facets + color)
     if (!state.overlayMode) {
       ctx.fillStyle = '#2DD4BF';
-      ctx.fillText('CAMERA OPTICAL (TERRELL–PENROSE)', cxR, 18);
+      drawFittedText(ctx, 'CAMERA (TERRELL–PENROSE)', cxR, 16, Math.max(60, width * 0.46), 'center');
     }
 
     const optPts = optRes.value.vertices.map((v) => rotateVertex(v, yawRad, pitchRad, cam.zoom, scale, cxR, cy));
@@ -230,31 +230,39 @@ export function createTerrellRenderer(canvas, terrellModule) {
 
     ctx.font = '600 9px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
-    ctx.textAlign = 'center';
     if (state.overlayMode) {
-      ctx.fillText(
-        `Meas W/H = ${measRes.value.aspectRatio.toFixed(3)} · Opt W/H = ${optRes.value.aspectRatio.toFixed(3)} · rot ${optRes.value.terrellRotation_deg.toFixed(1)}°`,
+      drawFittedText(
+        ctx,
+        `Meas W/H=${measRes.value.aspectRatio.toFixed(2)} · Opt W/H=${optRes.value.aspectRatio.toFixed(2)} · rot ${optRes.value.terrellRotation_deg.toFixed(1)}°`,
         width / 2,
         height - 20,
+        Math.max(80, width - 16),
+        'center',
       );
     } else {
-      ctx.fillText(`W/H = ${measRes.value.aspectRatio.toFixed(3)}`, cxL, height - 20);
+      drawFittedText(ctx, `W/H = ${measRes.value.aspectRatio.toFixed(3)}`, cxL, height - 20, Math.max(50, width * 0.44), 'center');
       ctx.fillStyle = '#2DD4BF';
-      ctx.fillText(
-        `W/H = ${optRes.value.aspectRatio.toFixed(3)} · rot ${optRes.value.terrellRotation_deg.toFixed(1)}°`,
+      drawFittedText(
+        ctx,
+        `W/H=${optRes.value.aspectRatio.toFixed(2)} · rot ${optRes.value.terrellRotation_deg.toFixed(1)}°`,
         cxR,
         height - 20,
+        Math.max(50, width * 0.46),
+        'center',
       );
     }
 
     const camNote = isOrbited
-      ? `3D Orbit (${Math.round(cam.lonDeg)}°, ${Math.round(cam.latDeg)}°) · ${cam.zoom.toFixed(2)}× · Tap reset`
-      : 'Drag/Pinch to inspect 3D shape';
+      ? `3D (${Math.round(cam.lonDeg)}°,${Math.round(cam.latDeg)}°) ${cam.zoom.toFixed(1)}× · Tap reset`
+      : 'Drag/Pinch 3D orbit';
     ctx.fillStyle = isClamped ? '#F59E0B' : '#7A8CA3';
-    ctx.fillText(
-      `motion +x (${beta.toFixed(3)}c) → · pinhole 22R · ${camNote}${isClamped ? ' · β clamped ≤ 0.985' : ''}`,
+    drawFittedText(
+      ctx,
+      `+x (${beta.toFixed(3)}c) · pinhole 22R · ${camNote}${isClamped ? ' · β clamped ≤ 0.985' : ''}`,
       width / 2,
       height - 7,
+      Math.max(80, width - 16),
+      'center',
     );
   }
 

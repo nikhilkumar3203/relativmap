@@ -1402,7 +1402,7 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
     const sol = solarRes.value;
     utcLbl.textContent = `${sol.utcIso.slice(11, 16)} UTC (${sol.utcIso.slice(0, 10)})`;
     solarChip.textContent = showTerminator
-      ? `SOLAR δ=${sol.solarDeclinationDeg >= 0 ? '+' : ''}${sol.solarDeclinationDeg.toFixed(1)}° · ${sol.siteIsDay ? 'DAY' : 'NIGHT'} @ A`
+      ? `δ=${sol.solarDeclinationDeg >= 0 ? '+' : ''}${sol.solarDeclinationDeg.toFixed(1)}° · ${sol.siteIsDay ? 'DAY' : 'NIGHT'}@A`
       : 'SOLAR OFF';
     solarBadgeEl.innerHTML = '';
     solarBadgeEl.appendChild(inspector.makeBadgeButton(solarRes, 'Solar Terminator & Subsolar Point'));

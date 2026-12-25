@@ -54,7 +54,7 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
     </div>
 
     <div id="cos-viewport-stage-wrap" class="list-stack" style="gap:4px;">
-      <div class="canvas-stage spacetime-stage pan-y-stage">
+      <div class="canvas-stage spacetime-stage">
         <canvas id="cosmos-canvas" aria-label="Interactive FLRW comoving expansion grid and cosmological distance curves"></canvas>
       </div>
     </div>
@@ -1677,6 +1677,8 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
     horPanel.style.display = sub === 'horizons' ? 'flex' : 'none';
     tlPanel.style.display = sub === 'timeline' ? 'flex' : 'none';
     cmpPanel.style.display = sub === 'compare' ? 'flex' : 'none';
+    const cosStage = container.querySelector('#cos-viewport-stage-wrap .canvas-stage');
+    cosStage?.classList?.toggle('pan-y-stage', sub !== 'expansion');
     renderer.resize();
     update();
   }

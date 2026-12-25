@@ -1,6 +1,8 @@
 import {
   createOrbitCameraController,
   createUnifiedPointerController,
+  drawFittedText,
+  drawSplitHeader,
   projectPoint3D,
 } from './visual-engine.js';
 
@@ -128,26 +130,22 @@ export function createCosmosRenderer(canvas, cosmology) {
     const step = halfSpan;
 
     // Header
-    ctx.font = '600 11px ui-monospace, monospace';
-    ctx.fillStyle = '#9FB0C4';
-    ctx.textAlign = 'left';
-    ctx.fillText(
-      `COMOVING EXPANSION GRID  ·  z=${z.toFixed(2)}  ·  a(t)=${actualA.toFixed(3)}`,
-      12,
+    drawSplitHeader(
+      ctx,
+      `COMOVING EXPANSION GRID · z=${z.toFixed(2)} · a=${actualA.toFixed(3)}`,
+      'L5 · fixed scale · Drag 3D',
+      width,
       16,
+      { padX: 12, leftFont: '600 10px ui-monospace, monospace', rightFont: '600 8.5px ui-monospace, monospace' },
     );
 
     // Subtle fixed screen ruler bars near top-right for scale contrast
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(width - 92, 14);
-    ctx.lineTo(width - 22, 14);
+    ctx.moveTo(width - 92, 26);
+    ctx.lineTo(width - 22, 26);
     ctx.stroke();
-    ctx.fillStyle = '#94A3B8';
-    ctx.textAlign = 'right';
-    ctx.font = '600 10.5px ui-monospace, monospace';
-    ctx.fillText('L5 · fixed scale · Drag 3D', width - 14, 27);
 
     // 3D Expanding Comoving Cubic Lattice [-1..+1]^3
     const idxList = [-1, 0, 1];
@@ -241,14 +239,16 @@ export function createCosmosRenderer(canvas, cosmology) {
     ctx.fillText(p >= 0.99 ? 'Photon arrived (stretched 1+z)' : `Null geodesic χ(t)=${chiNorm.toFixed(2)}`, Math.max(70, Math.min(width - 70, photPt.x)), photPt.y - 21);
 
     ctx.fillStyle = visualClamped ? '#F59E0B' : '#94A3B8';
-    ctx.textAlign = 'center';
-    ctx.font = '600 10.5px ui-monospace, monospace';
-    ctx.fillText(
+    ctx.font = '600 9px ui-monospace, monospace';
+    drawFittedText(
+      ctx,
       visualClamped
         ? `Visual grid clamped a_min≥0.18 (true a_emit=${aEmit.toFixed(4)}) · No explosion center · Observable ≠ entire universe`
         : 'No explosion center · Observable ≠ entire universe · Grid stretches behind & ahead of light',
       cx,
-      height - 10,
+      height - 9,
+      Math.max(80, width - 16),
+      'center',
     );
   }
 
@@ -279,18 +279,14 @@ export function createCosmosRenderer(canvas, cosmology) {
 
     lastPlot = { mode: 'distances', padL, padR, padT, padB, pw, ph, zMax, isLog };
 
-    ctx.font = '600 11px ui-monospace, monospace';
-    ctx.fillStyle = '#9FB0C4';
-    ctx.textAlign = 'left';
-    ctx.fillText(
-      `COSMOLOGICAL DISTANCES vs REDSHIFT (Gly, ${isLog ? 'log 0..1100' : `0..${zMax}`})`,
-      12,
+    drawSplitHeader(
+      ctx,
+      `DISTANCES vs z (Gly, ${isLog ? 'log 0..1100' : `0..${zMax}`})`,
+      '[L4 NUMERICAL]',
+      width,
       16,
+      { rightColor: '#38BDF8', leftFont: '600 10px ui-monospace, monospace', rightFont: '700 9px ui-monospace, monospace' },
     );
-    ctx.fillStyle = '#38BDF8';
-    ctx.textAlign = 'right';
-    ctx.font = '700 10.5px ui-monospace, monospace';
-    ctx.fillText('[L4 NUMERICAL]', width - 10, 16);
 
     // Subtle axes & Y grid
     ctx.strokeStyle = 'rgba(122, 140, 163, 0.16)';
@@ -452,12 +448,14 @@ export function createCosmosRenderer(canvas, cosmology) {
     }
 
     ctx.fillStyle = '#7A8CA3';
-    ctx.textAlign = 'center';
-    ctx.font = '600 10.5px ui-monospace, monospace';
-    ctx.fillText(
-      `Tap or drag curve horizontally to scrub z (0 → ${zMax})${isLog ? ' · log(1+z)' : ''}`,
-      padL + pw / 2,
+    ctx.font = '600 9px ui-monospace, monospace';
+    drawFittedText(
+      ctx,
+      `Tap or drag horizontally to scrub z (0→${zMax})${isLog ? ' · log(1+z)' : ''}`,
+      width * 0.5,
       height - 8,
+      Math.max(80, width - 16),
+      'center',
     );
   }
 
@@ -488,14 +486,14 @@ export function createCosmosRenderer(canvas, cosmology) {
 
     lastPlot = { mode: 'horizons', padL, padR, padT, padB, pw, ph, maxT, maxD, pts };
 
-    ctx.font = '600 11px ui-monospace, monospace';
-    ctx.fillStyle = '#9FB0C4';
-    ctx.textAlign = 'left';
-    ctx.fillText('OBSERVABLE HORIZONS & PAST LIGHT CONE (Gly vs Gyr)', 12, 16);
-    ctx.fillStyle = '#38BDF8';
-    ctx.textAlign = 'right';
-    ctx.font = '700 10.5px ui-monospace, monospace';
-    ctx.fillText('[L4 NUMERICAL]', width - 10, 16);
+    drawSplitHeader(
+      ctx,
+      'OBSERVABLE HORIZONS (Gly vs Gyr)',
+      '[L4 NUMERICAL]',
+      width,
+      16,
+      { rightColor: '#38BDF8', leftFont: '600 10px ui-monospace, monospace', rightFont: '700 9px ui-monospace, monospace' },
+    );
 
     // Subtle Y age ticks
     ctx.font = '600 10.5px ui-monospace, monospace';
@@ -652,9 +650,8 @@ export function createCosmosRenderer(canvas, cosmology) {
     }
 
     ctx.fillStyle = '#7A8CA3';
-    ctx.textAlign = 'center';
     ctx.font = '600 8.5px ui-monospace, monospace';
-    ctx.fillText('Proper Distance (Gly) · Tap epoch or drag horizontally to scrub a', padL + pw / 2, height - 8);
+    drawFittedText(ctx, 'Proper Distance (Gly) · Tap/drag horizontally to scrub a', width * 0.5, height - 8, Math.max(80, width - 16), 'center');
   }
 
   function drawTimelineCurve() {
@@ -725,9 +722,8 @@ export function createCosmosRenderer(canvas, cosmology) {
     }
 
     ctx.fillStyle = '#7A8CA3';
-    ctx.textAlign = 'center';
-    ctx.font = '600 9px ui-monospace, monospace';
-    ctx.fillText('Cosmic Time t (Gyr)  ·  Deceleration -> Dark-Energy Acceleration', padL + pw / 2, height - 10);
+    ctx.font = '600 8.5px ui-monospace, monospace';
+    drawFittedText(ctx, 'Cosmic Time t (Gyr) · Deceleration → Λ Acceleration', width * 0.5, height - 9, Math.max(80, width - 16), 'center');
   }
 
   function drawGalaxyWedge() {
@@ -736,15 +732,14 @@ export function createCosmosRenderer(canvas, cosmology) {
     const cy = height * 0.56;
     const maxR = Math.max(60, Math.min(width * 0.44, height * 0.40));
 
-    ctx.font = '600 10px ui-monospace, monospace';
-    ctx.fillStyle = '#9FB0C4';
-    ctx.textAlign = 'left';
-    ctx.fillText(`REAL CATALOG REDSHIFT WEDGE (${gals.length} CURATED GALAXIES)`, 12, 16);
-
-    ctx.font = '700 8.5px ui-monospace, monospace';
-    ctx.fillStyle = '#2DD4BF';
-    ctx.textAlign = 'right';
-    ctx.fillText('NO SDSS/DESI BULK DATA · REAL ONLY', width - 12, 16);
+    drawSplitHeader(
+      ctx,
+      `REAL CATALOG REDSHIFT WEDGE (${gals.length} CURATED GALAXIES)`,
+      'NO SDSS/DESI BULK DATA · REAL ONLY',
+      width,
+      16,
+      { rightColor: '#2DD4BF', leftFont: '600 9.5px ui-monospace, monospace', rightFont: '700 8px ui-monospace, monospace' },
+    );
 
     // Log-distance rings: 1 Mly, 100 Mly, 1 Gly, 10 Gly, 40 Gly
     const ringVals = [0.001, 0.1, 1, 10, 40];
@@ -804,9 +799,8 @@ export function createCosmosRenderer(canvas, cosmology) {
     });
 
     ctx.fillStyle = '#7A8CA3';
-    ctx.textAlign = 'center';
     ctx.font = '600 8px ui-monospace, monospace';
-    ctx.fillText('Polar RA vs log(1+D_C) · Source: data/observatory-catalog.json · Blue=local z<0 peculiar motion', cx, height - 8);
+    drawFittedText(ctx, 'Polar RA vs log(1+D_C) · Source: observatory-catalog.json', cx, height - 8, Math.max(80, width - 16), 'center');
   }
 
   function drawFilamentSchematic() {
@@ -833,10 +827,9 @@ export function createCosmosRenderer(canvas, cosmology) {
       });
     }
 
-    ctx.font = '600 10px ui-monospace, monospace';
+    ctx.font = '600 9.5px ui-monospace, monospace';
     ctx.fillStyle = '#F59E0B';
-    ctx.textAlign = 'left';
-    ctx.fillText('L5 EDUCATIONAL_VISUAL — Procedural schematic (NOT SDSS/DESI)', 12, 16);
+    drawFittedText(ctx, 'L5 EDUCATIONAL_VISUAL — Procedural schematic (NOT SDSS/DESI)', 12, 16, Math.max(80, width - 24), 'left');
 
     // Subtle filament edges between nearby nodes
     ctx.strokeStyle = 'rgba(245, 158, 11, 0.24)';
@@ -862,12 +855,14 @@ export function createCosmosRenderer(canvas, cosmology) {
 
     // Unremovable bottom watermark badge
     ctx.fillStyle = 'rgba(245, 158, 11, 0.92)';
-    ctx.textAlign = 'center';
     ctx.font = '700 8.5px ui-monospace, monospace';
-    ctx.fillText(
-      `WATERMARK: L5 EDUCATIONAL_VISUAL · Seeded filament illustration · a=${aRaw < 0.001 ? aRaw.toExponential(1) : aRaw.toFixed(3)} · NOT real survey data`,
+    drawFittedText(
+      ctx,
+      `WATERMARK: L5 EDUCATIONAL_VISUAL · Seeded filament · a=${aRaw < 0.001 ? aRaw.toExponential(1) : aRaw.toFixed(3)} · NOT survey data`,
       cx,
       height - 8,
+      Math.max(80, width - 16),
+      'center',
     );
   }
 
@@ -891,10 +886,9 @@ export function createCosmosRenderer(canvas, cosmology) {
     };
     const meta = metaMap[metric] ?? metaMap.dc;
 
-    ctx.font = '600 10px ui-monospace, monospace';
+    ctx.font = '600 9.5px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
-    ctx.textAlign = 'left';
-    ctx.fillText(`MODEL COMPARISON: ${meta.title}`, 12, 16);
+    drawFittedText(ctx, `COMPARE: ${meta.title}`, 12, 16, Math.max(80, width - 24), 'left');
 
     ctx.strokeStyle = '#475569';
     ctx.lineWidth = 1.2;
@@ -1047,8 +1041,7 @@ export function createCosmosRenderer(canvas, cosmology) {
     ctx.fillText(`Model B: ${cmp?.modelB?.params?.modelName?.split(' (')[0] ?? 'Reference'}`, padL + 22, padT + 24);
 
     ctx.fillStyle = '#7A8CA3';
-    ctx.textAlign = 'center';
-    ctx.fillText(`${meta.xLabel}  ·  Compare H0, Ωm, ΩΛ & w0 trajectories`, padL + pw / 2, height - 10);
+    drawFittedText(ctx, `${meta.xLabel} · Compare H0, Ωm, ΩΛ & w0`, width * 0.5, height - 9, Math.max(80, width - 16), 'center');
   }
 
   function mapPointerToTarget(localX, localY, { axis = 'tap', requireInside = true } = {}) {

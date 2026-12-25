@@ -1,6 +1,7 @@
 import {
   createOrbitCameraController,
   createUnifiedPointerController,
+  drawFittedText,
   projectPoint3D,
 } from './visual-engine.js';
 import { CONSTELLATION_DEFS } from './starfield.js';
@@ -145,10 +146,9 @@ export function createObservatoryRenderer(canvas) {
       return padT + ((logLMax - ll) / (logLMax - logLMin)) * ph;
     };
 
-    ctx.font = '600 10px ui-monospace, monospace';
+    ctx.font = '600 9.5px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
-    ctx.textAlign = 'left';
-    ctx.fillText('HERTZSPRUNG–RUSSELL DIAGRAM (Log L vs Hot→Cool T_eff)', 12, 16);
+    drawFittedText(ctx, 'HERTZSPRUNG–RUSSELL DIAGRAM (Log L vs T_eff)', 12, 16, Math.max(80, width - 24), 'left');
 
     // Subtle spectral band ticks along top axis
     const spectralTicks = [
@@ -305,14 +305,16 @@ export function createObservatoryRenderer(canvas) {
     }
 
     ctx.fillStyle = '#7A8CA3';
-    ctx.textAlign = 'center';
-    ctx.font = '600 8.8px ui-monospace, monospace';
-    ctx.fillText(
+    ctx.font = '600 8.5px ui-monospace, monospace';
+    drawFittedText(
+      ctx,
       state.showTracks
-        ? 'Solid = Catalog (Tap dot) · Dashed = Theoretical ZAMS & 1 M☉ Track · Hot←T_eff→Cool'
-        : 'Observed/Catalog Stars Only (Tap dot) · Left = Hotter (35,000 K), Right = Cooler',
-      padL + pw / 2,
-      height - 10,
+        ? 'Solid = Catalog · Dashed = ZAMS & 1 M☉ Track · Hot←T→Cool'
+        : 'Catalog Stars Only (Tap dot) · Hot←T_eff→Cool',
+      width * 0.5,
+      height - 9,
+      Math.max(80, width - 16),
+      'center',
     );
   }
 
@@ -350,13 +352,15 @@ export function createObservatoryRenderer(canvas) {
     const pw = Math.max(80, width - padL - padR);
     const ph = Math.max(80, height - padT - padB);
 
-    ctx.font = '600 10px ui-monospace, monospace';
+    ctx.font = '600 9.5px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
-    ctx.textAlign = 'left';
-    ctx.fillText(
-      `EVOLUTION PATHWAY (M_init = ${track ? track.initialMass_solar.toFixed(2) : '1.00'} M☉ · Log R_star)`,
+    drawFittedText(
+      ctx,
+      `EVOLUTION PATH (${track ? track.initialMass_solar.toFixed(2) : '1.00'} M☉ · Log R_star)`,
       12,
       16,
+      Math.max(80, width - 24),
+      'left',
     );
 
     ctx.strokeStyle = '#475569';
@@ -457,8 +461,7 @@ export function createObservatoryRenderer(canvas) {
 
       ctx.fillStyle = '#9FB0C4';
       ctx.font = '700 7.5px ui-monospace, monospace';
-      ctx.textAlign = 'left';
-      ctx.fillText('INSET HR (T← / L↑)', ix + 5, hrY + 11);
+      drawFittedText(ctx, 'INSET HR (T←/L↑)', ix + 4, hrY + 11, Math.max(24, iw - 8), 'left');
 
       const hLogTMax = Math.log10(120000);
       const hLogTMin = Math.log10(800);
@@ -525,10 +528,17 @@ export function createObservatoryRenderer(canvas) {
       ctx.fillText(isBH ? 'BH (LOG)' : 'LOG-R DISC', gx, gTop + 11);
     }
 
+    // Bottom inset + footer
     ctx.fillStyle = '#7A8CA3';
-    ctx.textAlign = 'center';
-    ctx.font = '600 8.8px ui-monospace, monospace';
-    ctx.fillText(`Educational Trajectory (L5 ILLUSTRATIVE) · Tap nodes or Play · Remnant: ${track.remnant.split(' (')[0]}`, padL + pw / 2, height - 10);
+    ctx.font = '600 8.5px ui-monospace, monospace';
+    drawFittedText(
+      ctx,
+      `L5 Trajectory · Tap nodes · Remnant: ${track.remnant.split(' (')[0]}`,
+      width * 0.5,
+      height - 9,
+      Math.max(80, width - 16),
+      'center',
+    );
   }
 
   function drawExoplanetSystem() {
@@ -613,14 +623,16 @@ export function createObservatoryRenderer(canvas) {
     });
 
     ctx.fillStyle = '#7A8CA3';
-    ctx.textAlign = 'center';
     ctx.font = '600 8.5px ui-monospace, monospace';
-    ctx.fillText(
+    drawFittedText(
+      ctx,
       isPulsarHost
-        ? 'Sqrt radial AU scale · Tap planet dot · Non-blackbody pulsar wind (no HZ band)'
-        : 'Sqrt radial AU scale · Tap planet dot · Teal band = 0.25–1.5× Earth flux (NOT habitability)',
+        ? 'Sqrt AU scale · Tap dot · Non-blackbody pulsar wind'
+        : 'Sqrt AU scale · Tap dot · Teal = 0.25–1.5× Earth flux',
       cx,
-      height - 10,
+      height - 9,
+      Math.max(80, width - 16),
+      'center',
     );
   }
 
@@ -645,12 +657,13 @@ export function createObservatoryRenderer(canvas) {
     ctx.fillRect(0, 0, width, height);
 
     const pts = state.galaxyPoints || [];
+    const isCompact = height < 175;
     const padL = 56;
     const padR = 20;
-    const padT = 32;
-    const splitY = Math.round(height * 0.62);
+    const padT = isCompact ? 24 : 32;
+    const splitY = Math.round(height * (isCompact ? 0.56 : 0.62));
     const plotW = Math.max(120, width - padL - padR);
-    const plotH = Math.max(70, splitY - padT - 26);
+    const plotH = Math.max(isCompact ? 36 : 70, splitY - padT - (isCompact ? 18 : 26));
 
     // Upper plot: Distance (D_L Mpc log scale: 0.005 .. 200000 Mpc) vs Physical Diameter (kpc: 0.3 .. 200)
     const minLogD = Math.log10(0.005);
@@ -694,9 +707,8 @@ export function createObservatoryRenderer(canvas) {
     });
 
     ctx.fillStyle = '#9FB1C8';
-    ctx.textAlign = 'left';
-    ctx.font = '700 10px ui-monospace, monospace';
-    ctx.fillText('CATALOG GALAXIES: LUMINOSITY DISTANCE D_L vs PHYSICAL SIZE', padL, 18);
+    ctx.font = '700 9.5px ui-monospace, monospace';
+    drawFittedText(ctx, 'CATALOG GALAXIES: D_L vs PHYSICAL SIZE', 12, 16, Math.max(80, width - 24), 'left');
 
     pts.forEach((g) => {
       if (!(g.plotDL_Mpc > 0) || !(g.diameter_kpc > 0)) return;
@@ -734,8 +746,9 @@ export function createObservatoryRenderer(canvas) {
     const hasMorphBox = width >= 310;
     const morphW = hasMorphBox ? 98 : 0;
     const morphGap = hasMorphBox ? 8 : 0;
-    const boxTop = splitY + 6;
-    const boxH = Math.max(58, height - boxTop - 22);
+    const boxTop = isCompact ? padT + plotH + 16 : splitY + 6;
+    const boxH = Math.max(isCompact ? 38 : 58, height - boxTop - (isCompact ? 16 : 22));
+    const compactBox = boxH < 52;
     const gaugeW = Math.max(120, plotW - morphW - morphGap);
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
     ctx.fillStyle = 'rgba(13, 25, 42, 0.85)';
@@ -746,16 +759,21 @@ export function createObservatoryRenderer(canvas) {
     ctx.stroke();
 
     ctx.fillStyle = '#38BDF8';
-    ctx.textAlign = 'left';
-    ctx.font = '700 9px ui-monospace, monospace';
-    ctx.fillText(`DIFFRACTION GAUGE (SCHEMATIC) · ${state.obsApertureLabel} @ ${state.obsWavelength_nm} nm`, padL + 8, boxTop + 14);
+    ctx.font = '700 8.5px ui-monospace, monospace';
+    drawFittedText(
+      ctx,
+      `DIFFRACTION (${state.obsApertureLabel.split(' ')[0]} @ ${state.obsWavelength_nm}nm)`,
+      padL + 6,
+      boxTop + (compactBox ? 10 : 13),
+      Math.max(40, gaugeW - 12),
+      'left',
+    );
 
     if (obs) {
-      // Log scale from 0.00001 arcsec (10 uas) to 100000 arcsec (~28 deg)
       const minA = -5;
       const maxA = 5;
-      const barX = padL + 10;
-      const barW = Math.max(80, gaugeW - 20);
+      const barX = padL + 8;
+      const barW = Math.max(60, gaugeW - 16);
       const mapA = (arcsec) => {
         const la = Math.log10(Math.max(1e-5, Math.min(1e5, arcsec)));
         return ((la - minA) / (maxA - minA)) * barW;
@@ -764,23 +782,26 @@ export function createObservatoryRenderer(canvas) {
       const angW = mapA(obs.angularArcsec);
       const diffW = mapA(obs.diffractionLimit_arcsec);
 
-      const y1 = boxTop + 24;
+      const barH = compactBox ? 6 : 8;
+      const y1 = boxTop + (compactBox ? 14 : 21);
       ctx.fillStyle = 'rgba(45, 212, 191, 0.24)';
-      ctx.fillRect(barX, y1, angW, 9);
+      ctx.fillRect(barX, y1, angW, barH);
       ctx.fillStyle = '#2DD4BF';
-      ctx.fillRect(barX, y1, Math.min(barW, Math.max(3, angW)), 9);
+      ctx.fillRect(barX, y1, Math.min(barW, Math.max(3, angW)), barH);
 
-      const y2 = boxTop + 39;
+      const y2 = boxTop + (compactBox ? 23 : 34);
       ctx.fillStyle = obs.isResolvedByAperture ? '#F59E0B' : '#EF4444';
-      ctx.fillRect(barX, y2, Math.min(barW, Math.max(3, diffW)), 9);
+      ctx.fillRect(barX, y2, Math.min(barW, Math.max(3, diffW)), barH);
 
       ctx.fillStyle = '#E6EDF5';
-      ctx.font = '600 8.5px ui-monospace, monospace';
-      ctx.textAlign = 'left';
-      ctx.fillText(
-        `θ=${formatAngScale(obs.angularArcsec)} | 1.22λ/D=${formatAngScale(obs.diffractionLimit_arcsec)} | ${obs.isResolvedByAperture ? 'RESOLVED' : 'UNRESOLVED'}`,
+      ctx.font = '600 8px ui-monospace, monospace';
+      drawFittedText(
+        ctx,
+        `θ=${formatAngScale(obs.angularArcsec)} | λ/D=${formatAngScale(obs.diffractionLimit_arcsec)} | ${obs.isResolvedByAperture ? 'RES' : 'UNRES'}`,
         barX,
-        Math.min(boxTop + boxH - 6, y2 + 22),
+        Math.min(boxTop + boxH - 4, y2 + (compactBox ? 15 : 19)),
+        Math.max(40, gaugeW - 16),
+        'left',
       );
     }
 
@@ -870,16 +891,15 @@ export function createObservatoryRenderer(canvas) {
       ctx.fillStyle = col;
       ctx.font = '700 7.5px ui-monospace, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(activeGal.kind.toUpperCase(), mcx, boxTop + 12);
+      ctx.fillText(activeGal.kind.toUpperCase(), mcx, boxTop + (compactBox ? 10 : 12));
       ctx.fillStyle = '#7A8CA3';
       ctx.font = '600 6.8px ui-monospace, monospace';
-      ctx.fillText('Class schematic', mcx, boxTop + boxH - 5);
+      ctx.fillText('Class schematic', mcx, Math.min(height - 14, boxTop + boxH - 4));
     }
 
     ctx.fillStyle = '#7A8CA3';
-    ctx.textAlign = 'center';
     ctx.font = '600 8px ui-monospace, monospace';
-    ctx.fillText('Tap dot to select · Class schematic — NOT individual photo · Blue=Spiral Amber=Ellip Purple=Lent Teal=Irr Pink=QSO', width * 0.5, height - 6);
+    drawFittedText(ctx, 'Tap dot · Schematic only (NOT photo) · S=Blue E=Amber QSO=Pink', width * 0.5, height - 5, Math.max(80, width - 16), 'center');
   }
 
   function drawExtremesDiagram() {
@@ -889,14 +909,17 @@ export function createObservatoryRenderer(canvas) {
     const data = state.extremeData;
     if (!obj || !data) return;
 
-    const cx = width * 0.36;
-    const cy = height * 0.5;
-    const maxR = Math.min(width * 0.28, height * 0.38);
+    const hasRefs = (state.extScaleRefs ?? []).length > 0 && height >= 165;
+    const stripH = hasRefs ? 24 : 0;
+    const stripY = height - stripH - 22;
+    const bodyAvailH = Math.max(80, (hasRefs ? stripY : height - 22) - 28);
+    const cx = Math.max(56, width * 0.29);
+    const cy = 28 + bodyAvailH * 0.5;
+    const maxR = Math.min(width * 0.22, bodyAvailH * 0.44);
 
     ctx.fillStyle = '#9FB1C8';
-    ctx.font = '700 10px ui-monospace, monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText(`COMPACT & HORIZON ANATOMY (SCHEMATIC): ${obj.name.toUpperCase()}`, 18, 22);
+    ctx.font = '700 9.5px ui-monospace, monospace';
+    drawFittedText(ctx, `HORIZON & COMPACT ANATOMY: ${obj.name.toUpperCase()}`, 12, 17, Math.max(80, width - 24), 'left');
 
     if (data.isBlackHole) {
       // Normalize against prograde ISCO (<= 6 r_g = 3 r_s) so outer rings always fit nicely
@@ -951,33 +974,38 @@ export function createObservatoryRenderer(canvas) {
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Right-side legend panel
-      const lx = Math.max(cx + maxR + 22, width * 0.62);
-      ctx.textAlign = 'left';
-      ctx.font = '700 10px ui-monospace, monospace';
+      // Right-side legend panel strictly fitted inside canvas height & width
+      const lx = Math.max(cx + maxR + 12, width * 0.53);
+      const legendW = Math.max(60, width - lx - 10);
+      const legTop = 34;
+      const legStep = Math.min(20, Math.max(14, Math.floor((bodyAvailH - 8) / 7)));
+      ctx.font = '700 9px ui-monospace, monospace';
       ctx.fillStyle = '#EF4444';
-      ctx.fillText(`● Event Horizon r_+`, lx, 70);
+      drawFittedText(ctx, '● Horizon r_+', lx, legTop, legendW, 'left');
       ctx.fillStyle = '#F59E0B';
-      ctx.fillText(`○ Photon Orbit r_ph+`, lx, 95);
+      drawFittedText(ctx, '○ Photon r_ph+', lx, legTop + legStep, legendW, 'left');
       ctx.fillStyle = '#2DD4BF';
-      ctx.fillText(`◌ Prograde ISCO`, lx, 120);
+      drawFittedText(ctx, '◌ Prograde ISCO', lx, legTop + legStep * 2, legendW, 'left');
       ctx.fillStyle = '#A855F7';
-      ctx.fillText(`◌ Ergosphere (eq. r_s)`, lx, 145);
+      drawFittedText(ctx, '◌ Ergosphere r_s', lx, legTop + legStep * 3, legendW, 'left');
 
       ctx.fillStyle = data.spaghettifiesOutsideHorizon ? '#EF4444' : '#2DD4BF';
-      ctx.font = '700 10.5px ui-monospace, monospace';
-      ctx.fillText(
-        data.spaghettifiesOutsideHorizon ? 'TIDAL: SPAGHETTIFIES >10g OUTSIDE' : 'TIDAL: GENTLE AT HORIZON (<10g)',
+      ctx.font = '700 9px ui-monospace, monospace';
+      drawFittedText(
+        ctx,
+        data.spaghettifiesOutsideHorizon ? 'TIDAL: >10g OUTSIDE' : 'TIDAL: GENTLE (<10g)',
         lx,
-        185,
+        legTop + legStep * 4 + 3,
+        legendW,
+        'left',
       );
       ctx.fillStyle = '#E6EDF5';
-      ctx.font = '600 9.5px ui-monospace, monospace';
-      ctx.fillText(`Horizon (2m): ${data.horizonTidal_g.toExponential(2)} g`, lx, 204);
-      ctx.fillText(`Kerr Spin a*: ${data.spinChi.toFixed(3)}`, lx, 222);
+      ctx.font = '600 8.5px ui-monospace, monospace';
+      drawFittedText(ctx, `Horizon: ${data.horizonTidal_g.toExponential(1)}g`, lx, legTop + legStep * 5 + 3, legendW, 'left');
+      drawFittedText(ctx, `Kerr a*: ${data.spinChi.toFixed(3)}`, lx, legTop + legStep * 6 + 3, legendW, 'left');
     } else {
       // Compact Degenerate Remnant: Neutron Star / Magnetar / White Dwarf
-      const bodyR = Math.min(maxR * 0.85, Math.max(24, maxR * 0.72));
+      const bodyR = Math.min(maxR * 0.85, Math.max(20, maxR * 0.72));
       const rsFrac = Math.min(0.95, Math.max(0.08, data.compactness));
       const rsPx = bodyR * rsFrac;
 
@@ -998,66 +1026,76 @@ export function createObservatoryRenderer(canvas) {
       ctx.stroke();
       ctx.setLineDash([]);
 
-      const lx = Math.max(cx + bodyR + 22, width * 0.62);
-      ctx.textAlign = 'left';
-      ctx.font = '700 10px ui-monospace, monospace';
+      const lx = Math.max(cx + bodyR + 12, width * 0.53);
+      const legendW = Math.max(60, width - lx - 10);
+      const legTop = 34;
+      const legStep = Math.min(20, Math.max(14, Math.floor((bodyAvailH - 6) / 6)));
+      ctx.font = '700 9px ui-monospace, monospace';
       ctx.fillStyle = '#38BDF8';
-      ctx.fillText(`● Surface R = ${obj.radius_km} km`, lx, 75);
+      drawFittedText(ctx, `● R = ${obj.radius_km} km`, lx, legTop, legendW, 'left');
       ctx.fillStyle = '#EF4444';
-      ctx.fillText(`◌ Schwarzschild r_s = ${data.rs_km.toFixed(2)} km`, lx, 100);
+      drawFittedText(ctx, `◌ r_s = ${data.rs_km.toFixed(2)} km`, lx, legTop + legStep, legendW, 'left');
       ctx.fillStyle = '#F59E0B';
-      ctx.fillText(`Compactness r_s/R: ${data.compactness.toFixed(4)}`, lx, 125);
+      drawFittedText(ctx, `r_s/R: ${data.compactness.toFixed(4)}`, lx, legTop + legStep * 2, legendW, 'left');
       ctx.fillStyle = '#2DD4BF';
-      ctx.fillText(`Surface Redshift z: ${data.gravRedshiftZ.toFixed(4)}`, lx, 150);
+      drawFittedText(ctx, `Redshift z: ${data.gravRedshiftZ.toFixed(4)}`, lx, legTop + legStep * 3, legendW, 'left');
       if (data.equatorialSpeed_overC !== null) {
         ctx.fillStyle = '#E6EDF5';
-        ctx.fillText(`Equator Spin v/c: ${(data.equatorialSpeed_overC * 100).toFixed(2)}% c`, lx, 175);
+        drawFittedText(ctx, `Spin: ${(data.equatorialSpeed_overC * 100).toFixed(1)}% c`, lx, legTop + legStep * 4, legendW, 'left');
       }
       if (obj.bField_T) {
         ctx.fillStyle = '#A855F7';
-        ctx.fillText(`B-Field: ${obj.bField_T.toExponential(1)} T`, lx, 200);
+        drawFittedText(ctx, `B: ${obj.bField_T.toExponential(1)} T`, lx, legTop + legStep * 5, legendW, 'left');
       }
     }
 
-    // Compact-object scale comparison strip (Sirius B vs Crab Pulsar vs Sgr A* log10 r_s & R)
+    // Compact-object scale comparison strip
     const refs = state.extScaleRefs ?? [];
-    if (refs.length > 0 && height >= 200) {
-      const stripY = height - 48;
-      const sx0 = 18;
-      const sw = Math.max(120, width - 36);
+    if (hasRefs) {
+      const sx0 = 12;
+      const sw = Math.max(120, width - 24);
       ctx.fillStyle = 'rgba(13, 25, 42, 0.85)';
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.rect(sx0, stripY, sw, 26);
+      ctx.rect(sx0, stripY, sw, stripH);
       ctx.fill();
       ctx.stroke();
 
       const colW = sw / refs.length;
       refs.forEach((rf, i) => {
-        const bx = sx0 + i * colW + 8;
-        const barMax = Math.max(24, colW - 16);
+        const bx = sx0 + i * colW + 6;
+        const barMax = Math.max(20, colW - 12);
         const ratio = Math.min(1, Math.max(0.04, rf.compactness));
         ctx.fillStyle = '#9FB1C8';
-        ctx.font = '700 7.2px ui-monospace, monospace';
-        ctx.textAlign = 'left';
-        ctx.fillText(`${rf.label} (r_s/R=${rf.compactness >= 1 ? '1.00 BH' : rf.compactness.toFixed(3)})`, bx, stripY + 10);
+        ctx.font = '700 7px ui-monospace, monospace';
+        drawFittedText(
+          ctx,
+          `${rf.label} (${rf.compactness >= 1 ? '1.00 BH' : rf.compactness.toFixed(2)})`,
+          bx,
+          stripY + 9,
+          barMax,
+          'left',
+          5.2,
+        );
         ctx.fillStyle = 'rgba(148, 163, 184, 0.16)';
-        ctx.fillRect(bx, stripY + 14, barMax, 6);
+        ctx.fillRect(bx, stripY + 13, barMax, 5);
         ctx.fillStyle = rf.color || '#2DD4BF';
-        ctx.fillRect(bx, stripY + 14, barMax * ratio, 6);
+        ctx.fillRect(bx, stripY + 13, barMax * ratio, 5);
       });
     }
 
     ctx.fillStyle = '#7A8CA3';
-    ctx.textAlign = 'center';
-    ctx.font = '600 8.2px ui-monospace, monospace';
-    ctx.fillText(
+    ctx.font = '600 8px ui-monospace, monospace';
+    drawFittedText(
+      ctx,
       state.extShowAccretion && data.isBlackHole
         ? 'Schematic gr.js scale + ILLUSTRATIVE accretion glow (NOT GRMHD photo)'
-        : 'Schematic relativity scale using gr.js Schwarzschild/Kerr & redshift (NOT direct optical picture)',
+        : 'Schematic Schwarzschild/Kerr scale (NOT optical photo)',
       width * 0.5,
-      height - 8,
+      height - 7,
+      Math.max(80, width - 16),
+      'center',
     );
   }
 
@@ -1068,9 +1106,8 @@ export function createObservatoryRenderer(canvas) {
     if (!ev) return;
 
     ctx.fillStyle = '#9FB1C8';
-    ctx.font = '700 10px ui-monospace, monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText(`8-CHANNEL MULTI-MESSENGER MATRIX: ${ev.name.split('(')[0].trim().toUpperCase()}`, 16, 22);
+    ctx.font = '700 9.5px ui-monospace, monospace';
+    drawFittedText(ctx, `MULTI-MESSENGER: ${ev.name.split('(')[0].trim().toUpperCase()}`, 12, 16, Math.max(80, width - 24), 'left');
 
     const orderedKeys = [
       { k: 'gw', label: 'Grav. Waves' },
@@ -1084,16 +1121,21 @@ export function createObservatoryRenderer(canvas) {
     ];
 
     const cols = 4;
-    const padX = 16;
-    const gap = 8;
+    const padX = 10;
+    const gap = 5;
+    const barH = 20;
+    const barY = height - barH - 20;
+    const showDelay = height >= 245;
+    const cardsTop = 24;
+    const cardsBot = barY - (showDelay ? 40 : 18);
     const cardW = (width - padX * 2 - gap * (cols - 1)) / cols;
-    const cardH = Math.min(62, Math.round((height * 0.54) / 2));
+    const cardH = Math.min(58, Math.max(36, Math.floor((cardsBot - cardsTop - gap) / 2)));
 
     orderedKeys.forEach((item, idx) => {
       const colIdx = idx % cols;
       const rowIdx = Math.floor(idx / cols);
       const x = padX + colIdx * (cardW + gap);
-      const y = 36 + rowIdx * (cardH + gap);
+      const y = cardsTop + rowIdx * (cardH + gap);
       const ch = ev.channels?.[item.k] ?? { observed: false, reason: 'Not recorded' };
       const isSelected = item.k === state.mmChannelKey;
 
@@ -1108,69 +1150,63 @@ export function createObservatoryRenderer(canvas) {
       ctx.setLineDash([]);
       hitTargets.push({ kind: 'mmChannel', id: item.k, rect: { x, y, w: cardW, h: cardH } });
 
+      const innerW = Math.max(24, cardW - 10);
       ctx.fillStyle = ch.observed ? '#E6EDF5' : '#94A3B8';
-      ctx.font = '700 10px ui-monospace, monospace';
-      ctx.textAlign = 'left';
-      ctx.fillText(item.label, x + 7, y + 17);
+      ctx.font = '700 8.5px ui-monospace, monospace';
+      drawFittedText(ctx, item.label, x + 5, y + 13, innerW, 'left');
 
       ctx.fillStyle = ch.observed ? '#2DD4BF' : '#F87171';
-      ctx.font = '700 8.5px ui-monospace, monospace';
-      ctx.fillText(ch.observed ? 'DETECTED' : 'NOT DETECTED', x + 7, y + 32);
+      ctx.font = '700 7.5px ui-monospace, monospace';
+      drawFittedText(ctx, ch.observed ? 'DETECTED' : 'NOT DET.', x + 5, y + 25, innerW, 'left');
 
       ctx.fillStyle = '#9FB1C8';
-      ctx.font = '600 8px ui-monospace, monospace';
-      const detail = ch.observed ? (ch.delayText || '') : 'Upper limit / N/A';
-      ctx.fillText(detail.slice(0, 18), x + 7, y + 46);
+      ctx.font = '600 7.5px ui-monospace, monospace';
+      const detail = ch.observed ? (ch.delayText || '') : 'Upper lim/NA';
+      drawFittedText(ctx, detail, x + 5, y + Math.min(cardH - 5, 36), innerW, 'left');
     });
 
-    // Arrival-delay timeline strip (highlights GW170817 +1.7 s gamma delay or observed delays)
-    const tlY = 36 + 2 * (cardH + gap) + 4;
-    const tlH = 26;
-    if (tlY + tlH + 54 < height) {
+    // Arrival-delay timeline strip when taller viewport allows
+    const tlY = cardsTop + 2 * (cardH + gap) + 2;
+    if (showDelay && tlY + 24 < barY - 16) {
       ctx.fillStyle = 'rgba(13, 25, 42, 0.85)';
       ctx.strokeStyle = 'rgba(45, 212, 191, 0.25)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.rect(padX, tlY, width - padX * 2, tlH);
+      ctx.rect(padX, tlY, width - padX * 2, 22);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#9FB1C8';
       ctx.font = '700 7.5px ui-monospace, monospace';
-      ctx.textAlign = 'left';
       const delayTxt = ev.id === 'gw170817'
-        ? 'ARRIVAL TIMELINE:  GW (t = 0.0 s)  →  Gamma GRB 170817A (+1.7 s)  →  Optical (+11 hr)  →  X-Ray (+9 d)  →  Radio (+16 d)'
-        : `ARRIVAL TIMELINE:  ${orderedKeys.filter((it) => ev.channels?.[it.k]?.observed).map((it) => `${it.label} (${ev.channels[it.k].delayText || 'obs'})`).join('  ·  ')}`;
-      ctx.fillText(delayTxt.slice(0, Math.max(36, Math.floor((width - 40) / 4.8))), padX + 8, tlY + 16);
+        ? 'TIMELINE: GW 0s -> Gamma +1.7 s -> Opt +11h -> X-Ray +9d -> Radio +16d'
+        : `TIMELINE: ${orderedKeys.filter((it) => ev.channels?.[it.k]?.observed).map((it) => `${it.label} (${ev.channels[it.k].delayText || 'obs'})`).join(' · ')}`;
+      drawFittedText(ctx, delayTxt, padX + 6, tlY + 14, Math.max(80, width - padX * 2 - 12), 'left');
     }
 
     // Bottom photon spectrum ladder
     const ph = state.mmPhoton;
-    const barY = height - 56;
-    const barX = 20;
-    const barW = Math.max(100, width - 40);
+    const barX = 12;
+    const barW = Math.max(100, width - 24);
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
     ctx.fillStyle = 'rgba(13, 25, 42, 0.9)';
     ctx.beginPath();
-    ctx.rect(barX, barY, barW, 32);
+    ctx.rect(barX, barY, barW, barH);
     ctx.fill();
     ctx.stroke();
 
     if (ph) {
-      // log10(energy_eV) across -7 (Radio) to +15 (PeV Gamma)
       const logE = Math.log10(Math.max(1e-7, Math.min(1e16, ph.energy_eV)));
       const px = barX + ((logE + 7) / 23) * barW;
       ctx.fillStyle = '#38BDF8';
-      ctx.fillRect(Math.max(barX + 2, Math.min(barX + barW - 6, px - 3)), barY + 4, 6, 24);
+      ctx.fillRect(Math.max(barX + 2, Math.min(barX + barW - 6, px - 3)), barY + 3, 6, barH - 6);
       ctx.fillStyle = '#E6EDF5';
-      ctx.font = '700 9px ui-monospace, monospace';
-      ctx.textAlign = 'left';
-      ctx.fillText(`Messenger Photon: E = ${ph.energy_eV.toExponential(3)} eV (${ph.channel})`, barX + 10, barY - 7);
+      ctx.font = '700 8.5px ui-monospace, monospace';
+      drawFittedText(ctx, `Photon: E=${ph.energy_eV.toExponential(2)} eV (${ph.channel})`, barX + 4, barY - 5, barW - 8, 'left');
     }
 
     ctx.fillStyle = '#7A8CA3';
-    ctx.textAlign = 'center';
-    ctx.font = '600 8.5px ui-monospace, monospace';
-    ctx.fillText('Explicit non-detections distinguish missing instruments, beamed off-axis jets, or pure vacuum mergers', width * 0.5, height - 8);
+    ctx.font = '600 8px ui-monospace, monospace';
+    drawFittedText(ctx, 'Non-detections = sensitivity limit, beamed jet, or vacuum merger', width * 0.5, height - 6, Math.max(80, width - 16), 'center');
   }
 
   function drawDataPacksSummary() {
@@ -1220,9 +1256,8 @@ export function createObservatoryRenderer(canvas) {
     });
 
     ctx.fillStyle = '#7A8CA3';
-    ctx.textAlign = 'center';
-    ctx.font = '600 8.5px ui-monospace, monospace';
-    ctx.fillText(`Zero background network requests · User packs stored locally in IndexedDB (${s.userPacksCount} pack(s))`, width * 0.5, height - 10);
+    ctx.font = '600 8px ui-monospace, monospace';
+    drawFittedText(ctx, `Zero network requests · IndexedDB (${s.userPacksCount} user pack(s))`, width * 0.5, height - 9, Math.max(80, width - 16), 'center');
   }
 
   function drawSkySphere() {
@@ -1239,15 +1274,17 @@ export function createObservatoryRenderer(canvas) {
     const projEdge = proj([basis.right[0], basis.right[1], basis.right[2]]);
     const sphereR = projEdge ? Math.max(46, Math.hypot(projEdge.x - cx, projEdge.y - cy)) : Math.max(54, Math.min(width, height) * 0.36);
 
-    ctx.font = '600 10px ui-monospace, monospace';
+    ctx.font = '600 9.5px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
-    ctx.textAlign = 'left';
-    ctx.fillText(
+    drawFittedText(
+      ctx,
       state.showParallaxDepth
-        ? '3D GAIA/HIP2 NEIGHBORHOOD (LOG10 pc)  ·  DRAG ORBIT · TAP STAR'
-        : '3D ICRS J2000 CELESTIAL SPHERE  ·  DRAG ORBIT · TAP STAR',
+        ? '3D GAIA/HIP2 NEIGHBORHOOD (LOG10 pc) · DRAG ORBIT · TAP STAR'
+        : '3D ICRS J2000 CELESTIAL SPHERE · DRAG ORBIT · TAP STAR',
       12,
       16,
+      Math.max(80, width - 24),
+      'left',
     );
 
     // Translucent 3D celestial sphere boundary halo
@@ -1443,9 +1480,8 @@ export function createObservatoryRenderer(canvas) {
     }
 
     ctx.fillStyle = '#9FB0C4';
-    ctx.textAlign = 'center';
     ctx.font = '600 8.5px ui-monospace, monospace';
-    ctx.fillText(sepStr, cx, height - 8);
+    drawFittedText(ctx, sepStr, cx, height - 8, Math.max(80, width - 16), 'center');
   }
 
   const skyPtrCtrl = createUnifiedPointerController(canvas, {

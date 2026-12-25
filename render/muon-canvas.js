@@ -6,6 +6,8 @@
  * Zero idle animation: animates only during explicit startDrop() one-shot descent.
  */
 
+import { drawFittedText } from './visual-engine.js';
+
 function mulberry32(seed) {
   let a = seed >>> 0;
   return () => {
@@ -230,11 +232,10 @@ export function createMuonRenderer(canvas, { onProgress, onDone } = {}) {
 
     ctx.font = '600 9.5px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
-    ctx.textAlign = 'left';
     const frameTag = state.frame === 'muon'
       ? `MUON FRAME (CONTRACTED h/γ = ${(state.height_m / state.gamma).toFixed(0)} m)`
       : `EARTH FRAME (DILATED γτ₀ = ${(state.gamma * state.tau0_us).toFixed(2)} μs)`;
-    ctx.fillText(`COSMIC-RAY COHORT (N=${N})  ·  ${frameTag}`, 12, 15);
+    drawFittedText(ctx, `COSMIC-RAY COHORT (N=${N}) · ${frameTag}`, 12, 15, Math.max(80, width - 24), 'left');
 
     const topY = 44;
     const botPad = 32;
@@ -265,13 +266,15 @@ export function createMuonRenderer(canvas, { onProgress, onDone } = {}) {
       relAlive, N, state.relativisticSurvival * 100,
     );
 
-    ctx.textAlign = 'center';
     ctx.font = '500 8.5px ui-monospace, monospace';
     ctx.fillStyle = '#7A8CA3';
-    ctx.fillText(
-      'Stratified-quantile decay cohort matches exp(−h/meanRange) within ±1/N (no noisy RNG bias)',
+    drawFittedText(
+      ctx,
+      'Stratified quantile cohort · matches exp(−h/meanRange) ±1/N',
       width / 2,
       height - 7,
+      Math.max(80, width - 16),
+      'center',
     );
   }
 

@@ -7,8 +7,9 @@
  *  - Resource registry guaranteeing clean GL buffer/texture/program disposal
  *  - Damped 3D Orbit Camera + pure ray-sphere coordinate picking & 3D projection helpers
  *  - Unified Single-Finger Tap/Drag + Two-Finger Pinch/Pan Gesture Controller
- *  - Shared Graphics Tier Manager (PERFORMANCE / BALANCED / HIGH) — NEVER degrades Float64 math
- *  - Contextual Visual Annotation / Storytelling Overlay respecting Clean mode & reduced motion
+ * Shared Graphics Tier Manager (PERFORMANCE / BALANCED / HIGH) — NEVER degrades Float64 math
+ *  - Responsive Canvas 2D Typography & Anti-Overlap Fit Helpers (fitCanvasText / drawFittedText / drawSplitHeader)
+ *  - Optional Visual Annotation Overlay helper (never auto-mounted over viewports)
  */
 
 import { GRAPHICS_TIERS, compileProgram, buildSphereMesh } from './timeflow-webgl.js';
@@ -16,6 +17,122 @@ import { ACCURACY_TIERS } from '../core/accuracy.js';
 import { escapeHtml } from '../ui/badges.js';
 
 export { GRAPHICS_TIERS, compileProgram, buildSphereMesh };
+
+function measureCtxText(ctx, str) {
+  if (typeof ctx?.measureText === 'function') {
+    const w = ctx.measureText(str)?.width;
+    if (Number.isFinite(w) && w >= 0) return w;
+  }
+  const m = String(ctx?.font || '').match(/([\d.]+)px/);
+  const px = m ? Number(m[1]) : 10;
+  const mono = String(ctx?.font || '').includes('monospace');
+  return String(str).length * px * (mono ? 0.62 : 0.56);
+}
+
+/**
+ * Truncates text cleanly with an ellipsis so Canvas 2D labels never clip past `maxWidth`.
+ */
+export function fitCanvasText(ctx, text, maxWidth, suffix = '…') {
+  const s = String(text ?? '');
+  if (!Number.isFinite(maxWidth) || maxWidth <= 8) return '';
+  if (measureCtxText(ctx, s) <= maxWidth) return s;
+  const sufW = measureCtxText(ctx, suffix);
+  if (sufW >= maxWidth) return '';
+  let lo = 0;
+  let hi = s.length;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    const sub = s.slice(0, mid).trimEnd();
+    if (measureCtxText(ctx, sub) + sufW <= maxWidth) lo = mid;
+    else hi = mid - 1;
+  }
+  const cut = s.slice(0, lo).trimEnd();
+  return cut ? `${cut}${suffix}` : '';
+}
+
+function scaledFontStr(fontStr, targetPx) {
+  const s = String(fontStr || '10px ui-monospace, monospace');
+  if (/[\d.]+px/.test(s)) return s.replace(/[\d.]+px/, `${targetPx.toFixed(1)}px`);
+  return `${targetPx.toFixed(1)}px sans-serif`;
+}
+
+/**
+ * Aligns and fits a single-line Canvas 2D label inside `[pad..width-pad]` without clipping,
+ * scaling font size down gracefully before truncating with an ellipsis.
+ */
+export function drawFittedText(ctx, text, x, y, maxWidth, align = 'left', minFontPx = 6.2) {
+  if (!ctx || !Number.isFinite(maxWidth) || maxWidth <= 8) return '';
+  const s = String(text ?? '');
+  const prevFont = ctx.font;
+  let curW = measureCtxText(ctx, s);
+  if (curW > maxWidth) {
+    const m = String(prevFont || '').match(/([\d.]+)px/);
+    const origPx = m ? Number(m[1]) : 10;
+    if (origPx > minFontPx) {
+      const scaledPx = Math.max(minFontPx, (origPx * maxWidth) / Math.max(1, curW) * 0.98);
+      ctx.font = scaledFontStr(prevFont, scaledPx);
+      curW = measureCtxText(ctx, s);
+    }
+  }
+  ctx.textAlign = align;
+  const fitted = curW <= maxWidth ? s : fitCanvasText(ctx, s, maxWidth);
+  if (fitted) ctx.fillText(fitted, x, y, maxWidth);
+  ctx.font = prevFont;
+  return fitted;
+}
+
+/**
+ * Renders left header title + right epistemic/hint tag on the same header row without colliding on narrow mobile widths.
+ */
+export function drawSplitHeader(
+  ctx,
+  leftText,
+  rightText,
+  width,
+  y = 16,
+  {
+    padX = 12,
+    gap = 10,
+    leftColor = '#9FB0C4',
+    rightColor = '#94A3B8',
+    leftFont = '600 10px ui-monospace, monospace',
+    rightFont = '600 8.5px ui-monospace, monospace',
+  } = {},
+) {
+  if (!ctx || width < 40) return;
+  const prevFont = ctx.font;
+  const usable = Math.max(24, width - padX * 2);
+  let rightW = 0;
+  let fittedRight = '';
+  let usedRightFont = rightFont;
+  if (rightText) {
+    ctx.font = rightFont;
+    const maxRightW = Math.min(usable * 0.44, Math.max(60, width * 0.4));
+    let rW = measureCtxText(ctx, rightText);
+    if (rW > maxRightW) {
+      const m = String(rightFont || '').match(/([\d.]+)px/);
+      const origPx = m ? Number(m[1]) : 8.5;
+      if (origPx > 6.2) {
+        usedRightFont = scaledFontStr(rightFont, Math.max(6.2, (origPx * maxRightW) / Math.max(1, rW) * 0.98));
+        ctx.font = usedRightFont;
+        rW = measureCtxText(ctx, rightText);
+      }
+    }
+    fittedRight = rW <= maxRightW ? String(rightText) : fitCanvasText(ctx, rightText, maxRightW);
+    rightW = fittedRight ? measureCtxText(ctx, fittedRight) : 0;
+  }
+  const leftMaxW = rightW > 0 ? Math.max(36, usable - rightW - gap) : usable;
+  ctx.font = leftFont;
+  ctx.fillStyle = leftColor;
+  drawFittedText(ctx, leftText, padX, y, leftMaxW, 'left', 6.0);
+  if (fittedRight) {
+    ctx.font = usedRightFont;
+    ctx.fillStyle = rightColor;
+    ctx.textAlign = 'right';
+    ctx.fillText(fittedRight, width - padX, y, rightW + 2);
+  }
+  ctx.font = prevFont;
+}
 
 const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
@@ -618,6 +735,13 @@ export function createVisualSceneHost(
     return tierManager ? tierManager.getProfile() : TIER_PROFILES[GRAPHICS_TIERS.BALANCED];
   }
 
+  const initRect = glCanvas?.parentElement?.getBoundingClientRect?.();
+  if (initRect && initRect.width >= 10 && initRect.height >= 10) {
+    width = initRect.width;
+    height = initRect.height;
+    dpr = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, getProfile().maxDpr);
+  }
+
   function disposeTrackedGL() {
     if (!gl) {
       trackedPrograms.clear();
@@ -846,8 +970,8 @@ export function createVisualSceneHost(
 }
 
 /**
- * Lightweight, accessible visual storytelling overlay badge inside `.canvas-stage`.
- * Hides cleanly under `Clean` mode CSS and truncates cleanly for narrow Android screens.
+ * Optional visual annotation helper. Workspaces no longer auto-mount this over viewports;
+ * live causal summaries stay in `.rm-viewport-summary` and the `Insight` drawer below.
  */
 export function createVisualAnnotationOverlay(containerEl) {
   if (!containerEl || !containerEl.ownerDocument) {

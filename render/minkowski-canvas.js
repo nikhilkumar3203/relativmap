@@ -4,6 +4,8 @@
  * light-ping rays from Earth, and the tilting simultaneity slice flipping at turnaround.
  */
 
+import { drawFittedText } from './visual-engine.js';
+
 export function createMinkowskiRenderer(canvas) {
   const ctx = canvas.getContext('2d');
   let width = 0;
@@ -70,7 +72,7 @@ export function createMinkowskiRenderer(canvas) {
     const tTurn = prof ? prof.tTurn_s / YR_S : D / bOut;
     const tTotal = prof ? prof.earthTime_s / YR_S : D / bOut + D / bIn;
 
-    const padL = 44;
+    const padL = tTotal >= 10 ? 50 : 44;
     const padR = 20;
     const padT = 28;
     const padB = 34;
@@ -86,10 +88,9 @@ export function createMinkowskiRenderer(canvas) {
     // Header
     ctx.font = '600 10px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
-    ctx.textAlign = 'left';
     const turnTag = prof?.turnMode === 'rindler' ? `RINDLER ${prof.turnAccelG}g` : 'INSTANT TURN';
-    const speedTag = Math.abs(bOut - bIn) > 1e-4 ? `${bOut.toFixed(2)}c/${bIn.toFixed(2)}c` : `beta=${bOut.toFixed(3)}c`;
-    ctx.fillText(`MINKOWSKI (x, ct) · D=${D.toFixed(1)} ly · ${speedTag} · ${turnTag}`, 12, 16);
+    const speedTag = Math.abs(bOut - bIn) > 1e-4 ? `${bOut.toFixed(2)}c/${bIn.toFixed(2)}c` : `β=${bOut.toFixed(3)}c`;
+    drawFittedText(ctx, `MINKOWSKI (x, ct) · D=${D.toFixed(1)} ly · ${speedTag} · ${turnTag}`, 12, 16, Math.max(80, width - 24), 'left');
 
     // Subtle coordinate grid
     ctx.strokeStyle = 'rgba(122, 140, 163, 0.14)';
@@ -246,20 +247,23 @@ export function createMinkowskiRenderer(canvas) {
     ctx.fillText(`${tTurn.toFixed(1)}`, padL - 5, mapT(tTurn) + 3);
     ctx.fillText('0', padL - 5, mapT(0) + 3);
 
+    drawFittedText(ctx, 'x (ly) · Tap or drag horizontally to scrub trip', width / 2, height - 10, Math.max(80, width - 20), 'center');
     ctx.textAlign = 'center';
-    ctx.fillText('x (light-years) · Tap or drag horizontally to scrub trip', padL + pw / 2, height - 10);
     ctx.fillStyle = '#F43F5E';
-    ctx.fillText(`${D.toFixed(1)} ly`, mapX(D), mapT(0) + 12);
+    ctx.fillText(`${D.toFixed(1)} ly`, Math.min(width - 20, mapX(D)), mapT(0) + 12);
 
-    ctx.textAlign = 'left';
     ctx.fillStyle = '#F59E0B';
     const simLbl = tauCur !== null
       ? `Earth "Now": ${tEarthNow.toFixed(2)} yr · Ship τ=${tauCur.toFixed(2)} yr`
       : `Earth "Now" slice: ${tEarthNow.toFixed(2)} yr`;
-    ctx.fillText(
+    const lblX = Math.max(padL + 6, Math.min(width - 175, mapX(0) + 8));
+    drawFittedText(
+      ctx,
       simLbl,
-      Math.min(width - 175, mapX(0) + 8),
+      lblX,
       Math.max(padT + 10, mapT(tEarthNow) - 6),
+      Math.max(60, width - lblX - 8),
+      'left',
     );
   }
 

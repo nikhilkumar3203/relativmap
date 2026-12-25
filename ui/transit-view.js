@@ -558,6 +558,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       });
       const resetBtn = voyagesEl.querySelector('#tv-corridor-reset');
       if (resetBtn) resetBtn.style.display = voyageViewMode === 'corridor' ? 'inline-flex' : 'none';
+      stageVoyages?.classList?.toggle('pan-y-stage', voyageViewMode !== 'corridor');
       updateVoyageFrameFast(voyageProgress);
     });
   });
@@ -1792,6 +1793,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     });
     const resetBtn = voyagesEl.querySelector('#tv-corridor-reset');
     if (resetBtn) resetBtn.style.display = voyageViewMode === 'corridor' ? 'inline-flex' : 'none';
+    stageVoyages?.classList?.toggle('pan-y-stage', voyageViewMode !== 'corridor');
     voyagesEl.querySelectorAll('#tv-viz-pills [data-tvaxis]').forEach((b) => {
       b.className = `pill-btn ${b.dataset.tvaxis === voyageAxis ? 'active active-sr' : ''}`;
     });
@@ -1814,7 +1816,11 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     twinPanel.style.display = name === 'twin' ? 'flex' : 'none';
     pingPanel.style.display = name === 'ping' ? 'flex' : 'none';
     savedEl.style.display = name === 'saved' ? 'flex' : 'none';
-    if (name === 'voyages') { voyageRenderer.resize(); renderVoyages(); }
+    if (name === 'voyages') {
+      stageVoyages?.classList?.toggle('pan-y-stage', voyageViewMode !== 'corridor');
+      voyageRenderer.resize();
+      renderVoyages();
+    }
     else if (name === 'twin') { minkowskiRenderer.resize(); renderTwin(); }
     else if (name === 'ping') { solarRenderer.resize(); renderPing(); }
     else { syncTvAdaptive(); renderSaved(); }

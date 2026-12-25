@@ -5,10 +5,12 @@
  * Idle FPS = 0; safe in bare Node tests and headless mock DOM.
  */
 
+import { drawFittedText } from './visual-engine.js';
+
 export function createGeodesyRenderer(canvas, { onSelectLat } = {}) {
   const ctx = canvas.getContext('2d');
-  let width = 360;
-  let height = 220;
+  let width = 0;
+  let height = 0;
   let dpr = 1;
 
   let state = {
@@ -50,9 +52,9 @@ export function createGeodesyRenderer(canvas, { onSelectLat } = {}) {
     ctx.fillStyle = '#090E17';
     ctx.fillRect(0, 0, width, height);
 
-    const cx = width * 0.44;
-    const cy = height * 0.52;
-    const baseR = Math.min(width * 0.34, height * 0.38);
+    const cx = Math.max(88, width * 0.37);
+    const cy = Math.max(66, Math.min(height - 54, height * 0.52));
+    const baseR = Math.min(width * 0.28, height * 0.34);
     // Exaggerate Earth flattening (real f = 1/298.257 ~ 0.335%) -> 16% visual oblateness (~48x)
     const visualF = 0.16;
     const rx = baseR * (1 + visualF * 0.45);
@@ -131,32 +133,32 @@ export function createGeodesyRenderer(canvas, { onSelectLat } = {}) {
     ctx.arc(cx, cy, 2.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Labels (>= 11px for crisp Android readability + explicit L5 corner marker)
-    ctx.font = '700 11px ui-monospace, monospace';
-    ctx.textAlign = 'left';
+    // Labels (auto-fitted on narrow mobile phones so right column & footer never clip)
+    ctx.font = '700 10.5px ui-monospace, monospace';
     ctx.fillStyle = '#94A3B8';
-    ctx.fillText('L5 VISUAL (48x FLATTENING)', 10, 17);
+    drawFittedText(ctx, 'L5 VISUAL (48x FLATTENING)', 10, 16, Math.max(80, width - 20), 'left');
     ctx.fillStyle = '#E6EDF5';
-    ctx.fillText('φ (Geodetic) vs ψ (Geocentric)', 10, 32);
+    drawFittedText(ctx, 'φ (Geodetic) vs ψ (Geocentric)', 10, 30, Math.max(80, width - 20), 'left');
 
-    const tx = Math.max(width * 0.65, cx + rx + 12);
-    if (tx < width - 70) {
+    const tx = Math.min(width - 96, Math.max(width * 0.62, cx + rx + 10));
+    const maxRightW = Math.max(56, width - tx - 8);
+    if (maxRightW >= 56) {
       ctx.fillStyle = '#2DD4BF';
-      ctx.fillText(`φ = ${state.latDeg.toFixed(2)}°`, tx, cy - 40);
+      drawFittedText(ctx, `φ = ${state.latDeg.toFixed(2)}°`, tx, cy - 36, maxRightW, 'left');
       ctx.fillStyle = '#38BDF8';
-      ctx.fillText(`ψ = ${state.geocentricLatDeg.toFixed(3)}°`, tx, cy - 20);
+      drawFittedText(ctx, `ψ = ${state.geocentricLatDeg.toFixed(2)}°`, tx, cy - 18, maxRightW, 'left');
       ctx.fillStyle = '#F59E0B';
-      ctx.fillText(`φ-ψ = ${state.offsetArcmin.toFixed(2)}′`, tx, cy);
+      drawFittedText(ctx, `φ−ψ = ${state.offsetArcmin.toFixed(2)}′`, tx, cy, maxRightW, 'left');
       ctx.fillStyle = '#E6EDF5';
-      ctx.fillText(`g = ${state.gamma0_ms2.toFixed(4)}`, tx, cy + 20);
+      drawFittedText(ctx, `g = ${state.gamma0_ms2.toFixed(4)}`, tx, cy + 18, maxRightW, 'left');
       ctx.fillStyle = '#9FB0C4';
-      ctx.fillText(`v = ${state.spin_ms.toFixed(1)} m/s`, tx, cy + 40);
+      drawFittedText(ctx, `v = ${state.spin_ms.toFixed(1)} m/s`, tx, cy + 36, maxRightW, 'left');
     }
 
     ctx.fillStyle = '#2DD4BF';
-    ctx.fillText('WGS84 Ellipsoid', 10, height - 24);
+    drawFittedText(ctx, 'WGS84 Ellipsoid', 10, height - 22, Math.max(80, width - 20), 'left');
     ctx.fillStyle = '#94A3B8';
-    ctx.fillText('Dashed Circle = 6,371 km Mean Sphere', 10, height - 9);
+    drawFittedText(ctx, 'Dashed Circle = 6,371 km Mean Sphere', 10, height - 8, Math.max(80, width - 20), 'left');
     ctx.restore();
   }
 

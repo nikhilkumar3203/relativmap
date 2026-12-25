@@ -7,6 +7,8 @@
  * Photon speed is held strictly identical in both panes; mirror speed = beta * photonSpeed.
  */
 
+import { drawFittedText, drawSplitHeader } from './visual-engine.js';
+
 export function createLightClockRenderer(canvas, { onTick, onStop } = {}) {
   const ctx = canvas.getContext('2d');
   let width = 0;
@@ -177,28 +179,29 @@ export function createLightClockRenderer(canvas, { onTick, onStop } = {}) {
 
     const beta = Math.max(0, Math.min(0.999999, state.beta));
     const gamma = Math.max(1, state.gamma);
-    const stacked = width < 430;
     const isShipWatchesLab = state.perspective === 'ship-watches-lab';
-    const restLabel = isShipWatchesLab ? 'SHIP REST CLOCK (τ)' : 'LAB REST CLOCK (τ)';
-    const movingLabel = isShipWatchesLab ? 'LAB CLOCK SEEN BY SHIP (t)' : 'SHIP CLOCK SEEN BY LAB (t)';
+    const restLabel = isShipWatchesLab ? 'SHIP REST (τ)' : 'LAB REST (τ)';
+    const movingLabel = isShipWatchesLab ? 'LAB BY SHIP (t)' : 'SHIP BY LAB (t)';
 
-    // Header
-    ctx.font = '600 10px ui-monospace, monospace';
-    ctx.fillStyle = '#9FB0C4';
-    ctx.textAlign = 'left';
-    ctx.fillText(`LIGHT CLOCK LAB  ·  β = ${beta.toFixed(4)}c  ·  γ = ${gamma >= 1000 ? gamma.toExponential(2) : gamma.toFixed(3)}`, 12, 16);
-
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#F59E0B';
-    ctx.fillText('EDUCATIONAL_VISUAL · slowed c', width - 12, 16);
+    // Header (auto-fitted against right disclosure so zero overlap on 360px portrait)
+    drawSplitHeader(
+      ctx,
+      `LIGHT CLOCK LAB · β=${beta.toFixed(4)}c · γ=${gamma >= 1000 ? gamma.toExponential(2) : gamma.toFixed(3)}`,
+      'EDUCATIONAL_VISUAL · slowed c',
+      width,
+      15,
+    );
 
     const restPhase = state.elapsedCoordTicks * gamma; // proper ticks in observer frame
     const movPhase = state.elapsedCoordTicks; // moving clock ticks
 
-    const restXRegion = stacked ? { x: 14, w: width - 28, top: 30, h: (height - 62) * 0.43 }
-      : { x: 14, w: width * 0.34, top: 34, h: height - 62 };
-    const movRegion = stacked ? { x: 14, w: width - 28, top: restXRegion.top + restXRegion.h + 18, h: (height - 62) * 0.50 }
-      : { x: restXRegion.x + restXRegion.w + 18, w: width - (restXRegion.x + restXRegion.w + 32), top: 34, h: height - 62 };
+    const stacked = width < 290;
+    const regionH = Math.max(82, height - 52);
+    const leftW = Math.max(92, Math.round((width - 36) * 0.36));
+    const restXRegion = stacked ? { x: 12, w: width - 24, top: 26, h: (height - 54) * 0.44 }
+      : { x: 12, w: leftW, top: 26, h: regionH };
+    const movRegion = stacked ? { x: 12, w: width - 24, top: restXRegion.top + restXRegion.h + 8, h: (height - 54) * 0.50 }
+      : { x: restXRegion.x + restXRegion.w + 12, w: width - (restXRegion.x + restXRegion.w + 24), top: 26, h: regionH };
 
     // Pane dividers / matte backing
     ctx.fillStyle = 'rgba(12, 17, 25, 0.55)';
@@ -210,17 +213,16 @@ export function createLightClockRenderer(canvas, { onTick, onStop } = {}) {
     ctx.strokeRect(movRegion.x, movRegion.top, movRegion.w, movRegion.h);
 
     // 1. Rest Clock (vertical bounce)
-    const rTop = restXRegion.top + 22;
-    const rBot = restXRegion.top + restXRegion.h - 24;
+    const rTop = restXRegion.top + 20;
+    const rBot = restXRegion.top + restXRegion.h - 22;
     const rSpan = Math.max(24, rBot - rTop);
     const rCx = restXRegion.x + restXRegion.w / 2;
     const rFrac = bounceFrac(restPhase);
     const rPhotonY = rBot - rFrac * rSpan;
 
-    ctx.font = '600 9.5px ui-monospace, monospace';
+    ctx.font = '600 9px ui-monospace, monospace';
     ctx.fillStyle = '#2DD4BF';
-    ctx.textAlign = 'left';
-    ctx.fillText(restLabel, restXRegion.x + 8, restXRegion.top + 13);
+    drawFittedText(ctx, restLabel, restXRegion.x + 6, restXRegion.top + 12, Math.max(40, restXRegion.w - 12), 'left');
 
     // Vertical beam line
     ctx.strokeStyle = 'rgba(45, 212, 191, 0.45)';
@@ -230,16 +232,14 @@ export function createLightClockRenderer(canvas, { onTick, onStop } = {}) {
     ctx.lineTo(rCx, rBot);
     ctx.stroke();
 
-    drawMirrorTube(rCx, rTop, rBot, Math.min(46, restXRegion.w * 0.45), rPhotonY, '#2DD4BF', `ticks: ${Math.floor(restPhase)} · path: 2L`);
+    drawMirrorTube(rCx, rTop, rBot, Math.min(46, restXRegion.w * 0.45), rPhotonY, '#2DD4BF', `ticks: ${Math.floor(restPhase)} · 2L`);
 
     // 2. Moving Clock (diagonal sawtooth path with exact slope matching beta)
-    const mTop = movRegion.top + 22;
-    const mBot = movRegion.top + movRegion.h - 24;
+    const mTop = movRegion.top + 20;
+    const mBot = movRegion.top + movRegion.h - 22;
     const mSpan = Math.max(24, mBot - mTop);
-    const usableW = Math.max(60, movRegion.w - 48);
+    const usableW = Math.max(60, movRegion.w - 36);
     // Display one full round-trip wrapped smoothly inside movRegion
-    // True geometric ratio: horizontal advance per half-tick = beta * gamma * L = sinh(eta) * L.
-    // Clamp displayed horizontal span gently at extreme gamma so diagonal fits comfortably, noting scale.
     const rawRatio = beta * gamma; // dx_half / L = sinh(eta)
     const maxDisplayHalf = usableW * 0.44;
     const visualHalfRatio = Math.min(rawRatio, 2.2);
@@ -252,8 +252,7 @@ export function createLightClockRenderer(canvas, { onTick, onStop } = {}) {
     const mPhotonY = mBot - mFrac * mSpan;
 
     ctx.fillStyle = '#38BDF8';
-    ctx.textAlign = 'left';
-    ctx.fillText(movingLabel, movRegion.x + 8, movRegion.top + 13);
+    drawFittedText(ctx, movingLabel, movRegion.x + 6, movRegion.top + 12, Math.max(50, movRegion.w - 12), 'left');
 
     // Sawtooth dashed guide path
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
@@ -300,20 +299,22 @@ export function createLightClockRenderer(canvas, { onTick, onStop } = {}) {
       mPhotonX,
       mTop,
       mBot,
-      Math.min(38, usableW * 0.28),
+      Math.min(34, usableW * 0.25),
       mPhotonY,
       '#38BDF8',
-      `ticks: ${Math.floor(movPhase)} · path: 2γL${isClamped ? ' (x capped)' : ''}`,
+      `ticks: ${Math.floor(movPhase)} · 2γL${isClamped ? ' (cap)' : ''}`,
     );
 
     // Bottom formula strip
     ctx.font = '600 9px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
-    ctx.textAlign = 'center';
-    ctx.fillText(
-      `Δt = γ·Δτ₀ = ${gamma >= 1000 ? gamma.toExponential(2) : gamma.toFixed(4)} × Δτ₀   |   (cΔt/2)² − (vΔt/2)² = L²`,
+    drawFittedText(
+      ctx,
+      `Δt = γΔτ₀ = ${gamma >= 1000 ? gamma.toExponential(1) : gamma.toFixed(3)}×Δτ₀ | (cΔt/2)²−(vΔt/2)²=L²`,
       width / 2,
       height - 8,
+      Math.max(80, width - 16),
+      'center',
     );
   }
 

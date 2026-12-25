@@ -7,6 +7,8 @@
  * cosmic distance stations remain readable; the plotted day shifts are exact SR.
  */
 
+import { drawFittedText } from './visual-engine.js';
+
 export function createAndromedaRenderer(canvas) {
   const ctx = canvas.getContext('2d');
   let width = 0;
@@ -62,9 +64,8 @@ export function createAndromedaRenderer(canvas) {
 
     // Header
     ctx.font = '600 10px ui-monospace, monospace';
-    ctx.textAlign = 'left';
     ctx.fillStyle = '#9FB0C4';
-    ctx.fillText('SIMULTANEITY SLICE ("NOW")  ·  ANDROMEDA PARADOX', 12, 17);
+    drawFittedText(ctx, 'SIMULTANEITY SLICE ("NOW") · ANDROMEDA PARADOX', 12, 17, Math.max(80, width - 24), 'left');
 
     // Station vertical guide lines
     ctx.strokeStyle = 'rgba(122, 140, 163, 0.16)';
@@ -150,17 +151,16 @@ export function createAndromedaRenderer(canvas) {
     }
 
     // Direction + visual scaling legend
-    ctx.textAlign = 'left';
+    const botUsable = Math.max(80, width - 24);
     ctx.fillStyle = activeColor;
     const dirTxt =
       Math.abs(v) < 0.05
         ? 'Rest frame (0 shift)'
         : `${v >= 0 ? 'Toward' : 'Away'} ${Math.abs(v).toFixed(1)} m/s -> ${shiftDays >= 0 ? '+' : ''}${shiftDays.toFixed(2)}d`;
-    ctx.fillText(dirTxt, 12, height - 8);
+    drawFittedText(ctx, dirTxt, 12, height - 8, Math.floor(botUsable * 0.56), 'left');
 
-    ctx.textAlign = 'right';
     ctx.fillStyle = '#94A3B8';
-    ctx.fillText('Visual angle scaled (log x)', width - 10, height - 8);
+    drawFittedText(ctx, 'Visual angle scaled (log x)', width - 10, height - 8, Math.floor(botUsable * 0.42), 'right');
   }
 
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => resize()) : null;

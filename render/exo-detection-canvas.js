@@ -5,6 +5,8 @@
  * Strictly zero idle rAF, DPR-guarded for bare Node, destroy()-clean.
  */
 
+import { drawFittedText } from './visual-engine.js';
+
 export function createExoDetectionRenderer(canvas) {
   const ctx = canvas.getContext('2d');
   let width = 0;
@@ -56,12 +58,11 @@ export function createExoDetectionRenderer(canvas) {
     ctx.strokeRect(14, 14, width - 28, height - 28);
     ctx.setLineDash([]);
     ctx.fillStyle = '#F59E0B';
-    ctx.font = '700 11px ui-monospace, monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(title, width * 0.5, height * 0.45);
+    ctx.font = '700 10.5px ui-monospace, monospace';
+    drawFittedText(ctx, title, width * 0.5, height * 0.43, Math.max(80, width - 36), 'center');
     ctx.fillStyle = '#9FB0C4';
-    ctx.font = '600 9.5px ui-monospace, monospace';
-    ctx.fillText(subtitle, width * 0.5, height * 0.58);
+    ctx.font = '600 9px ui-monospace, monospace';
+    drawFittedText(ctx, subtitle, width * 0.5, height * 0.58, Math.max(80, width - 36), 'center');
   }
 
   function drawTransit() {
@@ -93,11 +94,13 @@ export function createExoDetectionRenderer(canvas) {
     // Top star disc + crossing chord
     ctx.fillStyle = '#9FB0C4';
     ctx.font = '700 9.5px ui-monospace, monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText(
-      `TRANSIT GEOMETRY (UNIFORM DISC) · b=${td.impactParam.toFixed(2)} · R_p/R_*=${pRatio.toFixed(4)}`,
+    drawFittedText(
+      ctx,
+      `TRANSIT (UNIFORM DISC) · b=${td.impactParam.toFixed(2)} · Rp/R*=${pRatio.toFixed(4)}`,
       12,
       15,
+      Math.max(80, width - 24),
+      'left',
     );
 
     // Chord line
@@ -191,13 +194,12 @@ export function createExoDetectionRenderer(canvas) {
     ctx.fillText('1.000', padL - 5, y1 + 3);
     ctx.fillText((1 - depthSpan).toFixed(depthSpan < 0.002 ? 4 : 3), padL - 5, mapY(1 - depthSpan) + 3);
 
-    ctx.textAlign = 'center';
     const verdict = !td.isTransiting
-      ? 'MISSES DISC (b ≥ 1+p)'
+      ? 'MISSES DISC (b >= 1+p)'
       : td.isGrazing
         ? 'GRAZING TRANSIT'
         : `Depth ΔF/F = ${Math.round(td.transitDepth_ppm).toLocaleString('en-US')} ppm`;
-    ctx.fillText(`${verdict} · Uniform disc (NO limb darkening) · Phase ${pPhase.toFixed(2)}`, padL + plotW * 0.5, height - 8);
+    drawFittedText(ctx, `${verdict} · Uniform disc · Ph ${pPhase.toFixed(2)}`, width * 0.5, height - 8, Math.max(80, width - 16), 'center');
   }
 
   function drawRV() {
@@ -321,13 +323,15 @@ export function createExoDetectionRenderer(canvas) {
     ctx.fillText('0 m/s', padL - 5, y0 + 3);
     ctx.fillText(`-${yAmp >= 10 ? yAmp.toFixed(0) : yAmp.toFixed(2)}`, padL - 5, plotTop + plotH - 2);
 
-    ctx.textAlign = 'center';
-    ctx.fillText(
+    drawFittedText(
+      ctx,
       rv.inclination_deg === 0
-        ? 'Face-on orbit (i=0°) → zero line-of-sight wobble K = 0.000 m/s'
-        : `Red=receding · Blue=approaching · Exaggerated wobble visual · Phase ${normPhase.toFixed(2)}`,
-      padL + plotW * 0.5,
+        ? 'Face-on orbit (i=0°) -> K = 0.000 m/s'
+        : `Red=receding · Blue=approaching · Phase ${normPhase.toFixed(2)}`,
+      width * 0.5,
       height - 8,
+      Math.max(80, width - 16),
+      'center',
     );
   }
 

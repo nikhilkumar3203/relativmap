@@ -12,6 +12,7 @@ import {
   invertProjectionPoint,
   isPointVisible,
 } from './projections.js';
+import { drawFittedText } from './visual-engine.js';
 
 export function createGlobeRenderer(
   canvas,
@@ -142,8 +143,9 @@ export function createGlobeRenderer(
     return d;
   }
 
-  function focusOn(lon, lat, { instant = false } = {}) {
+  function focusOn(lon, lat, opts = {}) {
     stopGlide();
+    const { instant = false } = (opts && typeof opts === 'object') ? opts : {};
     const targetRot = [-lon, Math.max(-85, Math.min(85, -lat)), 0];
     if (instant || isReducedMotion() || typeof requestAnimationFrame !== 'function') {
       state.rotation = targetRot;
@@ -667,32 +669,33 @@ export function createGlobeRenderer(
 
     drawGpsInset(projection);
 
-    // Optional Scalar Field Legend or L5 Notice Badge (top-left below chips)
+    // Keep bottom-left badges and disclosures strictly left of `.canvas-overlay-br` (+ / - / Home controls)
+    const maxFootW = Math.max(96, width - 166);
     if (state.scalarField !== 'none' || state.showDipoleField || state.showAtmosphere) {
       ctx.save();
       ctx.font = '600 8.5px ui-monospace, monospace';
       ctx.textAlign = 'left';
       const tags = [];
-      if (state.scalarField === 'egm96-geoid') tags.push('EGM96 n<=4 [-106..+85m L3]');
-      else if (state.scalarField === 'somigliana-g') tags.push('SOMIGLIANA g(phi) [9.78..9.83 L1]');
-      if (state.showDipoleField) tags.push('11deg DIPOLE [L5 SCHEMATIC]');
-      if (state.showAtmosphere) tags.push('ATMOS HALO [L5]');
+      if (state.scalarField === 'egm96-geoid') tags.push('EGM96 n<=4 [L3]');
+      else if (state.scalarField === 'somigliana-g') tags.push('SOMIGLIANA g [L1]');
+      if (state.showDipoleField) tags.push('11° DIPOLE [L5]');
+      if (state.showAtmosphere) tags.push('ATMOS [L5]');
       const badgeTxt = tags.join(' · ');
-      const padW = Math.min(width - 20, ctx.measureText(badgeTxt).width + 12);
+      const estW = Math.min(maxFootW - 8, (typeof ctx.measureText === 'function' ? ctx.measureText(badgeTxt).width : badgeTxt.length * 5.2));
+      const padW = Math.min(maxFootW, estW + 12);
       ctx.fillStyle = 'rgba(8, 11, 16, 0.84)';
-      roundRect(ctx, 10, height - 34, padW, 16, 4);
+      roundRect(ctx, 8, height - 34, padW, 16, 4);
       ctx.fill();
       ctx.fillStyle = '#FBBF24';
-      ctx.fillText(badgeTxt, 16, height - 23);
+      drawFittedText(ctx, badgeTxt, 14, height - 23, Math.max(40, maxFootW - 12), 'left');
       ctx.restore();
     }
 
-    // Clear visual vs geodetic distinction footer inside canvas
+    // Clear visual vs geodetic distinction footer inside canvas (left-bounded away from zoom buttons)
     ctx.save();
-    ctx.font = '600 9px ui-monospace, monospace';
-    ctx.textAlign = 'left';
+    ctx.font = '600 8.5px ui-monospace, monospace';
     ctx.fillStyle = 'rgba(159, 176, 196, 0.78)';
-    ctx.fillText('VISUAL SPHERICAL PROJECTION · METRICS USE WGS84 ELLIPSOID', 10, height - 8);
+    drawFittedText(ctx, 'Spherical preview · WGS84 metrics', 10, height - 8, maxFootW, 'left');
     ctx.restore();
   }
 
