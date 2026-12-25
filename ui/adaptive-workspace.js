@@ -14,6 +14,7 @@
 
 import { escapeHtml } from './badges.js';
 import { VIEWPORT_MODES, getTierBadge, compareExperimentScenarios } from '../core/interaction-engine.js';
+import { createVisualAnnotationOverlay } from '../render/visual-engine.js';
 
 function moveChildSafely(targetParent, child) {
   if (!targetParent || !child) return;
@@ -54,6 +55,7 @@ export function mountAdaptiveWorkspace(hostEl, options = {}) {
     enableCompare = true,
     enablePresets = true,
     enableChallenge = Boolean(challengeEngine),
+    enableStory = true,
     onResetView = null,
     onCaptureScenario = null,
     onSaveExperiment = null,
@@ -65,6 +67,8 @@ export function mountAdaptiveWorkspace(hostEl, options = {}) {
   let mode = Object.values(VIEWPORT_MODES).includes(defaultMode) ? defaultMode : VIEWPORT_MODES.NORMAL;
   let sheetCollapsed = false;
   let activeDrawer = null; // null | 'layers' | 'insight' | 'compare' | 'presets'
+  let storyVisible = Boolean(enableStory);
+  let latestStory = null;
   let latestInsight = {
     title: `${title} Insight`,
     tier: 'EXACT_MODEL',
@@ -103,6 +107,7 @@ export function mountAdaptiveWorkspace(hostEl, options = {}) {
         <button type="button" class="btn btn-sm rm-tb-btn" data-tb="compare" ${enableCompare ? '' : 'style="display:none"'}>Compare</button>
         <button type="button" class="btn btn-sm rm-tb-btn" data-tb="presets" ${enablePresets ? '' : 'style="display:none"'}>Presets</button>
         <button type="button" class="btn btn-sm rm-tb-btn" data-tb="challenge" ${enableChallenge ? '' : 'style="display:none"'}>Predict</button>
+        <button type="button" class="btn btn-sm rm-tb-btn ${storyVisible ? 'active' : ''}" data-tb="story" aria-pressed="${storyVisible ? 'true' : 'false'}" title="Toggle contextual scientific annotation overlay">Annot</button>
         <button type="button" class="btn btn-sm rm-tb-btn" data-tb="reset" ${typeof onResetView === 'function' ? '' : 'style="display:none"'}>Reset</button>
         <span class="rm-tb-divider" aria-hidden="true"></span>
         <button type="button" class="btn btn-sm rm-tb-mode" data-vmode="compact" title="Compact viewport height">Compact</button>
@@ -153,6 +158,8 @@ export function mountAdaptiveWorkspace(hostEl, options = {}) {
 
   const summaryBar = dock.querySelector('.rm-viewport-summary');
   const stageSlot = dock.querySelector('.rm-viewport-stage-slot');
+  if (stageSlot?.style) stageSlot.style.position = 'relative';
+  const storyOverlay = stageSlot ? createVisualAnnotationOverlay(stageSlot) : null;
   const controlsBody = sheet.querySelector('.rm-controls-body');
   if (viewportEl) moveChildSafely(stageSlot, viewportEl);
   if (controlsEl) moveChildSafely(controlsBody, controlsEl);
@@ -179,6 +186,24 @@ export function mountAdaptiveWorkspace(hostEl, options = {}) {
   const tlResetBtn = dock.querySelector('.rm-tl-reset');
 
   const cleanups = [];
+  if (storyOverlay) cleanups.push(() => storyOverlay.destroy());
+
+  function syncStoryButton() {
+    const storyBtn = dock.querySelector('.rm-tb-btn[data-tb="story"]');
+    if (!storyBtn) return;
+    storyBtn.classList.toggle('active', storyVisible);
+    storyBtn.setAttribute('aria-pressed', storyVisible ? 'true' : 'false');
+  }
+
+  function applyStoryState(nextStory) {
+    if (nextStory !== undefined) latestStory = nextStory;
+    if (!storyOverlay) return;
+    if (!storyVisible || !latestStory) {
+      storyOverlay.clear();
+      return;
+    }
+    storyOverlay.setStory(latestStory);
+  }
 
   function listen(el, type, fn) {
     if (!el || typeof el.addEventListener !== 'function') return;
@@ -500,10 +525,12 @@ export function mountAdaptiveWorkspace(hostEl, options = {}) {
     if (drawerHost) drawerHost.style.display = activeDrawer ? '' : 'none';
     for (const btn of dock.querySelectorAll('.rm-tb-btn[data-tb]')) {
       const tb = btn.getAttribute('data-tb');
+      if (tb === 'story') continue;
       const isAct = tb === activeDrawer;
       btn.classList.toggle('active', isAct);
       btn.setAttribute('aria-pressed', isAct ? 'true' : 'false');
     }
+    syncStoryButton();
     if (activeDrawer === 'layers') renderLayersDrawer();
     else if (activeDrawer === 'insight') renderInsightDrawer();
     else if (activeDrawer === 'compare') renderCompareDrawer();
@@ -520,9 +547,11 @@ export function mountAdaptiveWorkspace(hostEl, options = {}) {
       }
       if (drawerHost) drawerHost.style.display = 'none';
       for (const btn of dock.querySelectorAll('.rm-tb-btn[data-tb]')) {
+        if (btn.getAttribute('data-tb') === 'story') continue;
         btn.classList.remove('active');
         btn.setAttribute('aria-pressed', 'false');
       }
+      syncStoryButton();
     }
   }
 
@@ -535,6 +564,10 @@ export function mountAdaptiveWorkspace(hostEl, options = {}) {
       const action = tbBtn.getAttribute('data-tb');
       if (action === 'reset') {
         if (typeof onResetView === 'function') onResetView();
+      } else if (action === 'story') {
+        storyVisible = !storyVisible;
+        syncStoryButton();
+        applyStoryState();
       } else {
         openDrawer(action);
       }
@@ -788,8 +821,36 @@ export function mountAdaptiveWorkspace(hostEl, options = {}) {
         tier: nextTier,
         badgeLabel: insightObj.badgeLabel || getTierBadge(nextTier),
       };
+      const rawDetail = insightObj.storyDetail || insightObj.summary || insightObj.equation || '';
+      if (rawDetail) {
+        applyStoryState({
+          title: latestInsight.title,
+          detail: String(rawDetail).slice(0, 125),
+          badge: latestInsight.badgeLabel,
+        });
+      }
       if (activeDrawer === 'insight') renderInsightDrawer();
     },
+    setStory(storyObj = null) {
+      if (!storyObj) {
+        applyStoryState(null);
+        return;
+      }
+      applyStoryState({
+        title: storyObj.title || `${title}`,
+        detail: storyObj.detail || '',
+        badge: storyObj.badge || (storyObj.tier ? getTierBadge(storyObj.tier) : latestInsight.badgeLabel),
+      });
+    },
+    clearStory() {
+      applyStoryState(null);
+    },
+    setStoryVisible(next) {
+      storyVisible = Boolean(next);
+      syncStoryButton();
+      applyStoryState();
+    },
+    isStoryVisible: () => storyVisible,
     refreshLayers: renderLayersDrawer,
     refreshCompare: renderCompareDrawer,
     refreshPresets: renderPresetsDrawer,
@@ -797,6 +858,7 @@ export function mountAdaptiveWorkspace(hostEl, options = {}) {
     refreshTimeline: renderTimelineBar,
     update(opts = {}) {
       if (opts.insight) this.setInsight(opts.insight);
+      if (opts.story !== undefined) this.setStory(opts.story);
       if (opts.summaryHtml !== undefined) this.setSummaryHtml(opts.summaryHtml);
       if (activeDrawer === 'layers') renderLayersDrawer();
       if (activeDrawer === 'compare') renderCompareDrawer();

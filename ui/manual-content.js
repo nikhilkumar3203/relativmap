@@ -83,8 +83,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Blue-bordered bullets appear above every control group, slider, and chart. Need an uncluttered dark UI for screenshots or Shorts? Tap "Clean" in the top bar anytime to hide/restore guide boxes cleanly.',
           },
           {
-            term: 'Sticky Adaptive Viewport, Presets, Replay & Optional Predict Drawer',
-            detail: 'Across all 8 workspaces, visualizations stay sticky near the top while parameters scroll smoothly below without locking page touch scrolling. Switch Compact / Normal / Full / Scroll modes; open Layers, Insight, Compare A↔B, or Presets (name and save custom sandbox setups offline across reloads and replay Recent Experiment History); or open the optional Predict drawer to test scientific hypotheses live against RelativMap’s physics engine without mandatory locks or points.',
+            term: 'Sticky Adaptive Viewport, Annot Overlay, Presets, Replay & Optional Predict Drawer',
+            detail: 'Across all 8 workspaces, visualizations stay sticky near the top backed by render/visual-engine.js unified orbit/pinch/tap gestures while parameters scroll smoothly below without locking page touch scrolling. Switch Compact / Normal / Full / Scroll modes; toggle Annot to show/hide live causal scientific callouts (also auto-hidden in Clean mode); open Layers, Insight, Compare A↔B, or Presets (name and save custom sandbox setups offline across reloads and replay Recent Experiment History); or open the optional Predict drawer to test scientific hypotheses live without mandatory locks or points.',
           },
           {
             term: 'Accuracy Badges',
@@ -151,16 +151,16 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Choose from 30+ built-in cities and observatories (CERN, LIGO, JILA, ALMA/EHT, Mauna Kea, Greenwich) or custom entries, tap a pin, Tap Anywhere on land or ocean to drop a custom Pin (B) with editable elevation (m), or tap Swap A ↔ B.',
           },
           {
-            term: 'Globe / Equal Earth / Mercator & Tissot Shield',
-            detail: 'Compare a 3D orthographic view, equal-area map (Equal Earth), and conformal map (Mercator), with Tissot Shield (L5 Illustrative 5° circles) and lazy-loaded offline 50m detailed borders (241 regions). Note: visual globe projections are distinct from exact WGS84 geodesic computations.',
+            term: 'True 3D Earth (WebGL) / Globe / Equal Earth / Mercator & Tissot Shield',
+            detail: 'Start inside the True 3D Earth WebGL sphere (offline power-of-two NASA Blue Marble earth.webp day relief, UTC-driven earth-clouds.webp, earth-night.webp night city lights, solar terminator, Rayleigh atmospheric limb glow, and Canvas 2D fallback) — or compare 2D Globe, Equal Earth, and Mercator projections with Tissot Shield (L5 Illustrative 5° circles) and lazy-loaded offline 50m detailed borders (241 regions). Note: visual projections are distinct from exact WGS84 geodesic computations.',
           },
           {
             term: 'Solar Terminator & Reference Circles (Equator, Tropics, Polar Circles)',
             detail: 'Toggle Political Borders (Dataset), Equator / Prime Meridian / Tropics (±23.44°) / Polar Circles (±66.56°) (Geometric), and live or UTC-stepped Day/Night Solar Terminator computed via J2000 Earth ephemeris + IAU ERA.',
           },
           {
-            term: 'Light vs Fiber, GPS Drift, Height & Spin, Linked Altitude Lab & Scientific Layers',
-            detail: 'Races vacuum light (c) vs silica fiber (~0.67c) inside concentric 10 ms, 20 ms, and 30 ms Surface Isochrone Rings centered on Origin (A), inspects uncorrected GPS clock drift (11.56 km/day) with Einstein OFF/ON, adjusts Origin/Destination altitudes directly using exact inverse-square potential above 50 km with live 1-day/1-yr/100-yr clock drift bars, toggles EGM96 Geoid (n<=4 L3) / Somigliana g(phi) (L1) / 11-deg Dipole Schematic (L5) / Atmosphere Glow (L5) overlays with opacity sliders, taps orbital satellites directly on Earth, animates Solar UTC terminator rotation, and bridges to Velocity, Gravity, Transit, Observatory, Cosmos, and Timeflow alongside Escape Speed Bridge and Export 1080×1920 Card.',
+            term: 'Light vs Fiber, GPS Drift, Height & Spin, 3D Satellites, Tier Switcher & Scientific Layers',
+            detail: 'Races vacuum light (c) vs silica fiber (~0.67c) inside concentric 10 ms, 20 ms, and 30 ms Surface Isochrone Rings centered on Origin (A), inspects uncorrected GPS clock drift (11.56 km/day) with Einstein OFF/ON, adjusts Origin/Destination altitudes directly using exact inverse-square potential above 50 km with live 1-day/1-yr/100-yr clock drift bars, toggles Day Surface / Cloud Cover / Night Lights / EGM96 Geoid (n<=4 L3) / Somigliana g(phi) (L1) / 3D 11-deg Dipole Loops (L5) / Atmosphere Limb Glow (L5) overlays with opacity sliders, taps elevated 3D ISS/GPS/GEO satellites and orbital rings directly on Earth, cycles GPU Performance 2D / Balanced WebGL / High GL tiers, animates Solar UTC terminator rotation, and bridges to Velocity, Gravity, Transit, Observatory, Cosmos, and Timeflow alongside Escape Speed Bridge and Export 1080×1920 Card.',
           },
         ],
       },
@@ -226,8 +226,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Plots Lorentz factor γ (sampled smoothly in rapidity η so high-γ curves never stop early) and equal-time ruler contraction L = L0 / γ. Switch Lab Watches Ship ↔ Ship Watches Lab to verify contraction is symmetric — neither object is physically crushed.',
           },
           {
-            term: 'Camera View (OPTICAL / Terrell–Penrose)',
-            detail: 'Ray-traces equal arrival time at a finite pinhole camera (22R) across Wireframe Cube, Wireframe Sphere, or City Corridor Grid with Overlay Compare: spheres stay circular, cubes rotate, straight lines curve subtly under light delay, and β visually clamps at 0.985 for legibility — strictly distinct from Lorentz ruler contraction.',
+            term: 'Camera View (OPTICAL / Orbitable 3D Terrell–Penrose)',
+            detail: 'Ray-traces equal arrival time at a finite pinhole camera (22R) across an orbitable 3D Wireframe/Doppler-Faceted Cube (drag 1-finger to orbit, pinch/wheel zoom, tap to reset), Wireframe Sphere, or City Corridor Grid with Overlay Compare: spheres stay circular, cubes rotate, straight lines curve subtly under light delay, and β visually clamps at 0.985 for legibility — strictly distinct from Lorentz ruler contraction.',
           },
           {
             term: '1D Velocity Addition Track',
@@ -323,8 +323,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: '2. Spacetime (Black Hole Explorer)',
         items: [
           {
-            term: 'Flamm Spatial Slice, Scale-Shadow Overlay & Probe Drag',
-            detail: 'Drag the teal observer probe directly on either view (44 px handle zone, or toggle Lock Canvas Drag) to read live dτ/dt∞, proper radial stretch Δℓ, and edge arrow indicators beyond the plotted range. Flamm displays a clear static-only note whenever Kerr spin χ > 0.',
+            term: '3D Flamm Curvature Well (L5), 2D Flamm Slice, Scale-Shadow & Probe Drag',
+            detail: 'Toggle 3D Well (L5) ↔ 2D Radial Slice to orbit and pinch-zoom the revolved 3D Flamm paraboloid embedding with horizon/photon/shadow/ISCO rings, optional 3D -GM/r² radial vectors, and interactive dτ/dt∞ probe readout (explicitly disclosed as t=const embedding geometry, NEVER a funnel pulling matter), or drag the teal observer probe directly on 2D Slice / Scale-Shadow (44 px handle zone). Flamm displays a clear static-only note whenever Kerr spin χ > 0.',
           },
           {
             term: '6 Compact Objects, Custom BH (0.5–10¹¹ M☉) & External Stars',
@@ -431,8 +431,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: '1. Voyages (Brachistochrone Mission Board & Spaceflight Simulator)',
         items: [
           {
-            term: 'Dual-Frame Track & β & γ Profile Canvas',
-            detail: 'Inspect Earth coordinate distance vs Lorentz-contracted Ship axis alongside synchronized Earth t and Ship τ clocks, scrub progress directly, or Play/Pause playback. Clearly marks VISUAL PLAYBACK ≠ PHYSICAL SPEED with pre-sampled trajectories (0 physics evals per scrub or animation frame).',
+            term: 'Dual-Frame Track, 3D Flight Corridor & β & γ Profile Canvas',
+            detail: 'Inspect Earth coordinate distance vs Lorentz-contracted Ship axis alongside synchronized Earth t and Ship τ clocks, scrub directly on Track/Profile canvas or slider, press Play/Pause playback, or switch to the orbitable 3D Flight Corridor (showing Lorentz-contracted rings and aberration streaks while explicitly keeping VISUAL CAMERA ≠ SPACECRAFT PROPULSION and VISUAL PLAYBACK ≠ PHYSICAL SPEED with 0 physics evals per scrub or frame).',
           },
           {
             term: 'Flip-and-Burn, 3-Phase Accel/Coast/Brake, Custom Cruise (0.05c–0.999c) & Ackeret Propulsion Ratios',
@@ -508,8 +508,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: '1. Expansion & Comoving Grid',
         items: [
           {
-            term: 'Animate Comoving Grid & Null-Geodesic Photon Flight',
-            detail: 'Watch the comoving lattice stretch from emission scale factor a_emit = 1/(1+z) to today a = 1 while a photon tracks the exact FLRW null geodesic χ(t) with zero G7-K15 quadratures per animation frame, a disclosed visual clamp above z ≈ 4.55 (a_min ≥ 0.18), and an Ω_r/Ω_m/Ω_Λ/Ω_k budget strip.',
+            term: 'Animate 3D Comoving Lattice & Null-Geodesic Photon Flight',
+            detail: 'Orbit and pinch-zoom the 3D comoving cubic spacetime lattice as it stretches from emission scale factor a_emit = 1/(1+z) to today a = 1 (without interfering with 2D Distances/Horizons horizontal scrubbing) while a photon tracks the exact FLRW null geodesic χ(t) with zero G7-K15 quadratures per animation frame, a disclosed visual clamp above z ≈ 4.55 (a_min ≥ 0.18), and an Ω_r/Ω_m/Ω_Λ/Ω_k budget strip.',
           },
           {
             term: 'Planck 2018 vs SH0ES 2022 (Hubble Tension)',
@@ -675,8 +675,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Every science sub-tab exports a dedicated 1080×1920 PNG card. Observatory integrates internal cross-links (Stars ↔ Evolution / Exoplanets / Extremes ↔ Multi-Messenger) plus handoff bridges with Timeflow, Gravity, Velocity, Cosmos, Transit, and Verify Backup.',
           },
           {
-            term: 'Sticky Adaptive Viewport, ICRS Celestial Sphere & Presets',
-            detail: 'Pins the active sky/HR/evolution/exoplanet/galaxy/compact/multi-messenger plot above filters. Open Layers to swap HR Diagram vs interactive ICRS J2000 Celestial Sphere (Gaia DR3 / HIP2 RA/Dec coordinates, 23.4° ecliptic schematic, and great-circle Star A↔B angular separation), toggle ZAMS Tracks, adjust Sky Grid opacity, or enable Illustrative Accretion L5; read Insight WHY/equations; capture Compare A↔B metrics; or launch 4 presets (Betelgeuse vs Rigel, 20 M☉ Core-Collapse, TRAPPIST-1 e, M87* Kerr).',
+            term: 'Sticky Adaptive Viewport, 3D ICRS Celestial Sphere & Parallax Depth',
+            detail: 'Pins the active sky/HR/evolution/exoplanet/galaxy/compact/multi-messenger plot above filters. Toggle 3D Sky Sphere (or open Layers) to orbit and pinch-zoom the transparent 3D ICRS J2000 Celestial Sphere (Gaia DR3 / HIP2 RA/Dec coordinates, constellation asterisms, 23.4° ecliptic schematic, and great-circle Star A↔B angular separation), optionally enable 3D Parallax (pc) to spread stars logarithmically from the Sun by Gaia/HIP2 distance, toggle ZAMS Tracks or Accretion L5, read Insight WHY/equations, capture Compare A↔B metrics, or launch 4 presets.',
           },
         ],
       },
@@ -738,8 +738,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Toggle Track Object (or tap any Quick Focus / Zoom tier on a body) to center the camera smoothly on the body’s exact computed epoch coordinates — surviving accelerated playback, reverse time, date jumps, and Ephemeris ↔ N-Body switches, with a live TRACKING pill in the canvas overlay.',
           },
           {
-            term: 'True 1:1, Enhanced, Log Radial, Local Focus & Schematic + Dynamic Honesty Bar',
-            detail: 'True 1:1 uses calibrated sub-pixel reticles to show true emptiness without oversized disks; Enhanced keeps 1:1 AU distances; Log Radial preserves 3D angles while compressing AU ratios; Local Focus centers km/Earth-Moon scales in Float64; Schematic shows phase order. A dynamic Scale Honesty strip directly under the quick bar updates live to warn when Enhanced/Schematic scaling exaggerates planetary radii relative to 1:1 AU space.',
+            term: 'True 1:1, Enhanced, Log Radial, Local Focus, Schematic & Apsis Reticles (q / Q)',
+            detail: 'True 1:1 uses calibrated quadrant sub-pixel reticles to show true emptiness without oversized disks; Enhanced keeps 1:1 AU distances; Log Radial preserves 3D angles while compressing AU ratios; Local Focus centers km/Earth-Moon scales in Float64; Schematic shows phase order. Eccentric Kepler orbits add Perihelion (q) and Aphelion (Q) diamond nodes (toggleable via Apsis Markers layer), while a dynamic Scale Honesty strip warns when Enhanced/Schematic scaling exaggerates planetary radii.',
           },
           {
             term: 'Priority-Sorted Label Collision Culling, Isolate Orbit & Collapsible Mobile Drawers',
@@ -905,8 +905,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: 'Float64 Numerical Accuracy Lab & Model Classification',
         items: [
           {
-            term: 'Float64 Cancellation Plotter, Benchmark Residuals & Sticky Adaptive Tools',
-            detail: 'Compares naive subtraction vs cancellation-safe identities (1−√(1−x), cosh(x)−1, acosh(1+x)) across 10⁻²..10⁻¹⁶ and plots log10 benchmark model-vs-reference residuals with gold tolerance markers (pinned on Cross-Menu, Numerical & Benchmarks; auto-hidden on Equations & System). Includes Layers, Insight WHY drawers explaining rounding vs regime uncertainty, Compare A↔B scenarios, and 4 reproducible Presets, while keeping Android WebView telemetry explicitly UNVERIFIED offline.',
+            term: 'Float64 Cancellation Plotter, Interactive Benchmark Residual Inspector & Sticky Tools',
+            detail: 'Compares naive subtraction vs cancellation-safe identities (1−√(1−x), cosh(x)−1, acosh(1+x)) across 10⁻²..10⁻¹⁶ with an on-canvas Float64 probe readout, and plots 2D log10 benchmark model-vs-reference residuals with gold tolerance markers (tap any residual row to inspect exact relErr and bounds interactively; kept strictly analytical 2D without fake 3D chrome). Also provides Annot callouts, Layers, Insight WHY drawers, Compare A↔B, and 4 reproducible Presets, while keeping Android WebView telemetry explicitly UNVERIFIED offline.',
           },
         ],
       },
@@ -1019,8 +1019,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: 'Android & Mobile Tips (Realme 12x / PWA)',
         items: [
           {
-            term: 'Hybrid WebGL 2/1 + Adaptive Performance Tier',
-            detail: 'Atlas through Observatory run lightweight 2D Canvas and CSS transitions. TIMEFLOW uses a hardware-accelerated Hybrid WebGL 2/1 renderer + Canvas 2D HUD (with automatic Canvas 2D fallback, Performance / Balanced / High Quality switcher, LRU texture disposal, and adaptive ~30 fps LIVE 1× mobile frame throttling) to keep Android WebViews cool and responsive.',
+            term: 'Shared Visual Engine, WebGL 2/1 & Adaptive Performance Tiers',
+            detail: 'TIMEFLOW and Atlas’s True 3D Earth share render/visual-engine.js GPU resource tracking, context-loss recovery, and Performance 2D / Balanced WebGL / High GL tiers (with mobile pixel-ratio capping and adaptive 30 fps 1× battery throttling), while Observatory, Cosmos, Transit, Gravity, Velocity, and Verify share unified pointer orbit/pinch/tap arbitration and crisp Canvas 2D rendering. Physical Realme 12x Android WebView GPU frame rate/thermal benchmarks stay UNVERIFIED when testing in headless Node.',
           },
           {
             term: 'Exporting PNG Cards & JSON',
