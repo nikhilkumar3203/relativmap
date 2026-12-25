@@ -2,7 +2,8 @@
  * Canvas 2D Verification & Numerical Accuracy Plotter for RelativMap Verify.
  * Modes:
  *  - 'precision': Float64 significant digits retained (Naive vs Cancellation-Safe across x = 10^-2 .. 10^-16)
- *  - 'status': Verification status & benchmark summary bar chart across 6 menus + published checks
+ *  - 'status': Verification status & benchmark summary bar chart across 7 workspaces + published checks
+ *  - 'bench-error': Log10 relative residuals & tolerance margins across published benchmarks
  * Zero idle rAF loops; safe in bare Node and mock-dom environments.
  */
 
@@ -20,7 +21,9 @@ export function createVerifyRenderer(canvas, { onSelectExp } = {}) {
     sweep: [],
     point: null,
     summaryCounts: { VERIFIED: 4, APPROXIMATE: 2, WARNING: 0, FAILED: 0, UNVERIFIED: 0 },
-    benchmarkStats: { passed: 77, total: 77 },
+    benchmarkStats: { passed: 85, total: 85 },
+    benchmarkResults: [],
+    showToleranceBounds: true,
     audits: [],
   };
 
@@ -230,12 +233,90 @@ export function createVerifyRenderer(canvas, { onSelectExp } = {}) {
     ctx.fillRect(14, bmY, (width - 28) * Math.min(1, ratio), 12);
   }
 
+  function drawBenchErrorMode() {
+    ctx.fillStyle = '#E2E8F0';
+    ctx.font = 'bold 11.5px sans-serif';
+    ctx.fillText('MODEL vs REFERENCE RESIDUALS (LOG10 REL ERR)', 14, 18);
+    ctx.fillStyle = '#38BDF8';
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText('[L1–L3 TOLERANCE]', Math.max(14, width - 132), 18);
+
+    const rows = (Array.isArray(state.benchmarkResults) ? state.benchmarkResults : [])
+      .filter((r) => Number.isFinite(r?.relError))
+      .slice()
+      .sort((a, b) => (b.relError || 0) - (a.relError || 0))
+      .slice(0, 7);
+
+    if (rows.length === 0) {
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '11px monospace';
+      ctx.fillText('Run Benchmarks to plot model-vs-reference residuals.', 14, 62);
+      return;
+    }
+
+    const leftX = 128;
+    const rightX = Math.max(leftX + 80, width - 64);
+    const barMaxW = rightX - leftX;
+    const mapLogErr = (rel) => {
+      const lg = Math.max(-16, Math.min(0, Math.log10(Math.max(1e-16, rel || 1e-16))));
+      return ((lg + 16) / 16) * barMaxW;
+    };
+
+    // Grid ticks at 10^-16, 10^-12, 10^-8, 10^-4, 1
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+    ctx.lineWidth = 1;
+    for (const lg of [-16, -12, -8, -4, 0]) {
+      const gx = leftX + ((lg + 16) / 16) * barMaxW;
+      ctx.beginPath();
+      ctx.moveTo(gx, 30);
+      ctx.lineTo(gx, height - 24);
+      ctx.stroke();
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '10px monospace';
+      ctx.fillText(lg === 0 ? '1' : `1e${lg}`, Math.max(leftX, Math.min(rightX - 18, gx - 10)), height - 8);
+    }
+
+    rows.forEach((r, idx) => {
+      const y = 34 + idx * 22;
+      const shortTitle = String(r.title || r.id || '').slice(0, 17);
+      ctx.fillStyle = '#CBD5E1';
+      ctx.font = '10.5px monospace';
+      ctx.fillText(shortTitle, 10, y + 11);
+
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(leftX, y, barMaxW, 13);
+
+      const errW = Math.max(3, mapLogErr(r.relError));
+      ctx.fillStyle = !r.passed ? '#F87171' : r.tier === 'EXACT_MODEL' ? '#2DD4BF' : '#38BDF8';
+      ctx.fillRect(leftX, y, errW, 13);
+
+      if (state.showToleranceBounds !== false) {
+        const m = String(r.toleranceDesc || '').match(/rel <= ([\d.eE+-]+)%/);
+        const tolRel = m ? Number(m[1]) / 100 : null;
+        if (Number.isFinite(tolRel) && tolRel > 0) {
+          const tx = leftX + mapLogErr(tolRel);
+          ctx.strokeStyle = '#FBBF24';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(tx, y - 1);
+          ctx.lineTo(tx, y + 14);
+          ctx.stroke();
+        }
+      }
+
+      ctx.fillStyle = '#E2E8F0';
+      ctx.font = '10.5px monospace';
+      ctx.fillText(Number(r.relError).toExponential(1), rightX + 6, y + 11);
+    });
+  }
+
   function draw() {
     if (width < 10 || height < 10) return;
     ctx.clearRect(0, 0, width, height);
     ctx.fillStyle = '#090E17';
     ctx.fillRect(0, 0, width, height);
     if (state.mode === 'status') drawStatusMode();
+    else if (state.mode === 'bench-error') drawBenchErrorMode();
     else drawPrecisionMode();
   }
 

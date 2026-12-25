@@ -12,6 +12,13 @@ import { VERIFY_SUBTABS, normalizeVerifyHandoff } from '../core/verify-handoff.j
 import { createVerifyRenderer } from '../render/verify-canvas.js';
 import { buildVerifyCardSpec } from './verify-export.js';
 import { exportVerticalCardPng } from '../render/card-exporter.js';
+import {
+  createLayerManager,
+  createExperimentStateManager,
+  createParameterScheduler,
+  VIEWPORT_MODES,
+} from '../core/interaction-engine.js';
+import { mountAdaptiveWorkspace } from './adaptive-workspace.js';
 
 const VER_HISTORY_KEY = 'relativmap.verify.history.v1';
 
@@ -78,11 +85,8 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
   };
   const UNITS_LIST = engine.verifyUnits?.listSupportedUnits?.() ?? [];
   const LAWS_LIST = engine.verify?.PHYSICAL_LAWS ?? [];
+  const isRealBrowser = typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function';
   container.innerHTML = `
-    <ul class="guide-points">
-      <li><strong>Scientific Verification Workspace:</strong> audit all 6 live menus simultaneously, validate equations &amp; SI units, inspect Float64 cancellation precision, run published benchmarks, and manage offline backups. Mathematical consistency checks do <em>not</em> substitute for empirical experiments.</li>
-    </ul>
-
     <div id="ver-handoff-banner" class="scenario-banner" style="display:none;margin-bottom:8px;">
       <div>
         <strong id="ver-banner-title"></strong>
@@ -99,22 +103,31 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       <button type="button" class="subtab-btn" data-vsub="system">System &amp; Data</button>
     </div>
 
-    <div class="card" id="ver-plotter-card" style="margin-bottom:10px;">
-      <div class="card-header">
-        <h2 class="card-title">Verification &amp; Precision Plotter</h2>
-        <div class="btn-row">
-          <button type="button" class="btn btn-sm" id="ver-plot-mode-status">Audit Bars</button>
-          <button type="button" class="btn btn-sm" id="ver-plot-mode-precision">Float64 Precision</button>
-          <button type="button" class="btn btn-sm btn-primary" id="ver-export-card">Export PNG Card</button>
-        </div>
-      </div>
-      <ul class="guide-points">
-        <li>Switch between <strong>Audit Bars</strong> (live 7-workspace + benchmark pass tallies) and <strong>Float64 Precision</strong> (drag/tap the x-axis to compare Naive vs Cancellation-Safe rounding across <span class="mono">10⁻²..10⁻¹⁶</span>).</li>
-      </ul>
+    <div id="ver-viewport-stage-wrap" class="list-stack" style="gap:4px;">
       <div class="canvas-stage ver-stage">
         <canvas id="ver-canvas" aria-label="Interactive verification and Float64 precision chart"></canvas>
       </div>
     </div>
+
+    <div id="ver-controls-stack" class="list-stack">
+      <ul class="guide-points">
+        <li><strong>Scientific Verification Workspace:</strong> audit all 7 live workspaces simultaneously, validate equations &amp; SI units, inspect Float64 cancellation precision &amp; benchmark error residuals, run published benchmarks, and manage offline backups. Mathematical consistency checks do <em>not</em> substitute for empirical experiments.</li>
+      </ul>
+
+      <div class="card" id="ver-plotter-card" style="margin-bottom:10px;">
+        <div class="card-header">
+          <h2 class="card-title">Verification &amp; Residual Plotter</h2>
+          <div class="btn-row">
+            <button type="button" class="btn btn-sm" id="ver-plot-mode-status">Audit Bars</button>
+            <button type="button" class="btn btn-sm" id="ver-plot-mode-precision">Float64 Precision</button>
+            <button type="button" class="btn btn-sm" id="ver-plot-mode-bench">Benchmark Residuals</button>
+            <button type="button" class="btn btn-sm btn-primary" id="ver-export-card">Export PNG Card</button>
+          </div>
+        </div>
+        <ul class="guide-points">
+          <li>Switch between <strong>Audit Bars</strong> (live 7-workspace + benchmark tallies), <strong>Float64 Precision</strong> (drag/tap <span class="mono">10⁻²..10⁻¹⁶</span> to probe subtraction cancellation), and <strong>Benchmark Residuals</strong> (compare <span class="mono">log10(relErr)</span> vs tolerance bounds).</li>
+        </ul>
+      </div>
 
     <!-- SUBTAB 1: CROSS-MENU SCIENTIFIC AUDITOR -->
     <div id="ver-panel-crossmenu" class="list-stack" style="display:flex;">
@@ -432,8 +445,12 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       <input id="ver-backup-file" type="file" accept="application/json,.json" style="display:none;" />
     </div>
     </div>
+    </div>
   `;
 
+  let isDestroyed = false;
+  let adaptive = null;
+  let syncingVerLayers = false;
   let activeSub = 'crossmenu';
   let plotMode = 'status';
   let activeExp = -12;
@@ -488,7 +505,96 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
   const handoffBanner = container.querySelector('#ver-handoff-banner');
   const bannerTitle = container.querySelector('#ver-banner-title');
   const bannerBody = container.querySelector('#ver-banner-body');
+  const viewportWrap = container.querySelector('#ver-viewport-stage-wrap');
+  const controlsStack = container.querySelector('#ver-controls-stack');
+  const subtabsRow = container.querySelector('.subtab-row');
   const canvasEl = container.querySelector('#ver-canvas');
+
+  const verLayerManager = createLayerManager([
+    {
+      id: 'plot-status',
+      label: 'Audit Summary Bars',
+      tier: 'EXACT_MODEL',
+      level: 1,
+      description: 'Live 7-workspace audit tally & benchmark pass counter.',
+      exclusiveGroup: 'ver-plot',
+      defaultActive: true,
+    },
+    {
+      id: 'plot-precision',
+      label: 'Float64 Cancellation Curve',
+      tier: 'EXACT_MODEL',
+      level: 1,
+      description: 'Mantissa digits retained across x = 10^-2 .. 10^-16.',
+      exclusiveGroup: 'ver-plot',
+      defaultActive: false,
+    },
+    {
+      id: 'plot-bench',
+      label: 'Benchmark Residual Chart',
+      tier: 'EXACT_MODEL',
+      level: 1,
+      description: 'Log10 model-vs-reference relative error & tolerance bounds.',
+      exclusiveGroup: 'ver-plot',
+      defaultActive: false,
+    },
+    {
+      id: 'bench-tolerance',
+      label: 'Tolerance Bound Markers',
+      tier: 'EXACT_MODEL',
+      level: 1,
+      description: 'Gold threshold ticks showing accepted reference tolerance.',
+      defaultActive: true,
+    },
+  ]);
+
+  function setVerPlotLayer(modeId) {
+    syncingVerLayers = true;
+    try {
+      const targetLayer = modeId === 'precision' ? 'plot-precision' : modeId === 'bench-error' ? 'plot-bench' : 'plot-status';
+      verLayerManager.setActive(targetLayer, true);
+    } finally {
+      syncingVerLayers = false;
+    }
+  }
+
+  function updatePlotModeButtons() {
+    const btnS = container.querySelector('#ver-plot-mode-status');
+    const btnP = container.querySelector('#ver-plot-mode-precision');
+    const btnB = container.querySelector('#ver-plot-mode-bench');
+    if (btnS) btnS.classList.toggle('active', plotMode === 'status');
+    if (btnP) btnP.classList.toggle('active', plotMode === 'precision');
+    if (btnB) btnB.classList.toggle('active', plotMode === 'bench-error');
+  }
+
+  const verExperimentManager = createExperimentStateManager({
+    presets: [
+      {
+        id: 'gps-w0-bench',
+        label: 'GPS Geoid Residual (L2)',
+        description: 'Inspect GPS IAG-2015 +38.574 µs/d vs IS-GPS-200 offset on the Benchmark Residual plotter.',
+        params: { sub: 'benchmarks', plotMode: 'bench-error', benchFilter: 'GPS' },
+      },
+      {
+        id: 'cancel-sqrt-1e12',
+        label: 'Cancel 1−√(1−x) @ 10⁻¹²',
+        description: 'Reveal naive IEEE-754 mantissa collapse vs rationalized identity at x = 10^-12.',
+        params: { sub: 'numerical', plotMode: 'precision', fnId: 'rationalized-sqrt', exp: -12 },
+      },
+      {
+        id: 'cancel-acosh-1e12',
+        label: 'Rapidity acosh(1+x) @ 10⁻¹²',
+        description: 'Compare naive log(1+x+...) vs half-angle 2 asinh(√(x/2)) at low excess gamma.',
+        params: { sub: 'numerical', plotMode: 'precision', fnId: 'acosh-one-plus', exp: -12 },
+      },
+      {
+        id: 'schwarzschild-ast',
+        label: 'AST Schwarzschild r_s Check',
+        description: 'Validate 2GM/c² = 2953.25 m SI dimensions alongside physical horizon conservation.',
+        params: { sub: 'eq', eqPreset: 'schwarzschild', lawId: 'schwarzschild-horizon' },
+      },
+    ],
+  });
   let canvasRenderer = null;
   try {
     canvasRenderer = createVerifyRenderer(canvasEl, {
@@ -504,6 +610,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
   }
 
   function syncCanvas() {
+    updatePlotModeButtons();
     if (!canvasRenderer) return;
     canvasRenderer.resize();
     canvasRenderer.setState({
@@ -518,6 +625,8 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
         passed: lastBenchReport?.passedCount ?? 0,
         total: lastBenchReport?.total ?? 0,
       },
+      benchmarkResults: lastBenchReport?.results ?? [],
+      showToleranceBounds: verLayerManager.isActive('bench-tolerance'),
       audits: lastAudit?.audits || [],
     });
   }
@@ -535,9 +644,13 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
     if (plotterCard) {
       plotterCard.style.display = showPlotter ? '' : 'none';
     }
+    adaptive?.setDockVisible?.(showPlotter);
     if (activeSub === 'numerical') plotMode = 'precision';
-    else if (activeSub === 'crossmenu' || activeSub === 'benchmarks') plotMode = 'status';
+    else if (activeSub === 'benchmarks') plotMode = 'bench-error';
+    else if (activeSub === 'crossmenu') plotMode = 'status';
+    setVerPlotLayer(plotMode);
     if (showPlotter) syncCanvas();
+    if (typeof syncVerAdaptive === 'function') syncVerAdaptive();
   }
 
   for (const btn of subtabBtns) {
@@ -549,11 +662,22 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
   });
   container.querySelector('#ver-plot-mode-status').addEventListener('click', () => {
     plotMode = 'status';
+    setVerPlotLayer(plotMode);
     syncCanvas();
+    syncVerAdaptive?.();
   });
   container.querySelector('#ver-plot-mode-precision').addEventListener('click', () => {
     plotMode = 'precision';
+    setVerPlotLayer(plotMode);
     syncCanvas();
+    syncVerAdaptive?.();
+  });
+  container.querySelector('#ver-plot-mode-bench').addEventListener('click', () => {
+    plotMode = 'bench-error';
+    setVerPlotLayer(plotMode);
+    if (!lastBenchReport) renderBenchmarks();
+    syncCanvas();
+    syncVerAdaptive?.();
   });
   container.querySelector('#ver-export-card').addEventListener('click', async () => {
     try {
@@ -798,6 +922,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
     `;
     renderModelAudit();
     syncCanvas();
+    if (typeof syncVerAdaptive === 'function') syncVerAdaptive();
   }
 
   function renderModelAudit() {
@@ -866,8 +991,14 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
   container.querySelector('#ver-law-all-btn').addEventListener('click', () => runLawLab(true, true));
   container.querySelector('#ver-unit-run').addEventListener('click', () => runUnitConverter(true));
   container.querySelector('#ver-num-fn').addEventListener('change', renderNumericalLab);
-  container.querySelector('#ver-num-exp').addEventListener('input', renderNumericalLab);
-  container.querySelector('#ver-bench-filter').addEventListener('input', renderBenchmarks);
+  container.querySelector('#ver-num-exp').addEventListener('input', () => {
+    activeExp = Number(container.querySelector('#ver-num-exp')?.value ?? activeExp);
+    verScheduler.schedule({ sub: 'numerical' });
+  });
+  container.querySelector('#ver-bench-filter').addEventListener('input', () => {
+    renderBenchmarks();
+    syncVerAdaptive?.();
+  });
   container.querySelector('#ver-history-clear').addEventListener('click', () => {
     verificationHistory = [];
     persistHistory();
@@ -974,14 +1105,16 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
         <div class="mono" style="font-size:11.5px;color:var(--text-secondary);">
           computed: <strong style="color:var(--text-primary);">${escapeHtml(compStr)}</strong> ${escapeHtml(r.unit)}
           &nbsp;|&nbsp; ref: ${escapeHtml(refStr)}
+          &nbsp;|&nbsp; relErr=${escapeHtml(Number(r.relError).toExponential(2))}
           &nbsp;|&nbsp; L${escapeHtml(r.scientificLevel ?? '?')}
           &nbsp;|&nbsp; <span class="badge-btn badge-${r.tier}" style="pointer-events:none;">${escapeHtml(tierMeta.label)}</span>
         </div>
-        <div class="muted-note" style="font-size:11px;">${escapeHtml(r.note)} (${escapeHtml(r.sourceRef)})</div>
+        <div class="muted-note" style="font-size:11px;">${escapeHtml(r.note)} (${escapeHtml(r.sourceRef)}) · Bound: ${escapeHtml(r.toleranceDesc || 'n/a')}</div>
         ${diagHtml}
       `;
       benchList.appendChild(row);
     }
+    if (typeof syncVerAdaptive === 'function') syncVerAdaptive();
   }
 
   function renderCities() {
@@ -1493,7 +1626,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       } catch {
         // Safe skip when localStorage unavailable
       }
-      const verBadge = document.getElementById('manual-version')?.textContent?.replace(/^v/, '') || '6.6.0';
+      const verBadge = document.getElementById('manual-version')?.textContent?.replace(/^v/, '') || '7.5.0-alpha.1';
       const json = serializeWorkspaceBackup({
         appVersion: verBadge,
         homeCityId: engine.gazetteer.getHomeCity()?.id ?? null,
@@ -1630,6 +1763,213 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
     }
   });
 
+  function buildVerInsightPayload() {
+    if (plotMode === 'precision' && lastNumResult?.point) {
+      const pt = lastNumResult.point;
+      return {
+        title: `Float64 Precision (${pt.formula})`,
+        tier: 'EXACT_MODEL',
+        equation: `x = 10^${activeExp},  digits ≈ -log10(|Δf / f_safe|)`,
+        summary: `Naive Float64 retains ${pt.naiveDigitsRetained.toFixed(1)} digits vs Safe ${pt.safeDigitsRetained.toFixed(1)} digits (${pt.naiveLostDigits.toFixed(1)} digits lost).`,
+        assumptions: 'IEEE-754 binary64 (53-bit significand ≈ 15.95 decimal digits); compares direct subtraction against identity-preserving form.',
+        uncertainty: `Condition sensitivity |df/dx| = ${pt.sensitivity.toExponential(2)}. Floating-point precision measures rounding error, NEVER physical experiment validity.`,
+        why: 'Why 1−√(1−x) loses half or all digits as x→0: subtracting two nearly equal numbers cancels their identical leading binary bits, exposing low-order noise!',
+        metrics: [
+          { label: 'Probe x', value: `10^${activeExp}`, unit: '' },
+          { label: 'Digits Lost', value: pt.naiveLostDigits.toFixed(2), unit: 'dig' },
+          { label: 'Naive RelErr', value: pt.naiveRelError.toExponential(2), unit: '' },
+        ],
+      };
+    }
+    if (activeSub === 'benchmarks' || plotMode === 'bench-error') {
+      const rows = lastBenchReport?.results ?? [];
+      const worst = rows.reduce((acc, r) => ((r.relError ?? 0) > (acc?.relError ?? -1) ? r : acc), null);
+      return {
+        title: `Published Benchmarks (${lastBenchReport?.passedCount ?? 0}/${lastBenchReport?.total ?? 0} PASS)`,
+        tier: 'EXACT_MODEL',
+        equation: 'relErr = |v_computed − v_ref| / |v_ref|  ≤  stated tolerance bounds',
+        summary: worst
+          ? `Largest nonzero residual: "${worst.title}" (relErr=${Number(worst.relError).toExponential(2)}, bound: ${worst.toleranceDesc}).`
+          : 'All benchmarks verified against published constants and analytical limits.',
+        assumptions: 'Benchmarks compare pure core/ evaluators against published constants, IS-GPS-200 offsets, VLBI/Hipparcos bounds & analytical limits.',
+        uncertainty: 'Finite weak-field/FLRW tolerances reflect deliberate approximation ceilings (e.g. post-Newtonian O(1/c⁴) truncation), not broken code.',
+        why: 'Why residuals differ across L1 vs L2/L3 models: exact closed-form SR identities hit ~10⁻¹⁵ IEEE-754 floor, whereas weak-field potentials stop at higher-order corrections!',
+        metrics: [
+          { label: 'Passed', value: `${lastBenchReport?.passedCount ?? 0}/${lastBenchReport?.total ?? 0}`, unit: '' },
+          { label: 'Worst RelErr', value: worst ? Number(worst.relError).toExponential(2) : '0', unit: '' },
+          { label: 'Android WebView', value: 'UNVERIFIED', unit: '' },
+        ],
+      };
+    }
+    const sc = lastAudit?.summaryCounts ?? { VERIFIED: 0, APPROXIMATE: 0, WARNING: 0, FAILED: 0, UNVERIFIED: 0 };
+    return {
+      title: '7-Workspace Live Scientific Auditor',
+      tier: 'EXACT_MODEL',
+      equation: 'E²−p²c²=(mc²)²,  tanh(η₁+η₂),  D_L=(1+z)²D_A,  WGS84 Bowring ↔ ECEF',
+      summary: `${sc.VERIFIED || 0} VERIFIED · ${sc.APPROXIMATE || 0} APPROXIMATE · ${sc.WARNING || 0} WARNING · ${sc.FAILED || 0} FAILED.`,
+      assumptions: 'Audits live bus state across Gravity, Velocity, Observatory, Cosmos, Transit, Atlas & TIMEFLOW (plus SAFE AST [L,M,T,A,K] & SGP4 currency).',
+      uncertainty: 'Consistency verification proves internal mathematical identities & unit agreement — physical hardware APK WebView telemetry stays explicitly UNVERIFIED offline.',
+      why: 'Why a menu reads APPROXIMATE or WARNING even when math passes: models carrying L2/L3 weak-field/SGP4/dipole truncations surface their regime limits rather than hiding behind generic VERIFIED badges!',
+      metrics: [
+        { label: 'Verified', value: sc.VERIFIED || 0, unit: '' },
+        { label: 'Approx', value: sc.APPROXIMATE || 0, unit: '' },
+        { label: 'Failed', value: sc.FAILED || 0, unit: '' },
+      ],
+    };
+  }
+
+  function syncVerAdaptive() {
+    if (isDestroyed || !adaptive) return;
+    if (activeSub === 'numerical' && lastNumResult?.point) {
+      const pt = lastNumResult.point;
+      adaptive.setSummaryHtml(
+        `<span class="overlay-chip">x = 10^${activeExp}</span>` +
+        `<span class="overlay-chip" style="color:var(--color-warn);">Lost ${pt.naiveLostDigits.toFixed(1)} dig</span>` +
+        `<span class="overlay-chip" style="color:var(--color-exact);">Safe ${pt.safeDigitsRetained.toFixed(1)} dig</span>`,
+      );
+    } else if (lastBenchReport) {
+      const sc = lastAudit?.summaryCounts ?? {};
+      adaptive.setSummaryHtml(
+        `<span class="overlay-chip" style="color:var(--color-exact);">Bench: ${lastBenchReport.passedCount}/${lastBenchReport.total} PASS</span>` +
+        `<span class="overlay-chip" style="color:var(--color-sr);">7-Menu: ${sc.VERIFIED || 0}V / ${sc.APPROXIMATE || 0}A</span>` +
+        `<span class="overlay-chip">Plot: ${plotMode.toUpperCase()}</span>`,
+      );
+    }
+    adaptive.setInsight(buildVerInsightPayload());
+  }
+
+  const verScheduler = createParameterScheduler({
+    debounceMs: isRealBrowser ? 45 : 0,
+    ...(isRealBrowser ? {} : { scheduleFrame: null, cancelFrame: null }),
+    onVisualUpdate() {
+      if (isDestroyed) return;
+      const lbl = container.querySelector('#ver-num-exp-label');
+      if (lbl) lbl.textContent = `x = 10^${activeExp}`;
+    },
+    onCompute() {
+      if (isDestroyed) return;
+      renderNumericalLab();
+    },
+  });
+
+  adaptive = mountAdaptiveWorkspace(container, {
+    workspace: 'verify',
+    title: 'Verify',
+    viewportEl: viewportWrap,
+    controlsEl: controlsStack,
+    subtabsEl: subtabsRow,
+    bannerEl: handoffBanner,
+    defaultMode: VIEWPORT_MODES.NORMAL,
+    layerManager: verLayerManager,
+    experimentManager: verExperimentManager,
+    toolbarGuideText: '<strong>Verify Plotter Tools:</strong> Switch <em>Layers</em> (<em>Audit Bars</em>, <em>Float64 Cancellation</em>, <em>Benchmark Residuals</em>, tolerance markers), inspect <em>Insight</em> error/assumptions WHY, compare scenarios in <em>Compare A↔B</em>, or load 4 <em>Presets</em>.',
+    controlsGuideText: '<strong>Investigation Console:</strong> Run cross-menu audits, AST equations, cancellation sensitivity, and reference benchmarks while keeping error plots visible above.',
+    onViewportResize: () => canvasRenderer?.resize?.(),
+    onResetView() {
+      activeExp = -12;
+      const expEl = container.querySelector('#ver-num-exp');
+      if (expEl) expEl.value = '-12';
+      plotMode = activeSub === 'numerical' ? 'precision' : activeSub === 'benchmarks' ? 'bench-error' : 'status';
+      setVerPlotLayer(plotMode);
+      const bFilter = container.querySelector('#ver-bench-filter');
+      if (bFilter) bFilter.value = '';
+      renderBenchmarks();
+      renderNumericalLab();
+      syncCanvas();
+      syncVerAdaptive();
+      toast('Reset Verify plots to baseline');
+    },
+    onCaptureScenario() {
+      if (activeSub === 'numerical' && lastNumResult?.point) {
+        const pt = lastNumResult.point;
+        return {
+          label: `${container.querySelector('#ver-num-fn')?.value || 'sqrt'} @ 10^${activeExp}`,
+          summary: `Lost ${pt.naiveLostDigits.toFixed(1)} dig`,
+          params: { sub: 'numerical', fnId: container.querySelector('#ver-num-fn')?.value || 'rationalized-sqrt', exp: activeExp },
+          metrics: [
+            { key: 'naiveDigits', label: 'Naive Digits', unit: 'dig', value: pt.naiveDigitsRetained },
+            { key: 'safeDigits', label: 'Safe Digits', unit: 'dig', value: pt.safeDigitsRetained },
+            { key: 'lostDigits', label: 'Digits Lost', unit: 'dig', value: pt.naiveLostDigits },
+            { key: 'naiveRelErr', label: 'Naive RelErr', unit: '', value: pt.naiveRelError },
+          ],
+        };
+      }
+      const rows = lastBenchReport?.results ?? [];
+      const worstErr = rows.reduce((m, r) => Math.max(m, r.relError || 0), 0);
+      const sc = lastAudit?.summaryCounts ?? {};
+      return {
+        label: `Verify ${activeSub.toUpperCase()} (${lastBenchReport?.passedCount ?? 0}/${lastBenchReport?.total ?? 0})`,
+        summary: `Worst relErr ${worstErr.toExponential(1)}`,
+        params: { sub: activeSub, plotMode },
+        metrics: [
+          { key: 'benchPass', label: 'Benchmarks Passed', unit: '', value: lastBenchReport?.passedCount ?? 0 },
+          { key: 'worstErr', label: 'Worst RelErr', unit: '', value: worstErr },
+          { key: 'verifiedMenus', label: 'Audits Verified', unit: '', value: sc.VERIFIED || 0 },
+          { key: 'approxMenus', label: 'Audits Approx', unit: '', value: sc.APPROXIMATE || 0 },
+        ],
+      };
+    },
+    onApplyExperiment(item) {
+      const p = item?.params || {};
+      if (p.sub === 'benchmarks') {
+        const bFilter = container.querySelector('#ver-bench-filter');
+        if (bFilter) bFilter.value = p.benchFilter || '';
+        setSubTab('benchmarks');
+        if (p.plotMode) {
+          plotMode = p.plotMode;
+          setVerPlotLayer(plotMode);
+        }
+        renderBenchmarks();
+        syncCanvas();
+      } else if (p.sub === 'numerical') {
+        const fnSel = container.querySelector('#ver-num-fn');
+        const expEl = container.querySelector('#ver-num-exp');
+        if (fnSel && p.fnId) fnSel.value = p.fnId;
+        if (expEl && Number.isFinite(p.exp)) {
+          activeExp = p.exp;
+          expEl.value = String(p.exp);
+        }
+        setSubTab('numerical');
+        renderNumericalLab();
+      } else if (p.sub === 'eq') {
+        if (p.eqPreset && EQ_PRESETS[p.eqPreset]) {
+          const ep = EQ_PRESETS[p.eqPreset];
+          const pSel = container.querySelector('#ver-eq-preset');
+          if (pSel) pSel.value = p.eqPreset;
+          container.querySelector('#ver-eq-lhs').value = ep.lhs;
+          container.querySelector('#ver-eq-rhs').value = ep.rhs;
+          container.querySelector('#ver-eq-vars').value = ep.vars;
+          runEquationLab(false);
+        }
+        if (p.lawId) {
+          const lSel = container.querySelector('#ver-law-select');
+          if (lSel) lSel.value = p.lawId;
+          runLawLab(false, false);
+        }
+        setSubTab('eq');
+      } else if (p.sub) {
+        setSubTab(p.sub);
+      }
+      syncVerAdaptive();
+    },
+  });
+
+  const unsubVerLayers = verLayerManager.subscribe(() => {
+    if (syncingVerLayers || isDestroyed) return;
+    if (verLayerManager.isActive('plot-bench')) {
+      plotMode = 'bench-error';
+      if (!lastBenchReport) renderBenchmarks();
+    } else if (verLayerManager.isActive('plot-precision')) {
+      plotMode = 'precision';
+    } else {
+      plotMode = 'status';
+    }
+    syncCanvas();
+    syncVerAdaptive();
+  });
+
+  setSubTab(activeSub);
+
   let heavyInitialized = false;
   let idleBootTimer = null;
 
@@ -1651,6 +1991,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       applyHandoffIntent(engine.bus.getSnapshot().verifyIntent);
     }
     syncCanvas();
+    syncVerAdaptive();
   }
 
   renderChallenges();
@@ -1685,14 +2026,19 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       const pending = engine.bus.getSnapshot().verifyIntent;
       if (pending) applyHandoffIntent(pending);
       syncCanvas();
+      syncVerAdaptive();
     },
     onHide() {},
     destroy() {
+      isDestroyed = true;
+      verScheduler.cancel();
       if (idleBootTimer !== null) {
         clearTimeout(idleBootTimer);
         idleBootTimer = null;
       }
       unsubBus?.();
+      unsubVerLayers?.();
+      adaptive?.destroy?.();
       canvasRenderer?.destroy?.();
     },
   };

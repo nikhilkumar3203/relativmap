@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '7.4.0-alpha.1';
+export const MANUAL_VERSION = '7.5.0-alpha.1';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -689,8 +689,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
     title: 'TIMEFLOW — 3D Space & Time Machine',
     workspace: 'timeflow',
     guidePoints: [
-      'TIMEFLOW plots 36 real Solar System bodies & spacecraft in interactive Float64-shifted 3D using Standish planetary ephemerides, Meeus/ELP2000 Moon terms, Universal Kepler conics, and Vallado SGP4.',
-      'Opens synchronized to your device UTC clock (LIVE 1×) via UTC→TAI→TT→TDB. Use Sync to Now, Return to Live, Reset Sim (epoch choice), or Reset Cam (camera only) alongside Playback speeds & 5 Scale Modes.',
+      'TIMEFLOW plots 40 real Solar System bodies, moons & spacecraft in Float64-shifted 3D inside the Sticky Adaptive Viewport (Ephemeris, Symplectic N-Body + 1PN GR, and Hypothetical Sandbox modes) using Standish ephemerides, Meeus/ELP2000 & JPL SSD terms, Universal conics, and Vallado SGP4.',
+      'Use the floating toolbar above controls to toggle Layers (Heliocentric vs SSB barycenter, Orbits, Trails, Labels, Light Beam, Retarded OPTICAL t−r/c, Constellations, Isolate Orbit), inspect Insight dynamics/WHY, Compare A↔B bodies/epochs, or load 4 Presets — synced cleanly with UTC→TAI→TT→TDB playback and 5 Scale Modes.',
     ],
     sections: [
       {
@@ -869,6 +869,10 @@ export const MANUAL_CHAPTERS = Object.freeze([
             term: 'IndexedDB v3 Timeline Bookmarks, Offline TLE/OMM Paste Packs, Surface Badge & Backup',
             detail: 'Caches repeated ephemeris epochs for mobile smoothness, displays an explicit NASA MAP vs PROCEDURAL SHADED surface badge in Inspector, lets you paste fresh 2-line NORAD TLE or CCSDS OMM JSON offline without internet access, and stores Timeline Bookmarks & Custom Packs durably in IndexedDB DB_VERSION = 3 (synced in Verify Full Workspace JSON Backups).',
           },
+          {
+            term: 'Sticky Adaptive Viewport, Layers, Insight WHY, Compare A↔B & Presets',
+            detail: 'Pins the 3D WebGL/2D space environment across Compact, Normal, Fullscreen (synced with Fullscreen / Exit Full buttons), and Unpinned modes above Mission & Clock controls. Toggle Helio vs SSB barycenter, Orbit Paths, Trails, Light Beam, OPTICAL t−r/c Rings, Constellations, or Isolate Orbit; read dynamic Insight dynamics/WHY; compare any two epochs or bodies in Compare A↔B; or launch 4 presets (2020 Jupiter–Saturn Conjunction, Mercury 1PN GR N-Body, Earth–Moon Retarded, 2029 Apophis Flyby).',
+          },
         ],
       },
     ],
@@ -880,8 +884,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
     title: 'Verify, Audit, Units & Constants',
     workspace: 'verify',
       guidePoints: [
-        'Verify is a 5-subtab Scientific Validation Instrument: Cross-Menu Audit (live simultaneous checks across Gravity, Velocity, Observatory, Cosmos, Transit, Atlas & TIMEFLOW), Equations & Laws (safe AST + 5-axis SI dimensions + SI constants including h, hbar, k_B, sigma_sb, m_e, m_p, alpha + 7 physical law identities + unit converter), Numerical & Models (Float64 cancellation precision vs theory + L1–L5 catalog audit), Benchmarks (85 Checks + Bias Diagnostics + Predict-First challenges), and System & Data (Verification History Log, Gazetteer, Tiers, Formulas, Constants & resilient Full Backup).',
-        'Every result enforces an explicit 5-status taxonomy (VERIFIED, APPROXIMATE, WARNING, FAILED, UNVERIFIED) and never equates software consistency checks with empirical experimental proof. Plotter hides cleanly on Equations & System tabs for comfortable mobile scrolling.',
+        'Verify is a 5-subtab Scientific Validation Instrument mounted on the Sticky Adaptive Viewport (automatically hidden on Equations & Laws and System & Data): Cross-Menu Audit (7 live workspaces), Equations & Laws (safe AST + 5-axis SI dimensions + 7 laws + unit converter), Numerical & Models (Float64 cancellation precision vs theory + L1–L5 catalog audit), Benchmarks (85 Checks + Benchmark Residual log10 error plotter + Bias Diagnostics + Field Challenges), and System & Data (History Log, Gazetteer, Tiers, Formulas, Constants & Full Backup).',
+        'Switch Layers between Audit Bars, Float64 Precision, and Benchmark Residuals (with gold tolerance bounds), inspect Insight error/assumption WHY drawers, Compare A↔B scenarios, or load 4 Presets. Consistency checks never substitute for empirical proof or on-device WebView telemetry.',
       ],
     sections: [
       {
@@ -901,8 +905,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: 'Float64 Numerical Accuracy Lab & Model Classification',
         items: [
           {
-            term: 'Float64 Cancellation Plotter & Provenance Audit',
-            detail: 'Compares naive subtraction vs cancellation-safe identities (1−√(1−x), cosh(x)−1, acosh(1+x)) across 10⁻²..10⁻¹⁶ with explicit precision-vs-theory caveats, audits all 135 registered core/provenance.js models (L1–L5), and marks physical Android hardware WebView status explicitly UNVERIFIED when offline.',
+            term: 'Float64 Cancellation Plotter, Benchmark Residuals & Sticky Adaptive Tools',
+            detail: 'Compares naive subtraction vs cancellation-safe identities (1−√(1−x), cosh(x)−1, acosh(1+x)) across 10⁻²..10⁻¹⁶ and plots log10 benchmark model-vs-reference residuals with gold tolerance markers (pinned on Cross-Menu, Numerical & Benchmarks; auto-hidden on Equations & System). Includes Layers, Insight WHY drawers explaining rounding vs regime uncertainty, Compare A↔B scenarios, and 4 reproducible Presets, while keeping Android WebView telemetry explicitly UNVERIFIED offline.',
           },
         ],
       },
@@ -1024,7 +1028,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Updates & Signed Release APKs',
-            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v7.4.0-alpha.1 Stage 4 Observatory, Cosmos & Transit test build, versionCode 70400, upgrading seamlessly in place over v5.1.0–v7.3.0-alpha.1 versionCode 50100–70300), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
+            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v7.5.0-alpha.1 Stage 5 TIMEFLOW & Verify test build, versionCode 70500, upgrading seamlessly in place over v5.1.0–v7.4.0-alpha.1 versionCode 50100–70400), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
           },
         ],
       },

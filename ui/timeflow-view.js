@@ -25,6 +25,12 @@ import { buildVelocityIntentFromTimeflow } from '../core/velocity-handoff.js';
 import { buildObservatoryIntentFromTimeflow } from '../core/observatory-handoff.js';
 import { buildTransitIntentFromTimeflow } from '../core/transit-handoff.js';
 import { buildAtlasIntentFromTimeflow } from '../core/atlas-handoff.js';
+import {
+  createLayerManager,
+  createExperimentStateManager,
+  VIEWPORT_MODES,
+} from '../core/interaction-engine.js';
+import { mountAdaptiveWorkspace } from './adaptive-workspace.js';
 
 const SESSION_STORAGE_KEY = 'relativmap.timeflow.session.v1';
 const GFX_STORAGE_KEY = 'relativmap.timeflow.gfx.v1';
@@ -210,6 +216,14 @@ export function mountTimeflowView(
   let lastUiRefreshMs = 0;
   let lastLiveDrawPerfMs = -Infinity;
   const loopStats = { liveTargetFps: 30, liveThrottledFrames: 0, renderedFrames: 0 };
+  let isDestroyed = false;
+  let tfLayerManager = null;
+  let unsubTfLayers = null;
+  let adaptive = null;
+  let syncingTfLayers = false;
+  let lastTfAdaptiveSnap = null;
+  let lastTfSummaryKey = '';
+  let lastTfInsightKey = '';
 
   function formatIsoStamp(isoStr, { includeSeconds = true, dateOnly = false } = {}) {
     const s = String(isoStr ?? '').replace('T', ' ').replace(/\.\d+Z?$/, '').replace(/Z$/, '');
@@ -258,32 +272,13 @@ export function mountTimeflowView(
   }
 
   container.innerHTML = `
-    <ul class="guide-points">
-      <li><strong>Select Simulation Mode:</strong> <em>Ephemeris</em> (40-body analytical Standish/ELP2000/JPL SSD/SGP4 positions), <em>Symplectic N-Body</em> (live mutual gravity + 1PN GR precession), or <em>Hypothetical Sandbox</em> (edit masses, velocities &amp; spawn rogue perturbers).</li>
-    </ul>
-
     <div class="subtab-row wrap-5" id="tf-mode-row" role="tablist" aria-label="TIMEFLOW Simulation Modes">
       <button type="button" class="subtab-btn active" data-tfmode="ephemeris">Ephemeris / Kepler</button>
       <button type="button" class="subtab-btn" data-tfmode="nbody">Symplectic N-Body</button>
       <button type="button" class="subtab-btn" data-tfmode="sandbox">Experimental Sandbox</button>
     </div>
 
-    <div class="card" id="tf-stage-card" style="padding:10px;">
-      <div class="card-header" style="margin-bottom:6px;">
-        <div>
-          <h2 class="card-title">3D Space Environment</h2>
-          <div id="tf-scale-label" class="muted-note mono" style="font-size:10.5px;">ENHANCED · Distances 1:1 AU · Planet disks scaled for legibility</div>
-        </div>
-        <div class="btn-row">
-          <button id="tf-zoom-in" class="btn btn-sm" type="button" aria-label="Zoom in 3D view">+</button>
-          <button id="tf-zoom-out" class="btn btn-sm" type="button" aria-label="Zoom out 3D view">&minus;</button>
-          <button id="tf-reset-cam-btn" class="btn btn-sm" type="button" aria-label="Reset 3D camera overview">Reset Cam</button>
-          <button id="tf-fullscreen-btn" class="btn btn-sm" type="button" aria-pressed="false">Fullscreen</button>
-          <button id="tf-compact-ui-btn" class="btn btn-sm" type="button" aria-pressed="false">Fold Panels</button>
-          <span id="tf-main-badge"></span>
-        </div>
-      </div>
-
+    <div id="tf-viewport-stage-wrap" class="list-stack" style="gap:4px;">
       <div class="canvas-stage globe-stage" id="tf-canvas-stage" style="height:clamp(310px, 46dvh, 520px);">
         <canvas id="tf-gl-canvas" class="tf-layer-gl" aria-hidden="true"></canvas>
         <canvas id="tf-canvas" class="tf-layer-hud" aria-label="Interactive 3D TIMEFLOW astronomical simulator"></canvas>
@@ -295,9 +290,31 @@ export function mountTimeflowView(
           <span id="tf-overlay-track" class="overlay-chip live" style="display:none;">TRACKING</span>
         </div>
       </div>
+    </div>
 
-      <ul class="guide-points" style="margin-top:8px;">
-        <li><strong>Quick Focus, Zoom, Track &amp; Object Actions:</strong> tap any object pill or double-tap any 3D body for an adaptive Close-Up; <strong>long-press (450 ms)</strong>, right-click any 3D object, or tap <em>Actions &#8943;</em> to disambiguate overlapping objects and open category-filtered inspection tools; toggle <em>Track Object</em> to stay centered across playback and date jumps.</li>
+    <div id="tf-controls-stack" class="list-stack">
+      <ul class="guide-points">
+        <li><strong>Select Simulation Mode:</strong> <em>Ephemeris</em> (40-body analytical Standish/ELP2000/JPL SSD/SGP4 positions), <em>Symplectic N-Body</em> (live mutual gravity + 1PN GR precession), or <em>Hypothetical Sandbox</em> (edit masses, velocities &amp; spawn rogue perturbers).</li>
+      </ul>
+
+      <div class="card" id="tf-stage-card" style="padding:10px;">
+        <div class="card-header" style="margin-bottom:6px;">
+          <div>
+            <h2 class="card-title">3D Space Environment</h2>
+            <div id="tf-scale-label" class="muted-note mono" style="font-size:10.5px;">ENHANCED · Distances 1:1 AU · Planet disks scaled for legibility</div>
+          </div>
+          <div class="btn-row">
+            <button id="tf-zoom-in" class="btn btn-sm" type="button" aria-label="Zoom in 3D view">+</button>
+            <button id="tf-zoom-out" class="btn btn-sm" type="button" aria-label="Zoom out 3D view">&minus;</button>
+            <button id="tf-reset-cam-btn" class="btn btn-sm" type="button" aria-label="Reset 3D camera overview">Reset Cam</button>
+            <button id="tf-fullscreen-btn" class="btn btn-sm" type="button" aria-pressed="false">Fullscreen</button>
+            <button id="tf-compact-ui-btn" class="btn btn-sm" type="button" aria-pressed="false">Fold Panels</button>
+            <span id="tf-main-badge"></span>
+          </div>
+        </div>
+
+        <ul class="guide-points" style="margin-top:8px;">
+          <li><strong>Quick Focus, Zoom, Track &amp; Object Actions:</strong> tap any object pill or double-tap any 3D body for an adaptive Close-Up; <strong>long-press (450 ms)</strong>, right-click any 3D object, or tap <em>Actions &#8943;</em> to disambiguate overlapping objects and open category-filtered inspection tools; toggle <em>Track Object</em> to stay centered across playback and date jumps.</li>
       </ul>
       <div class="tf-quickbar" id="tf-stage-quickbar">
         <button type="button" class="pill-btn" data-tffocusbar="solar-overview">Overview</button>
@@ -572,6 +589,7 @@ export function mountTimeflowView(
       <input id="tf-pack-file" type="file" accept=".json,application/json" style="display:none;" aria-label="Import Ephemeris JSON Pack" />
       <div id="tf-analysis-body"></div>
       </div>
+    </div>
     </div>
   `;
 
@@ -2561,6 +2579,7 @@ export function mountTimeflowView(
 
     analysisBodyEl.querySelector('#tf-tog-retarded').addEventListener('click', () => {
       showRetarded = !showRetarded;
+      if (typeof syncTfLayerManagerFromState === 'function') syncTfLayerManagerFromState();
       renderSnapshot(false);
     });
     analysisBodyEl.querySelector('#tf-mars-shapiro-btn').addEventListener('click', () => {
@@ -3137,6 +3156,9 @@ export function mountTimeflowView(
       });
     }
     updateButtonStates(fullStatus);
+    if (typeof syncTfAdaptive === 'function') {
+      syncTfAdaptive({ mainRes, selMeta, selState, relVal, fullStatus, jdTdb, isoLabel: conv.utcOrUt1.iso });
+    }
   }
 
   function stopLoop() {
@@ -3757,17 +3779,19 @@ export function mountTimeflowView(
       }
     }
     engine.bus.publish({ tfFrameOrigin: frameOrigin });
+    if (typeof syncTfLayerManagerFromState === 'function') syncTfLayerManagerFromState();
     renderSnapshot(false);
   };
 
   container.querySelector('#tf-origin-helio').addEventListener('click', () => setFrameOrigin('helio'));
   container.querySelector('#tf-origin-ssb').addEventListener('click', () => setFrameOrigin('ssb'));
 
-  container.querySelector('#tf-tog-orbits').addEventListener('click', () => { showOrbits = !showOrbits; renderSnapshot(false); });
-  togTrailsBtn.addEventListener('click', () => { showTrails = !showTrails; renderSnapshot(false); });
+  container.querySelector('#tf-tog-orbits').addEventListener('click', () => { showOrbits = !showOrbits; if (typeof syncTfLayerManagerFromState === 'function') syncTfLayerManagerFromState(); renderSnapshot(false); });
+  togTrailsBtn.addEventListener('click', () => { showTrails = !showTrails; if (typeof syncTfLayerManagerFromState === 'function') syncTfLayerManagerFromState(); renderSnapshot(false); });
   clearTrailsBtn.addEventListener('click', () => { trailBuffer.clear(); renderer.draw(); toast('Cleared trail buffers'); });
   togIsolateBtn?.addEventListener('click', () => {
     isolateOrbit = !isolateOrbit;
+    if (typeof syncTfLayerManagerFromState === 'function') syncTfLayerManagerFromState();
     renderSnapshot(false);
     toast(isolateOrbit ? 'Isolated orbit path around active body' : 'Showing all catalog orbits');
   });
@@ -3776,11 +3800,12 @@ export function mountTimeflowView(
     recomputePredictedArcs();
     renderSnapshot(false);
   });
-  container.querySelector('#tf-tog-labels').addEventListener('click', () => { showLabels = !showLabels; renderSnapshot(false); });
-  container.querySelector('#tf-tog-beam').addEventListener('click', () => { showRefBeam = !showRefBeam; renderSnapshot(false); });
+  container.querySelector('#tf-tog-labels').addEventListener('click', () => { showLabels = !showLabels; if (typeof syncTfLayerManagerFromState === 'function') syncTfLayerManagerFromState(); renderSnapshot(false); });
+  container.querySelector('#tf-tog-beam').addEventListener('click', () => { showRefBeam = !showRefBeam; if (typeof syncTfLayerManagerFromState === 'function') syncTfLayerManagerFromState(); renderSnapshot(false); });
   togConstellationsBtn?.addEventListener('click', () => {
     showConstellations = !showConstellations;
     persistGfxPrefs();
+    if (typeof syncTfLayerManagerFromState === 'function') syncTfLayerManagerFromState();
     renderSnapshot(false);
   });
   togVenusRadarBtn?.addEventListener('click', () => {
@@ -3838,12 +3863,17 @@ export function mountTimeflowView(
   });
 
   container.querySelector('#tf-fullscreen-btn').addEventListener('click', () => {
-    isFullscreen = !isFullscreen;
-    const btn = container.querySelector('#tf-fullscreen-btn');
-    btn.setAttribute('aria-pressed', String(isFullscreen));
-    btn.textContent = isFullscreen ? 'Exit Full' : 'Fullscreen';
-    stageEl.style.height = isFullscreen ? 'clamp(420px, 72dvh, 760px)' : 'clamp(310px, 46dvh, 520px)';
-    renderer.resize();
+    const nextFull = !isFullscreen;
+    if (adaptive) {
+      adaptive.setMode(nextFull ? VIEWPORT_MODES.FULLSCREEN : VIEWPORT_MODES.NORMAL);
+    } else {
+      isFullscreen = nextFull;
+      const btn = container.querySelector('#tf-fullscreen-btn');
+      btn.setAttribute('aria-pressed', String(isFullscreen));
+      btn.textContent = isFullscreen ? 'Exit Full' : 'Fullscreen';
+      stageEl.style.height = isFullscreen ? 'clamp(420px, 72dvh, 760px)' : 'clamp(310px, 46dvh, 520px)';
+      renderer.resize();
+    }
   });
 
   container.querySelector('#tf-transit-btn').addEventListener('click', () => {
@@ -4059,6 +4089,322 @@ export function mountTimeflowView(
     }
   });
 
+  const viewportWrap = container.querySelector('#tf-viewport-stage-wrap');
+  const controlsStack = container.querySelector('#tf-controls-stack');
+
+  tfLayerManager = createLayerManager([
+    {
+      id: 'origin-helio',
+      label: 'Heliocentric J2000',
+      tier: 'EXACT_MODEL',
+      level: 1,
+      description: 'Origin centered on Sun center in Ecliptic/Equatorial J2000.',
+      exclusiveGroup: 'tf-origin',
+      defaultActive: frameOrigin === 'helio',
+    },
+    {
+      id: 'origin-ssb',
+      label: 'Solar Barycenter (SSB)',
+      tier: 'EXACT_MODEL',
+      level: 1,
+      description: 'Origin at Solar System Barycenter showing Jupiter-driven solar reflex wobble.',
+      exclusiveGroup: 'tf-origin',
+      defaultActive: frameOrigin === 'ssb',
+    },
+    {
+      id: 'tf-orbits',
+      label: 'Orbit Paths',
+      tier: 'EXACT_MODEL',
+      level: 2,
+      description: 'Osculating & Keplerian orbital ellipses.',
+      defaultActive: showOrbits,
+    },
+    {
+      id: 'tf-trails',
+      label: '3D Ring Trails',
+      tier: 'NUMERICAL_SIM',
+      level: 4,
+      description: 'Dynamic position history wake behind moving bodies.',
+      defaultActive: showTrails,
+    },
+    {
+      id: 'tf-labels',
+      label: 'Body Labels',
+      tier: 'EXACT_MODEL',
+      level: 1,
+      description: 'Object identifiers and telemetry callouts.',
+      defaultActive: showLabels,
+    },
+    {
+      id: 'tf-beam',
+      label: 'Light-Time Ref Beam',
+      tier: 'EXACT_MODEL',
+      level: 1,
+      description: 'Euclidean chord & 1-way c·Δt line between selected body and reference.',
+      defaultActive: showRefBeam,
+    },
+    {
+      id: 'tf-retarded',
+      label: 'Retarded Optical Ring (t−r/c)',
+      tier: 'EDUCATIONAL_VISUAL',
+      level: 5,
+      description: 'Causal OPTICAL past-light-cone emission shell distinct from instantaneous t_sim geometry.',
+      defaultActive: showRetarded,
+    },
+    {
+      id: 'tf-constellations',
+      label: 'J2000 Constellations',
+      tier: 'EXACT_MODEL',
+      level: 1,
+      description: 'IAU/J2000 starfield asterisms overlay.',
+      defaultActive: showConstellations,
+    },
+    {
+      id: 'tf-isolate',
+      label: 'Isolate Selected Orbit',
+      tier: 'EDUCATIONAL_VISUAL',
+      level: 5,
+      description: 'Declutters view to active object orbit only.',
+      defaultActive: isolateOrbit,
+    },
+  ]);
+
+  function syncTfLayerManagerFromState() {
+    if (!tfLayerManager || syncingTfLayers) return;
+    syncingTfLayers = true;
+    try {
+      tfLayerManager.setActive(frameOrigin === 'ssb' ? 'origin-ssb' : 'origin-helio', true);
+      tfLayerManager.setActive('tf-orbits', showOrbits);
+      tfLayerManager.setActive('tf-trails', showTrails);
+      tfLayerManager.setActive('tf-labels', showLabels);
+      tfLayerManager.setActive('tf-beam', showRefBeam);
+      tfLayerManager.setActive('tf-retarded', showRetarded);
+      tfLayerManager.setActive('tf-constellations', showConstellations);
+      tfLayerManager.setActive('tf-isolate', isolateOrbit);
+    } finally {
+      syncingTfLayers = false;
+    }
+  }
+
+  const tfExperimentManager = createExperimentStateManager({
+    presets: [
+      {
+        id: 'j2020-conjunction',
+        label: '2020 Jupiter–Saturn Conjunction',
+        description: 'Jump to Dec 21, 2020 (JD 2459205.26) in outer-system framing at 0.1° separation.',
+        params: { mode: 'ephemeris', jd: 2459205.263889, body: 'jupiter', ref: 'saturn', preset: 'outer-system', pause: true },
+      },
+      {
+        id: 'mercury-1pn-precession',
+        label: 'Mercury 1PN GR N-Body',
+        description: 'Run Yoshida 4th symplectic integrator + 1PN general relativity on inner Solar System.',
+        params: { mode: 'nbody', nbodyPreset: 'inner-solar-1pn', body: 'mercury', ref: 'sun', include1PN: true, speed: 31557600 },
+      },
+      {
+        id: 'earth-moon-retarded',
+        label: 'Earth–Moon Optical Retarded',
+        description: 'Frame Earth–Moon local system and enable OPTICAL t_emit = t_sim − r/c light-time shell.',
+        params: { mode: 'ephemeris', body: 'moon', ref: 'earth', preset: 'earth-moon', zoomLevel: 'approach', retarded: true },
+      },
+      {
+        id: 'apophis-2029-flyby',
+        label: '2029 Apophis Close Approach',
+        description: 'Jump to April 13, 2029 flyby inside geostationary distance (~38,000 km).',
+        params: { mode: 'ephemeris', jd: 2462240.406944, body: 'apophis', ref: 'earth', preset: 'earth-moon', pause: true },
+      },
+    ],
+  });
+
+  function buildTfInsightPayload() {
+    const s = lastTfAdaptiveSnap;
+    if (!s) {
+      return {
+        title: 'TIMEFLOW 3D Astronomical Simulator',
+        tier: 'EXACT_MODEL',
+        equation: 'UTC → TAI → TT → TDB,  Δt_light = |r_A − r_B| / c',
+        summary: '40-body analytical ephemerides, Symplectic N-Body + 1PN GR & Hypothetical Sandbox.',
+        assumptions: 'Standish/ELP2000/JPL ephemerides validated 3000 BCE–3000 CE; Enhanced mode scales disks for clarity.',
+        uncertainty: 'Past ~5 Myr planetary phases hit Lyapunov chaos; True 1:1 removes radial exaggeration.',
+        why: 'Why TIMEFLOW separates Ephemeris from N-Body: analytical ephemerides stay accurate to arcseconds across millennia without integrating every tiny perturbation, whereas Symplectic N-Body reveals dynamical stability and 1PN precession when you alter gravity or mass!',
+        metrics: [],
+      };
+    }
+    const tier = s.simMode === 'sandbox'
+      ? 'HYPOTHETICAL'
+      : s.simMode === 'nbody'
+        ? 'NUMERICAL_SIM'
+        : s.showRetarded || s.scaleMode === 'schematic'
+          ? 'EDUCATIONAL_VISUAL'
+          : 'EXACT_MODEL';
+    const eqStr = s.simMode === 'ephemeris'
+      ? 'Δt_1way = |r_obj − r_ref| / c,  t_emit = t_sim − r/c'
+      : 'd²r/dt² = −Σ G M_j (r−r_j)/|r−r_j|³ + Δa_1PN (Yoshida4)';
+    const whyText = s.showRetarded
+      ? 'Why the Retarded Optical ring lags behind instantaneous positions: light travels at finite speed c, so you always see distant planets where they WERE one light-travel time ago!'
+      : s.simMode === 'nbody'
+        ? 'Why Yoshida 4th Symplectic preserves orbits better than RK4: symplectic integrators conserve a nearby shadow Hamiltonian so semi-major axes oscillate instead of spiraling monotonically!'
+        : s.simMode === 'sandbox'
+          ? 'Why Sandbox runs carry HYPOTHETICAL bounds: changing G·M or spawning brown dwarfs immediately destabilizes real secular resonances into chaotic scattering!'
+          : 'Why SSB differs from Heliocentric: Jupiter pulls the Sun ~1.07 solar radii around the Solar System Barycenter, adding observable reflex wobble!';
+    return {
+      title: `${s.bodyName} vs ${s.refName} (${s.simMode.toUpperCase()})`,
+      tier,
+      equation: eqStr,
+      summary: `${s.isoLabel} · r=${s.helioDist_AU.toFixed(4)} AU, v=${s.speed_kms.toFixed(2)} km/s, 1-way c-lag=${engine.units.formatDuration(s.lightLag_s)}.`,
+      assumptions: `Frame: ${s.frameOrigin.toUpperCase()} J2000 · Scale: ${s.scaleMode.toUpperCase()}${s.showRetarded ? ' · OPTICAL light-cone overlay active' : ''}.`,
+      uncertainty: s.simMode === 'ephemeris'
+        ? (s.outOfStandishWindow ? 'Epoch outside 3000 BCE–3000 CE primary Standish fit span (EXTRAPOLATED).' : 'Analytical ephem fits within documented JPL/Meeus intervals; spacecraft TLEs age outside reference epoch.')
+        : `N-Body ΔE/E₀=${Number(s.energyDriftRel || 0).toExponential(2)} (${s.bodyCount} bodies); chaotic drift accelerates past 5 Myr.`,
+      why: whyText,
+      metrics: [
+        { label: 'Helio Dist', value: s.helioDist_AU.toFixed(4), unit: 'AU' },
+        { label: 'Orb Speed', value: s.speed_kms.toFixed(2), unit: 'km/s' },
+        { label: 'Light Lag', value: engine.units.formatDuration(s.lightLag_s), unit: '' },
+      ],
+    };
+  }
+
+  function syncTfAdaptive({ mainRes, selMeta, selState, relVal, fullStatus, jdTdb, isoLabel }) {
+    if (isDestroyed || !adaptive || !selState) return;
+    const val = mainRes.value;
+    const refMeta = getBodyMetaSafe(referenceId, val);
+    lastTfAdaptiveSnap = {
+      selectedId,
+      bodyName: selMeta.name,
+      refId: referenceId,
+      refName: refMeta.name,
+      simMode,
+      scaleMode,
+      frameOrigin,
+      helioDist_AU: selState.heliocentricDist_AU,
+      speed_kms: selState.speed_kms,
+      targetDist_m: relVal.distance_m,
+      targetDist_AU: relVal.distance_AU,
+      lightLag_s: relVal.oneWayLightTime_s,
+      outOfStandishWindow: fullStatus.outOfFitSpan,
+      showRetarded,
+      energyDriftRel: val.energyDriftRel ?? 0,
+      bodyCount: val.bodyCount ?? ephemeris.listBodies().length,
+      jdTdb,
+      isoLabel: formatIsoStamp(isoLabel, { includeSeconds: false }),
+    };
+
+    const sumKey = `${selectedId}:${referenceId}:${simMode}:${scaleMode}:${selState.heliocentricDist_AU.toFixed(3)}:${selState.speed_kms.toFixed(1)}:${relVal.oneWayLightTime_s.toFixed(1)}`;
+    if (sumKey !== lastTfSummaryKey) {
+      lastTfSummaryKey = sumKey;
+      adaptive.setSummaryHtml(
+        `<span class="overlay-chip">${escapeHtml(selMeta.name.split(' (')[0])}</span>` +
+        `<span class="overlay-chip" style="color:var(--color-sr);">r=${selState.heliocentricDist_AU.toFixed(3)} AU · ${selState.speed_kms.toFixed(1)} km/s</span>` +
+        `<span class="overlay-chip" style="color:var(--color-exact);">c·Δt ${engine.units.formatDuration(relVal.oneWayLightTime_s)}</span>`,
+      );
+    }
+
+    const insKey = `${selectedId}:${referenceId}:${simMode}:${scaleMode}:${frameOrigin}:${showRetarded}:${fullStatus.outOfFitSpan}:${Math.round(jdTdb * 10)}`;
+    if (insKey !== lastTfInsightKey) {
+      lastTfInsightKey = insKey;
+      adaptive.setInsight(buildTfInsightPayload());
+    }
+  }
+
+  adaptive = mountAdaptiveWorkspace(container, {
+    workspace: 'timeflow',
+    title: 'TIMEFLOW',
+    viewportEl: viewportWrap,
+    controlsEl: controlsStack,
+    subtabsEl: modeRowEl,
+    defaultMode: VIEWPORT_MODES.NORMAL,
+    layerManager: tfLayerManager,
+    experimentManager: tfExperimentManager,
+    toolbarGuideText: '<strong>TIMEFLOW Observatory Tools:</strong> Toggle <em>Layers</em> (<em>Helio vs SSB</em> barycenter, orbits, trails, retarded <em>OPTICAL t−r/c</em>, constellations), inspect <em>Insight</em> dynamics/WHY, capture <em>Compare A↔B</em> bodies/epochs, or launch 4 <em>Presets</em>.',
+    controlsGuideText: '<strong>Mission &amp; Clock Controls:</strong> Scroll Focus pills, UTC/TDB Time Console, Scale Modes &amp; N-Body controls below while keeping the 3D Solar System pinned.',
+    onViewportResize: () => renderer.resize(),
+    onModeChange(nextMode) {
+      isFullscreen = nextMode === VIEWPORT_MODES.FULLSCREEN;
+      const fsBtn = container.querySelector('#tf-fullscreen-btn');
+      if (fsBtn) {
+        fsBtn.setAttribute('aria-pressed', String(isFullscreen));
+        fsBtn.textContent = isFullscreen ? 'Exit Full' : 'Fullscreen';
+      }
+      stageEl.style.height = isFullscreen ? 'clamp(420px, 72dvh, 760px)' : 'clamp(310px, 46dvh, 520px)';
+      renderer.resize();
+    },
+    onResetView: () => resetCameraOnly(),
+    onCaptureScenario() {
+      const s = lastTfAdaptiveSnap;
+      if (!s) return null;
+      return {
+        label: `${s.bodyName} (${s.simMode}, ${s.frameOrigin.toUpperCase()})`,
+        summary: `r=${s.helioDist_AU.toFixed(3)} AU · ${s.speed_kms.toFixed(1)} km/s`,
+        params: { mode: s.simMode, body: s.selectedId, ref: s.refId, jd: s.jdTdb, frameOrigin: s.frameOrigin },
+        metrics: [
+          { key: 'helioAU', label: 'Helio Distance', unit: 'AU', value: s.helioDist_AU },
+          { key: 'speedKms', label: 'Orbital Speed', unit: 'km/s', value: s.speed_kms },
+          { key: 'targetAU', label: 'Target Distance', unit: 'AU', value: s.targetDist_AU },
+          { key: 'lightLagS', label: '1-Way Light Lag', unit: 's', value: s.lightLag_s },
+        ],
+      };
+    },
+    onApplyExperiment(item) {
+      const p = item?.params || {};
+      stopLoop();
+      pendingRestoreSession = null;
+      if (p.mode === 'nbody') {
+        nbodyPresetId = p.nbodyPreset || 'inner-solar-1pn';
+        include1PN = p.include1PN !== false;
+        simMode = 'nbody';
+        initNBodySystem(nbodyPresetId, { applyHints: false });
+      } else {
+        if (simMode !== 'ephemeris') switchSimMode('ephemeris');
+        if (Number.isFinite(p.jd)) {
+          clock.jumpToEpoch(p.jd, { setAsStartEpoch: false, keepPlayState: true });
+          scrubAnchorJD = p.jd;
+          syncDateJumpInput();
+        }
+      }
+      if (p.body) selectedId = p.body;
+      if (p.ref) referenceId = p.ref;
+      if (p.frameOrigin) setFrameOrigin(p.frameOrigin);
+      showRetarded = Boolean(p.retarded);
+      syncTfLayerManagerFromState();
+      if (p.pause) clock.pause();
+      else if (Number.isFinite(p.speed)) clock.setSpeed(p.speed, { autoPlay: true });
+      followSelected = p.zoomLevel ? true : false;
+      focusCameraSmoothly(p.preset || 'solar-overview', {
+        focusId: p.zoomLevel ? selectedId : 'sun',
+        zoomLevel: p.zoomLevel || null,
+        instant: true,
+      });
+      populateSelectors();
+      renderSnapshot(true);
+      if (isVisible && !clock.getSnapshot().paused) startLoop();
+    },
+  });
+
+  unsubTfLayers = tfLayerManager.subscribe(() => {
+    if (syncingTfLayers || isDestroyed) return;
+    const targetOrigin = tfLayerManager.isActive('origin-ssb') ? 'ssb' : 'helio';
+    if (targetOrigin !== frameOrigin) {
+      syncingTfLayers = true;
+      try {
+        setFrameOrigin(targetOrigin);
+      } finally {
+        syncingTfLayers = false;
+      }
+    }
+    showOrbits = tfLayerManager.isActive('tf-orbits');
+    showTrails = tfLayerManager.isActive('tf-trails');
+    showLabels = tfLayerManager.isActive('tf-labels');
+    showRefBeam = tfLayerManager.isActive('tf-beam');
+    showRetarded = tfLayerManager.isActive('tf-retarded');
+    const nextConst = tfLayerManager.isActive('tf-constellations');
+    if (nextConst !== showConstellations) {
+      showConstellations = nextConst;
+      persistGfxPrefs();
+    }
+    isolateOrbit = tfLayerManager.isActive('tf-isolate');
+    renderSnapshot(false);
+  });
+
   renderSnapshot(false);
 
   const hostDoc = container.ownerDocument ?? (typeof document !== 'undefined' ? document : null);
@@ -4132,7 +4478,11 @@ export function mountTimeflowView(
     setChaosYearOffset: applyChaosOffset,
     getChaosProfile: () => latestChaosProfile,
     getRetardedOverlay: () => latestRetardedOverlay,
-    setRetardedVisible: (val) => { showRetarded = Boolean(val); renderSnapshot(false); },
+    setRetardedVisible: (val) => {
+      showRetarded = Boolean(val);
+      if (typeof syncTfLayerManagerFromState === 'function') syncTfLayerManagerFromState();
+      renderSnapshot(false);
+    },
     getBookmarks: () => savedBookmarks,
     getEphemerisPacks: () => savedPacks,
     saveCurrentBookmark,
@@ -4238,10 +4588,13 @@ export function mountTimeflowView(
     travelToBody,
     stepExploration: (dt_s) => stepExplorationFrame(dt_s),
     destroy() {
+      isDestroyed = true;
       isVisible = false;
       stopLoop();
       cancelCameraGlideLoop();
       cancelExplorationLoop();
+      unsubTfLayers?.();
+      adaptive?.destroy?.();
       explorationHud?.destroy();
       explorationControls?.destroy();
       moonExplorer?.destroy();
