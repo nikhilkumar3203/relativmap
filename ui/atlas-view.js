@@ -22,6 +22,7 @@ import { buildCosmosIntentFromAtlas } from '../core/cosmos-handoff.js';
 import { buildVerifyIntentFromWorkspace } from '../core/verify-handoff.js';
 import { buildAtlasCardSpec } from './atlas-export.js';
 import { mountAdaptiveWorkspace } from './adaptive-workspace.js';
+import { createWorkspaceChallengeEngine } from '../core/sandbox-challenges.js';
 import {
   VIEWPORT_MODES,
   createLayerManager,
@@ -878,6 +879,7 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
   const adaptiveUi = mountAdaptiveWorkspace(container, {
     workspace: 'atlas',
     title: 'Atlas Earth Lab',
+    challengeEngine: createWorkspaceChallengeEngine(engine, 'atlas'),
     viewportEl: vpWrap,
     controlsEl: controlsStack,
     subtabsEl: subtabsRow,

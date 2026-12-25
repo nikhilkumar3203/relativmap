@@ -45,12 +45,15 @@ export function mountAdaptiveWorkspace(hostEl, options = {}) {
     layerManager = null,
     experimentManager = null,
     timelineController = null,
+    challengeEngine = null,
+    persistExperiments = true,
     toolbarGuideText = '<strong>Viewport Tools:</strong> Toggle <em>Layers</em> (with opacity), live <em>Insight</em> equations/WHY, <em>Compare A↔B</em>, <em>Presets</em>, or switch <em>Compact</em> / <em>Normal</em> / <em>Full</em> / <em>Scroll</em>.',
     controlsGuideText = '<strong>Controls Sheet:</strong> Scroll parameters below while the canvas above stays pinned; tap <em>Collapse</em> to inspect the viewport full-width.',
     enableLayers = Boolean(layerManager),
     enableInsight = true,
     enableCompare = true,
     enablePresets = true,
+    enableChallenge = Boolean(challengeEngine),
     onResetView = null,
     onCaptureScenario = null,
     onSaveExperiment = null,
@@ -99,6 +102,7 @@ export function mountAdaptiveWorkspace(hostEl, options = {}) {
         <button type="button" class="btn btn-sm rm-tb-btn" data-tb="insight" ${enableInsight ? '' : 'style="display:none"'}>Insight</button>
         <button type="button" class="btn btn-sm rm-tb-btn" data-tb="compare" ${enableCompare ? '' : 'style="display:none"'}>Compare</button>
         <button type="button" class="btn btn-sm rm-tb-btn" data-tb="presets" ${enablePresets ? '' : 'style="display:none"'}>Presets</button>
+        <button type="button" class="btn btn-sm rm-tb-btn" data-tb="challenge" ${enableChallenge ? '' : 'style="display:none"'}>Predict</button>
         <button type="button" class="btn btn-sm rm-tb-btn" data-tb="reset" ${typeof onResetView === 'function' ? '' : 'style="display:none"'}>Reset</button>
         <span class="rm-tb-divider" aria-hidden="true"></span>
         <button type="button" class="btn btn-sm rm-tb-mode" data-vmode="compact" title="Compact viewport height">Compact</button>
@@ -120,6 +124,7 @@ export function mountAdaptiveWorkspace(hostEl, options = {}) {
       <div class="rm-drawer-panel rm-insight-drawer" data-drawer="insight" style="display:none"></div>
       <div class="rm-drawer-panel rm-compare-drawer" data-drawer="compare" style="display:none"></div>
       <div class="rm-drawer-panel rm-presets-drawer" data-drawer="presets" style="display:none"></div>
+      <div class="rm-drawer-panel rm-challenge-drawer" data-drawer="challenge" style="display:none"></div>
     </div>
   `;
 
@@ -163,6 +168,7 @@ export function mountAdaptiveWorkspace(hostEl, options = {}) {
   const insightDrawer = dock.querySelector('[data-drawer="insight"]');
   const compareDrawer = dock.querySelector('[data-drawer="compare"]');
   const presetsDrawer = dock.querySelector('[data-drawer="presets"]');
+  const challengeDrawer = dock.querySelector('[data-drawer="challenge"]');
   const sheetToggleBtn = sheet.querySelector('.rm-sheet-toggle');
   const timelineBar = dock.querySelector('.rm-timeline-bar');
   const tlPlayBtn = dock.querySelector('.rm-tl-play');
@@ -349,6 +355,7 @@ export function mountAdaptiveWorkspace(hostEl, options = {}) {
     if (!presetsDrawer) return;
     const presets = experimentManager?.listPresets() ?? [];
     const saved = experimentManager?.listSaved() ?? [];
+    const history = experimentManager?.listHistory?.() ?? [];
     const presetHtml = presets.length
       ? presets
           .map(
@@ -367,19 +374,107 @@ export function mountAdaptiveWorkspace(hostEl, options = {}) {
           </div>`,
           )
           .join('')
-      : '<span class="muted-note">No saved setups yet.</span>';
+      : '<span class="muted-note">No saved setups yet. Experiment freely, name a setup below, and tap Save Current.</span>';
+
+    const historyHtml = history.length
+      ? history
+          .slice(0, 8)
+          .map(
+            (h, idx) => `
+          <div class="rm-history-item">
+            <div class="rm-history-info">
+              <span class="rm-layer-meta">${escapeHtml(String(h.action || 'run').toUpperCase())}</span>
+              <span class="rm-history-title">${escapeHtml(h.label)}</span>
+            </div>
+            <button type="button" class="btn btn-sm rm-history-replay" data-history-idx="${idx}">Replay</button>
+          </div>`,
+          )
+          .join('')
+      : '<span class="muted-note">Presets, comparisons &amp; saved runs log here for quick replay.</span>';
 
     presetsDrawer.innerHTML = `
       <div class="rm-drawer-head">
-        <strong>Experiment Presets &amp; Saved Setups</strong>
+        <strong>Sandbox Presets, Saved Setups &amp; History</strong>
         <button type="button" class="btn btn-sm" data-drawer-close>Close</button>
       </div>
+      <ul class="guide-points">
+        <li><strong>Free Experimentation &amp; Replay:</strong> load presets, name and save any custom sandbox parameter set offline (also included in Verify Backups), or replay recent states below.</li>
+      </ul>
       <div class="rm-preset-chips">${presetHtml}</div>
-      <div class="rm-drawer-head" style="margin-top:8px;">
-        <strong>Saved Here</strong>
+      <div class="rm-save-row">
+        <input type="text" class="rm-save-input" data-save-label placeholder="Optional experiment name..." aria-label="Name for saved experiment" />
         <button type="button" class="btn btn-sm btn-primary" data-save-current>Save Current</button>
       </div>
+      <div class="rm-drawer-head" style="margin-top:6px;">
+        <strong>Saved Here (${saved.length})</strong>
+      </div>
       <div class="rm-saved-list">${savedHtml}</div>
+      <div class="rm-drawer-head" style="margin-top:8px;">
+        <strong>Recent Experiment History (${history.length})</strong>
+        ${history.length ? '<button type="button" class="btn btn-sm" data-history-clear>Clear</button>' : ''}
+      </div>
+      <div class="rm-history-list">${historyHtml}</div>
+    `;
+  }
+
+  function renderChallengeDrawer() {
+    if (!challengeDrawer) return;
+    if (!challengeEngine) {
+      challengeDrawer.innerHTML = '<div class="muted-note">No sandbox inquiries registered for this workspace.</div>';
+      return;
+    }
+    const items = challengeEngine.list();
+    const state = challengeEngine.getState();
+    const active = challengeEngine.getSelected() ?? items[0];
+    if (!active) {
+      challengeDrawer.innerHTML = '<div class="muted-note">No challenges available here.</div>';
+      return;
+    }
+    const tabsHtml = items.length > 1
+      ? `<div class="rm-preset-chips">${items
+          .map(
+            (c) => `<button type="button" class="btn btn-sm rm-preset-btn ${c.id === active.id ? 'active' : ''}" data-ch-select="${escapeHtml(c.id)}">${escapeHtml(c.title.split('(')[0].trim())}</button>`,
+          )
+          .join('')}</div>`
+      : '';
+    const hypsHtml = active.hypotheses
+      .map(
+        (h) => `<button type="button" class="btn btn-sm rm-hyp-btn ${state.predictionId === h.id ? 'active' : ''}" data-ch-hyp="${escapeHtml(h.id)}" aria-pressed="${state.predictionId === h.id ? 'true' : 'false'}">${escapeHtml(h.label)}</button>`,
+      )
+      .join('');
+    const evalBox = state.evaluation
+      ? `<div class="callout ${state.evaluation.matched ? 'exact' : 'warn'} rm-ch-result">
+           <div class="rm-drawer-head">
+             <strong>${state.evaluation.matched ? 'HYPOTHESIS CONFIRMED BY LIVE MODEL' : 'SURPRISING RESULT — COMPARE MODEL'}</strong>
+             <span class="rm-layer-meta">${escapeHtml(state.evaluation.badge || getTierBadge(state.evaluation.tier))}</span>
+           </div>
+           ${state.evaluation.equation ? `<div class="mono rm-insight-eq">${escapeHtml(state.evaluation.equation)}</div>` : ''}
+           <div>${escapeHtml(state.evaluation.summary || '')}</div>
+           <div class="muted-note" style="margin-top:4px;"><strong>WHY:</strong> ${escapeHtml(state.evaluation.explanation || '')}</div>
+         </div>`
+      : '';
+
+    const activeSpec = typeof challengeEngine.getSpec === 'function' ? challengeEngine.getSpec(active.id) : active;
+    const hasSetup = Boolean(activeSpec?.setupPresetId && experimentManager?.getPreset(activeSpec.setupPresetId));
+
+    challengeDrawer.innerHTML = `
+      <div class="rm-drawer-head">
+        <strong>${escapeHtml(active.title)}</strong>
+        <span class="rm-layer-meta">${escapeHtml(active.badge || getTierBadge(active.tier))}</span>
+        <button type="button" class="btn btn-sm" data-drawer-close>Close</button>
+      </div>
+      <ul class="guide-points">
+        <li><strong>Optional Predict-First Discovery:</strong> sandbox-first exploration stays completely open — predict a physical outcome, experiment freely with parameters, then test your intuition against the live physics core.</li>
+      </ul>
+      ${tabsHtml}
+      <p class="rm-insight-summary">${escapeHtml(active.prompt)}</p>
+      <div class="rm-ch-hyps">${hypsHtml}</div>
+      <div class="rm-ch-actions">
+        ${hasSetup ? `<button type="button" class="btn btn-sm" data-ch-setup="${escapeHtml(activeSpec.setupPresetId)}">Load Setup in Sandbox</button>` : ''}
+        <button type="button" class="btn btn-sm btn-primary" data-ch-eval>Test Live Prediction</button>
+        <button type="button" class="btn btn-sm" data-ch-reset>Reset</button>
+      </div>
+      ${evalBox}
     `;
   }
 
@@ -413,6 +508,7 @@ export function mountAdaptiveWorkspace(hostEl, options = {}) {
     else if (activeDrawer === 'insight') renderInsightDrawer();
     else if (activeDrawer === 'compare') renderCompareDrawer();
     else if (activeDrawer === 'presets') renderPresetsDrawer();
+    else if (activeDrawer === 'challenge') renderChallengeDrawer();
     return activeDrawer;
   }
 
@@ -504,13 +600,62 @@ export function mountAdaptiveWorkspace(hostEl, options = {}) {
 
     if (target.closest('[data-save-current]') && experimentManager) {
       const payload = typeof onCaptureScenario === 'function' ? onCaptureScenario('save') : null;
+      const customName = String(presetsDrawer?.querySelector?.('[data-save-label]')?.value ?? '').trim();
       const saved = experimentManager.saveUserExperiment(
-        payload?.label ?? `${title} Setup`,
+        customName || payload?.label || `${title} Setup`,
         payload?.params ?? {},
         { summary: payload?.summary ?? '' },
       );
       if (typeof onSaveExperiment === 'function') onSaveExperiment(saved);
       renderPresetsDrawer();
+      return;
+    }
+
+    const histReplay = target.closest('[data-history-idx]');
+    if (histReplay && experimentManager) {
+      const idx = Number(histReplay.getAttribute('data-history-idx'));
+      const entry = (experimentManager.listHistory?.() ?? [])[idx];
+      if (entry && typeof onApplyExperiment === 'function') onApplyExperiment(entry);
+      return;
+    }
+
+    if (target.closest('[data-history-clear]') && experimentManager?.clearHistory) {
+      experimentManager.clearHistory();
+      renderPresetsDrawer();
+      return;
+    }
+
+    const chSel = target.closest('[data-ch-select]');
+    if (chSel && challengeEngine) {
+      challengeEngine.select(chSel.getAttribute('data-ch-select'));
+      renderChallengeDrawer();
+      return;
+    }
+
+    const chHyp = target.closest('[data-ch-hyp]');
+    if (chHyp && challengeEngine) {
+      challengeEngine.submitPrediction(chHyp.getAttribute('data-ch-hyp'));
+      renderChallengeDrawer();
+      return;
+    }
+
+    const chSetup = target.closest('[data-ch-setup]');
+    if (chSetup && experimentManager) {
+      const p = experimentManager.applyPreset(chSetup.getAttribute('data-ch-setup'));
+      if (p && typeof onApplyExperiment === 'function') onApplyExperiment(p);
+      return;
+    }
+
+    if (target.closest('[data-ch-eval]') && challengeEngine) {
+      const livePayload = typeof onCaptureScenario === 'function' ? onCaptureScenario('challenge') : null;
+      challengeEngine.evaluate(livePayload?.params ?? {});
+      renderChallengeDrawer();
+      return;
+    }
+
+    if (target.closest('[data-ch-reset]') && challengeEngine) {
+      challengeEngine.reset();
+      renderChallengeDrawer();
     }
   });
 
@@ -562,6 +707,44 @@ export function mountAdaptiveWorkspace(hostEl, options = {}) {
     cleanups.push(unsubLayers);
   }
 
+  // Persist user-saved sandbox setups, A<->B slots & recent history cleanly in browser localStorage
+  if (experimentManager && persistExperiments && typeof window !== 'undefined' && window.localStorage) {
+    const storeKey = `relativmap.adaptive.v1.${workspace}`;
+    const hydrateFromLocal = () => {
+      try {
+        const raw = window.localStorage.getItem(storeKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            experimentManager.restoreState(parsed);
+          }
+        }
+      } catch {
+        // Ignore invalid or quota-restricted storage
+      }
+    };
+    hydrateFromLocal();
+    const unsubExpPersist = experimentManager.subscribe((snap) => {
+      try {
+        window.localStorage.setItem(storeKey, JSON.stringify(snap));
+      } catch {
+        // Non-fatal quota error
+      }
+      if (activeDrawer === 'presets') renderPresetsDrawer();
+    });
+    cleanups.push(unsubExpPersist);
+
+    if (typeof window.addEventListener === 'function') {
+      const onBackupRestored = () => {
+        hydrateFromLocal();
+        if (activeDrawer === 'presets') renderPresetsDrawer();
+        if (activeDrawer === 'compare') renderCompareDrawer();
+      };
+      window.addEventListener('relativmap-backup-restored', onBackupRestored);
+      cleanups.push(() => window.removeEventListener?.('relativmap-backup-restored', onBackupRestored));
+    }
+  }
+
   syncModeClasses();
 
   return {
@@ -610,6 +793,7 @@ export function mountAdaptiveWorkspace(hostEl, options = {}) {
     refreshLayers: renderLayersDrawer,
     refreshCompare: renderCompareDrawer,
     refreshPresets: renderPresetsDrawer,
+    refreshChallenge: renderChallengeDrawer,
     refreshTimeline: renderTimelineBar,
     update(opts = {}) {
       if (opts.insight) this.setInsight(opts.insight);

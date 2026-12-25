@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '7.5.0-alpha.1';
+export const MANUAL_VERSION = '7.6.0-alpha.1';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -83,8 +83,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Blue-bordered bullets appear above every control group, slider, and chart. Need an uncluttered dark UI for screenshots or Shorts? Tap "Clean" in the top bar anytime to hide/restore guide boxes cleanly.',
           },
           {
-            term: 'Sticky Adaptive Viewport & Controls Sheet (Atlas 2.0+)',
-            detail: 'In upgraded workspaces (starting with Atlas 2.0), the visualization stays sticky near the top while parameters scroll smoothly below without locking page touch scrolling. Switch Compact / Normal / Full / Scroll modes or open Layers, Insight, Compare A↔B, and Presets anytime.',
+            term: 'Sticky Adaptive Viewport, Presets, Replay & Optional Predict Drawer',
+            detail: 'Across all 8 workspaces, visualizations stay sticky near the top while parameters scroll smoothly below without locking page touch scrolling. Switch Compact / Normal / Full / Scroll modes; open Layers, Insight, Compare A↔B, or Presets (name and save custom sandbox setups offline across reloads and replay Recent Experiment History); or open the optional Predict drawer to test scientific hypotheses live against RelativMap’s physics engine without mandatory locks or points.',
           },
           {
             term: 'Accuracy Badges',
@@ -1011,7 +1011,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Local Data Storage',
-            detail: 'Custom Home city/gazetteer uses localStorage (safely falling back to the 30 built-in entries if storage gets corrupted); Saved Voyages use IndexedDB. Use Verify → Export Full Backup JSON before switching builds or clearing app storage.',
+            detail: 'Custom Home city/gazetteer (safely falling back to the 30 built-in entries if storage gets corrupted) and per-workspace Sandbox Saved Setups / History use localStorage; Saved Voyages & Ephemeris Packs use IndexedDB. Verify → Export Full Backup JSON bundles all of them into 1 file before switching builds.',
           },
         ],
       },
@@ -1028,7 +1028,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Updates & Signed Release APKs',
-            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v7.5.0-alpha.1 Stage 5 TIMEFLOW & Verify test build, versionCode 70500, upgrading seamlessly in place over v5.1.0–v7.4.0-alpha.1 versionCode 50100–70400), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
+            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v7.6.0-alpha.1 Stage 6 Sandbox & Scientific Gameplay test build, versionCode 70600, upgrading seamlessly in place over v5.1.0–v7.5.0-alpha.1 versionCode 50100–70500), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
           },
         ],
       },

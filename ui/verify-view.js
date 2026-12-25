@@ -12,6 +12,7 @@ import { VERIFY_SUBTABS, normalizeVerifyHandoff } from '../core/verify-handoff.j
 import { createVerifyRenderer } from '../render/verify-canvas.js';
 import { buildVerifyCardSpec } from './verify-export.js';
 import { exportVerticalCardPng } from '../render/card-exporter.js';
+import { createWorkspaceChallengeEngine } from '../core/sandbox-challenges.js';
 import {
   createLayerManager,
   createExperimentStateManager,
@@ -1626,7 +1627,19 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       } catch {
         // Safe skip when localStorage unavailable
       }
-      const verBadge = document.getElementById('manual-version')?.textContent?.replace(/^v/, '') || '7.5.0-alpha.1';
+      const verBadge = document.getElementById('manual-version')?.textContent?.replace(/^v/, '') || '7.6.0-alpha.1';
+      const adaptiveExperiments = {};
+      for (const ws of ['atlas', 'gravity', 'velocity', 'observatory', 'cosmos', 'transit', 'timeflow', 'verify']) {
+        try {
+          const rawExp = readStorage(`relativmap.adaptive.v1.${ws}`);
+          if (rawExp) {
+            const parsedExp = JSON.parse(rawExp);
+            if (parsedExp && typeof parsedExp === 'object') adaptiveExperiments[ws] = parsedExp;
+          }
+        } catch {
+          // Safe skip per workspace
+        }
+      }
       const json = serializeWorkspaceBackup({
         appVersion: verBadge,
         homeCityId: engine.gazetteer.getHomeCity()?.id ?? null,
@@ -1638,6 +1651,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
         timeflowFavourites,
         verificationHistory,
         challengeProgress: solvedMap,
+        adaptiveExperiments,
         busContext: engine.bus.getSnapshot(),
       });
       const blob = new Blob([json], { type: 'application/json' });
@@ -1738,6 +1752,22 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       if (Object.keys(backup.challengeProgress).length > 0) {
         solvedMap = { ...solvedMap, ...backup.challengeProgress };
         saveChallengeProgress();
+      }
+      if (backup.adaptiveExperiments && typeof backup.adaptiveExperiments === 'object') {
+        for (const [ws, entry] of Object.entries(backup.adaptiveExperiments)) {
+          try {
+            writeStorage(`relativmap.adaptive.v1.${ws}`, JSON.stringify(entry));
+          } catch {
+            failedItems += 1;
+          }
+        }
+        try {
+          if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+            window.dispatchEvent(new CustomEvent('relativmap-backup-restored'));
+          }
+        } catch {
+          // Safe skip in mock DOM without CustomEvent
+        }
       }
       if (backup.busContext && Object.keys(backup.busContext).length > 0) {
         const safePatch = {};
@@ -1862,6 +1892,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
     defaultMode: VIEWPORT_MODES.NORMAL,
     layerManager: verLayerManager,
     experimentManager: verExperimentManager,
+    challengeEngine: createWorkspaceChallengeEngine(engine, 'verify'),
     toolbarGuideText: '<strong>Verify Plotter Tools:</strong> Switch <em>Layers</em> (<em>Audit Bars</em>, <em>Float64 Cancellation</em>, <em>Benchmark Residuals</em>, tolerance markers), inspect <em>Insight</em> error/assumptions WHY, compare scenarios in <em>Compare A↔B</em>, or load 4 <em>Presets</em>.',
     controlsGuideText: '<strong>Investigation Console:</strong> Run cross-menu audits, AST equations, cancellation sensitivity, and reference benchmarks while keeping error plots visible above.',
     onViewportResize: () => canvasRenderer?.resize?.(),

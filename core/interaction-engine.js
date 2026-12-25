@@ -863,7 +863,14 @@ export function compareMultipleScenarios(scenarios = []) {
  * presets, saved experiments, and comparison slots (A vs B).
  */
 export function createExperimentStateManager(options = {}) {
-  const { workspace = 'default', presets = [], migrations = {} } = options;
+  const {
+    workspace = 'default',
+    presets = [],
+    migrations = {},
+    storageAdapter = null,
+    storageKey = null,
+    maxHistory = 20,
+  } = options;
   const listeners = new Set();
 
   const presetList = presets.map((p, i) =>
@@ -877,9 +884,11 @@ export function createExperimentStateManager(options = {}) {
   );
 
   let savedList = [];
+  let historyList = [];
   let slotA = null;
   let slotB = null;
   let activePresetId = null;
+  const historyCap = Math.max(1, Math.min(50, Math.round(Number(maxHistory) || 20)));
 
   function loadConfig(raw) {
     if (!raw || typeof raw !== 'object') return null;
@@ -916,28 +925,47 @@ export function createExperimentStateManager(options = {}) {
     return presetList.find((p) => p.id === id) ?? null;
   }
 
+  function pushHistory(action, label, params = {}, summary = '') {
+    const entry = {
+      id: `hist-${Date.now().toString(36)}-${historyList.length + 1}`,
+      action: String(action || 'run').slice(0, 16),
+      workspace,
+      label: String(label || 'Experiment').slice(0, 80),
+      params: sanitizeExperimentParams(params),
+      summary: String(summary || '').slice(0, 140),
+      recordedAt: new Date().toISOString(),
+    };
+    historyList = [entry, ...historyList].slice(0, historyCap);
+    return entry;
+  }
+
   function applyPreset(id) {
     const p = getPreset(id);
     if (!p) return null;
     activePresetId = p.id;
+    pushHistory('preset', p.label, p.params, p.description);
     emit();
     return { ...p, params: { ...p.params } };
   }
 
   function saveUserExperiment(label, params, meta = {}) {
+    const cleanLabel = String(label || 'Saved Setup').trim().slice(0, 80) || 'Saved Setup';
     const id = meta.id ? String(meta.id) : `exp-${Date.now()}-${savedList.length + 1}`;
+    const cleanParams = sanitizeExperimentParams(params);
+    const cleanSummary = String(meta.summary ?? '').slice(0, 140);
     const record = {
       formatVersion: EXPERIMENT_FORMAT_VERSION,
       id,
       workspace,
-      label: String(label || 'Saved Setup'),
-      params: sanitizeExperimentParams(params),
-      summary: String(meta.summary ?? ''),
+      label: cleanLabel,
+      params: cleanParams,
+      summary: cleanSummary,
       savedAt: meta.savedAt ?? new Date().toISOString(),
     };
     const idx = savedList.findIndex((item) => item.id === id);
     if (idx >= 0) savedList[idx] = record;
     else savedList.unshift(record);
+    pushHistory('save', cleanLabel, cleanParams, cleanSummary);
     emit();
     return record;
   }
@@ -953,18 +981,36 @@ export function createExperimentStateManager(options = {}) {
     return savedList.length !== prevLen;
   }
 
+  function listHistory() {
+    return historyList.map((h) => ({ ...h, params: { ...h.params } }));
+  }
+
+  function recordHistory(action, label, params = {}, summary = '') {
+    const entry = pushHistory(action, label, params, summary);
+    emit();
+    return entry;
+  }
+
+  function clearHistory() {
+    if (historyList.length === 0) return;
+    historyList = [];
+    emit();
+  }
+
   function captureComparison(slot, label, data = {}) {
     const cleanSlot = slot === 'B' ? 'B' : 'A';
+    const cleanParams = sanitizeExperimentParams(data.params);
     const record = {
       slot: cleanSlot,
       label: String(label || `Scenario ${cleanSlot}`),
-      params: sanitizeExperimentParams(data.params),
+      params: cleanParams,
       metrics: data.metrics && typeof data.metrics === 'object' ? { ...data.metrics } : {},
       series: Array.isArray(data.series) ? data.series.slice(0, 128) : undefined,
       capturedAt: new Date().toISOString(),
     };
     if (cleanSlot === 'A') slotA = record;
     else slotB = record;
+    pushHistory('compare', `Compare ${cleanSlot}: ${record.label}`, cleanParams, data.summary || '');
     emit();
     return record;
   }
@@ -989,6 +1035,7 @@ export function createExperimentStateManager(options = {}) {
       workspace,
       activePresetId,
       saved: listSaved(),
+      history: listHistory(),
       slotA,
       slotB,
     };
@@ -998,15 +1045,70 @@ export function createExperimentStateManager(options = {}) {
     if (!raw || typeof raw !== 'object') return serializeState();
     activePresetId = raw.activePresetId ? String(raw.activePresetId) : null;
     savedList = Array.isArray(raw.saved) ? raw.saved.map((item) => loadConfig(item)).filter(Boolean) : [];
+    historyList = Array.isArray(raw.history)
+      ? raw.history
+          .filter((h) => h && typeof h === 'object' && typeof h.label === 'string')
+          .slice(0, historyCap)
+          .map((h, i) => ({
+            id: String(h.id ?? `hist-${i + 1}`),
+            action: String(h.action ?? 'run').slice(0, 16),
+            workspace: String(h.workspace ?? workspace),
+            label: String(h.label).slice(0, 80),
+            params: sanitizeExperimentParams(h.params ?? {}),
+            summary: String(h.summary ?? '').slice(0, 140),
+            recordedAt: h.recordedAt ?? new Date().toISOString(),
+          }))
+      : [];
     slotA = raw.slotA ?? null;
     slotB = raw.slotB ?? null;
     emit();
     return serializeState();
   }
 
+  function persistToStorage(snap) {
+    if (!storageAdapter || !storageKey || typeof storageAdapter.set !== 'function') return;
+    try {
+      storageAdapter.set(storageKey, JSON.stringify(snap));
+    } catch {
+      // Ignore quota / read-only storage errors
+    }
+  }
+
   function emit() {
     const snap = serializeState();
+    persistToStorage(snap);
     for (const fn of listeners) fn(snap);
+  }
+
+  if (storageAdapter && storageKey && typeof storageAdapter.get === 'function') {
+    try {
+      const raw = storageAdapter.get(storageKey);
+      if (raw) {
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (parsed && typeof parsed === 'object') {
+          activePresetId = parsed.activePresetId ? String(parsed.activePresetId) : null;
+          savedList = Array.isArray(parsed.saved) ? parsed.saved.map((item) => loadConfig(item)).filter(Boolean) : [];
+          if (Array.isArray(parsed.history)) {
+            historyList = parsed.history
+              .filter((h) => h && typeof h === 'object' && typeof h.label === 'string')
+              .slice(0, historyCap)
+              .map((h, i) => ({
+                id: String(h.id ?? `hist-${i + 1}`),
+                action: String(h.action ?? 'run').slice(0, 16),
+                workspace: String(h.workspace ?? workspace),
+                label: String(h.label).slice(0, 80),
+                params: sanitizeExperimentParams(h.params ?? {}),
+                summary: String(h.summary ?? '').slice(0, 140),
+                recordedAt: h.recordedAt ?? new Date().toISOString(),
+              }));
+          }
+          slotA = parsed.slotA ?? null;
+          slotB = parsed.slotB ?? null;
+        }
+      }
+    } catch {
+      // Ignore corrupt stored state cleanly
+    }
   }
 
   function subscribe(fn) {
@@ -1023,6 +1125,9 @@ export function createExperimentStateManager(options = {}) {
     saveUserExperiment,
     listSaved,
     removeSaved,
+    listHistory,
+    recordHistory,
+    clearHistory,
     captureComparison,
     clearComparison,
     getComparison,
@@ -1097,6 +1202,7 @@ export function createSandboxChallengeEngine(challenges = []) {
         matched: Boolean(res?.matched),
         summary: String(res?.summary ?? ''),
         explanation: String(res?.explanation ?? ''),
+        equation: res?.equation ? String(res.equation) : '',
         tier: normalizeTier(res?.tier ?? raw.tier),
         badge: getTierBadge(res?.tier ?? raw.tier),
         actual: res?.actual ?? actualResult,

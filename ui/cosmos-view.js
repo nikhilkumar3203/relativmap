@@ -19,6 +19,7 @@ import { buildVerifyIntentFromWorkspace } from '../core/verify-handoff.js';
 import { COSMOS_SUBTABS, normalizeCosmosHandoff } from '../core/cosmos-handoff.js';
 import { buildCosmosCardSpec } from './cosmos-export.js';
 import { mountAdaptiveWorkspace } from './adaptive-workspace.js';
+import { createWorkspaceChallengeEngine } from '../core/sandbox-challenges.js';
 import {
   VIEWPORT_MODES,
   createLayerManager,
@@ -1581,6 +1582,7 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
   const adaptive = mountAdaptiveWorkspace(container, {
     workspace: 'cosmos',
     title: 'Cosmos',
+    challengeEngine: createWorkspaceChallengeEngine(engine, 'cosmos'),
     viewportEl: viewportWrap,
     controlsEl: controlsStack,
     subtabsEl: subtabsRow,

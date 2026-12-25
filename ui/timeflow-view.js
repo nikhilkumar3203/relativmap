@@ -31,6 +31,7 @@ import {
   VIEWPORT_MODES,
 } from '../core/interaction-engine.js';
 import { mountAdaptiveWorkspace } from './adaptive-workspace.js';
+import { createWorkspaceChallengeEngine } from '../core/sandbox-challenges.js';
 
 const SESSION_STORAGE_KEY = 'relativmap.timeflow.session.v1';
 const GFX_STORAGE_KEY = 'relativmap.timeflow.gfx.v1';
@@ -4309,6 +4310,7 @@ export function mountTimeflowView(
   adaptive = mountAdaptiveWorkspace(container, {
     workspace: 'timeflow',
     title: 'TIMEFLOW',
+    challengeEngine: createWorkspaceChallengeEngine(engine, 'timeflow'),
     viewportEl: viewportWrap,
     controlsEl: controlsStack,
     subtabsEl: modeRowEl,

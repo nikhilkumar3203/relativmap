@@ -25,6 +25,7 @@ import { buildAtlasIntentFromObservatory } from '../core/atlas-handoff.js';
 import { buildVerifyIntentFromWorkspace } from '../core/verify-handoff.js';
 import { buildObservatoryCardSpec } from './observatory-export.js';
 import { mountAdaptiveWorkspace } from './adaptive-workspace.js';
+import { createWorkspaceChallengeEngine } from '../core/sandbox-challenges.js';
 import {
   VIEWPORT_MODES,
   createLayerManager,
@@ -2163,6 +2164,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
   const adaptive = mountAdaptiveWorkspace(container, {
     workspace: 'observatory',
     title: 'Observatory',
+    challengeEngine: createWorkspaceChallengeEngine(engine, 'observatory'),
     viewportEl: viewportWrap,
     controlsEl: controlsStack,
     subtabsEl: subtabsRow,

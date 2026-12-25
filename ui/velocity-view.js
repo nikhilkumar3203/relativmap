@@ -26,6 +26,7 @@ import { buildTransitIntentFromVelocity } from '../core/transit-handoff.js';
 import { buildVerifyIntentFromWorkspace } from '../core/verify-handoff.js';
 import { buildAtlasIntentFromVelocity } from '../core/atlas-handoff.js';
 import { mountAdaptiveWorkspace } from './adaptive-workspace.js';
+import { createWorkspaceChallengeEngine } from '../core/sandbox-challenges.js';
 import {
   VIEWPORT_MODES,
   createLayerManager,
@@ -821,6 +822,7 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   const adaptive = mountAdaptiveWorkspace(container, {
     workspace: 'velocity',
     title: 'Velocity Lab',
+    challengeEngine: createWorkspaceChallengeEngine(engine, 'velocity'),
     viewportEl: viewportWrap,
     controlsEl: controlsStack,
     subtabsEl: subtabsRow,

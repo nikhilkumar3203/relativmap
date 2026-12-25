@@ -20,6 +20,7 @@ import { nextObservatoryIntentSeq } from '../core/observatory-handoff.js';
 import { buildTransitVoyageCardSpec, buildTransitTwinCardSpec, buildTransitPingCardSpec } from './transit-export.js';
 import { escapeHtml } from './badges.js';
 import { mountAdaptiveWorkspace } from './adaptive-workspace.js';
+import { createWorkspaceChallengeEngine } from '../core/sandbox-challenges.js';
 import {
   VIEWPORT_MODES,
   createLayerManager,
@@ -1659,6 +1660,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   const adaptive = mountAdaptiveWorkspace(container, {
     workspace: 'transit',
     title: 'Transit',
+    challengeEngine: createWorkspaceChallengeEngine(engine, 'transit'),
     viewportEl: viewportWrap,
     controlsEl: controlsStack,
     subtabsEl: subtabsRow,

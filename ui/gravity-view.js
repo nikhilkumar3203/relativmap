@@ -20,6 +20,7 @@ import { buildAtlasIntentFromGravity } from '../core/atlas-handoff.js';
 import { buildVerifyIntentFromWorkspace } from '../core/verify-handoff.js';
 import { escapeHtml } from './badges.js';
 import { mountAdaptiveWorkspace } from './adaptive-workspace.js';
+import { createWorkspaceChallengeEngine } from '../core/sandbox-challenges.js';
 import {
   VIEWPORT_MODES,
   createLayerManager,
@@ -2634,6 +2635,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   const adaptive = mountAdaptiveWorkspace(container, {
     workspace: 'gravity',
     title: 'Gravity Lab',
+    challengeEngine: createWorkspaceChallengeEngine(engine, 'gravity'),
     viewportEl: viewportWrap,
     controlsEl: controlsStack,
     subtabsEl: subtabsRow,

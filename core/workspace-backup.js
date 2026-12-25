@@ -20,6 +20,7 @@ export function serializeWorkspaceBackup({
   timeflowSession = null,
   verificationHistory = [],
   challengeProgress = {},
+  adaptiveExperiments = {},
   busContext = {},
   exportedAt = new Date().toISOString(),
 } = {}) {
@@ -54,6 +55,7 @@ export function serializeWorkspaceBackup({
         ? verificationHistory.filter((h) => h && typeof h === 'object' && !Array.isArray(h)).slice(0, 60)
         : [],
       challengeProgress: cleanProgress,
+      adaptiveExperiments: adaptiveExperiments && typeof adaptiveExperiments === 'object' && !Array.isArray(adaptiveExperiments) ? adaptiveExperiments : {},
       busContext: busContext && typeof busContext === 'object' && !Array.isArray(busContext) ? busContext : {},
     },
     null,
@@ -93,6 +95,9 @@ export function parseWorkspaceBackup(jsonString) {
   if (parsed.verificationHistory !== undefined && !Array.isArray(parsed.verificationHistory)) {
     throw new PhysicsValidationError('INVALID_BACKUP_SCHEMA', 'Workspace backup verificationHistory field must be an array');
   }
+  if (parsed.adaptiveExperiments !== undefined && (!parsed.adaptiveExperiments || typeof parsed.adaptiveExperiments !== 'object' || Array.isArray(parsed.adaptiveExperiments))) {
+    throw new PhysicsValidationError('INVALID_BACKUP_SCHEMA', 'Workspace backup adaptiveExperiments field must be an object');
+  }
 
   const cleanProgress = {};
   if (parsed.challengeProgress && typeof parsed.challengeProgress === 'object' && !Array.isArray(parsed.challengeProgress)) {
@@ -116,11 +121,31 @@ export function parseWorkspaceBackup(jsonString) {
     (b) => isObj(b) && typeof b.id === 'string' && b.id.trim().length > 0 && Number.isFinite(Number(b.jdTdb)),
   );
 
+  const rawAdaptive = parsed.adaptiveExperiments ?? {};
+  const adaptiveExperiments = {};
+  let skippedAdaptive = 0;
+  for (const [ws, entry] of Object.entries(rawAdaptive)) {
+    if (isObj(entry) && (Array.isArray(entry.saved) || Array.isArray(entry.history))) {
+      adaptiveExperiments[String(ws)] = {
+        formatVersion: Number.isInteger(entry.formatVersion) ? entry.formatVersion : 1,
+        workspace: String(entry.workspace ?? ws),
+        activePresetId: entry.activePresetId ? String(entry.activePresetId) : null,
+        saved: Array.isArray(entry.saved) ? entry.saved.filter((s) => isObj(s) && typeof s.label === 'string').slice(0, 40) : [],
+        history: Array.isArray(entry.history) ? entry.history.filter((h) => isObj(h) && typeof h.label === 'string').slice(0, 30) : [],
+        slotA: isObj(entry.slotA) ? entry.slotA : null,
+        slotB: isObj(entry.slotB) ? entry.slotB : null,
+      };
+    } else {
+      skippedAdaptive += 1;
+    }
+  }
+
   const skippedEntries = {
     runs: rawRuns.length - runs.length,
     datasets: rawDatasets.length - datasets.length,
     timeflowPacks: rawPacks.length - timeflowPacks.length,
     timeflowBookmarks: rawBookmarks.length - timeflowBookmarks.length,
+    ...(skippedAdaptive > 0 ? { adaptiveExperiments: skippedAdaptive } : {}),
   };
 
   return {
@@ -138,6 +163,7 @@ export function parseWorkspaceBackup(jsonString) {
       .filter((h) => h && typeof h === 'object' && !Array.isArray(h))
       .slice(0, 60),
     challengeProgress: cleanProgress,
+    adaptiveExperiments,
     busContext:
       parsed.busContext && typeof parsed.busContext === 'object' && !Array.isArray(parsed.busContext)
         ? parsed.busContext
