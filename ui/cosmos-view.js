@@ -102,11 +102,12 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
               <h2 class="card-title">Comoving Expansion Playback</h2>
               <div class="btn-row">
                 <button type="button" class="btn btn-sm btn-primary" id="cos-play-btn">&#9654; Animate</button>
+                <button type="button" class="btn btn-sm" id="cos-grid-reset">Reset 3D</button>
                 <span id="cos-grid-badge"></span>
               </div>
             </div>
             <ul class="guide-points">
-              <li><strong>Scrub cosmic expansion:</strong> move between photon emission (<span class="mono">0%</span>, <span class="mono">a = 1/(1+z)</span>) and today (<span class="mono">100%</span>, <span class="mono">a = 1</span>). Galaxies ride the grid with zero local motion while proper spacing stretches.</li>
+              <li><strong>Scrub &amp; orbit 3D cosmic expansion:</strong> move between photon emission (<span class="mono">0%</span>, <span class="mono">a = 1/(1+z)</span>) and today (<span class="mono">100%</span>, <span class="mono">a = 1</span>). Drag directly on the 3D cube to orbit or pinch-zoom; galaxies ride the lattice with zero local motion while proper spacing stretches.</li>
             </ul>
             <div class="field">
               <label for="cos-prog">Photon Flight Progress: <span id="cos-prog-lbl" class="mono">100% (Today)</span></label>
@@ -1748,6 +1749,9 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
   [custFlat, custRad].forEach((inp) => inp.addEventListener('change', publishCustomParams));
   container.querySelector('#cos-cust-reset').addEventListener('click', () => {
     engine.bus.publish({ cosmoModelId: 'planck-2018', cosmoCustomParams: null });
+  });
+  container.querySelector('#cos-grid-reset')?.addEventListener('click', () => {
+    renderer.resetGridCamera?.();
   });
   cmpPresetSel.addEventListener('change', () => {
     compareModelBId = cmpPresetSel.value;

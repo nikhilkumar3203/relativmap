@@ -1,7 +1,13 @@
+import {
+  createOrbitCameraController,
+  createUnifiedPointerController,
+  projectPoint3D,
+} from './visual-engine.js';
+
 /**
  * HiDPI Canvas 2D renderer for RelativMap's Cosmos workspace.
- * Stage 19 modes:
- *  - 'grid': Animated FLRW Comoving Expansion Grid + propagating photon showing why D_now > c * t_lookback.
+ * Stage 19 modes + v9 3D Comoving Lattice:
+ *  - 'grid': Orbitable 3D FLRW Comoving Expansion Lattice + propagating photon showing why D_now > c * t_lookback.
  *  - 'distances': Multi-curve Cosmological Distance-vs-Redshift plotter (D_L, D_C, c*t_L, D_A).
  */
 
@@ -10,6 +16,16 @@ export function createCosmosRenderer(canvas, cosmology) {
   let width = 0;
   let height = 0;
   let rafId = null;
+
+  const gridCamera = createOrbitCameraController({
+    lonDeg: 34,
+    latDeg: 24,
+    zoom: 1.0,
+    minZoom: 0.72,
+    maxZoom: 2.8,
+    baseDistance: 4.2,
+    fovDeg: 40,
+  });
 
   let state = {
     mode: 'grid', // 'grid' | 'distances' | 'horizons' | 'timeline' | 'wedge' | 'filament' | 'compare'
@@ -105,7 +121,11 @@ export function createCosmosRenderer(canvas, cosmology) {
 
     const cx = width * 0.5;
     const cy = height * 0.52;
-    const baseSpan = Math.min(width, height) * 0.36;
+    const basis = gridCamera.getBasis();
+    const fovDeg = gridCamera.getState().fovDeg;
+    const proj = (v) => projectPoint3D(v, { basis, width, height, fovDeg, panX: 0, panY: 6 });
+    const halfSpan = 0.95 * aCur;
+    const step = halfSpan;
 
     // Header
     ctx.font = '600 11px ui-monospace, monospace';
@@ -127,87 +147,98 @@ export function createCosmosRenderer(canvas, cosmology) {
     ctx.fillStyle = '#94A3B8';
     ctx.textAlign = 'right';
     ctx.font = '600 10.5px ui-monospace, monospace';
-    ctx.fillText('L5 · fixed scale', width - 22, 27);
+    ctx.fillText('L5 · fixed scale · Drag 3D', width - 14, 27);
 
-    // Expanding comoving lattice lines
-    const cells = 3;
-    const halfCells = cells * aCur * (baseSpan / cells);
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+    // 3D Expanding Comoving Cubic Lattice [-1..+1]^3
+    const idxList = [-1, 0, 1];
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.24)';
     ctx.lineWidth = 1;
-    for (let k = -cells; k <= cells; k += 1) {
-      const offset = k * aCur * (baseSpan / cells);
-      ctx.beginPath();
-      ctx.moveTo(cx + offset, cy - halfCells);
-      ctx.lineTo(cx + offset, cy + halfCells);
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(cx - halfCells, cy + offset);
-      ctx.lineTo(cx + halfCells, cy + offset);
-      ctx.stroke();
-    }
-
-    // Comoving galaxy nodes (zero local motion — riding the Hubble grid)
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.55)';
-    for (let ix = -2; ix <= 2; ix += 1) {
-      for (let iy = -2; iy <= 2; iy += 1) {
-        if ((ix === 0 || ix === 2) && iy === 0) continue;
-        const gx = cx + ix * aCur * (baseSpan / cells);
-        const gy = cy + iy * aCur * (baseSpan / cells);
-        ctx.beginPath();
-        ctx.arc(gx, gy, 2.3, 0, Math.PI * 2);
-        ctx.fill();
+    for (const a of idxList) {
+      for (const b of idxList) {
+        const lines3D = [
+          [[-halfSpan, a * step, b * step], [halfSpan, a * step, b * step]],
+          [[a * step, -halfSpan, b * step], [a * step, halfSpan, b * step]],
+          [[a * step, b * step, -halfSpan], [a * step, b * step, halfSpan]],
+        ];
+        for (const [p0Raw, p1Raw] of lines3D) {
+          const p0 = proj(p0Raw);
+          const p1 = proj(p1Raw);
+          if (!p0 || !p1) continue;
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.stroke();
+        }
       }
     }
 
-    // Observer (Us at chi=0) vs Target Galaxy (comoving chi = 2 lattice units)
-    const obsX = cx;
-    const targetX = cx + 2 * aCur * (baseSpan / cells);
+    // Comoving galaxy nodes riding the 3D Hubble grid (zero peculiar motion)
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.52)';
+    for (const ix of idxList) {
+      for (const iy of idxList) {
+        for (const iz of idxList) {
+          if (iy === 0 && iz === 0 && (ix === 0 || ix === 1)) continue;
+          const gp = proj([ix * step, iy * step, iz * step]);
+          if (!gp) continue;
+          ctx.beginPath();
+          ctx.arc(gp.x, gp.y, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
 
-    // Connecting baseline showing stretching proper separation
-    ctx.strokeStyle = 'rgba(45, 212, 191, 0.45)';
-    ctx.lineWidth = 1.6;
+    // Observer (Us at chi=0, origin) vs Target Galaxy (comoving +X lattice edge)
+    const obsPt = proj([0, 0, 0]) || { x: cx, y: cy };
+    const tgtWorldX = step * 1.0;
+    const tgtPt = proj([tgtWorldX, 0, 0]) || { x: cx + 70 * aCur, y: cy };
+
+    // Connecting proper separation baseline stretching with a(t)
+    ctx.strokeStyle = 'rgba(45, 212, 191, 0.52)';
+    ctx.lineWidth = 1.7;
     ctx.setLineDash([4, 3]);
     ctx.beginPath();
-    ctx.moveTo(obsX, cy);
-    ctx.lineTo(targetX, cy);
+    ctx.moveTo(obsPt.x, obsPt.y);
+    ctx.lineTo(tgtPt.x, tgtPt.y);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Target Galaxy (emits photon at p=0 toward Observer as space behind photon also expands)
+    // Target Galaxy (emits photon at p=0 toward Observer as space behind photon expands)
     ctx.fillStyle = '#F59E0B';
     ctx.beginPath();
-    ctx.arc(targetX, cy, 5.5, 0, Math.PI * 2);
+    ctx.arc(tgtPt.x, tgtPt.y, 5.5, 0, Math.PI * 2);
     ctx.fill();
 
     // Observer dot
     ctx.fillStyle = '#2DD4BF';
     ctx.beginPath();
-    ctx.arc(obsX, cy, 5.5, 0, Math.PI * 2);
+    ctx.arc(obsPt.x, obsPt.y, 5.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Photon wavepacket traveling along FLRW null geodesic chi(t) across expanding grid
-    const photonX = obsX + chiNorm * (targetX - obsX);
+    // Photon wavepacket traveling along FLRW null geodesic chi(t) in 3D comoving lattice
+    const photPt = proj([chiNorm * tgtWorldX, 0, 0]) || {
+      x: obsPt.x + chiNorm * (tgtPt.x - obsPt.x),
+      y: obsPt.y + chiNorm * (tgtPt.y - obsPt.y),
+    };
     const waveLenPx = 4 + 9 * p; // Illustrative wavelength stretching along flight
     ctx.fillStyle = '#38BDF8';
     ctx.beginPath();
-    ctx.arc(photonX, cy - 12, 4.2, 0, Math.PI * 2);
+    ctx.arc(photPt.x, photPt.y - 11, 4.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = '#38BDF8';
     ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.moveTo(photonX - waveLenPx, cy - 12);
-    ctx.lineTo(photonX + waveLenPx, cy - 12);
+    ctx.moveTo(photPt.x - waveLenPx, photPt.y - 11);
+    ctx.lineTo(photPt.x + waveLenPx, photPt.y - 11);
     ctx.stroke();
 
-    ctx.font = '600 11px ui-monospace, monospace';
+    ctx.font = '600 10.5px ui-monospace, monospace';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#2DD4BF';
-    ctx.fillText('Observer', obsX, cy + 20);
+    ctx.fillText('Observer', obsPt.x, obsPt.y + 18);
     ctx.fillStyle = '#F59E0B';
-    ctx.fillText(`Galaxy z=${z >= 100 ? z.toFixed(0) : z.toFixed(1)}`, targetX, cy + 20);
+    ctx.fillText(`Galaxy z=${z >= 100 ? z.toFixed(0) : z.toFixed(1)}`, tgtPt.x, tgtPt.y + 18);
     ctx.fillStyle = '#38BDF8';
-    ctx.fillText(p >= 0.99 ? 'Photon arrived (stretched 1+z)' : `Null geodesic χ(t)=${chiNorm.toFixed(2)}`, Math.max(70, Math.min(width - 70, photonX)), cy - 22);
+    ctx.fillText(p >= 0.99 ? 'Photon arrived (stretched 1+z)' : `Null geodesic χ(t)=${chiNorm.toFixed(2)}`, Math.max(70, Math.min(width - 70, photPt.x)), photPt.y - 21);
 
     ctx.fillStyle = visualClamped ? '#F59E0B' : '#94A3B8';
     ctx.textAlign = 'center';
@@ -1074,15 +1105,56 @@ export function createCosmosRenderer(canvas, cosmology) {
     }
   }
 
+  const gridPtrCtrl = createUnifiedPointerController(canvas, {
+    tapSlopPx: 10,
+    dragSlopPx: 4,
+    capturePointer: false,
+    onDrag({ dx, dy }) {
+      if (state.mode !== 'grid') return;
+      gridCamera.orbitBy(-dx * 0.45, dy * 0.45);
+      draw();
+    },
+    onPinch({ scaleFactor }) {
+      if (state.mode !== 'grid') return;
+      gridCamera.zoomBy(scaleFactor);
+      draw();
+    },
+    onWheel({ deltaY }) {
+      if (state.mode !== 'grid') return;
+      gridCamera.zoomBy(deltaY < 0 ? 1.12 : 0.89);
+      draw();
+    },
+  });
+
+  function getGridCameraState() {
+    return gridCamera.getState();
+  }
+
+  function resetGridCamera() {
+    gridCamera.reset({ instant: true });
+    draw();
+  }
+
   function destroy() {
     stopAnim();
+    gridPtrCtrl?.destroy();
     ro?.disconnect();
   }
 
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => resize()) : null;
   if (ro && canvas.parentElement) ro.observe(canvas.parentElement);
 
-  return { resize, setState, startAnim, stopAnim, draw, mapPointerToTarget, destroy };
+  return {
+    resize,
+    setState,
+    startAnim,
+    stopAnim,
+    draw,
+    mapPointerToTarget,
+    getGridCameraState,
+    resetGridCamera,
+    destroy,
+  };
 }
 
 /**

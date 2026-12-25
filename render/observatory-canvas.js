@@ -1,8 +1,16 @@
+import {
+  createOrbitCameraController,
+  createUnifiedPointerController,
+  projectPoint3D,
+} from './visual-engine.js';
+import { CONSTELLATION_DEFS } from './starfield.js';
+
 /**
  * HiDPI Canvas 2D renderer for RelativMap's Observatory workspace.
- * Stage Obs-2 modes:
+ * Stage Obs-2 modes + v9 3D Celestial Sphere:
  *  - 'hr': Interactive Hertzsprung-Russell diagram separating catalog stars (solid)
  *          from optional theoretical ZAMS & post-MS evolutionary tracks (dashed).
+ *  - 'sky': Orbitable 3D ICRS J2000 Celestial Sphere + optional Gaia/HIP2 log10 parallax depth.
  *  - 'evolution': Mass-dependent qualitative stellar lifecycle stage trajectory.
  */
 
@@ -12,14 +20,33 @@ export function createObservatoryRenderer(canvas) {
   let height = 0;
   let hitTargets = [];
 
+  const skyCamera = createOrbitCameraController({
+    lonDeg: -75,
+    latDeg: 14,
+    zoom: 1.0,
+    minZoom: 0.65,
+    maxZoom: 3.4,
+    baseDistance: 3.4,
+    fovDeg: 40,
+  });
+
+  function icrsToVec3(raDeg, decDeg, radius = 1) {
+    const ra = ((Number(raDeg) || 0) * Math.PI) / 180;
+    const dec = ((Number(decDeg) || 0) * Math.PI) / 180;
+    const c = Math.cos(dec);
+    return [radius * c * Math.cos(ra), radius * c * Math.sin(ra), radius * Math.sin(dec)];
+  }
+
   let state = {
-    mode: 'hr', // 'hr' | 'evolution' | 'exoplanets' | 'galaxies' | 'extremes' | 'multimessenger' | 'datapacks'
+    mode: 'hr', // 'hr' | 'sky' | 'evolution' | 'exoplanets' | 'galaxies' | 'extremes' | 'multimessenger' | 'datapacks'
     stars: [],
     starAId: 'sun',
     starBId: 'sirius-a',
     showTracks: true,
     showSkyGrid: true,
     showEcliptic: true,
+    showConstellations: true,
+    showParallaxDepth: false,
     gridOpacity: 0.25,
     evoTrack: null,
     evoStageIdx: 0,
@@ -1202,109 +1229,184 @@ export function createObservatoryRenderer(canvas) {
     ctx.fillStyle = '#08101C';
     ctx.fillRect(0, 0, width, height);
 
-    const cx = width * 0.5;
-    const cy = height * 0.53;
-    const rx = Math.max(80, width * 0.44);
-    const ry = Math.max(54, (height - 54) * 0.43);
+    const basis = skyCamera.getBasis();
+    const camState = skyCamera.getState();
+    const fovDeg = camState.fovDeg;
+    const proj = (v) => projectPoint3D(v, { basis, width, height, fovDeg, panX: 0, panY: 8 });
 
-    const projectSky = (raDeg, decDeg) => {
-      const decRad = (decDeg * Math.PI) / 180;
-      const latFrac = Math.max(-1, Math.min(1, decDeg / 90));
-      const lonNorm = (180 - (((raDeg % 360) + 360) % 360)) / 180;
-      const ovalScale = Math.sqrt(Math.max(0.08, 1 - latFrac * latFrac * 0.72)) * (0.25 + 0.75 * Math.cos(decRad));
-      return {
-        x: cx + lonNorm * rx * ovalScale,
-        y: cy - latFrac * ry,
-      };
-    };
+    const cx = width * 0.5;
+    const cy = height * 0.52;
+    const projEdge = proj([basis.right[0], basis.right[1], basis.right[2]]);
+    const sphereR = projEdge ? Math.max(46, Math.hypot(projEdge.x - cx, projEdge.y - cy)) : Math.max(54, Math.min(width, height) * 0.36);
 
     ctx.font = '600 10px ui-monospace, monospace';
     ctx.fillStyle = '#9FB0C4';
     ctx.textAlign = 'left';
-    ctx.fillText('ICRS J2000 CELESTIAL SPHERE  ·  TAP STAR TO INSPECT', 12, 16);
+    ctx.fillText(
+      state.showParallaxDepth
+        ? '3D GAIA/HIP2 NEIGHBORHOOD (LOG10 pc)  ·  DRAG ORBIT · TAP STAR'
+        : '3D ICRS J2000 CELESTIAL SPHERE  ·  DRAG ORBIT · TAP STAR',
+      12,
+      16,
+    );
 
-    // Outer celestial sphere boundary
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.36)';
+    // Translucent 3D celestial sphere boundary halo
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.38)';
     ctx.fillStyle = 'rgba(12, 20, 34, 0.72)';
     ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.arc(cx, cy, sphereR, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // RA/Dec Coordinate Grid
+    // 3D ICRS RA/Dec Wireframe Grid
     const gAlpha = Math.max(0.08, Math.min(1, state.gridOpacity ?? 0.25));
     if (state.showSkyGrid !== false) {
       ctx.strokeStyle = `rgba(122, 140, 163, ${gAlpha})`;
       ctx.lineWidth = 0.8;
-      for (const dec of [-45, 0, 45]) {
+      for (const dec of [-60, -30, 0, 30, 60]) {
         ctx.beginPath();
-        for (let ra = 0; ra <= 360; ra += 12) {
-          const p = projectSky(ra, dec);
-          if (ra === 0) ctx.moveTo(p.x, p.y);
-          else ctx.lineTo(p.x, p.y);
+        let started = false;
+        for (let ra = 0; ra <= 360; ra += 10) {
+          const p = proj(icrsToVec3(ra, dec, 1));
+          if (!p) continue;
+          if (!started) { ctx.moveTo(p.x, p.y); started = true; } else ctx.lineTo(p.x, p.y);
         }
         ctx.stroke();
       }
-      for (const ra of [0, 90, 180, 270]) {
+      for (const ra of [0, 45, 90, 135, 180, 225, 270, 315]) {
         ctx.beginPath();
+        let started = false;
         for (let dec = -85; dec <= 85; dec += 5) {
-          const p = projectSky(ra, dec);
-          if (dec === -85) ctx.moveTo(p.x, p.y);
-          else ctx.lineTo(p.x, p.y);
+          const p = proj(icrsToVec3(ra, dec, 1));
+          if (!p) continue;
+          if (!started) { ctx.moveTo(p.x, p.y); started = true; } else ctx.lineTo(p.x, p.y);
         }
         ctx.stroke();
       }
+      const pN = proj([0, 0, 1.07]);
+      const p0 = proj([1.08, 0, 0]);
+      const p6 = proj([0, 1.08, 0]);
       ctx.font = '600 8px ui-monospace, monospace';
-      ctx.fillStyle = 'rgba(148, 163, 184, 0.65)';
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
       ctx.textAlign = 'center';
-      ctx.fillText('24h/0h', cx + rx + 14, cy + 3);
-      ctx.fillText('12h', cx, cy + ry + 11);
-      ctx.fillText('+90° N', cx, cy - ry - 5);
+      if (pN) ctx.fillText('+90° NCP', pN.x, pN.y);
+      if (p0) ctx.fillText('0h RA', p0.x, p0.y);
+      if (p6) ctx.fillText('6h RA', p6.x, p6.y);
     }
 
-    // Optional Ecliptic plane schematic
+    // Optional 3D Ecliptic plane schematic (23.439 deg obliquity)
     if (state.showEcliptic !== false) {
       ctx.strokeStyle = `rgba(245, 158, 11, ${Math.min(0.85, gAlpha + 0.18)})`;
       ctx.lineWidth = 1.1;
       ctx.setLineDash([4, 3]);
       ctx.beginPath();
+      let started = false;
       for (let ra = 0; ra <= 360; ra += 10) {
         const decEcl = 23.439 * Math.sin((ra * Math.PI) / 180);
-        const p = projectSky(ra, decEcl);
-        if (ra === 0) ctx.moveTo(p.x, p.y);
-        else ctx.lineTo(p.x, p.y);
+        const p = proj(icrsToVec3(ra, decEcl, 1));
+        if (!p) continue;
+        if (!started) { ctx.moveTo(p.x, p.y); started = true; } else ctx.lineTo(p.x, p.y);
       }
       ctx.stroke();
       ctx.setLineDash([]);
     }
 
+    // Constellation reference asterisms on outer celestial shell
+    if (state.showConstellations !== false && Array.isArray(CONSTELLATION_DEFS)) {
+      ctx.strokeStyle = state.showParallaxDepth ? 'rgba(148, 163, 184, 0.13)' : 'rgba(56, 189, 248, 0.28)';
+      ctx.lineWidth = 0.9;
+      for (const cdef of CONSTELLATION_DEFS) {
+        for (const seg of cdef.segments || []) {
+          const p0 = proj(icrsToVec3(seg[0][0] * 15, seg[0][1], 1));
+          const p1 = proj(icrsToVec3(seg[1][0] * 15, seg[1][1], 1));
+          if (!p0 || !p1) continue;
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.stroke();
+        }
+      }
+    }
+
+    const starVec = (s) => {
+      if (state.showParallaxDepth) {
+        if (s.id === 'sun') return [0, 0, 0];
+        const distPc = Number(s.distance_pc ?? s.dist_pc ?? 0);
+        const r = Number.isFinite(distPc) && distPc > 0
+          ? 0.22 + 0.78 * Math.min(1, Math.log10(1 + distPc) / 3.4)
+          : 1.0;
+        return icrsToVec3(s.ra_deg, s.dec_deg, r);
+      }
+      return icrsToVec3(s.ra_deg, s.dec_deg, 1.0);
+    };
+
+    const camEyeDist = camState.baseDistance / camState.zoom;
     let ptA = null;
     let ptB = null;
     for (const s of state.stars) {
       if (!Number.isFinite(s.ra_deg) || !Number.isFinite(s.dec_deg)) continue;
-      const pos = projectSky(s.ra_deg, s.dec_deg);
+      const v = starVec(s);
+      const pos = proj(v);
+      if (!pos) continue;
+      const isFront = pos.depth <= camEyeDist + 0.08;
       const isA = s.id === state.starAId;
       const isB = s.id === state.starBId;
-      if (isA) ptA = { s, ...pos };
-      if (isB) ptB = { s, ...pos };
+      if (isA) ptA = { s, v, isFront, ...pos };
+      if (isB) ptB = { s, v, isFront, ...pos };
       hitTargets.push({ kind: 'star', id: s.id, x: pos.x, y: pos.y, r: 12 });
 
+      if (state.showParallaxDepth && (isA || isB) && s.id !== 'sun') {
+        const pOrig = proj([0, 0, 0]);
+        if (pOrig) {
+          ctx.save();
+          ctx.strokeStyle = isA ? 'rgba(45, 212, 191, 0.45)' : 'rgba(245, 158, 11, 0.45)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 3]);
+          ctx.beginPath();
+          ctx.moveTo(pOrig.x, pOrig.y);
+          ctx.lineTo(pos.x, pos.y);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
       const magScale = Number.isFinite(s.appMag_V) ? Math.max(2.6, Math.min(5.6, 4.6 - s.appMag_V * 0.28)) : 3.2;
+      ctx.save();
+      ctx.globalAlpha = isFront || isA || isB ? 1.0 : 0.3;
       ctx.fillStyle = colorForTeff(s.teff_K || 5772);
       ctx.beginPath();
       ctx.arc(pos.x, pos.y, isA || isB ? magScale + 1.4 : magScale, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
     }
 
-    let sepStr = 'Select non-solar stars with ICRS coordinates for angular separation';
+    let sepStr = state.showParallaxDepth
+      ? 'Solar Origin · Log10 parallax shell (Sun at center)'
+      : 'Select non-solar stars with ICRS coordinates for angular separation';
     if (ptA && ptB && ptA.s.id !== ptB.s.id) {
-      ctx.strokeStyle = 'rgba(45, 212, 191, 0.45)';
-      ctx.lineWidth = 1.1;
+      ctx.strokeStyle = 'rgba(45, 212, 191, 0.55)';
+      ctx.lineWidth = 1.25;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
-      ctx.moveTo(ptA.x, ptA.y);
-      ctx.lineTo(ptB.x, ptB.y);
+      if (state.showParallaxDepth) {
+        ctx.moveTo(ptA.x, ptA.y);
+        ctx.lineTo(ptB.x, ptB.y);
+      } else {
+        const uA = icrsToVec3(ptA.s.ra_deg, ptA.s.dec_deg, 1.01);
+        const uB = icrsToVec3(ptB.s.ra_deg, ptB.s.dec_deg, 1.01);
+        let arcStarted = false;
+        for (let k = 0; k <= 16; k += 1) {
+          const t = k / 16;
+          const vx = uA[0] * (1 - t) + uB[0] * t;
+          const vy = uA[1] * (1 - t) + uB[1] * t;
+          const vz = uA[2] * (1 - t) + uB[2] * t;
+          const len = Math.hypot(vx, vy, vz) || 1;
+          const pArc = proj([(vx / len) * 1.01, (vy / len) * 1.01, (vz / len) * 1.01]);
+          if (!pArc) continue;
+          if (!arcStarted) { ctx.moveTo(pArc.x, pArc.y); arcStarted = true; } else ctx.lineTo(pArc.x, pArc.y);
+        }
+      }
       ctx.stroke();
       ctx.setLineDash([]);
 
@@ -1313,7 +1415,7 @@ export function createObservatoryRenderer(canvas) {
       const da = ((ptA.s.ra_deg - ptB.s.ra_deg) * Math.PI) / 180;
       const cosSep = Math.max(-1, Math.min(1, Math.sin(d1) * Math.sin(d2) + Math.cos(d1) * Math.cos(d2) * Math.cos(da)));
       const sepDeg = (Math.acos(cosSep) * 180) / Math.PI;
-      sepStr = `Angular Sep(A↔B) = ${sepDeg.toFixed(2)}°  ·  ICRS J2000 (Gaia/HIP2)`;
+      sepStr = `Angular Sep(A↔B) = ${sepDeg.toFixed(2)}°  ·  ${state.showParallaxDepth ? '3D Gaia/HIP2 Parallax' : 'ICRS J2000 (Gaia/HIP2)'}`;
     }
 
     if (ptB && ptB.s.id !== ptA?.s.id) {
@@ -1346,6 +1448,41 @@ export function createObservatoryRenderer(canvas) {
     ctx.fillText(sepStr, cx, height - 8);
   }
 
+  const skyPtrCtrl = createUnifiedPointerController(canvas, {
+    tapSlopPx: 10,
+    dragSlopPx: 4,
+    capturePointer: false,
+    onDrag({ dx, dy }) {
+      if (state.mode !== 'sky') return;
+      skyCamera.orbitBy(-dx * 0.42, dy * 0.42);
+      draw();
+    },
+    onPinch({ scaleFactor }) {
+      if (state.mode !== 'sky') return;
+      skyCamera.zoomBy(scaleFactor);
+      draw();
+    },
+    onWheel({ deltaY }) {
+      if (state.mode !== 'sky') return;
+      skyCamera.zoomBy(deltaY < 0 ? 1.12 : 0.89);
+      draw();
+    },
+  });
+
+  function resetSkyCamera() {
+    skyCamera.reset({ instant: true });
+    draw();
+  }
+
+  function setSkyView(lonDeg, latDeg, zoom) {
+    skyCamera.focusOn(lonDeg, latDeg, zoom, { instant: true });
+    draw();
+  }
+
+  function getSkyCameraState() {
+    return skyCamera.getState();
+  }
+
   function draw() {
     hitTargets = [];
     if (width < 10 || height < 10) return;
@@ -1362,11 +1499,22 @@ export function createObservatoryRenderer(canvas) {
 
   function destroy() {
     ro?.disconnect();
+    skyPtrCtrl?.destroy();
     hitTargets = [];
   }
 
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => resize()) : null;
   if (ro && canvas.parentElement) ro.observe(canvas.parentElement);
 
-  return { resize, setState, draw, getHitTarget, getHitTargets, destroy };
+  return {
+    resize,
+    setState,
+    draw,
+    getHitTarget,
+    getHitTargets,
+    resetSkyCamera,
+    setSkyView,
+    getSkyCameraState,
+    destroy,
+  };
 }

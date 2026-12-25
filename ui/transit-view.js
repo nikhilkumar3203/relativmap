@@ -173,6 +173,15 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       defaultActive: false,
     },
     {
+      id: 'voyage-corridor',
+      label: '3D Flight Corridor (L5 Camera ≠ Propulsion)',
+      description: 'Orbitable 3D perspective corridor with contracted rings and aberration star streaks.',
+      dataSource: '3D Visual Projection of Flat SR State',
+      tier: 'EDUCATIONAL_VISUAL',
+      exclusiveGroup: 'tv-voyage-viz',
+      defaultActive: false,
+    },
+    {
       id: 'axis-coord',
       label: 'Earth Coordinate Clock Axis (t)',
       description: 'Sample 64 journey points evenly across rest-frame coordinate time.',
@@ -277,9 +286,11 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       </ul>
       <div class="pill-row" id="tv-viz-pills" style="margin-bottom:6px;">
         <button type="button" class="pill-btn active active-exact" data-tviz="track">Dual-Frame Track</button>
+        <button type="button" class="pill-btn" data-tviz="corridor">3D Flight Corridor</button>
         <button type="button" class="pill-btn" data-tviz="profile">&beta; &amp; &gamma; Profile</button>
         <button type="button" class="pill-btn active active-sr" data-tvaxis="coord">Earth t</button>
         <button type="button" class="pill-btn" data-tvaxis="proper">Ship &tau;</button>
+        <button type="button" class="btn btn-sm" id="tv-corridor-reset" style="display:none;">Reset 3D</button>
       </div>
       <div class="tv-clock-pair">
         <div class="tv-clock-box">
@@ -415,6 +426,10 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     formatDuration: (s) => engine.units.formatDuration(s),
     formatDistance: (m, opts) => engine.units.formatDistance(m, opts),
     distOpts,
+    onScrub: (frac) => {
+      stopVoyageAnim();
+      updateVoyageFrameFast(frac);
+    },
   });
   const tvVPlayBtn = voyagesEl.querySelector('#tv-v-play');
   const tvVProg = voyagesEl.querySelector('#tv-v-prog');
@@ -532,12 +547,22 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   voyagesEl.querySelectorAll('#tv-viz-pills [data-tviz]').forEach((btn) => {
     btn.addEventListener('click', () => {
       voyageViewMode = btn.dataset.tviz;
-      setTvLayerSafe(voyageViewMode === 'profile' ? 'voyage-profile' : 'voyage-track', true);
+      const layerId = voyageViewMode === 'profile'
+        ? 'voyage-profile'
+        : voyageViewMode === 'corridor'
+          ? 'voyage-corridor'
+          : 'voyage-track';
+      setTvLayerSafe(layerId, true);
       voyagesEl.querySelectorAll('#tv-viz-pills [data-tviz]').forEach((b) => {
         b.className = `pill-btn ${b.dataset.tviz === voyageViewMode ? 'active active-exact' : ''}`;
       });
+      const resetBtn = voyagesEl.querySelector('#tv-corridor-reset');
+      if (resetBtn) resetBtn.style.display = voyageViewMode === 'corridor' ? 'inline-flex' : 'none';
       updateVoyageFrameFast(voyageProgress);
     });
+  });
+  voyagesEl.querySelector('#tv-corridor-reset')?.addEventListener('click', () => {
+    voyageRenderer.resetCorridorCamera?.();
   });
   voyagesEl.querySelectorAll('#tv-viz-pills [data-tvaxis]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -805,6 +830,8 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     tvVmaxWrap.style.display = v.mode === 'three-phase' ? 'block' : 'none';
     tvVmaxLbl.textContent = `${maxCruiseBeta.toFixed(3)}c`;
     tvPhasesCard.style.display = v.mode === 'three-phase' ? 'block' : 'none';
+    const corrResetBtn = voyagesEl.querySelector('#tv-corridor-reset');
+    if (corrResetBtn) corrResetBtn.style.display = voyageViewMode === 'corridor' ? 'inline-flex' : 'none';
     ensureTrajectory(v);
     voyageRenderer.setState({ destName: dest.name });
     updateVoyageFrameFast(voyageProgress);
@@ -1753,12 +1780,18 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
 
   const unsubTvLayers = tvLayerManager.subscribe(() => {
     if (syncingTvLayers || isDestroyed) return;
-    voyageViewMode = tvLayerManager.isActive('voyage-profile') ? 'profile' : 'track';
+    voyageViewMode = tvLayerManager.isActive('voyage-profile')
+      ? 'profile'
+      : tvLayerManager.isActive('voyage-corridor')
+        ? 'corridor'
+        : 'track';
     voyageAxis = tvLayerManager.isActive('axis-proper') ? 'proper' : 'coord';
     twinTurnMode = tvLayerManager.isActive('twin-rindler') ? 'rindler' : 'instant';
     voyagesEl.querySelectorAll('#tv-viz-pills [data-tviz]').forEach((b) => {
       b.className = `pill-btn ${b.dataset.tviz === voyageViewMode ? 'active active-exact' : ''}`;
     });
+    const resetBtn = voyagesEl.querySelector('#tv-corridor-reset');
+    if (resetBtn) resetBtn.style.display = voyageViewMode === 'corridor' ? 'inline-flex' : 'none';
     voyagesEl.querySelectorAll('#tv-viz-pills [data-tvaxis]').forEach((b) => {
       b.className = `pill-btn ${b.dataset.tvaxis === voyageAxis ? 'active active-sr' : ''}`;
     });

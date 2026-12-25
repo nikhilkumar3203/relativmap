@@ -121,6 +121,12 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
                 <input id="obs-hr-tracks" type="checkbox" checked />
                 <span>Overlay Theoretical ZAMS &amp; 1 M<sub>&#9737;</sub> Track</span>
               </label>
+              <button type="button" class="pill-btn" id="obs-sky-mode-pill" title="Toggle between 2D HR Diagram and orbitable 3D ICRS Celestial Sphere">3D Sky Sphere</button>
+              <label class="toggle-chip" id="obs-sky-parallax-wrap" style="display:none;align-items:center;gap:5px;font-size:11.5px;" title="Separate catalog stars logarithmically by Gaia/HIP2 distance (Sun at origin)">
+                <input id="obs-sky-parallax" type="checkbox" />
+                <span>3D Parallax (pc)</span>
+              </label>
+              <button type="button" class="btn btn-sm" id="obs-sky-reset" style="display:none;">Reset Sky 3D</button>
               <span id="obs-star-badge"></span>
             </div>
             <div class="metric-grid" id="obs-star-metrics" style="margin-top:10px;"></div>
@@ -620,6 +626,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
   let hrTapTarget = 'a';
   let showTracks = true;
   let starViewMode = 'hr'; // 'hr' | 'sky'
+  let skyParallaxDepth = false;
   let syncingObsLayers = false;
   let lastObsStarSnap = null;
   let lastObsEvoSnap = null;
@@ -989,6 +996,12 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     }
 
     if (activeSub === 'stars') {
+      const skyPillBtn = container.querySelector('#obs-sky-mode-pill');
+      const skyParallaxWrap = container.querySelector('#obs-sky-parallax-wrap');
+      const skyResetBtn = container.querySelector('#obs-sky-reset');
+      if (skyPillBtn) skyPillBtn.className = `pill-btn ${starViewMode === 'sky' ? 'active active-exact' : ''}`;
+      if (skyParallaxWrap) skyParallaxWrap.style.display = starViewMode === 'sky' ? 'inline-flex' : 'none';
+      if (skyResetBtn) skyResetBtn.style.display = starViewMode === 'sky' ? 'inline-flex' : 'none';
       const hasSkyA = Number.isFinite(starA.ra_deg) && Number.isFinite(starA.dec_deg);
       const hasSkyB = Number.isFinite(starB.ra_deg) && Number.isFinite(starB.dec_deg);
       let sepNote = '';
@@ -1001,7 +1014,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       }
       visualCallout.className = 'callout exact';
       visualCallout.innerHTML = starViewMode === 'sky'
-        ? `<strong>Celestial Sphere (ICRS J2000):</strong> <strong>${escapeHtml(starA.name)}</strong> (${hasSkyA ? `RA ${(starA.ra_deg / 15).toFixed(2)}h, Dec ${starA.dec_deg.toFixed(1)}°` : 'Solar System'}) vs. <strong>${escapeHtml(starB.name)}</strong>.${escapeHtml(sepNote)}`
+        ? `<strong>Celestial Sphere (ICRS J2000):</strong> <strong>${escapeHtml(starA.name)}</strong> (${hasSkyA ? `RA ${(starA.ra_deg / 15).toFixed(2)}h, Dec ${starA.dec_deg.toFixed(1)}°` : 'Solar System'}) vs. <strong>${escapeHtml(starB.name)}</strong>.${escapeHtml(sepNote)} Drag to orbit 3D sphere or pinch-zoom.`
         : `<strong>HR Diagram Selection:</strong> <strong>${escapeHtml(starA.name)}</strong> (${escapeHtml(starA.spectralClass)}, <span class="mono">${starA.teff_K} K</span>) vs. <strong>${escapeHtml(starB.name)}</strong> (${escapeHtml(starB.spectralClass)}, <span class="mono">${starB.teff_K} K</span>).`;
       renderer.setState({
         mode: starViewMode === 'sky' ? 'sky' : 'hr',
@@ -1011,6 +1024,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
         showTracks,
         showSkyGrid: obsLayerManager.isActive('sky-grid'),
         showEcliptic: obsLayerManager.isActive('sky-grid'),
+        showParallaxDepth: skyParallaxDepth,
         gridOpacity: obsLayerManager.getOpacity('sky-grid'),
       });
     }
@@ -2385,6 +2399,18 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     showTracks = tracksChk.checked;
     setObsLayerSafe('hr-tracks', showTracks);
     update();
+  });
+  container.querySelector('#obs-sky-mode-pill')?.addEventListener('click', () => {
+    starViewMode = starViewMode === 'sky' ? 'hr' : 'sky';
+    setObsLayerSafe(starViewMode === 'sky' ? 'celestial-sphere' : 'hr-diagram', true);
+    update();
+  });
+  container.querySelector('#obs-sky-parallax')?.addEventListener('change', (e) => {
+    skyParallaxDepth = Boolean(e.target.checked);
+    update();
+  });
+  container.querySelector('#obs-sky-reset')?.addEventListener('click', () => {
+    renderer.resetSkyCamera?.();
   });
 
   container.querySelector('#obs-banner-dismiss')?.addEventListener('click', () => {

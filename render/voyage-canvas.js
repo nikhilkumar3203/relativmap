@@ -1,18 +1,35 @@
+import {
+  createOrbitCameraController,
+  createUnifiedPointerController,
+  projectPoint3D,
+} from './visual-engine.js';
+
 /**
  * HiDPI Canvas 2D renderer for RelativMap Transit Voyages.
  * Pure Canvas 2D (zero WebGL, bare-Node DPR & rAF safe, zero idle rAF).
- *  - 'track':   Dual-Frame Journey Track (Earth Frame (x, t) vs Ship Frame (L', tau)).
- *  - 'profile': Analytical relativistic velocity beta(frac) & Lorentz gamma(frac) curve.
+ *  - 'track':    Dual-Frame Journey Track (Earth Frame (x, t) vs Ship Frame (L', tau)).
+ *  - 'corridor': Orbitable 3D Spacecraft Flight Corridor (camera decoupled from relativistic propulsion).
+ *  - 'profile':  Analytical relativistic velocity beta(frac) & Lorentz gamma(frac) curve.
  */
 
-export function createVoyageRenderer(canvas, { formatDuration, formatDistance, distOpts } = {}) {
+export function createVoyageRenderer(canvas, { formatDuration, formatDistance, distOpts, onScrub } = {}) {
   const ctx = canvas.getContext('2d');
   let width = 0;
   let height = 0;
   let rafId = null;
 
+  const corridorCamera = createOrbitCameraController({
+    lonDeg: -16,
+    latDeg: 14,
+    zoom: 1.0,
+    minZoom: 0.7,
+    maxZoom: 2.6,
+    baseDistance: 3.9,
+    fovDeg: 42,
+  });
+
   let state = {
-    viewMode: 'track', // 'track' | 'profile'
+    viewMode: 'track', // 'track' | 'corridor' | 'profile'
     trajectory: null, // ScienceResult.value from journeys.sampleJourneyTrajectory
     destName: 'Proxima Centauri',
     progress: 0, // 0..1 along sampled trajectory axis
@@ -365,6 +382,183 @@ export function createVoyageRenderer(canvas, { formatDuration, formatDistance, d
     );
   }
 
+  function drawCorridor3D(traj, cur) {
+    const D = Math.max(1, traj.distance_m);
+    const xFrac = Math.max(0, Math.min(1, cur.x_m / D));
+    const gammaSafe = Math.max(1, cur.gamma || 1);
+    const betaSafe = Math.max(0, Math.min(0.999999, cur.beta || 0));
+    const visContract = Math.max(0.16, Math.min(1, 1 / gammaSafe));
+
+    const basis = corridorCamera.getBasis();
+    const fovDeg = corridorCamera.getState().fovDeg;
+    const proj = (v) => projectPoint3D(v, { basis, width, height, fovDeg, panX: 0, panY: 4 });
+    const halfSpan = 1.25;
+
+    ctx.font = '600 10px ui-monospace, monospace';
+    ctx.fillStyle = '#9FB0C4';
+    ctx.textAlign = 'left';
+    ctx.fillText(
+      `3D FLIGHT CORRIDOR · ${String(state.destName).toUpperCase().slice(0, 18)} · γ=${gammaSafe >= 1e3 ? gammaSafe.toExponential(1) : gammaSafe.toFixed(2)}`,
+      12,
+      16,
+    );
+    ctx.fillStyle = '#94A3B8';
+    ctx.textAlign = 'right';
+    ctx.font = '600 9px ui-monospace, monospace';
+    ctx.fillText('Drag 3D · Pinch Zoom', width - 12, 16);
+
+    // 3D Lorentz-contracted corridor frame rings along Earth->Target X axis
+    const ringCount = 7;
+    const ringR = 0.28;
+    for (let k = 0; k < ringCount; k += 1) {
+      const f = -1 + (2 * k) / (ringCount - 1);
+      const rx = f * halfSpan * visContract;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.24)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      let started = false;
+      for (let a = 0; a <= 16; a += 1) {
+        const th = (a / 16) * Math.PI * 2;
+        const p = proj([rx, ringR * Math.cos(th), ringR * Math.sin(th)]);
+        if (!p) continue;
+        if (!started) { ctx.moveTo(p.x, p.y); started = true; } else ctx.lineTo(p.x, p.y);
+      }
+      ctx.stroke();
+    }
+
+    // Relativistic aberration starfield streaks (intensity scales with beta, clamped visually)
+    const streakLen = 0.04 + betaSafe * 0.22;
+    for (let i = 0; i < 18; i += 1) {
+      const sx = -1.1 + ((i * 37) % 19) * 0.12;
+      const ang = i * 1.9;
+      const sr = 0.42 + ((i * 13) % 7) * 0.06;
+      const sy = Math.cos(ang) * sr;
+      const sz = Math.sin(ang) * sr;
+      const pHead = proj([sx - streakLen, sy, sz]);
+      const pTail = proj([sx + streakLen, sy, sz]);
+      if (!pHead || !pTail) continue;
+      ctx.strokeStyle = betaSafe > 0.35 ? 'rgba(56, 189, 248, 0.42)' : 'rgba(148, 163, 184, 0.32)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(pHead.x, pHead.y);
+      ctx.lineTo(pTail.x, pTail.y);
+      ctx.stroke();
+    }
+
+    // Earth <-> Target axis spine
+    const pEarth = proj([-halfSpan, 0, 0]);
+    const pDest = proj([halfSpan, 0, 0]);
+    if (pEarth && pDest) {
+      ctx.strokeStyle = 'rgba(45, 212, 191, 0.45)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(pEarth.x, pEarth.y);
+      ctx.lineTo(pDest.x, pDest.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#2DD4BF';
+      ctx.beginPath();
+      ctx.arc(pEarth.x, pEarth.y, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#F59E0B';
+      ctx.beginPath();
+      ctx.arc(pDest.x, pDest.y, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.font = '600 8.5px ui-monospace, monospace';
+      ctx.fillStyle = '#2DD4BF';
+      ctx.textAlign = 'center';
+      ctx.fillText('Earth', pEarth.x, pEarth.y + 15);
+      ctx.fillStyle = '#F59E0B';
+      ctx.fillText(String(state.destName).split(' ')[0], pDest.x, pDest.y + 15);
+    }
+
+    // Ship position in corridor + thrust/brake plume aligned with motion direction
+    const shipX = (-1 + 2 * xFrac) * halfSpan;
+    const pShip = proj([shipX, 0, 0]);
+    const pAhead = proj([shipX + 0.16, 0, 0]);
+    const pBehind = proj([shipX - 0.18, 0, 0]);
+    if (pShip) {
+      if (cur.phase === 'accel' && pBehind) {
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.88)';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(pShip.x, pShip.y);
+        ctx.lineTo(pBehind.x, pBehind.y);
+        ctx.stroke();
+      } else if (cur.phase === 'decel' && pAhead) {
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.88)';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(pShip.x, pShip.y);
+        ctx.lineTo(pAhead.x, pAhead.y);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#38BDF8';
+      ctx.beginPath();
+      ctx.arc(pShip.x, pShip.y, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#E2E8F0';
+      ctx.font = '700 8.5px ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`t=${fmtDur(cur.t_s)} · τ=${fmtDur(cur.tau_s)}`, pShip.x, pShip.y - 11);
+    }
+
+    ctx.fillStyle = '#7A8CA3';
+    ctx.textAlign = 'center';
+    ctx.font = '600 8px ui-monospace, monospace';
+    ctx.fillText(
+      `VISUAL CAMERA ≠ SPACECRAFT PROPULSION · VISUAL PLAYBACK ≠ PHYSICAL SPEED · β=${betaSafe.toFixed(4)}c · Analytical flat SR`,
+      width * 0.5,
+      height - 8,
+    );
+  }
+
+  function mapFracFromClientX(clientX) {
+    const rect = canvas.getBoundingClientRect?.();
+    if (!rect || width < 40) return null;
+    const px = clientX - rect.left;
+    const frac = state.viewMode === 'profile'
+      ? (px - 44) / Math.max(40, width - 84)
+      : (px - 28) / Math.max(40, width - 56);
+    if (frac < -0.05 || frac > 1.05) return null;
+    return Math.max(0, Math.min(1, frac));
+  }
+
+  const voyagePtrCtrl = createUnifiedPointerController(canvas, {
+    tapSlopPx: 10,
+    dragSlopPx: 4,
+    capturePointer: false,
+    onTap({ clientX }) {
+      if (state.viewMode === 'corridor' || typeof onScrub !== 'function') return;
+      const frac = mapFracFromClientX(clientX);
+      if (frac !== null) onScrub(frac);
+    },
+    onDrag({ dx, dy, clientX }) {
+      if (state.viewMode === 'corridor') {
+        corridorCamera.orbitBy(-dx * 0.45, dy * 0.45);
+        draw();
+        return;
+      }
+      if (typeof onScrub === 'function' && Math.abs(dx) >= Math.abs(dy)) {
+        const frac = mapFracFromClientX(clientX);
+        if (frac !== null) onScrub(frac);
+      }
+    },
+    onPinch({ scaleFactor }) {
+      if (state.viewMode !== 'corridor') return;
+      corridorCamera.zoomBy(scaleFactor);
+      draw();
+    },
+    onWheel({ deltaY }) {
+      if (state.viewMode !== 'corridor') return;
+      corridorCamera.zoomBy(deltaY < 0 ? 1.12 : 0.89);
+      draw();
+    },
+  });
+
   function draw() {
     if (width < 10 || height < 10) return;
     ctx.clearRect(0, 0, width, height);
@@ -373,16 +567,37 @@ export function createVoyageRenderer(canvas, { formatDuration, formatDistance, d
     const cur = interpolateSample(traj, state.progress);
     if (!cur) return;
     if (state.viewMode === 'profile') drawProfile(traj, cur);
+    else if (state.viewMode === 'corridor') drawCorridor3D(traj, cur);
     else drawTrack(traj, cur);
+  }
+
+  function getCorridorCameraState() {
+    return corridorCamera.getState();
+  }
+
+  function resetCorridorCamera() {
+    corridorCamera.reset({ instant: true });
+    draw();
   }
 
   function destroy() {
     stopAnim();
+    voyagePtrCtrl?.destroy();
     ro?.disconnect();
   }
 
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => resize()) : null;
   if (ro && canvas.parentElement) ro.observe(canvas.parentElement);
 
-  return { resize, setState, startAnim, stopAnim, draw, interpolateSample, destroy };
+  return {
+    resize,
+    setState,
+    startAnim,
+    stopAnim,
+    draw,
+    interpolateSample,
+    getCorridorCameraState,
+    resetCorridorCamera,
+    destroy,
+  };
 }

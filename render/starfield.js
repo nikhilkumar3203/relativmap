@@ -102,7 +102,7 @@ export const BRIGHT_NAVIGATION_STARS = Object.freeze([
   { id: 'albireo', name: 'Albireo', ra_hr: 19.512, dec_deg: 27.9597, vMag: 3.08, sp: 'K' },
 ]);
 
-const CONSTELLATION_DEFS = Object.freeze([
+export const CONSTELLATION_DEFS = Object.freeze([
   {
     id: 'orion',
     name: 'Orion',
