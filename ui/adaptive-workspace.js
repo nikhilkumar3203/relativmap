@@ -60,6 +60,7 @@ export function mountAdaptiveWorkspace(hostEl, options = {}) {
     onApplyExperiment = null,
     onViewportResize = null,
     onModeChange = null,
+    onExplainInsight = null,
   } = options;
 
   let mode = Object.values(VIEWPORT_MODES).includes(defaultMode) ? defaultMode : VIEWPORT_MODES.NORMAL;
@@ -296,7 +297,10 @@ export function mountAdaptiveWorkspace(hostEl, options = {}) {
       <div class="rm-drawer-head">
         <strong>${escapeHtml(latestInsight.title || `${title} Insight`)}</strong>
         <span class="rm-layer-meta">${escapeHtml(latestInsight.badgeLabel || getTierBadge(latestInsight.tier))}</span>
-        <button type="button" class="btn btn-sm" data-drawer-close>Close</button>
+        <div class="pill-row">
+          <button type="button" class="btn btn-sm rm-explain-btn" data-insight-explain>? Explain</button>
+          <button type="button" class="btn btn-sm" data-drawer-close>Close</button>
+        </div>
       </div>
       <div class="mono rm-insight-eq">${escapeHtml(latestInsight.equation || '')}</div>
       ${latestInsight.summary ? `<p class="rm-insight-summary">${escapeHtml(latestInsight.summary)}</p>` : ''}
@@ -550,6 +554,13 @@ export function mountAdaptiveWorkspace(hostEl, options = {}) {
 
     if (target.closest('[data-drawer-close]')) {
       closeDrawer();
+      return;
+    }
+
+    if (target.closest('[data-insight-explain]')) {
+      if (typeof onExplainInsight === 'function') {
+        onExplainInsight(latestInsight);
+      }
       return;
     }
 

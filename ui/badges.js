@@ -1,5 +1,6 @@
 /**
- * Reusable 5-tier accuracy badge buttons and modal inspector.
+ * Reusable 5-tier accuracy badge buttons, Model Details modal inspector,
+ * and v9.1.0 Plain-Language "Explain This Result & Graph" interpreter.
  */
 
 export function escapeHtml(str) {
@@ -49,6 +50,70 @@ export function createInspectorController(dialogEl, titleEl, bodyEl, closeBtn, a
     dialogEl.showModal();
   }
 
+  function openPlainExplanation(explanation) {
+    if (!explanation) return;
+    titleEl.textContent = `Explain: ${explanation.title}`;
+    const tierCls =
+      explanation.accuracyTier === 'HYPOTHETICAL'
+        ? 'warn'
+        : explanation.accuracyTier === 'WEAK_FIELD_APPROX'
+          ? 'gr'
+          : explanation.accuracyTier === 'EXACT_MODEL'
+            ? 'exact'
+            : '';
+
+    const axesHtml =
+      Array.isArray(explanation.chartAxes) && explanation.chartAxes.length
+        ? `<div class="rm-explain-block">
+            <strong>Chart Axes &amp; Curves</strong>
+            <ul>${explanation.chartAxes.map((ax) => `<li>${escapeHtml(ax)}</li>`).join('')}</ul>
+          </div>`
+        : '';
+
+    const legendHtml =
+      Array.isArray(explanation.chartLegend) && explanation.chartLegend.length
+        ? `<div class="rm-explain-block">
+            <strong>Legend &amp; Visual Key</strong>
+            <ul>${explanation.chartLegend.map((lg) => `<li>${escapeHtml(lg)}</li>`).join('')}</ul>
+          </div>`
+        : '';
+
+    const readHtml = explanation.chartHowToRead
+      ? `<div class="rm-explain-block"><strong>How to Read Changes</strong><p>${escapeHtml(explanation.chartHowToRead)}</p></div>`
+      : '';
+
+    bodyEl.innerHTML = `
+      <div class="callout ${tierCls}">
+        <strong>${escapeHtml(explanation.accuracyLabel)}</strong> — ${escapeHtml(explanation.accuracyDescription)}
+      </div>
+      <div class="rm-explain-stack">
+        <div class="rm-explain-block">
+          <strong>What This Result Represents</strong>
+          <p>${escapeHtml(explanation.represents)}</p>
+        </div>
+        <div class="rm-explain-block">
+          <strong>Current Readout &amp; Unit</strong>
+          <div class="mono rm-explain-val">${escapeHtml(explanation.formattedValue)} <span class="muted-note">(${escapeHtml(explanation.unit)})</span></div>
+        </div>
+        <div class="rm-explain-block">
+          <strong>Why This Magnitude / Shape Matters</strong>
+          <p>${escapeHtml(explanation.magnitudeNote)}</p>
+        </div>
+        ${axesHtml}
+        ${legendHtml}
+        ${readHtml}
+        <dl class="inspector-dl">
+          <dt>Equation Used</dt><dd class="mono">${escapeHtml(explanation.equation)}</dd>
+          <dt>Key Inputs</dt><dd>${escapeHtml(explanation.inputsUsed)}</dd>
+          <dt>Assumptions</dt><dd>${escapeHtml(explanation.assumptions)}</dd>
+          <dt>What This Does NOT Imply</dt><dd class="rm-explain-warn">${escapeHtml(explanation.doesNotImply)}</dd>
+          <dt>Source</dt><dd>${escapeHtml(explanation.sourceRef)}</dd>
+        </dl>
+      </div>
+    `;
+    dialogEl.showModal();
+  }
+
   function makeBadgeButton(result, title) {
     const meta = accuracyApi.ACCURACY_TIER_META[result.tier];
     const btn = document.createElement('button');
@@ -60,7 +125,7 @@ export function createInspectorController(dialogEl, titleEl, bodyEl, closeBtn, a
     return btn;
   }
 
-  return { openScienceResult, makeBadgeButton };
+  return { openScienceResult, openPlainExplanation, makeBadgeButton };
 }
 
 export function createToastController(el) {

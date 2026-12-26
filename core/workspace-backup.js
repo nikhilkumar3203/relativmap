@@ -5,6 +5,7 @@
  */
 
 import { PhysicsValidationError } from './errors.js';
+import { sanitizeLearningState } from './learning/learning-preferences.js';
 
 export const BACKUP_SCHEMA_VERSION = '2.0.0';
 
@@ -22,6 +23,7 @@ export function serializeWorkspaceBackup({
   challengeProgress = {},
   adaptiveExperiments = {},
   busContext = {},
+  learningPreferences = null,
   exportedAt = new Date().toISOString(),
 } = {}) {
   const gaz =
@@ -57,6 +59,7 @@ export function serializeWorkspaceBackup({
       challengeProgress: cleanProgress,
       adaptiveExperiments: adaptiveExperiments && typeof adaptiveExperiments === 'object' && !Array.isArray(adaptiveExperiments) ? adaptiveExperiments : {},
       busContext: busContext && typeof busContext === 'object' && !Array.isArray(busContext) ? busContext : {},
+      ...(learningPreferences ? { learningPreferences: sanitizeLearningState(learningPreferences) } : {}),
     },
     null,
     2,
@@ -164,6 +167,10 @@ export function parseWorkspaceBackup(jsonString) {
       .slice(0, 60),
     challengeProgress: cleanProgress,
     adaptiveExperiments,
+    learningPreferences:
+      parsed.learningPreferences && typeof parsed.learningPreferences === 'object' && !Array.isArray(parsed.learningPreferences)
+        ? sanitizeLearningState(parsed.learningPreferences)
+        : null,
     busContext:
       parsed.busContext && typeof parsed.busContext === 'object' && !Array.isArray(parsed.busContext)
         ? parsed.busContext

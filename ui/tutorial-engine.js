@@ -1,0 +1,250 @@
+/**
+ * RelativMap v9.1.0 — Reusable Interactive 2D Visual Tutorial Engine.
+ * Supports isolated Preview sandboxing (never alters active workspace state)
+ * PLUS explicit reversible "Try in Live Workspace" transfer with instant Undo.
+ */
+
+import { TUTORIAL_BY_ID, TUTORIAL_SPECS } from '../core/learning/tutorial-specs.js';
+import { renderTutorialCanvas } from '../render/tutorial-canvas.js';
+import { ACCURACY_TIER_META } from '../core/accuracy.js';
+import { escapeHtml } from './badges.js';
+
+export function mountTutorialEngine({
+  dialogEl,
+  engine,
+  learningPrefs,
+  onCaptureWorkspace,
+  onApplyToWorkspace,
+  onRestoreWorkspace,
+  onOpenHelp,
+  showToast,
+}) {
+  if (!dialogEl) {
+    return {
+      openTutorial: () => {},
+      closeTutorial: () => {},
+      undoLastTransfer: () => false,
+      getActiveTutorialId: () => null,
+      listTutorials: () => TUTORIAL_SPECS,
+    };
+  }
+
+  let activeSpec = null;
+  let stepIdx = 0;
+  let params = {};
+  let lastBackupSnapshot = null; // { workspace, snapshot, title }
+
+  const titleEl = dialogEl.querySelector('#rm-tut-title');
+  const tierEl = dialogEl.querySelector('#rm-tut-tier');
+  const canvasEl = dialogEl.querySelector('#rm-tut-canvas');
+  const readoutEl = dialogEl.querySelector('#rm-tut-readout');
+  const stepTitleEl = dialogEl.querySelector('#rm-tut-step-title');
+  const stepBodyEl = dialogEl.querySelector('#rm-tut-step-body');
+  const stepDotsEl = dialogEl.querySelector('#rm-tut-dots');
+  const sliderWrap = dialogEl.querySelector('#rm-tut-slider-wrap');
+  const sliderLabel = dialogEl.querySelector('#rm-tut-slider-label');
+  const sliderInput = dialogEl.querySelector('#rm-tut-slider');
+  const sliderVal = dialogEl.querySelector('#rm-tut-slider-val');
+  const toggleBtn = dialogEl.querySelector('#rm-tut-toggle-btn');
+  const prevBtn = dialogEl.querySelector('#rm-tut-prev');
+  const nextBtn = dialogEl.querySelector('#rm-tut-next');
+  const replayBtn = dialogEl.querySelector('#rm-tut-replay');
+  const tryLiveBtn = dialogEl.querySelector('#rm-tut-try-live');
+  const undoBtn = dialogEl.querySelector('#rm-tut-undo-btn');
+  const helpLinkBtn = dialogEl.querySelector('#rm-tut-help-btn');
+  const closeBtn = dialogEl.querySelector('#rm-tut-close');
+
+  function syncUndoVisibility() {
+    if (!undoBtn) return;
+    undoBtn.style.display = lastBackupSnapshot ? '' : 'none';
+  }
+
+  function renderFrame() {
+    if (!activeSpec) return;
+    const step = activeSpec.steps[stepIdx] || activeSpec.steps[0];
+    const frame = activeSpec.computeFrame(params, stepIdx, engine);
+    const tierMeta = ACCURACY_TIER_META[activeSpec.accuracyClass] || ACCURACY_TIER_META.EXACT_MODEL;
+
+    if (titleEl) titleEl.textContent = activeSpec.title;
+    if (tierEl) {
+      tierEl.textContent = `${tierMeta.label} (${activeSpec.workspace.toUpperCase()})`;
+      tierEl.className = `badge-btn badge-${activeSpec.accuracyClass}`;
+    }
+
+    if (canvasEl && frame) renderTutorialCanvas(canvasEl, frame);
+    if (readoutEl) readoutEl.textContent = frame?.readout || '';
+    if (stepTitleEl) stepTitleEl.textContent = step?.title || '';
+    if (stepBodyEl) stepBodyEl.textContent = step?.text || '';
+
+    if (stepDotsEl) {
+      stepDotsEl.innerHTML = activeSpec.steps
+        .map(
+          (_, idx) =>
+            `<button type="button" class="rm-tut-dot ${idx === stepIdx ? 'active' : ''}" data-tut-step="${idx}" aria-label="Step ${idx + 1} of ${activeSpec.steps.length}">${idx + 1}</button>`,
+        )
+        .join('');
+      for (const dot of stepDotsEl.querySelectorAll?.('[data-tut-step]') || []) {
+        dot.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const idx = Number(dot.getAttribute('data-tut-step'));
+          if (Number.isInteger(idx) && idx >= 0 && idx < activeSpec.steps.length) {
+            stepIdx = idx;
+            renderFrame();
+          }
+        });
+      }
+    }
+
+    if (prevBtn) prevBtn.disabled = stepIdx <= 0;
+    if (nextBtn) {
+      const last = stepIdx >= activeSpec.steps.length - 1;
+      nextBtn.textContent = last ? 'Completed ✓' : 'Next →';
+    }
+
+    if (activeSpec.sliderSpec && sliderWrap && sliderInput) {
+      const ss = activeSpec.sliderSpec;
+      sliderWrap.style.display = '';
+      if (sliderLabel) sliderLabel.textContent = ss.label;
+      sliderInput.min = String(ss.min);
+      sliderInput.max = String(ss.max);
+      sliderInput.step = String(ss.step);
+      sliderInput.value = String(params[ss.key] ?? activeSpec.defaults[ss.key]);
+      if (sliderVal) {
+        const num = Number(sliderInput.value);
+        sliderVal.textContent = `${Number.isInteger(ss.step) ? num.toFixed(0) : num.toFixed(2)} ${ss.unit || ''}`.trim();
+      }
+    } else if (sliderWrap) {
+      sliderWrap.style.display = 'none';
+    }
+
+    if (activeSpec.toggleSpec && toggleBtn) {
+      const ts = activeSpec.toggleSpec;
+      const active = Boolean(params[ts.key]);
+      toggleBtn.style.display = '';
+      toggleBtn.textContent = `${ts.label}: ${active ? 'ON' : 'OFF'}`;
+      toggleBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      toggleBtn.classList.toggle('active', active);
+    } else if (toggleBtn) {
+      toggleBtn.style.display = 'none';
+    }
+
+    syncUndoVisibility();
+  }
+
+  function openTutorial(tutorialId, initialOverride = null) {
+    const spec = TUTORIAL_BY_ID[tutorialId] || TUTORIAL_SPECS[0];
+    if (!spec) return null;
+    activeSpec = spec;
+    stepIdx = 0;
+    params = { ...spec.defaults, ...(initialOverride || {}) };
+    renderFrame();
+    if (typeof dialogEl.showModal === 'function' && !dialogEl.open) {
+      dialogEl.showModal();
+    }
+    return spec;
+  }
+
+  function closeTutorial() {
+    if (dialogEl.open && typeof dialogEl.close === 'function') dialogEl.close();
+  }
+
+  function undoLastTransfer() {
+    if (!lastBackupSnapshot) return false;
+    const { workspace, snapshot, title } = lastBackupSnapshot;
+    const ok = typeof onRestoreWorkspace === 'function' ? onRestoreWorkspace(workspace, snapshot) : false;
+    if (ok) {
+      lastBackupSnapshot = null;
+      syncUndoVisibility();
+      showToast?.(`Restored previous ${workspace} workspace settings before "${title}".`);
+    }
+    return Boolean(ok);
+  }
+
+  sliderInput?.addEventListener('input', () => {
+    if (!activeSpec?.sliderSpec) return;
+    params[activeSpec.sliderSpec.key] = Number(sliderInput.value);
+    renderFrame();
+  });
+
+  toggleBtn?.addEventListener('click', () => {
+    if (!activeSpec?.toggleSpec) return;
+    const key = activeSpec.toggleSpec.key;
+    params[key] = !Boolean(params[key]);
+    renderFrame();
+  });
+
+  prevBtn?.addEventListener('click', () => {
+    if (!activeSpec || stepIdx <= 0) return;
+    stepIdx -= 1;
+    renderFrame();
+  });
+
+  nextBtn?.addEventListener('click', () => {
+    if (!activeSpec) return;
+    if (stepIdx < activeSpec.steps.length - 1) {
+      stepIdx += 1;
+      renderFrame();
+    } else {
+      learningPrefs?.markTutorialCompleted?.(activeSpec.id);
+      showToast?.(`Completed tutorial: ${activeSpec.title}`);
+      closeTutorial();
+    }
+  });
+
+  stepDotsEl?.addEventListener('click', (e) => {
+    const btn = e.target?.closest?.('[data-tut-step]');
+    if (!btn || !activeSpec) return;
+    const idx = Number(btn.getAttribute('data-tut-step'));
+    if (Number.isInteger(idx) && idx >= 0 && idx < activeSpec.steps.length) {
+      stepIdx = idx;
+      renderFrame();
+    }
+  });
+
+  replayBtn?.addEventListener('click', () => {
+    if (!activeSpec) return;
+    stepIdx = 0;
+    params = { ...activeSpec.defaults };
+    renderFrame();
+  });
+
+  tryLiveBtn?.addEventListener('click', () => {
+    if (!activeSpec) return;
+    const payload = activeSpec.applyPayload(params, engine);
+    const snap = typeof onCaptureWorkspace === 'function' ? onCaptureWorkspace(activeSpec.workspace) : null;
+    if (snap) {
+      lastBackupSnapshot = { workspace: activeSpec.workspace, snapshot: snap, title: activeSpec.title };
+    }
+    learningPrefs?.markTutorialCompleted?.(activeSpec.id);
+    if (typeof onApplyToWorkspace === 'function') {
+      onApplyToWorkspace(payload, activeSpec);
+    }
+    closeTutorial();
+    showToast?.(`Applied "${activeSpec.title}" to ${activeSpec.workspace}. Reopen Tutorial or Discover to Undo anytime.`);
+  });
+
+  undoBtn?.addEventListener('click', () => undoLastTransfer());
+
+  helpLinkBtn?.addEventListener('click', () => {
+    const hid = activeSpec?.relatedHelpIds?.[0];
+    if (hid && typeof onOpenHelp === 'function') {
+      closeTutorial();
+      onOpenHelp(hid);
+    }
+  });
+
+  closeBtn?.addEventListener('click', () => closeTutorial());
+  dialogEl.addEventListener('click', (e) => {
+    if (e.target === dialogEl) closeTutorial();
+  });
+
+  return {
+    openTutorial,
+    closeTutorial,
+    undoLastTransfer,
+    hasUndoSnapshot: () => Boolean(lastBackupSnapshot),
+    getActiveTutorialId: () => activeSpec?.id || null,
+    getCurrentFrame: () => (activeSpec ? activeSpec.computeFrame(params, stepIdx, engine) : null),
+    listTutorials: () => TUTORIAL_SPECS,
+  };
+}
