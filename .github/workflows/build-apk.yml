@@ -107,6 +107,12 @@ jobs:
           echo "$APK_FILES" | grep -q 'assets/public/render/visual-engine.js'
           echo "$APK_FILES" | grep -q 'assets/public/render/atlas-webgl.js'
           echo "$APK_FILES" | grep -q 'assets/public/ui/verify-view.js'
+          echo "$APK_FILES" | grep -q 'assets/public/core/learning/help-registry.js'
+          echo "$APK_FILES" | grep -q 'assets/public/core/learning/tutorial-specs.js'
+          echo "$APK_FILES" | grep -q 'assets/public/render/tutorial-canvas.js'
+          echo "$APK_FILES" | grep -q 'assets/public/ui/help-ui.js'
+          echo "$APK_FILES" | grep -q 'assets/public/ui/discover-view.js'
+          echo "$APK_FILES" | grep -q 'assets/public/ui/workspace-learning-wiring.js'
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v7
@@ -212,6 +218,12 @@ jobs:
           echo "$REL_FILES" | grep -q 'assets/public/core/geo/geodesics.js'
           echo "$REL_FILES" | grep -q 'assets/public/ui/storage-idb.js'
           echo "$REL_FILES" | grep -q 'assets/public/ui/verify-view.js'
+          echo "$REL_FILES" | grep -q 'assets/public/core/learning/help-registry.js'
+          echo "$REL_FILES" | grep -q 'assets/public/core/learning/tutorial-specs.js'
+          echo "$REL_FILES" | grep -q 'assets/public/render/tutorial-canvas.js'
+          echo "$REL_FILES" | grep -q 'assets/public/ui/help-ui.js'
+          echo "$REL_FILES" | grep -q 'assets/public/ui/discover-view.js'
+          echo "$REL_FILES" | grep -q 'assets/public/ui/workspace-learning-wiring.js'
 
       - name: Upload Signed Release APK artifact
         if: steps.signing_check.outputs.enabled == 'true'

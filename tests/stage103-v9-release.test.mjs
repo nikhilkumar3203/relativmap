@@ -30,24 +30,23 @@ function makeInspector(document, engine) {
   return createInspectorController(dlg, t, b, c, engine.accuracy);
 }
 
-test('Stage 7 RelativMap v9.0.1 release parity: versionCode 90001, manual, SW complete precache, CSS HUD & CI APK assets', () => {
+test('Stage 7 RelativMap v9 release lineage parity: monotonic versionCode >= 90001, manual, SW complete precache, CSS HUD & CI APK assets', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '9.0.1');
-  assert.equal(MANUAL_VERSION, '9.0.1');
-  assert.equal(semverToVersionCode(pkg.version), 90001);
+  assert.equal(MANUAL_VERSION, pkg.version);
+  assert.ok(semverToVersionCode(pkg.version) >= 90001);
 
   const patchedGradle = patchAndroidBuildGradle(
     'android {\n  defaultConfig {\n    versionCode 90000\n    versionName "9.0.0"\n  }\n}\n',
     pkg.version,
   );
-  assert.equal(patchedGradle.versionCode, 90001);
-  assert.equal(patchedGradle.versionName, '9.0.1');
+  assert.equal(patchedGradle.versionCode, semverToVersionCode(pkg.version));
+  assert.equal(patchedGradle.versionName, pkg.version);
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  assert.ok(html.includes('>v9.0.1<'), 'index.html manual badge must display v9.0.1');
+  assert.ok(html.includes(`>v${pkg.version}<`), `index.html manual badge must display v${pkg.version}`);
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes("const CACHE_VERSION = 'relativmap-v9.0.1-release';"));
+  assert.ok(sw.includes(`const CACHE_VERSION = 'relativmap-v${pkg.version}-release';`));
 
   const layoutCss = fs.readFileSync(path.join(ROOT, 'css/layout.css'), 'utf8');
   assert.ok(layoutCss.includes('.canvas-overlay-bl'), 'css/layout.css must define .canvas-overlay-bl for Atlas coordinate HUD');

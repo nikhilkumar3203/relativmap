@@ -3,7 +3,7 @@
  * Bump CACHE_VERSION whenever static files change so clients update cleanly.
  */
 
-const CACHE_VERSION = 'relativmap-v9.0.1-release';
+const CACHE_VERSION = 'relativmap-v9.1.0-release';
 
 const PRECACHE_ASSETS = [
   './',
@@ -89,6 +89,13 @@ const PRECACHE_ASSETS = [
   './core/geo/geodesics.js',
   './core/geo/atlas-challenges.js',
   './core/sandbox-challenges.js',
+  './core/learning/learning-preferences.js',
+  './core/learning/help-catalog-earth-rel.js',
+  './core/learning/help-catalog-cosmos-ver.js',
+  './core/learning/help-catalog.js',
+  './core/learning/discovery-catalog.js',
+  './core/learning/tutorial-specs.js',
+  './core/learning/help-registry.js',
   './core/atlas-handoff.js',
   './core/verify-handoff.js',
   './core/verify/units.js',
@@ -123,9 +130,14 @@ const PRECACHE_ASSETS = [
   './render/timeflow-canvas.js',
   './render/exploration-camera.js',
   './render/exploration-navigation.js',
+  './render/tutorial-canvas.js',
   './render/card-exporter.js',
   './ui/badges.js',
   './ui/adaptive-workspace.js',
+  './ui/help-ui.js',
+  './ui/tutorial-engine.js',
+  './ui/discover-view.js',
+  './ui/workspace-learning-wiring.js',
   './ui/export-helper.js',
   './ui/storage-idb.js',
   './ui/atlas-export.js',
