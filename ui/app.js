@@ -17,6 +17,19 @@ import { mountTimeflowView } from './timeflow-view.js';
 import { mountVerifyView } from './verify-view.js';
 import { mountManualView } from './manual-view.js';
 import { createExportDialogController } from './export-helper.js';
+import { createLearningPreferencesManager } from '../core/learning/learning-preferences.js';
+import { MANUAL_CHAPTERS } from './manual-content.js';
+import { mountTutorialEngine } from './tutorial-engine.js';
+import { mountHelpUI } from './help-ui.js';
+import { mountDiscoverAndWelcome } from './discover-view.js';
+import {
+  resolveLiveWorkspaceContext,
+  buildWorkspaceExplanation,
+  wireAllWorkspaceContextualTriggers,
+  captureWorkspaceSnapshot,
+  applyWorkspaceLearningPayload,
+  restoreWorkspaceSnapshot,
+} from './workspace-learning-wiring.js';
 
 function createSafeLocalStorageAdapter() {
   try {
@@ -85,6 +98,7 @@ async function boot() {
     ]);
 
     const storageAdapter = createSafeLocalStorageAdapter();
+    const learningPrefs = createLearningPreferencesManager(storageAdapter);
     const engine = createRelativEngine(
       { constantsData, gazetteerData, benchmarksData, cosmicBodiesData, cosmologyPresetsData, observatoryCatalogData, timeflowCatalogData, timeflowProfilesData },
       { storageAdapter },
@@ -107,12 +121,25 @@ async function boot() {
       updateContextPill(engine.bus.getSnapshot());
     };
 
+    let helpUI = null;
+    let tutorialController = null;
+    let discoverView = null;
+
     const manual = mountManualView({
       triggerBtn: document.getElementById('manual-open-btn'),
       dialogEl: document.getElementById('manual-dialog'),
       engine,
       onNavigateWorkspace(name) {
         engine.bus.publish({ activeWorkspace: name });
+      },
+      onOpenHelp(helpId) {
+        helpUI?.openHelp(helpId);
+      },
+      onOpenTutorial(tutId) {
+        tutorialController?.openTutorial(tutId);
+      },
+      onStartExperiment(expId) {
+        discoverView?.startExperimentById(expId);
       },
     });
 
@@ -146,6 +173,7 @@ async function boot() {
       toast,
       runsStore,
       storageAdapter,
+      learningPrefs,
       onGazetteerChange: notifyGazetteerChange,
       onRunsChange: () => {
         views.transit?.onShow?.();
@@ -167,6 +195,64 @@ async function boot() {
       timeflow: document.getElementById('panel-timeflow'),
       verify: document.getElementById('panel-verify'),
     };
+
+    tutorialController = mountTutorialEngine({
+      dialogEl: document.getElementById('rm-tutorial-dialog'),
+      engine,
+      learningPrefs,
+      onCaptureWorkspace: (wsId) => captureWorkspaceSnapshot({ workspaceId: wsId, views, engine }),
+      onApplyToWorkspace: (payload) => applyWorkspaceLearningPayload({ payload, views, engine }),
+      onRestoreWorkspace: (wsId, snap) => restoreWorkspaceSnapshot({ workspaceId: wsId, snapshot: snap, views, engine }),
+      onOpenHelp: (helpId) => helpUI?.openHelp(helpId),
+      showToast: toast,
+    });
+
+    const triggerExplain = (wsId, explainKey = 'summary') => {
+      const exp = buildWorkspaceExplanation({ workspaceId: wsId, explainKey, views, engine });
+      inspector.openPlainExplanation(exp);
+    };
+
+    helpUI = mountHelpUI({
+      sheetEl: document.getElementById('rm-help-sheet'),
+      walkthroughBarEl: document.getElementById('rm-walkthrough-bar'),
+      learningPrefs,
+      getLiveContextForWorkspace: (wsId, key) => resolveLiveWorkspaceContext({ workspaceId: wsId, controlOrHelpId: key, views, engine }),
+      onOpenTutorial: (tid) => tutorialController.openTutorial(tid),
+      onOpenManual: (chapterId) => manual.open(chapterId || 'all'),
+      onNavigateWorkspace: (wsId) => {
+        engine.bus.publish({ activeWorkspace: wsId });
+      },
+      onNavigateSubtab: (wsId, subtab) => {
+        views[wsId]?.setSubtab?.(subtab);
+      },
+      onExplainKey: (wsId, explainKey) => triggerExplain(wsId, explainKey),
+      showToast: toast,
+    });
+
+    for (const [wsId, panelEl] of Object.entries(panels)) {
+      panelEl?.addEventListener('rm-explain-trigger', (ev) => {
+        triggerExplain(ev?.detail?.wsId || wsId, ev?.detail?.explainKey || 'summary');
+      });
+    }
+
+    wireAllWorkspaceContextualTriggers({
+      containerMap: panels,
+      helpUI,
+    });
+
+    discoverView = mountDiscoverAndWelcome({
+      welcomeDialogEl: document.getElementById('rm-welcome-dialog'),
+      discoverDialogEl: document.getElementById('rm-discover-dialog'),
+      discoverOpenBtn: document.getElementById('discover-open-btn'),
+      learningPrefs,
+      manualChapters: MANUAL_CHAPTERS,
+      tutorialController,
+      helpUI,
+      onLaunchExperiment: (exp) => applyWorkspaceLearningPayload({ payload: { workspace: exp.workspace, subtab: exp.subtab, ...(exp.launchAction || {}) }, views, engine }),
+      onNavigateWorkspace: (wsId) => engine.bus.publish({ activeWorkspace: wsId }),
+      onOpenManual: (chId) => manual.open(chId || 'all'),
+      showToast: toast,
+    });
 
     function updateContextPill(snap) {
       const a = engine.gazetteer.getById(snap.originId);
@@ -256,6 +342,7 @@ async function boot() {
     loadingScreen.remove();
     updateContextPill(engine.bus.getSnapshot());
     activateWorkspace('atlas');
+    discoverView.maybeShowFirstRunWelcome();
     registerServiceWorker(offlineDot);
   } catch (err) {
     loadingScreen.textContent = `Startup error: ${err.message}`;

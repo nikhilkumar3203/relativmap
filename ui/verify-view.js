@@ -68,7 +68,7 @@ const EQ_PRESETS = Object.freeze({
   },
 });
 
-export function mountVerifyView(container, { engine, inspector, toast, runsStore = null, storageAdapter = null, onGazetteerChange, onRunsChange = null, onOpenManual, exportDialog, deferInitialAudit = false }) {
+export function mountVerifyView(container, { engine, inspector, toast, runsStore = null, storageAdapter = null, learningPrefs = null, onGazetteerChange, onRunsChange = null, onOpenManual, exportDialog, deferInitialAudit = false }) {
   const readStorage = (k) => storageAdapter?.get?.(k) ?? (typeof localStorage !== 'undefined' ? localStorage.getItem(k) : null);
   const writeStorage = (k, val) => {
     if (storageAdapter?.set) storageAdapter.set(k, val);
@@ -1662,6 +1662,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
         verificationHistory,
         challengeProgress: solvedMap,
         adaptiveExperiments,
+        learningPreferences: learningPrefs?.exportSnapshot?.() ?? null,
         busContext: engine.bus.getSnapshot(),
       });
       const blob = new Blob([json], { type: 'application/json' });
@@ -1778,6 +1779,9 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
         } catch {
           // Safe skip in mock DOM without CustomEvent
         }
+      }
+      if (backup.learningPreferences && learningPrefs?.importSnapshot) {
+        learningPrefs.importSnapshot(backup.learningPreferences);
       }
       if (backup.busContext && Object.keys(backup.busContext).length > 0) {
         const safePatch = {};
@@ -2053,6 +2057,24 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
   }
 
   return {
+    setSubtab: (s) => setSubTab(s),
+    applyLearningAction: (action = {}) => {
+      if (action.subtab) setSubTab(action.subtab);
+      if (action.plotMode === 'precision') container.querySelector('#ver-plot-mode-precision')?.click();
+      else if (action.plotMode === 'bench' || action.plotMode === 'bench-error') container.querySelector('#ver-plot-mode-bench')?.click();
+      else if (action.plotMode === 'status') container.querySelector('#ver-plot-mode-status')?.click();
+      if (typeof action.numExp === 'number') {
+        const inp = container.querySelector('#ver-num-exp');
+        if (inp) {
+          inp.value = String(action.numExp);
+          inp.dispatchEvent(new Event('input'));
+        }
+      }
+    },
+    getLearningState: () => ({
+      subtab: activeSub,
+      plotMode,
+    }),
     onShow() {
       ensureHeavyInitialized();
       renderBenchmarks();

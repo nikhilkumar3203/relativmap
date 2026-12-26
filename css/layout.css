@@ -3234,6 +3234,331 @@ dialog.manual-dialog::backdrop {
   touch-action: none;
 }
 
+/* v9.1.0 Interactive Learning, Contextual Help, 2D Visual Tutorials & Discovery Centre */
+.discover-trigger-btn {
+  border-color: var(--color-exact);
+  background: var(--tint-exact);
+}
+
+@media (max-width: 480px) {
+  .topbar {
+    gap: 5px;
+    padding-left: calc(8px + env(safe-area-inset-left, 0px));
+    padding-right: calc(8px + env(safe-area-inset-right, 0px));
+  }
+  .brand {
+    font-size: 12.5px;
+    letter-spacing: 0.04em;
+    gap: 5px;
+  }
+  .context-pill {
+    max-width: 68px;
+    padding: 3px 6px;
+    font-size: 10px;
+  }
+  .manual-trigger-btn {
+    padding: 0 8px;
+    font-size: 10.5px;
+    min-height: 36px;
+  }
+}
+
+.rm-help-q {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  margin-left: 4px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--color-sr);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.rm-help-q::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+
+.rm-help-q:hover,
+.rm-help-q:focus-visible {
+  background: rgba(56, 189, 248, 0.28);
+  border-color: var(--color-sr);
+  outline: none;
+}
+
+.rm-explain-btn {
+  border-color: rgba(45, 212, 191, 0.45);
+  background: rgba(45, 212, 191, 0.12);
+  color: var(--color-exact);
+}
+
+.rm-learning-dialog {
+  width: min(680px, calc(100vw - 20px));
+  max-height: calc(100dvh - 28px);
+  overflow-y: auto;
+}
+
+.rm-depth-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.rm-help-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rm-help-sec {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: rgba(13, 19, 30, 0.72);
+}
+
+.rm-help-sec h4 {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  letter-spacing: 0.03em;
+  color: var(--color-sr);
+}
+
+.rm-help-sec p,
+.rm-help-sec li {
+  font-size: 13px;
+  line-height: 1.48;
+  color: var(--text-secondary);
+}
+
+.rm-help-sec ul,
+.rm-help-sec ol {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.rm-help-why {
+  border-color: rgba(45, 212, 191, 0.35);
+  background: rgba(45, 212, 191, 0.06);
+}
+
+.rm-help-sci summary {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--color-gr);
+  cursor: pointer;
+}
+
+.rm-help-eq {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: #090e1a;
+  border: 1px solid var(--border-subtle);
+  font-size: 12px;
+  color: var(--color-exact);
+  overflow-x: auto;
+}
+
+.rm-tut-stage {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: #090e1a;
+  overflow: hidden;
+  display: flex;
+  justify-content: center;
+}
+
+.rm-tut-stage canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.rm-tut-step-card {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(15, 23, 42, 0.85);
+}
+
+.rm-tut-dot {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.rm-tut-dot.active {
+  border-color: var(--color-exact);
+  background: var(--tint-exact);
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.rm-ws-grid,
+.rm-disc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.rm-ws-tile,
+.rm-disc-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
+.rm-ws-tile {
+  cursor: pointer;
+}
+
+.rm-ws-tile span {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.rm-disc-card.completed {
+  border-color: rgba(45, 212, 191, 0.45);
+}
+
+.rm-disc-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.rm-disc-q {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.rm-disc-section-title {
+  margin: 10px 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-exact);
+}
+
+.rm-disc-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.rm-disc-search-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rm-walkthrough-bar {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  width: min(520px, calc(100vw - 20px));
+  z-index: 45;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-exact);
+  background: rgba(11, 17, 30, 0.96);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rm-walk-head,
+.rm-walk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.rm-walk-body {
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+
+.rm-walk-expect {
+  font-size: 11.5px;
+  color: var(--color-exact);
+}
+
+.rm-help-highlight {
+  outline: 2px solid var(--color-exact) !important;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 4px rgba(45, 212, 191, 0.28) !important;
+}
+
+.rm-explain-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rm-explain-block {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: rgba(13, 19, 30, 0.72);
+  font-size: 12.5px;
+}
+
+.rm-explain-block p,
+.rm-explain-block ul {
+  margin: 4px 0 0;
+}
+
+.rm-explain-val {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--color-exact);
+}
+
+.rm-explain-warn {
+  color: #fda4af;
+}
+
 
 
 

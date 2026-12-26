@@ -4605,6 +4605,30 @@ export function mountTimeflowView(
     travelToBody,
     stepExploration: (dt_s) => stepExplorationFrame(dt_s),
     getVisualTierManager: () => visualTierMgr,
+    applyLearningAction: (action = {}) => {
+      if (action.bodyId) selectBodyId(action.bodyId, { render: true });
+      if (typeof action.tfSpeed === 'number') {
+        clock.setSpeed(action.tfSpeed, { autoPlay: action.tfSpeed > 0 });
+        renderSnapshot(false);
+      }
+      if (action.tfScaleMode) {
+        container.querySelector(`[data-tfscale="${action.tfScaleMode}"]`)?.click();
+      }
+      if (action.simMode) {
+        container.querySelector(`[data-tfmode="${action.simMode}"]`)?.click();
+      }
+      if (action.openMoons) {
+        container.querySelector('#tf-moon-enter-btn')?.click();
+      }
+    },
+    getLearningState: () => ({
+      subtab: 'main',
+      simMode,
+      scaleMode,
+      selectedId,
+      referenceId,
+      cameraMode: explorationCamera?.getMode?.() ?? 'orbit',
+    }),
     destroy() {
       isDestroyed = true;
       isVisible = false;

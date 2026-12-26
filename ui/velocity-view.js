@@ -1935,6 +1935,24 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   else update();
 
   return {
+    setSubtab: (s) => setSubTab(s),
+    applyLearningAction: (action = {}) => {
+      if (action.subtab) setSubTab(action.subtab);
+      if (action.spacetimeMode) spacetimeMode = action.spacetimeMode;
+      if (action.motionMode === 'OPTICAL') container.querySelector('#vel-mode-opt')?.click();
+      else if (action.motionMode === 'MEASUREMENT') container.querySelector('#vel-mode-meas')?.click();
+      if (action.collisionPreset) {
+        container.querySelector(`[data-cpre="${action.collisionPreset}"]`)?.click();
+      }
+      update();
+    },
+    getLearningState: () => ({
+      subtab: activeSubTab,
+      spacetimeMode,
+      representationMode: engine.bus.getSnapshot().representationMode || 'MEASUREMENT',
+      rapidity: engine.bus.getSnapshot().rapidity || 0,
+      lastCollisionInfo,
+    }),
     onShow() {
       renderer.resize();
       terrellRenderer.resize();

@@ -2144,6 +2144,26 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
   else update();
 
   return {
+    setSubtab: (s) => switchSub(s),
+    applyLearningAction: (action = {}) => {
+      if (action.subtab) switchSub(action.subtab);
+      if (action.zExt !== undefined) {
+        const cb = container.querySelector('#cos-z-ext');
+        if (cb && cb.checked !== Boolean(action.zExt)) cb.click();
+      }
+      if (action.presetId) {
+        const sel = container.querySelector('#cos-preset');
+        if (sel) {
+          sel.value = action.presetId;
+          sel.dispatchEvent(new Event('change'));
+        }
+      }
+    },
+    getLearningState: () => ({
+      subtab: activeSub,
+      cosmoModelId: engine.bus.getSnapshot().cosmoModelId,
+      cosmoRedshift: engine.bus.getSnapshot().cosmoRedshift,
+    }),
     onShow() {
       renderer.resize();
       update();

@@ -21,6 +21,10 @@
         </div>
         <div class="topbar-meta">
           <span id="context-pill" class="context-pill" title="Active Experiment Context">Loading...</span>
+          <button id="discover-open-btn" class="manual-trigger-btn discover-trigger-btn" type="button" aria-haspopup="dialog" aria-controls="rm-discover-dialog" aria-label="Open Guided Discovery and Search">
+            <span aria-hidden="true">&#10022;</span>
+            <span>Discover</span>
+          </button>
           <button id="clean-mode-btn" class="manual-trigger-btn clean-trigger-btn" type="button" aria-pressed="false" aria-label="Toggle clean recording view (hide inline guides)">
             <span>Clean</span>
           </button>
@@ -94,7 +98,7 @@
       <div class="manual-header">
         <div class="manual-title-wrap">
           <h2 id="manual-title" class="manual-title">User Manual</h2>
-          <span id="manual-version" class="overlay-chip">v9.0.1</span>
+          <span id="manual-version" class="overlay-chip">v9.1.0</span>
         </div>
         <button id="manual-close-btn" class="btn btn-sm" type="button">Close</button>
       </div>
@@ -126,6 +130,143 @@
         <button id="export-download-btn" class="btn btn-sm" type="button">Download</button>
       </div>
     </dialog>
+
+    <dialog id="rm-welcome-dialog" class="inspector rm-learning-dialog" aria-labelledby="rm-welcome-title">
+      <div class="card-header">
+        <div>
+          <h2 id="rm-welcome-title" class="card-title">Welcome to RelativMap</h2>
+          <p class="muted-note" style="margin:2px 0 0;">Explore how space, time, gravity, relativity, and the cosmos work — interactively &amp; 100% offline.</p>
+        </div>
+        <button id="rm-welcome-close" class="btn btn-sm" type="button">Close</button>
+      </div>
+      <ul class="guide-points">
+        <li><strong>Explanation Depth:</strong> Pick Beginner (plain everyday intuition), Balanced, or Advanced (with equations &amp; derivation details).</li>
+        <li><strong>First Experiment:</strong> Start with <em>GPS Clocks</em> below, tap any workspace tile directly, or press <em>Skip / Explore Freely</em> anytime.</li>
+      </ul>
+      <div class="rm-depth-row">
+        <span class="muted-note">Detail Level:</span>
+        <div id="rm-welcome-depth-pills" class="pill-row" role="group" aria-label="Choose explanation detail level"></div>
+      </div>
+      <div class="callout exact" style="margin:10px 0;">
+        <strong>Recommended First Experiment:</strong> Discover why satellites orbiting Earth tick ~38.6 μs faster per day — and why your phone’s GPS depends on Einstein every second.
+        <div class="pill-row" style="margin-top:8px;">
+          <button id="rm-welcome-start-gps" type="button" class="btn btn-sm btn-primary">Start GPS Clocks Experiment &rarr;</button>
+          <button id="rm-welcome-skip" type="button" class="btn btn-sm">Explore Freely / Skip</button>
+        </div>
+      </div>
+      <h3 class="rm-disc-section-title">All 8 Interactive Workspaces</h3>
+      <div id="rm-welcome-ws-grid" class="rm-ws-grid"></div>
+    </dialog>
+
+    <dialog id="rm-discover-dialog" class="inspector rm-learning-dialog" aria-labelledby="rm-disc-title">
+      <div class="card-header">
+        <div>
+          <h2 id="rm-disc-title" class="card-title">Discover &amp; Offline Search</h2>
+          <div id="rm-disc-stats" class="muted-note mono"></div>
+        </div>
+        <div class="pill-row">
+          <button id="rm-disc-undo-btn" type="button" class="btn btn-sm btn-warn" style="display:none;">Undo Tutorial Apply</button>
+          <button id="rm-disc-replay-welcome" type="button" class="btn btn-sm">Welcome Tour</button>
+          <button id="rm-disc-close" class="btn btn-sm" type="button">Close</button>
+        </div>
+      </div>
+      <ul class="guide-points">
+        <li><strong>Search Everything Offline:</strong> Type any concept, equation, or workspace (e.g. <span class="mono">GPS</span>, <span class="mono">Terrell</span>, <span class="mono">red shift</span>, <span class="mono">Jupiter</span>, <span class="mono">Flamm</span>) to jump directly there.</li>
+        <li><strong>Guided Experiments:</strong> Filter by category or difficulty and launch pre-configured experiments with non-blocking step guides.</li>
+      </ul>
+      <div class="rm-disc-controls">
+        <div class="manual-search-row">
+          <input id="rm-disc-search" type="text" placeholder="Search experiments, controls, tutorials, equations..." aria-label="Search Discover and RelativMap tools" autocomplete="off" />
+          <select id="rm-disc-ws-filter" aria-label="Filter search by workspace" style="width:auto;min-width:110px;">
+            <option value="all">All Workspaces</option>
+            <option value="atlas">Atlas</option>
+            <option value="velocity">Velocity</option>
+            <option value="gravity">Gravity</option>
+            <option value="transit">Transit</option>
+            <option value="cosmos">Cosmos</option>
+            <option value="observatory">Observatory</option>
+            <option value="timeflow">TIMEFLOW</option>
+            <option value="verify">Verify</option>
+          </select>
+          <button id="rm-disc-search-clear" type="button" class="btn btn-sm">Clear</button>
+        </div>
+        <div class="rm-depth-row">
+          <span class="muted-note">Help Depth:</span>
+          <div id="rm-disc-depth-pills" class="pill-row"></div>
+        </div>
+        <div id="rm-disc-cat-pills" class="pill-row" role="group" aria-label="Filter discovery categories"></div>
+        <div id="rm-disc-diff-pills" class="pill-row" role="group" aria-label="Filter difficulty"></div>
+      </div>
+      <div id="rm-disc-results" class="rm-disc-results"></div>
+    </dialog>
+
+    <dialog id="rm-help-sheet" class="inspector rm-learning-dialog rm-help-dialog" aria-labelledby="rm-help-title">
+      <div class="card-header">
+        <div style="min-width:0;">
+          <div class="pill-row" style="margin-bottom:4px;">
+            <span id="rm-help-badge" class="badge-btn">EXACT MODEL</span>
+            <div id="rm-help-depth-pills" class="pill-row"></div>
+          </div>
+          <h2 id="rm-help-title" class="card-title">Contextual Help</h2>
+          <p id="rm-help-subtitle" class="muted-note" style="margin:2px 0 0;"></p>
+        </div>
+        <button id="rm-help-close" class="btn btn-sm" type="button">Close</button>
+      </div>
+      <ul class="guide-points">
+        <li><strong>Non-Destructive Help:</strong> Opening help never resets your sliders or running experiment. Tap <em>Show me how</em> for a safe interactive 2D demo.</li>
+      </ul>
+      <div id="rm-help-ctx-banner" class="callout exact" style="display:none;margin-bottom:8px;"></div>
+      <div id="rm-help-body" class="rm-help-body"></div>
+    </dialog>
+
+    <dialog id="rm-tutorial-dialog" class="inspector rm-learning-dialog" aria-labelledby="rm-tut-title">
+      <div class="card-header">
+        <div style="min-width:0;">
+          <span id="rm-tut-tier" class="badge-btn" style="margin-bottom:4px;">EXACT MODEL</span>
+          <h2 id="rm-tut-title" class="card-title">Interactive 2D Tutorial</h2>
+        </div>
+        <button id="rm-tut-close" class="btn btn-sm" type="button">Close</button>
+      </div>
+      <ul class="guide-points">
+        <li><strong>Safe Sandbox Preview:</strong> Drag the slider or toggle options below to watch physics respond in Canvas 2D without touching your main workspace.</li>
+        <li><strong>Live Transfer:</strong> Tap <em>Try in Live Workspace</em> to push these settings to the real instrument (with full Undo).</li>
+      </ul>
+      <div class="rm-tut-stage">
+        <canvas id="rm-tut-canvas" width="338" height="176"></canvas>
+      </div>
+      <div id="rm-tut-readout" class="callout exact mono" style="margin:8px 0;font-size:11.5px;"></div>
+      <div class="rm-tut-controls">
+        <div id="rm-tut-slider-wrap" class="rm-tut-slider-row">
+          <div class="control-head">
+            <label id="rm-tut-slider-label" for="rm-tut-slider">Parameter</label>
+            <span id="rm-tut-slider-val" class="mono muted-note"></span>
+          </div>
+          <input id="rm-tut-slider" type="range" min="0" max="1" step="0.1" value="0" />
+        </div>
+        <div class="pill-row">
+          <button id="rm-tut-toggle-btn" type="button" class="btn btn-sm"></button>
+        </div>
+      </div>
+      <div class="rm-tut-step-card">
+        <div id="rm-tut-dots" class="pill-row" style="margin-bottom:6px;"></div>
+        <strong id="rm-tut-step-title"></strong>
+        <p id="rm-tut-step-body" style="margin:4px 0 0;font-size:13px;"></p>
+      </div>
+      <div class="pill-row" style="margin-top:10px;justify-content:space-between;">
+        <div class="pill-row">
+          <button id="rm-tut-prev" type="button" class="btn btn-sm">&larr; Prev</button>
+          <button id="rm-tut-next" type="button" class="btn btn-sm btn-primary">Next &rarr;</button>
+          <button id="rm-tut-replay" type="button" class="btn btn-sm">Replay</button>
+        </div>
+        <div class="pill-row">
+          <button id="rm-tut-help-btn" type="button" class="btn btn-sm">? Help</button>
+          <button id="rm-tut-undo-btn" type="button" class="btn btn-sm btn-warn" style="display:none;">Undo Last Apply</button>
+          <button id="rm-tut-try-live" type="button" class="btn btn-sm btn-exact">Try in Live Workspace</button>
+        </div>
+      </div>
+    </dialog>
+
+    <div id="rm-walkthrough-bar" class="rm-walkthrough-bar" style="display:none;" role="region" aria-label="Interactive Walkthrough Guide"></div>
 
     <div id="toast" class="toast" popover="manual" role="status" aria-live="polite"></div>
 

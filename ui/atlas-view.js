@@ -2505,6 +2505,34 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
 
   return {
     adaptiveUi,
+    setSubtab: (s) => setSubTab(s),
+    applyLearningAction: (action = {}) => {
+      if (action.subtab) setSubTab(action.subtab);
+      if (action.projection) container.querySelector(`[data-proj="${action.projection}"]`)?.click();
+      if (typeof action.tissot === 'boolean' && showTissot !== action.tissot) {
+        container.querySelector('#atlas-tissot-btn')?.click();
+      }
+      if (action.atlasLayerMode === 'gps' || action.einsteinOn !== undefined || action.gpsDays !== undefined) {
+        applyAtlasPreset({
+          label: 'Learning Action',
+          params: {
+            layer: action.atlasLayerMode || layer,
+            gpsEinsteinOff: action.einsteinOn !== undefined ? !action.einsteinOn : gpsEinsteinOff,
+            gpsDays: action.gpsDays ?? gpsDays,
+          },
+        });
+      }
+    },
+    getLearningState: () => ({
+      subtab: activeSub,
+      vpStageMode,
+      projMode,
+      showTissot,
+      layer,
+      gpsDays,
+      gpsEinsteinOff,
+      compareSnap: lastCompareSnap,
+    }),
     onShow() {
       renderer.resize();
       if (activeSub === 'geodesy' || vpStageMode === 'geodesy') geodesyRenderer.resize();

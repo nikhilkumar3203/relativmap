@@ -12,7 +12,7 @@ import {
 } from './manual-content.js';
 import { escapeHtml } from './badges.js';
 
-export function mountManualView({ triggerBtn, dialogEl, engine, onNavigateWorkspace }) {
+export function mountManualView({ triggerBtn, dialogEl, engine, onNavigateWorkspace, onOpenHelp, onOpenTutorial, onStartExperiment } = {}) {
   const versionEl = dialogEl.querySelector('#manual-version');
   const closeBtn = dialogEl.querySelector('#manual-close-btn');
   const searchInput = dialogEl.querySelector('#manual-search');
@@ -169,28 +169,55 @@ export function mountManualView({ triggerBtn, dialogEl, engine, onNavigateWorksp
       })
       .join('');
 
+    const helpLinkHtml = ch.helpId
+      ? `<button type="button" class="btn btn-sm manual-help-btn" data-help-id="${escapeHtml(ch.helpId)}">? Guide</button>`
+      : '';
+    const tutLinkHtml = ch.tutorialId
+      ? `<button type="button" class="btn btn-sm manual-tut-btn" data-tut-id="${escapeHtml(ch.tutorialId)}">2D Tutorial</button>`
+      : '';
+    const expLinkHtml = ch.experimentId
+      ? `<button type="button" class="btn btn-sm btn-exact manual-exp-btn" data-exp-id="${escapeHtml(ch.experimentId)}">Try Experiment</button>`
+      : '';
+
     card.innerHTML = `
       <div class="card-header">
         <h3 class="manual-chapter-title">${escapeHtml(ch.title)}</h3>
-        ${
-          ch.workspace
-            ? `<button type="button" class="btn btn-sm btn-primary manual-jump-btn" data-jump="${escapeHtml(ch.workspace)}">Open ${escapeHtml(ch.label)} &rarr;</button>`
-            : ''
-        }
+        <div class="pill-row">
+          ${helpLinkHtml}
+          ${tutLinkHtml}
+          ${expLinkHtml}
+          ${
+            ch.workspace
+              ? `<button type="button" class="btn btn-sm btn-primary manual-jump-btn" data-jump="${escapeHtml(ch.workspace)}">Open ${escapeHtml(ch.label)} &rarr;</button>`
+              : ''
+          }
+        </div>
       </div>
       <ul class="guide-points">${guideHtml}</ul>
       ${sectionsHtml}
       ${ch.showLiveTiers ? renderTiersBlock() : ''}
     `;
 
-    const jumpBtn = card.querySelector('.manual-jump-btn');
-    if (jumpBtn) {
-      jumpBtn.addEventListener('click', () => {
-        const ws = jumpBtn.dataset.jump;
-        close();
-        onNavigateWorkspace?.(ws);
-      });
-    }
+    card.querySelector('.manual-jump-btn')?.addEventListener('click', (e) => {
+      const ws = e.currentTarget.dataset.jump;
+      close();
+      onNavigateWorkspace?.(ws);
+    });
+    card.querySelector('.manual-help-btn')?.addEventListener('click', (e) => {
+      const hid = e.currentTarget.dataset.helpId;
+      close();
+      onOpenHelp?.(hid);
+    });
+    card.querySelector('.manual-tut-btn')?.addEventListener('click', (e) => {
+      const tid = e.currentTarget.dataset.tutId;
+      close();
+      onOpenTutorial?.(tid);
+    });
+    card.querySelector('.manual-exp-btn')?.addEventListener('click', (e) => {
+      const eid = e.currentTarget.dataset.expId;
+      close();
+      onStartExperiment?.(eid);
+    });
 
     return card;
   }

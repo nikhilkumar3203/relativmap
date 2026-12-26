@@ -2971,6 +2971,42 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   switchSub('ladder');
 
   return {
+    setSubtab: (s) => switchSub(s),
+    applyLearningAction: (action = {}) => {
+      if (action.subtab) switchSub(action.subtab);
+      if (typeof action.presetHeight_m === 'number') {
+        ladderScenario = 'earth';
+        ladderHeight_m = action.presetHeight_m;
+      }
+      if (typeof action.orbital === 'boolean') {
+        ladderMode = action.orbital ? 'orbital' : 'static';
+        if (action.orbital) container.querySelector('#gl-mode-orb')?.click();
+        else container.querySelector('#gl-mode-stat')?.click();
+      }
+      if (action.presetId) {
+        const found = LADDER_PRESETS.find((p) => p.id === action.presetId);
+        if (found) {
+          ladderScenario = 'earth';
+          ladderHeight_m = found.h;
+          ladderMode = found.orbital ? 'orbital' : 'static';
+        }
+      }
+      if (action.flammMode) {
+        container.querySelector('#st-mode-flamm')?.click();
+      }
+      if (action.hkPreset === '1971') {
+        container.querySelector('#hk-1971-preset')?.click();
+      }
+      switchSub(action.subtab || activeSub);
+    },
+    getLearningState: () => ({
+      subtab: activeSub,
+      spacetimeVisualMode,
+      flammView3D,
+      ladderMode,
+      ladderHeight_m,
+      spinChi,
+    }),
     onShow() {
       switchSub(activeSub);
     },

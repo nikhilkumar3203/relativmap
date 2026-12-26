@@ -3097,6 +3097,20 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
   }
 
   return {
+    setSubtab: (s) => switchSub(s),
+    applyLearningAction: (action = {}) => {
+      if (action.subtab) switchSub(action.subtab);
+      if (action.skyMode !== undefined) {
+        const want = action.skyMode ? 'sky' : 'hr';
+        if (starViewMode !== want) container.querySelector('#obs-sky-mode-pill')?.click();
+      }
+    },
+    getLearningState: () => ({
+      subtab: activeSub,
+      starViewMode,
+      starId: engine.bus.getSnapshot().obsStarId,
+      planetId: engine.bus.getSnapshot().obsPlanetId,
+    }),
     onShow() {
       renderer.resize();
       exoDetectRenderer?.resize();

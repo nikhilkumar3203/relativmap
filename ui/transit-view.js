@@ -2017,6 +2017,29 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   else switchSub('voyages');
 
   return {
+    setSubtab: (s) => switchSub(s),
+    applyLearningAction: (action = {}) => {
+      if (action.subtab) switchSub(action.subtab);
+      if (typeof action.accelG === 'number') {
+        accelG = Math.max(0.01, action.accelG);
+        const inp = container.querySelector('#tv-accel');
+        if (inp) {
+          inp.value = String(Math.round(accelG * 100));
+          inp.dispatchEvent(new Event('input'));
+        }
+      }
+      if (action.pingMode === 'moon') container.querySelector('#tp-mode-moon')?.click();
+      else if (action.pingMode === 'mars') container.querySelector('#tp-mode-mars')?.click();
+    },
+    getLearningState: () => ({
+      subtab: activeSub,
+      selectedDestId,
+      selectedTripMode,
+      accelG,
+      lastVoyageSnap,
+      lastTwinSnap,
+      lastPingSnap,
+    }),
     onShow() {
       switchSub(activeSub);
     },

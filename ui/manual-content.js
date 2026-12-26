@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '9.0.1';
+export const MANUAL_VERSION = '9.1.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -71,6 +71,10 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Tap the 8 bottom tabs (or use Left/Right/Home/End keys on hardware keyboards) to move between Atlas, Velocity, Gravity, Transit, Cosmos, Observ. (Observatory), Timeflow, and Verify.',
           },
           {
+            term: 'Discover Centre, Contextual (?) Help, 2D Tutorials & Explain Result (v9.1.0)',
+            detail: 'Tap Discover in the top bar for guided experiments, category filters, and offline search across controls/equations/topics. Tap any blue (?) button beside controls or cards for Beginner/Balanced/Advanced explanations, non-trapping "Walk me through it" highlights, and interactive 2D Canvas tutorials with safe sandbox previews and reversible live transfers. Tap "? Explain" in control headers or Insight drawers for plain-language magnitude and chart-axis interpretations.',
+          },
+          {
             term: 'Top Context Pill',
             detail: 'Shows your active route (e.g., Jamshedpur ↔ New York City), relativistic speed in Velocity, cosmic redshift z in Cosmos, selected star in Observatory, or active epoch & body in Timeflow.',
           },
@@ -126,7 +130,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: '5. Verify',
-            detail: 'Tap Re-run Live to watch all 33 published benchmarks pass right on your device.',
+            detail: 'Tap Re-run All 85 Checks to watch all 85 published & analytical benchmarks pass right on your device.',
           },
         ],
       },
@@ -138,6 +142,9 @@ export const MANUAL_CHAPTERS = Object.freeze([
     label: 'Atlas',
     title: 'Atlas — Earth Spatial & Geodesy Instrument',
     workspace: 'atlas',
+    helpId: 'atlas.workspace.overview',
+    tutorialId: 'atlas.gps-clock',
+    experimentId: 'exp-gps-clock-drift',
     guidePoints: [
       'Explore 4 sub-tabs: Explorer & Layers (globe, solar terminator, Light vs Fiber, GPS Drift, Height & Spin), Coordinates (DD ↔ DMS ↔ WGS84 Geocentric ↔ ECEF XYZ), Geodesy (oblate ellipsoid meridian canvas, WHY Drawers & Challenges), and Distance & Orbits (3D chord vs surface arc & 4-place matrix).',
       'Drag the globe to rotate; tap any pin OR Tap Anywhere on Earth to set Destination (B) without GPS permission, or use + / − / Home to zoom and glide back to Origin (A).',
@@ -212,6 +219,9 @@ export const MANUAL_CHAPTERS = Object.freeze([
     label: 'Velocity',
     title: 'Velocity — SR & Optical Lab',
     workspace: 'velocity',
+    helpId: 'velocity.workspace.overview',
+    tutorialId: 'velocity.lorentz-vs-terrell',
+    experimentId: 'exp-terrell-vs-ruler',
     guidePoints: [
       'Explore Special Relativity across 5 matte sub-tabs inside the Adaptive Sticky Viewport: Motion (Ruler-Frame vs Terrell–Penrose), Light Clock, Doppler, Spacetime, and Collisions.',
       'Use Layers to toggle MEASUREMENT Ruler-Frame vs OPTICAL Terrell–Penrose or Minkowski vs Andromeda slices, Insight for equations & WHY explanations, Compare A↔B, and Presets.',
@@ -296,6 +306,9 @@ export const MANUAL_CHAPTERS = Object.freeze([
     label: 'Gravity',
     title: 'Gravity & Spacetime Lab',
     workspace: 'gravity',
+    helpId: 'gravity.ladder.controls',
+    tutorialId: 'gravity.gravitational-dilation',
+    experimentId: 'exp-height-clocks',
     guidePoints: [
       'Use the 7 sub-tabs inside Gravity’s Adaptive Sticky Viewport: Clock Lab, Black Hole Explorer, Hafele–Keating Flight Lab, Cosmic-Ray Muons, Lensing Bench, Eclipse 1919, and Extreme Gravity.',
       'Open Layers to toggle Flamm Slice (L5) vs Scale-Shadow, overlay -GM/r² radial gravity/bending vectors (with opacity), or hide/show GR vs Newtonian curves; check Insight for WHY explanations.',
@@ -422,6 +435,9 @@ export const MANUAL_CHAPTERS = Object.freeze([
     label: 'Transit',
     title: 'Transit — Voyages, Twin Lab, Pings & Challenges',
     workspace: 'transit',
+    helpId: 'transit.voyages.lab',
+    tutorialId: 'transit.brachistochrone-twins',
+    experimentId: 'exp-shapiro-moon-echo',
     guidePoints: [
       'Explore 4 sub-tabs inside the Sticky Adaptive Viewport (automatically hidden on Saved Runs): Voyages (Dual-Frame Track vs β & γ Profile, Earth t / Ship τ axis toggle, and 4 Predict-First Spaceflight Challenges), Twin Lab (Instant Kink vs Finite Rindler Turnaround with asymmetric β_out / β_in & annual Bondi Doppler ping tally), Shapiro / Ping (solar delay & live Moon echo), and Saved Runs (full offline IndexedDB restore).',
       'Use the floating toolbar to switch Layers, open Insight WHY/equations (disclosing flat Minkowski SR domain), Compare A↔B journeys side by side, load 4 Presets (Proxima 1g, Proxima 0.90c, Rindler Twin, Mars Shapiro), or export 1080×1920 vertical PNG cards.',
@@ -499,6 +515,9 @@ export const MANUAL_CHAPTERS = Object.freeze([
     label: 'Cosmos',
     title: 'Cosmos — Cosmic Evolution & Expansion',
     workspace: 'cosmos',
+    helpId: 'cosmos.model.redshift',
+    tutorialId: 'cosmos.expansion-horizons',
+    experimentId: 'exp-cosmic-expansion-da',
     guidePoints: [
       'Explore how FLRW spacetime expands between galaxies inside the Sticky Adaptive Viewport: choose a cosmology parameter set (Planck 2018, SH0ES 2022, Einstein–de Sitter, Milne, de Sitter) and slide redshift z (0–20 standard or 0–1100 extended CMB mode, plus z = 0 Today pill).',
       'Use Layers to toggle Horizon boundaries (D_ph, D_eh, R_H) or switch Timeline between Scale Factor a(t), Real 13-Galaxy Wedge, and explicitly procedural Cosmic Web (L5 schematic — never survey data), inspect Insight Friedmann equations/WHY, Compare A↔B models, or load 4 Presets (SH0ES Hubble Tension, D_A Turnaround, Recombination CMB, Future Event Horizon). Cosmological v_rec > c never breaks c locally!',
@@ -589,6 +608,9 @@ export const MANUAL_CHAPTERS = Object.freeze([
     label: 'Observatory',
     title: 'Observatory — Stars, Exoplanets, Galaxies & Extremes',
     workspace: 'observatory',
+    helpId: 'observatory.stars.hr',
+    tutorialId: 'observatory.hr-parallax',
+    experimentId: 'exp-exoplanet-transit',
     guidePoints: [
       'Explore 26 benchmark stars across either a tappable Hertzsprung–Russell diagram or an interactive ICRS J2000 Celestial Sphere (Gaia DR3 / Hipparcos RA/Dec, 23.4° ecliptic, Star A↔B angular separation), plus 19 exoplanets (NASA Archive), 13 galaxies/quasars spanning Milky Way to z=14.32, 11 compact/black-hole extremes, and 5 multi-messenger events.',
       'Keeps the active plot pinned in the Sticky Adaptive Viewport while scrolling filters below: toggle Layers (HR vs Celestial Sphere, Sky Grid, ZAMS Tracks, Illustrative Accretion L5), read Insight WHY/equations, capture Compare A↔B properties, or launch 4 Presets (Betelgeuse vs Rigel, 20 M☉ SN, TRAPPIST-1 e, M87* Kerr).',
@@ -688,6 +710,9 @@ export const MANUAL_CHAPTERS = Object.freeze([
     label: 'Timeflow',
     title: 'TIMEFLOW — 3D Space & Time Machine',
     workspace: 'timeflow',
+    helpId: 'timeflow.viewport.nav',
+    tutorialId: 'timeflow.observatory-intro',
+    experimentId: 'exp-timeflow-laplace-moons',
     guidePoints: [
       'TIMEFLOW plots 40 real Solar System bodies, moons & spacecraft in Float64-shifted 3D inside the Sticky Adaptive Viewport (Ephemeris, Symplectic N-Body + 1PN GR, and Hypothetical Sandbox modes) using Standish ephemerides, Meeus/ELP2000 & JPL SSD terms, Universal conics, and Vallado SGP4.',
       'Use the floating toolbar above controls to toggle Layers (Heliocentric vs SSB barycenter, Orbits, Trails, Labels, Light Beam, Retarded OPTICAL t−r/c, Constellations, Isolate Orbit), inspect Insight dynamics/WHY, Compare A↔B bodies/epochs, or load 4 Presets — synced cleanly with UTC→TAI→TT→TDB playback and 5 Scale Modes.',
@@ -883,6 +908,9 @@ export const MANUAL_CHAPTERS = Object.freeze([
     label: 'Verify',
     title: 'Verify, Audit, Units & Constants',
     workspace: 'verify',
+    helpId: 'verify.crossmenu.audit',
+    tutorialId: 'verify.precision-benchmarks',
+    experimentId: 'exp-verify-benchmarks',
       guidePoints: [
         'Verify is a 5-subtab Scientific Validation Instrument mounted on the Sticky Adaptive Viewport (automatically hidden on Equations & Laws and System & Data): Cross-Menu Audit (7 live workspaces), Equations & Laws (safe AST + 5-axis SI dimensions + 7 laws + unit converter), Numerical & Models (Float64 cancellation precision vs theory + L1–L5 catalog audit), Benchmarks (85 Checks + Benchmark Residual log10 error plotter + Bias Diagnostics + Field Challenges), and System & Data (History Log, Gazetteer, Tiers, Formulas, Constants & Full Backup).',
         'Switch Layers between Audit Bars, Float64 Precision, and Benchmark Residuals (with gold tolerance bounds), inspect Insight error/assumption WHY drawers, Compare A↔B scenarios, or load 4 Presets. Consistency checks never substitute for empirical proof or on-device WebView telemetry.',
@@ -1028,7 +1056,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Updates & Signed Release APKs',
-            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v9.0.1 patch release, versionCode 90001, upgrading seamlessly in place over v5.1.0–v9.0.0 versionCode 50100–90000 including v8.0.0 versionCode 80000), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
+            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v9.1.0 release, versionCode 90100, upgrading seamlessly in place over v5.1.0–v9.0.1 versionCode 50100–90001 including v8.0.0 versionCode 80000), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
           },
         ],
       },
