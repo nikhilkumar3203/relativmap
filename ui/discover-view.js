@@ -10,6 +10,7 @@ import {
   DISCOVERY_EXPERIMENTS,
 } from '../core/learning/discovery-catalog.js';
 import { searchLearningIndex } from '../core/learning/help-registry.js';
+import { SCIENTIFIC_GLOSSARY, GLOSSARY_BY_ID } from '../core/learning/help-catalog.js';
 import { LEARNING_DEPTHS, LEARNING_DEPTH_META } from '../core/learning/learning-preferences.js';
 import { ACCURACY_TIER_META } from '../core/accuracy.js';
 import { escapeHtml } from './badges.js';
@@ -98,7 +99,7 @@ export function mountDiscoverAndWelcome({
     renderDepthRow(discoverDepthRow, 'data-d-depth');
 
     if (discoverStatsEl) {
-      discoverStatsEl.textContent = `Completed: ${state.completedExperiments.length}/${DISCOVERY_EXPERIMENTS.length} experiments · ${state.completedTutorials.length} tutorials · Depth: ${LEARNING_DEPTH_META[state.depth]?.label || 'Balanced'}`;
+      discoverStatsEl.textContent = `Completed: ${state.completedExperiments.length}/${DISCOVERY_EXPERIMENTS.length} experiments · ${state.completedTutorials.length} tutorials · ${SCIENTIFIC_GLOSSARY.length} concepts · Depth: ${LEARNING_DEPTH_META[state.depth]?.label || 'Balanced'}`;
     }
     if (discoverUndoBtn) {
       discoverUndoBtn.style.display = tutorialController?.hasUndoSnapshot?.() ? '' : 'none';
@@ -150,6 +151,7 @@ export function mountDiscoverAndWelcome({
                   <p>${escapeHtml(h.subtitle)}</p>
                   <div class="pill-row">
                     <button type="button" class="btn btn-sm btn-primary" data-search-act='${escapeHtml(JSON.stringify(h.action))}'>Open →</button>
+                    ${h.action?.tutorialId && h.kind === 'glossary' ? `<button type="button" class="btn btn-sm" data-exp-tut="${escapeHtml(h.action.tutorialId)}">2D Tutorial</button>` : ''}
                   </div>
                 </article>
               `,
@@ -211,9 +213,46 @@ export function mountDiscoverAndWelcome({
       `,
     ).join('');
 
+    const concepts = SCIENTIFIC_GLOSSARY.filter(
+      (g) => activeWorkspaceFilter === 'all' || g.workspace === activeWorkspaceFilter,
+    );
+    const conceptsHtml = concepts.length
+      ? concepts
+          .map((g) => {
+            const tierMeta = ACCURACY_TIER_META[g.accuracyClass] || ACCURACY_TIER_META.EXACT_MODEL;
+            const copy = state.depth === LEARNING_DEPTHS.ADVANCED ? g.technical : g.plain;
+            const relChips = (g.relatedTerms || [])
+              .filter((rid) => Boolean(GLOSSARY_BY_ID[rid]))
+              .slice(0, 3)
+              .map(
+                (rid) =>
+                  `<button type="button" class="pill-btn rm-disc-term-rel" data-d-concept-q="${escapeHtml(GLOSSARY_BY_ID[rid].term.split('(')[0].trim())}">${escapeHtml(GLOSSARY_BY_ID[rid].term.split('(')[0].trim())}</button>`,
+              )
+              .join('');
+            return `
+              <article class="rm-disc-card rm-disc-concept-card">
+                <div class="rm-disc-card-top">
+                  <span class="badge-btn badge-${escapeHtml(g.accuracyClass)}">${escapeHtml(tierMeta.label)}</span>
+                  <span class="mono muted-note">${escapeHtml(g.workspace.toUpperCase())}</span>
+                </div>
+                <strong>${escapeHtml(g.term)}</strong>
+                <p class="muted-note" style="font-size:12px;">${escapeHtml(copy)}</p>
+                <div class="pill-row">
+                  <button type="button" class="btn btn-sm" data-exp-help="${escapeHtml(g.helpId)}">? Guide</button>
+                  ${g.tutorialId ? `<button type="button" class="btn btn-sm" data-exp-tut="${escapeHtml(g.tutorialId)}">2D Tutorial</button>` : ''}
+                </div>
+                ${relChips ? `<div class="pill-row" style="margin-top:4px;">${relChips}</div>` : ''}
+              </article>
+            `;
+          })
+          .join('')
+      : '<div class="callout">No glossary concepts match this workspace filter.</div>';
+
     discoverResultsEl.innerHTML = `
       <div class="rm-disc-section-title">Guided Experiments (${exps.length})</div>
       <div class="rm-disc-grid">${expHtml}</div>
+      <div class="rm-disc-section-title" style="margin-top:14px;">Key Concepts &amp; Offline Glossary (${concepts.length})</div>
+      <div class="rm-disc-grid">${conceptsHtml}</div>
       <div class="rm-disc-section-title" style="margin-top:14px;">All 8 Scientific Workspaces</div>
       <div class="rm-disc-grid">${wsCardsHtml}</div>
     `;
@@ -270,6 +309,14 @@ export function mountDiscoverAndWelcome({
         onNavigateWorkspace?.(btn.getAttribute('data-d-nav'));
       });
     }
+    for (const btn of discoverResultsEl?.querySelectorAll?.('[data-d-concept-q]') || []) {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        searchQuery = btn.getAttribute('data-d-concept-q') || '';
+        if (discoverSearchInput) discoverSearchInput.value = searchQuery;
+        renderDiscover();
+      });
+    }
     for (const btn of discoverResultsEl?.querySelectorAll?.('[data-search-act]') || []) {
       btn.addEventListener('click', (ev) => {
         ev.stopPropagation();
@@ -279,7 +326,7 @@ export function mountDiscoverAndWelcome({
           else if (act.type === 'tutorial') {
             closeDiscover();
             tutorialController?.openTutorial?.(act.tutorialId);
-          } else if (act.type === 'help') {
+          } else if (act.type === 'help' || act.type === 'glossary') {
             closeDiscover();
             if (act.workspace) onNavigateWorkspace?.(act.workspace, { preserveState: true });
             helpUI?.openHelp?.(act.helpId || act.controlId);
@@ -450,6 +497,13 @@ export function mountDiscoverAndWelcome({
       onNavigateWorkspace?.(navBtn.getAttribute('data-d-nav'));
       return;
     }
+    const conceptBtn = e.target?.closest?.('[data-d-concept-q]');
+    if (conceptBtn) {
+      searchQuery = conceptBtn.getAttribute('data-d-concept-q') || '';
+      if (discoverSearchInput) discoverSearchInput.value = searchQuery;
+      renderDiscover();
+      return;
+    }
     const actBtn = e.target?.closest?.('[data-search-act]');
     if (actBtn) {
       try {
@@ -458,7 +512,7 @@ export function mountDiscoverAndWelcome({
         else if (act.type === 'tutorial') {
           closeDiscover();
           tutorialController?.openTutorial?.(act.tutorialId);
-        } else if (act.type === 'help') {
+        } else if (act.type === 'help' || act.type === 'glossary') {
           closeDiscover();
           if (act.workspace) onNavigateWorkspace?.(act.workspace, { preserveState: true });
           helpUI?.openHelp?.(act.helpId || act.controlId);

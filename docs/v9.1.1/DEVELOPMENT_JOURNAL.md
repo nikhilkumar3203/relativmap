@@ -93,8 +93,29 @@
 
 ---
 
+## Stage 4 — Learning Experience Refinement
+
+- **Status:** Complete (awaiting Stage 5 instruction; Stage 5 **not** started)
+- **Report:** [STAGE_4_REPORT.md](STAGE_4_REPORT.md)
+- **Key changes:**
+  - Added pure `SCIENTIFIC_GLOSSARY` (30 terms covering all 8 workspaces) + `GLOSSARY_BY_ID` + `matchGlossaryTermsForEntry()` in `core/learning/help-catalog.js`, and upgraded `resolveContextualHelp()` so **Beginner**, **Balanced**, and **Advanced** return genuinely distinct framing, section ordering, visibility gates, visual/hypothetical honesty notes, and matched `keyTerms` while keeping identical scientific facts and `accuracyClass`.
+  - Fixed `gravity.lensing.lab` step 0 prose in `core/learning/help-catalog-earth-rel.js` (`"or Source Offset slider"` → `"or tap Align Einstein Ring / Offset Double Image"`).
+  - Enriched all **14 `TUTORIAL_SPECS`** in `core/learning/tutorial-specs.js` with `objective`, `conclusion`, and validated `exploreNext` links; rendered `Goal` (step 0) and `Takeaway` + clickable next links (final step) inside `ui/tutorial-engine.js`.
+  - Updated `core/learning/help-registry.js` to validate glossary & tutorial metadata and index glossary concepts in `searchLearningIndex()` (`kind: 'glossary'`, `badge: 'CONCEPT'`).
+  - Updated `ui/help-ui.js` to render genuinely distinct depth layouts (Beginner puts practical steps/plain science/key terms first with optional collapsed math `<details>`; Balanced shows inline equation; Advanced leads with technical formulation + regime limits + expanded technical glossary).
+  - Updated `ui/discover-view.js` with browsable depth-adapted `Key Concepts & Offline Glossary`, related-concept jump chips, optional tutorial shortcuts on glossary hits, and `act.type === 'glossary'` handling.
+  - Added compact mobile CSS in `css/layout.css` and added `tests/stage108-v911-learning-experience.test.mjs` (4 tests).
+- **Verified results:**
+  - `stage104`–`stage108` + `pwa-assets`: **`22/22 pass`** (after aligning Stage 4B fixture to `EDUCATIONAL_VISUAL` `velocity.lightclock.lab` + explicit `sectionOrder` checks)
+  - `node tools/verify-cli.mjs`: **`85/85 PASSED`**
+  - `node tools/prepare-web.mjs`: **`162 files (5290.9 KB raw)`**
+  - `node --test tests/*.test.mjs`: **`378/378 pass, 0 fail, 0 cancelled, 0 skipped`** (`135,431.6 ms`, 121 files)
+  - Physical Android WebView (Realme 12x): **UNVERIFIED**
+- **Commit:** `stage 4: refine learning experience`
+
+---
+
 ## Upcoming Stages (Not Started)
 
-- **Stage 4:** Learning Experience Refinement (awaiting instruction)
-- **Stage 5:** Cross-Workspace Integration & Mobile Hardening
+- **Stage 5:** Cross-Workspace Integration & Mobile Hardening (awaiting instruction)
 - **Stage 6:** Full Regression, Release (`9.1.1` / `90101`) & Handover

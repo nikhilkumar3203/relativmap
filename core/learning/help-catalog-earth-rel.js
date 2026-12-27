@@ -740,7 +740,7 @@ export const HELP_ENTRIES_EARTH_REL = [
     purpose: 'Visualize both strong lensing magnification/multiple imaging and why Eddington needed 600× visual magnification to spot a <1 pixel solar shift.',
     practicalUses: ['Center Source Offset = 0 to produce a symmetric Einstein Ring', 'Compare True Scale (1×) vs 600× in Eclipse 1919 Plate'],
     steps: [
-      'In Lensing: drag across the canvas (or Source Offset slider) to sweep a background source past the lens mass.',
+      'In Lensing: drag across the canvas (or tap Align Einstein Ring / Offset Double Image) to sweep a background source past the lens mass.',
       'In Eclipse 1919: toggle Show GR and Show Newton, drag Probe b, and compare 1× True Scale against 600× Magnified Vectors.',
     ],
     stepTargets: [

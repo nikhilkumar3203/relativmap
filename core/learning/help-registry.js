@@ -3,7 +3,7 @@
  * Zero DOM/browser tokens; tests validate uniqueness, references, equation safety, and control coverage.
  */
 
-import { HELP_ENTRIES, HELP_BY_ID, CONTROL_TO_HELP_ID, COVERAGE_EXCLUSIONS } from './help-catalog.js';
+import { HELP_ENTRIES, HELP_BY_ID, CONTROL_TO_HELP_ID, COVERAGE_EXCLUSIONS, SCIENTIFIC_GLOSSARY } from './help-catalog.js';
 import { TUTORIAL_SPECS, TUTORIAL_BY_ID } from './tutorial-specs.js';
 import { DISCOVERY_EXPERIMENTS, DISCOVERY_CATEGORIES, WORKSPACE_OVERVIEW_CARDS } from './discovery-catalog.js';
 import { WORKSPACES } from '../bus.js';
@@ -37,15 +37,18 @@ export function validateHelpRegistry({
   helpEntries = HELP_ENTRIES,
   tutorialSpecs = TUTORIAL_SPECS,
   experiments = DISCOVERY_EXPERIMENTS,
+  glossary = SCIENTIFIC_GLOSSARY,
   manualChapters = [],
 } = {}) {
   const errors = [];
   const seenHelpIds = new Set();
   const seenTutorialIds = new Set();
   const seenExpIds = new Set();
+  const seenGlossaryIds = new Set();
   const manualIds = new Set(manualChapters.map((c) => c.id));
   const tutMap = new Map(tutorialSpecs.map((t) => [t.id, t]));
   const helpMap = new Map(helpEntries.map((h) => [h.id, h]));
+  const glossaryMap = new Map((glossary || []).map((g) => [g.id, g]));
 
   for (const h of helpEntries) {
     if (!h.id) errors.push('Help entry missing id');
@@ -101,6 +104,28 @@ export function validateHelpRegistry({
     if (!VALID_WORKSPACES.has(t.workspace)) errors.push(`Invalid workspace on tutorial ${t.id}`);
     if (!VALID_TIERS.has(t.accuracyClass)) errors.push(`Invalid accuracyClass on tutorial ${t.id}`);
     if (!Array.isArray(t.steps) || t.steps.length < 3) errors.push(`Tutorial ${t.id} needs >= 3 steps`);
+    if (typeof t.objective !== 'string' || !t.objective.trim()) {
+      errors.push(`Tutorial ${t.id} missing Stage 4 objective`);
+    }
+    if (typeof t.conclusion !== 'string' || !t.conclusion.trim()) {
+      errors.push(`Tutorial ${t.id} missing Stage 4 conclusion`);
+    }
+    if (!Array.isArray(t.exploreNext) || t.exploreNext.length === 0) {
+      errors.push(`Tutorial ${t.id} missing Stage 4 exploreNext links`);
+    } else {
+      for (const nxt of t.exploreNext) {
+        if (!nxt?.label) errors.push(`Tutorial ${t.id} exploreNext item missing label`);
+        if (nxt?.tutorialId && !tutMap.has(nxt.tutorialId)) {
+          errors.push(`Tutorial ${t.id} exploreNext references missing tutorialId: ${nxt.tutorialId}`);
+        }
+        if (nxt?.helpId && !helpMap.has(nxt.helpId)) {
+          errors.push(`Tutorial ${t.id} exploreNext references missing helpId: ${nxt.helpId}`);
+        }
+        if (!nxt?.tutorialId && !nxt?.helpId && (!nxt?.workspace || !VALID_WORKSPACES.has(nxt.workspace))) {
+          errors.push(`Tutorial ${t.id} exploreNext item "${nxt?.label || '?'}" lacks a valid destination`);
+        }
+      }
+    }
     if (typeof t.computeFrame !== 'function' || typeof t.applyPayload !== 'function') {
       errors.push(`Tutorial ${t.id} missing computeFrame or applyPayload`);
     }
@@ -145,6 +170,19 @@ export function validateHelpRegistry({
     }
   }
 
+  for (const g of glossary || []) {
+    if (!g.id || seenGlossaryIds.has(g.id)) errors.push(`Duplicate or missing glossary id: ${g.id}`);
+    seenGlossaryIds.add(g.id);
+    if (!g.term || !g.plain || !g.technical) errors.push(`Glossary ${g.id} missing term/plain/technical`);
+    if (!VALID_WORKSPACES.has(g.workspace)) errors.push(`Invalid workspace "${g.workspace}" on glossary ${g.id}`);
+    if (!VALID_TIERS.has(g.accuracyClass)) errors.push(`Invalid accuracyClass "${g.accuracyClass}" on glossary ${g.id}`);
+    if (!g.helpId || !helpMap.has(g.helpId)) errors.push(`Glossary ${g.id} references missing helpId: ${g.helpId}`);
+    if (g.tutorialId && !tutMap.has(g.tutorialId)) errors.push(`Glossary ${g.id} references missing tutorialId: ${g.tutorialId}`);
+    for (const rel of g.relatedTerms || []) {
+      if (!glossaryMap.has(rel)) errors.push(`Glossary ${g.id} references missing relatedTerm: ${rel}`);
+    }
+  }
+
   for (const ch of manualChapters || []) {
     if (ch.helpId && !helpMap.has(ch.helpId)) errors.push(`Manual chapter ${ch.id} references missing helpId: ${ch.helpId}`);
     if (ch.tutorialId && !tutMap.has(ch.tutorialId)) errors.push(`Manual chapter ${ch.id} references missing tutorialId: ${ch.tutorialId}`);
@@ -158,6 +196,7 @@ export function validateHelpRegistry({
       helpEntries: helpEntries.length,
       tutorials: tutorialSpecs.length,
       experiments: experiments.length,
+      glossaryTerms: (glossary || []).length,
       mappedControlIds: Object.keys(CONTROL_TO_HELP_ID).length,
       exclusions: COVERAGE_EXCLUSIONS.length,
     },
@@ -303,6 +342,30 @@ export function searchLearningIndex(rawQuery, { workspaceFilter = 'all', manualC
         badge: 'TUTORIAL',
         score: sc + 3,
         action: { type: 'tutorial', tutorialId: tut.id },
+      });
+    }
+  }
+
+  for (const g of SCIENTIFIC_GLOSSARY) {
+    if (workspaceFilter !== 'all' && g.workspace !== workspaceFilter) continue;
+    const blob = `${g.term} ${(g.aliases || []).join(' ')} ${g.plain} ${g.technical} ${g.workspace}`;
+    const sc = scoreText(blob, g.term);
+    if (sc > 0) {
+      results.push({
+        kind: 'glossary',
+        id: `gloss:${g.id}`,
+        workspace: g.workspace,
+        title: `${g.term}`,
+        subtitle: g.plain,
+        badge: 'CONCEPT',
+        score: sc + 3,
+        action: {
+          type: 'glossary',
+          glossaryId: g.id,
+          helpId: g.helpId,
+          tutorialId: g.tutorialId || null,
+          workspace: g.workspace,
+        },
       });
     }
   }

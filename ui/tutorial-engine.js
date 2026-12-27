@@ -42,6 +42,13 @@ export function mountTutorialEngine({
   const stepTitleEl = dialogEl.querySelector('#rm-tut-step-title');
   const stepBodyEl = dialogEl.querySelector('#rm-tut-step-body');
   const stepDotsEl = dialogEl.querySelector('#rm-tut-dots');
+  const stepCardEl = stepBodyEl?.parentElement || null;
+  let learnMetaEl = stepCardEl?.querySelector?.('.rm-tut-learn-meta') || null;
+  if (!learnMetaEl && stepCardEl && typeof document !== 'undefined') {
+    learnMetaEl = document.createElement('div');
+    learnMetaEl.className = 'rm-tut-learn-meta';
+    stepCardEl.appendChild(learnMetaEl);
+  }
   const sliderWrap = dialogEl.querySelector('#rm-tut-slider-wrap');
   const sliderLabel = dialogEl.querySelector('#rm-tut-slider-label');
   const sliderInput = dialogEl.querySelector('#rm-tut-slider');
@@ -76,6 +83,41 @@ export function mountTutorialEngine({
     if (readoutEl) readoutEl.textContent = frame?.readout || '';
     if (stepTitleEl) stepTitleEl.textContent = step?.title || '';
     if (stepBodyEl) stepBodyEl.textContent = step?.text || '';
+
+    if (learnMetaEl) {
+      const isFirst = stepIdx === 0;
+      const isLast = stepIdx >= activeSpec.steps.length - 1;
+      const goalHtml =
+        activeSpec.objective && isFirst
+          ? `<div class="rm-tut-goal"><strong>Goal:</strong> ${escapeHtml(activeSpec.objective)}</div>`
+          : '';
+      const nextBtns =
+        isLast && Array.isArray(activeSpec.exploreNext) && activeSpec.exploreNext.length
+          ? `<div class="pill-row" style="margin-top:6px;">${activeSpec.exploreNext
+              .map((nxt, i) => `<button type="button" class="btn btn-sm" data-tut-next-link="${i}">${escapeHtml(nxt.label)} →</button>`)
+              .join('')}</div>`
+          : '';
+      const takeawayHtml =
+        isLast && activeSpec.conclusion
+          ? `<div class="rm-tut-takeaway"><strong>Takeaway:</strong> ${escapeHtml(activeSpec.conclusion)}${nextBtns}</div>`
+          : '';
+      learnMetaEl.innerHTML = `${goalHtml}${takeawayHtml}`;
+      learnMetaEl.style.display = goalHtml || takeawayHtml ? '' : 'none';
+      for (const nBtn of learnMetaEl.querySelectorAll?.('[data-tut-next-link]') || []) {
+        nBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const idx = Number(nBtn.getAttribute('data-tut-next-link'));
+          const nxt = activeSpec?.exploreNext?.[idx];
+          if (!nxt) return;
+          if (nxt.tutorialId && TUTORIAL_BY_ID[nxt.tutorialId]) {
+            openTutorial(nxt.tutorialId);
+          } else if (nxt.helpId && HELP_BY_ID[nxt.helpId] && typeof onOpenHelp === 'function') {
+            closeTutorial();
+            onOpenHelp(nxt.helpId);
+          }
+        });
+      }
+    }
 
     if (stepDotsEl) {
       stepDotsEl.innerHTML = activeSpec.steps

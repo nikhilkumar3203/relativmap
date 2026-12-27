@@ -218,13 +218,33 @@ export function mountHelpUI({
     const assumeHtml = (resolved.assumptions || []).length
       ? `<ul>${resolved.assumptions.map((a) => `<li>${escapeHtml(a)}</li>`).join('')}</ul>`
       : '';
+    const visualNoteHtml = resolved.visualNote
+      ? `<div class="rm-help-visual-note" role="note">${escapeHtml(resolved.visualNote)}</div>`
+      : '';
+    const depthBannerHtml = `
+      <div class="rm-help-depth-banner" data-help-depth-mode="${escapeHtml(resolved.depth)}">
+        <strong>${escapeHtml(resolved.depthModeLabel || LEARNING_DEPTH_META[resolved.depth]?.label || 'Balanced')}</strong>
+        <span>${escapeHtml(resolved.learningFocus || '')}</span>
+      </div>
+    `;
+    const termsHtml = (resolved.keyTerms || []).length
+      ? `<dl class="rm-help-terms">${resolved.keyTerms
+          .map(
+            (g) => `
+              <div class="rm-help-term-row">
+                <dt>${escapeHtml(g.term)}</dt>
+                <dd>${escapeHtml(resolved.depth === LEARNING_DEPTHS.ADVANCED ? g.technical : g.plain)}</dd>
+              </div>
+            `,
+          )
+          .join('')}</dl>`
+      : '';
 
     const relBtns = (resolved.relatedHelpIds || [])
       .filter((rid) => Boolean(HELP_BY_ID[rid]))
       .map((rid) => `<button type="button" class="pill-btn" data-open-related="${escapeHtml(rid)}">${escapeHtml(HELP_BY_ID[rid].title.split(':')[0].slice(0, 34))}</button>`)
       .join('');
 
-    const sciOpenAttr = resolved.showAdvancedDefault ? ' open' : '';
     const tutBtnHtml = resolved.tutorialId
       ? `<button type="button" class="btn btn-sm btn-primary" data-open-tut="${escapeHtml(resolved.tutorialId)}">Show me how (2D Tutorial)</button>`
       : '';
@@ -236,40 +256,9 @@ export function mountHelpUI({
       ? `<button type="button" class="btn btn-sm" data-open-man="${escapeHtml(resolved.manualChapterId)}">Open in Manual</button>`
       : '';
 
-    bodyEl.innerHTML = `
-      <section class="rm-help-sec">
-        <h4>1. What This Does</h4>
-        <p>${escapeHtml(resolved.purpose)}</p>
-      </section>
-      <section class="rm-help-sec">
-        <h4>2. What It Helps You Explore</h4>
-        ${usesHtml}
-      </section>
-      <section class="rm-help-sec">
-        <h4>3. How To Use It</h4>
-        ${stepsHtml}
-      </section>
-      <section class="rm-help-sec">
-        <h4>4. What To Watch</h4>
-        <p>${escapeHtml(resolved.observe)}</p>
-      </section>
-      <section class="rm-help-sec rm-help-why">
-        <h4>5. Why This Happens (${escapeHtml(LEARNING_DEPTH_META[resolved.depth]?.label || 'Balanced')})</h4>
-        <p>${escapeHtml(resolved.whyText)}</p>
-      </section>
-      <details class="rm-help-sec rm-help-sci"${sciOpenAttr}>
-        <summary>6. Scientific &amp; Mathematical Details</summary>
-        <p>${escapeHtml(resolved.scientificSummary)}</p>
-        ${resolved.equation ? `<div class="mono rm-help-eq">${escapeHtml(resolved.equation)}</div>` : ''}
-        ${varsHtml}
-      </details>
-      <section class="rm-help-sec">
-        <h4>7. Assumptions &amp; Limitations (${escapeHtml(tierMeta.label)})</h4>
-        ${assumeHtml}
-        ${limHtml}
-      </section>
+    const actionsSecHtml = `
       <section class="rm-help-sec rm-help-actions">
-        <h4>8. Interactive Learning &amp; Related Topics</h4>
+        <h4>Interactive Learning &amp; Related Topics</h4>
         <div class="pill-row">
           ${tutBtnHtml}
           ${walkBtnHtml}
@@ -278,6 +267,113 @@ export function mountHelpUI({
         ${relBtns ? `<div class="pill-row" style="margin-top:8px;">${relBtns}</div>` : ''}
       </section>
     `;
+
+    const eqBlockHtml = resolved.equation
+      ? `<div class="mono rm-help-eq">${escapeHtml(resolved.equation)}</div>${varsHtml}`
+      : varsHtml;
+
+    if (resolved.depth === LEARNING_DEPTHS.BEGINNER) {
+      bodyEl.innerHTML = `
+        ${depthBannerHtml}
+        ${visualNoteHtml}
+        <section class="rm-help-sec" data-sec="purpose">
+          <h4>1. What Does It Do?</h4>
+          <p>${escapeHtml(resolved.purpose)}</p>
+        </section>
+        <section class="rm-help-sec" data-sec="steps">
+          <h4>2. How Do I Use It?</h4>
+          ${stepsHtml}
+        </section>
+        <section class="rm-help-sec" data-sec="observe">
+          <h4>3. What Should I Observe?</h4>
+          <p>${escapeHtml(resolved.observe)}</p>
+        </section>
+        <section class="rm-help-sec rm-help-why" data-sec="why">
+          <h4>4. Science Behind It (Plain Language)</h4>
+          <p>${escapeHtml(resolved.whyText)}</p>
+        </section>
+        ${termsHtml ? `<section class="rm-help-sec" data-sec="terms"><h4>5. Key Terms Explained Simply</h4>${termsHtml}</section>` : ''}
+        <section class="rm-help-sec" data-sec="limits">
+          <h4>${termsHtml ? '6' : '5'}. ${escapeHtml(resolved.limitationsHeader || 'Good to Know & Limits')}</h4>
+          ${limHtml}
+        </section>
+        <details class="rm-help-sec rm-help-sci" data-sec="math-optional">
+          <summary>Optional: Want to see the math &amp; model details?</summary>
+          <p>${escapeHtml(resolved.scientificSummary)}</p>
+          ${eqBlockHtml}
+          ${assumeHtml ? `<h5 class="rm-help-subh">Model Assumptions</h5>${assumeHtml}` : ''}
+          <h5 class="rm-help-subh">What Else You Can Explore</h5>
+          ${usesHtml}
+        </details>
+        ${actionsSecHtml}
+      `;
+    } else if (resolved.depth === LEARNING_DEPTHS.ADVANCED) {
+      bodyEl.innerHTML = `
+        ${depthBannerHtml}
+        ${visualNoteHtml}
+        <section class="rm-help-sec rm-help-sci" data-sec="technical">
+          <h4>1. Technical Formulation &amp; Governing Model</h4>
+          <p>${escapeHtml(resolved.scientificSummary)}</p>
+          ${resolved.technicalNotes ? `<p class="mono muted-note" style="font-size:11px;margin:4px 0;">${escapeHtml(resolved.technicalNotes)}</p>` : ''}
+          ${eqBlockHtml}
+        </section>
+        <section class="rm-help-sec" data-sec="limits">
+          <h4>2. ${escapeHtml(resolved.limitationsHeader || 'Regime Limits & What This Model Does NOT Represent')} (${escapeHtml(tierMeta.label)})</h4>
+          ${assumeHtml}
+          ${limHtml}
+        </section>
+        <section class="rm-help-sec" data-sec="steps">
+          <h4>3. Operational Controls &amp; Expected Signatures</h4>
+          ${stepsHtml}
+          <p style="margin-top:6px;"><strong>Observe:</strong> ${escapeHtml(resolved.observe)}</p>
+          <h5 class="rm-help-subh">Applications</h5>
+          ${usesHtml}
+        </section>
+        <section class="rm-help-sec rm-help-why" data-sec="why">
+          <h4>4. Physical Interpretation</h4>
+          <p>${escapeHtml(resolved.whyText)}</p>
+        </section>
+        ${termsHtml ? `<details class="rm-help-sec rm-help-sci" data-sec="terms" open><summary>5. Technical Glossary &amp; Definitions</summary>${termsHtml}</details>` : ''}
+        ${actionsSecHtml}
+      `;
+    } else {
+      bodyEl.innerHTML = `
+        ${depthBannerHtml}
+        ${visualNoteHtml}
+        <section class="rm-help-sec" data-sec="purpose">
+          <h4>1. What Does It Do?</h4>
+          <p>${escapeHtml(resolved.purpose)}</p>
+        </section>
+        <section class="rm-help-sec" data-sec="uses">
+          <h4>2. What Changes When I Use It</h4>
+          ${usesHtml}
+        </section>
+        <section class="rm-help-sec" data-sec="steps">
+          <h4>3. How Do I Use It?</h4>
+          ${stepsHtml}
+        </section>
+        <section class="rm-help-sec" data-sec="observe">
+          <h4>4. What Should I Observe?</h4>
+          <p>${escapeHtml(resolved.observe)}</p>
+        </section>
+        <section class="rm-help-sec rm-help-why" data-sec="why">
+          <h4>5. Science Behind It (Balanced)</h4>
+          <p>${escapeHtml(resolved.whyText)}</p>
+          ${eqBlockHtml}
+        </section>
+        <section class="rm-help-sec" data-sec="limits">
+          <h4>6. ${escapeHtml(resolved.limitationsHeader || 'Assumptions & Limitations')} (${escapeHtml(tierMeta.label)})</h4>
+          ${assumeHtml}
+          ${limHtml}
+        </section>
+        <details class="rm-help-sec rm-help-sci" data-sec="details">
+          <summary>7. Deeper Technical Notes &amp; Key Terms</summary>
+          <p>${escapeHtml(resolved.scientificSummary)}</p>
+          ${termsHtml}
+        </details>
+        ${actionsSecHtml}
+      `;
+    }
 
     // Bind dynamic action buttons directly so .click() works in both browsers and headless mock DOM
     for (const dBtn of depthBtnsWrap?.querySelectorAll?.('[data-help-depth]') || []) {
