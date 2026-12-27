@@ -82,11 +82,35 @@ export function createInspectorController(dialogEl, titleEl, bodyEl, closeBtn, a
       ? `<div class="rm-explain-block"><strong>How to Read Changes</strong><p>${escapeHtml(explanation.chartHowToRead)}</p></div>`
       : '';
 
+    const provCls =
+      explanation.provenance === 'GENERAL_CONCEPT'
+        ? 'rm-explain-prov--general'
+        : explanation.provenance === 'ILLUSTRATIVE_EXAMPLE'
+          ? 'rm-explain-prov--illustrative'
+          : 'rm-explain-prov--active';
+    const provTag = explanation.provenanceLabel
+      ? `<div class="rm-explain-prov ${provCls}">
+          <strong>${escapeHtml(explanation.provenanceLabel)}</strong>${explanation.mode ? ` · <span class="mono">${escapeHtml(explanation.mode)}</span>` : ''}${Number.isInteger(explanation.revision) ? ` · <span class="mono">rev ${explanation.revision}</span>` : ''}
+        </div>`
+      : '';
+    const missingHtml = explanation.missingReason
+      ? `<div class="rm-explain-block"><strong class="rm-explain-warn">Why No Active Result Is Shown</strong><p>${escapeHtml(explanation.missingReason)}</p></div>`
+      : '';
+    const metricsHtml =
+      Array.isArray(explanation.metrics) && explanation.metrics.length
+        ? `<div class="rm-explain-block"><strong>Active Values</strong><div class="pill-row" style="margin-top:4px;">${explanation.metrics.map((m) => `<span class="overlay-chip mono">${escapeHtml(m.label)}: ${escapeHtml(String(m.value))}${m.unit ? ` ${escapeHtml(m.unit)}` : ''}</span>`).join('')}</div></div>`
+        : '';
+    const nextTipHtml = explanation.nextExperimentTip
+      ? `<div class="rm-explain-block"><strong>Explore Further</strong><p>${escapeHtml(explanation.nextExperimentTip)}</p></div>`
+      : '';
+
     bodyEl.innerHTML = `
+      ${provTag}
       <div class="callout ${tierCls}">
         <strong>${escapeHtml(explanation.accuracyLabel)}</strong> — ${escapeHtml(explanation.accuracyDescription)}
       </div>
       <div class="rm-explain-stack">
+        ${missingHtml}
         <div class="rm-explain-block">
           <strong>What This Result Represents</strong>
           <p>${escapeHtml(explanation.represents)}</p>
@@ -95,6 +119,7 @@ export function createInspectorController(dialogEl, titleEl, bodyEl, closeBtn, a
           <strong>Current Readout &amp; Unit</strong>
           <div class="mono rm-explain-val">${escapeHtml(explanation.formattedValue)} <span class="muted-note">(${escapeHtml(explanation.unit)})</span></div>
         </div>
+        ${metricsHtml}
         <div class="rm-explain-block">
           <strong>Why This Magnitude / Shape Matters</strong>
           <p>${escapeHtml(explanation.magnitudeNote)}</p>
@@ -102,6 +127,7 @@ export function createInspectorController(dialogEl, titleEl, bodyEl, closeBtn, a
         ${axesHtml}
         ${legendHtml}
         ${readHtml}
+        ${nextTipHtml}
         <dl class="inspector-dl">
           <dt>Equation Used</dt><dd class="mono">${escapeHtml(explanation.equation)}</dd>
           <dt>Key Inputs</dt><dd>${escapeHtml(explanation.inputsUsed)}</dd>

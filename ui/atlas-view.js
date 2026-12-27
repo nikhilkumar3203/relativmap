@@ -632,6 +632,8 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
   let egm96CellsCache = null;
   let somiglianaCellsCache = null;
   let lastCompareSnap = null;
+  let lastAtlasExplain = null;
+  let explainRev = 0;
   let isSyncingLayers = false;
   let timelineInterval = null;
   let droppedDest = null;
@@ -1689,20 +1691,26 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
       },
     };
 
+    const gpsResVal = gpsRes.value;
+    const gpsResidualUs = gpsResVal.netUsPerDay - gpsResVal.factoryCompensatedUsPerDay;
+    const is2dProj = projMode && projMode !== 'earth3d';
     const insightPayload =
       layer === 'gps'
         ? {
             title: 'GPS Orbital Clock Relativistic Balance',
             tier: gpsRes.tier,
-            equation: 'dTau/dt = +45.85 us/d (GR) - 7.21 us/d (SR) = +38.64 us/d',
-            summary: `${gpsDays}-day uncalibrated single-range bias: ${(driftRes.value.radius_m / 1000).toFixed(2)} km.`,
+            equation: `Δτ/τ ≈ ${gpsResVal.grUsPerDay >= 0 ? '+' : ''}${gpsResVal.grUsPerDay.toFixed(3)} us/d (GR) ${gpsResVal.srUsPerDay >= 0 ? '+' : '−'} ${Math.abs(gpsResVal.srUsPerDay).toFixed(3)} us/d (SR) = ${gpsResVal.netUsPerDay >= 0 ? '+' : ''}${gpsResVal.netUsPerDay.toFixed(3)} us/d`,
+            summary: gpsEinsteinOff
+              ? `${gpsDays}-day uncalibrated single-range bias: ${(driftRes.value.radius_m / 1000).toFixed(2)} km.`
+              : `Factory offset active (${gpsResVal.factoryCompensatedUsPerDay.toFixed(3)} us/d); residual ${gpsResidualUs >= 0 ? '+' : ''}${gpsResidualUs.toFixed(3)} us/d.`,
             metrics: [
-              { label: 'Net Drift', value: `+${gpsRes.value.netUsPerDay.toFixed(3)}`, unit: 'us/d' },
-              { label: 'Range Error', value: gpsEinsteinOff ? (driftRes.value.radius_m / 1000).toFixed(1) : 'Calibrated', unit: gpsEinsteinOff ? 'km' : '' },
+              { label: 'GR Gain', value: `${gpsResVal.grUsPerDay >= 0 ? '+' : ''}${gpsResVal.grUsPerDay.toFixed(3)}`, unit: 'us/d' },
+              { label: 'SR Loss', value: `${gpsResVal.srUsPerDay.toFixed(3)}`, unit: 'us/d' },
+              { label: 'Range Error', value: gpsEinsteinOff ? (driftRes.value.radius_m / 1000).toFixed(2) : `${gpsResidualUs >= 0 ? '+' : ''}${gpsResidualUs.toFixed(3)}`, unit: gpsEinsteinOff ? 'km' : 'us/d res.' },
             ],
             assumptions: gpsRes.approximationNote || 'Circular 26,560 km GPS orbit vs IAG W0 geoid.',
-            uncertainty: 'Actual GNSS timing also accounts for ionosphere & broadcast ephemeris error.',
-            why: 'Higher GPS altitude speeds clocks up (+45.85 us/d) faster than orbital velocity slows them (-7.21 us/d).',
+            uncertainty: 'Actual GNSS timing also accounts for ionosphere, Sagnac & broadcast ephemeris error.',
+            why: `Higher GPS altitude speeds clocks up (${gpsResVal.grUsPerDay >= 0 ? '+' : ''}${gpsResVal.grUsPerDay.toFixed(3)} us/d) faster than orbital velocity slows them (${gpsResVal.srUsPerDay.toFixed(3)} us/d).`,
           }
         : layer === 'height'
           ? {
@@ -1733,6 +1741,62 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
               uncertainty: 'Sea-level topographic terrain variations omitted outside elevation parameters.',
               why: 'Earth oblateness (~21.4 km flattening) makes spherical Haversine drift up to 0.5% on intercontinental paths.',
             };
+
+    explainRev += 1;
+    const atlasMode = is2dProj && layer === 'light' ? `projection:${projMode}` : layer;
+    lastAtlasExplain = {
+      workspaceId: 'atlas',
+      mode: activeSub === 'explorer' ? atlasMode : activeSub,
+      revision: explainRev,
+      timestampMs: Date.now(),
+      insight: insightPayload,
+      inputsUsed:
+        layer === 'gps'
+          ? `GPS circular r=26,560 km · Einstein ${gpsEinsteinOff ? 'OFF' : 'ON'} · Window ${gpsDays} d`
+          : layer === 'height'
+            ? `${origin.name} (${origin.elevation_m.toFixed(0)} m) vs ${dest.name} (${dest.elevation_m.toFixed(0)} m)`
+            : `${origin.name} → ${dest.name} · Projection ${projMode} · Tissot ${showTissot ? 'ON' : 'OFF'}`,
+      formattedValue:
+        layer === 'gps'
+          ? gpsEinsteinOff
+            ? `${gpsResVal.netUsPerDay >= 0 ? '+' : ''}${gpsResVal.netUsPerDay.toFixed(3)} us/d (${(driftRes.value.radius_m / 1000).toFixed(2)} km/${gpsDays}d)`
+            : `${gpsResidualUs >= 0 ? '+' : ''}${gpsResidualUs.toFixed(3)} us/d residual (factory calibrated)`
+          : layer === 'height'
+            ? `Δh=${dh >= 0 ? '+' : ''}${dh.toFixed(1)} m · ${hShiftRes.value.nsPerDay >= 0 ? '+' : ''}${hShiftRes.value.nsPerDay.toFixed(3)} ns/d`
+            : `${(vInfo.distance_m / 1000).toFixed(2)} km arc · ${((vInfo.distance_m / engine.constants.c.value) * 1000).toFixed(3)} ms light (${projMode})`,
+      unit: layer === 'gps' ? 'us/day' : layer === 'height' ? 'ns/day' : 'km / ms',
+      sourceRef: layer === 'gps' ? gpsRes.sourceRef : layer === 'height' ? hShiftRes.sourceRef : vincentyRes.sourceRef,
+      chartAxes:
+        is2dProj && layer !== 'gps'
+          ? ['Longitude λ: −180° W to +180° E horizontal span.', 'Latitude φ: Equator (0°) to poles (±90°) vertical span.']
+          : layer === 'gps'
+            ? ['Green orbital ring = GPS 20,189 km orbit altitude shell', 'Range error arc = c · Δt cumulative timing bias']
+            : layer === 'height'
+              ? ['Vertical altitude Δh above IAG W₀ geoid', 'Surface spin speed v = ω_E R cos φ']
+              : ['WGS84 surface geodesic arc (green) vs straight 3D ECEF chord', 'Vacuum photon pulse (c) vs optical fiber pulse (~0.67c)'],
+      chartLegend:
+        layer === 'gps'
+          ? [`Amber = GR altitude speedup (${gpsResVal.grUsPerDay >= 0 ? '+' : ''}${gpsResVal.grUsPerDay.toFixed(3)} us/d)`, `Blue = SR orbital slowdown (${gpsResVal.srUsPerDay.toFixed(3)} us/d)`]
+          : layer === 'height'
+            ? ['Positive ns/d = higher clock ticks faster than reference', 'W₀ geoid equalizes sea-level clocks from pole to equator']
+            : is2dProj
+              ? ['Green arc = true WGS84 geodesic corridor', 'Tissot circles = equal physical ground circles revealing projection distortion']
+              : ['Teal = vacuum light at c', 'Amber = silica optical fiber (~0.67c)'],
+      chartHowToRead:
+        layer === 'gps'
+          ? 'Toggle Einstein OFF vs ON and adjust days to watch residual drift vs uncalibrated range error change live.'
+          : layer === 'height'
+            ? 'Adjust Altitude A or B sliders to separate gravitational potential shift (gΔh/c²) from latitude spin.'
+            : is2dProj
+              ? 'Toggle Tissot Shield across Mercator vs Equal Earth; geodesic distance stays exact WGS84 regardless of flat projection.'
+              : 'Tap Replay Pulse to compare vacuum light arrival against slower optical fiber along the active corridor.',
+      nextExperimentTip:
+        layer === 'gps'
+          ? 'Compare this 20,189 km GPS result against low-Earth ISS inside Gravity Clock Ladder.'
+          : layer === 'height'
+            ? 'Switch to Geodesy subtab to inspect Somigliana gravity g(φ) and EGM96 undulation.'
+            : 'Switch to GPS Drift or Equal Earth with Tissot Shield to inspect timing or area distortion.',
+    };
 
     adaptiveUi.update({
       summaryHtml: `<span class="mono">${escapeHtml(origin.name)} → ${escapeHtml(dest.name)}: ${(vInfo.distance_m / 1000).toFixed(1)} km · c=${((vInfo.distance_m / engine.constants.c.value) * 1000).toFixed(2)} ms · Δh=${dh >= 0 ? '+' : ''}${dh.toFixed(0)} m (${hShiftRes.value.nsPerDay >= 0 ? '+' : ''}${hShiftRes.value.nsPerDay.toFixed(2)} ns/d)</span>`,
@@ -2533,6 +2597,38 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
       gpsEinsteinOff,
       compareSnap: lastCompareSnap,
     }),
+    getExplainContext: () => {
+      if (activeSub === 'compare' && lastCompareSnap) {
+        return {
+          workspaceId: 'atlas',
+          mode: 'compare',
+          revision: explainRev,
+          timestampMs: Date.now(),
+          insight: {
+            title: `Atlas Corridor Comparison (${lastCompareSnap.label || 'A ↔ B'})`,
+            tier: 'EXACT_MODEL',
+            equation: 's_WGS84 (Vincenty) vs d_ECEF = |r_B − r_A|',
+            summary: lastCompareSnap.summary || 'Active multi-site ellipsoidal distance & timing comparison.',
+            assumptions: 'WGS84 reference ellipsoid with stored Gazetteer elevations.',
+            uncertainty: 'Omits local terrain DEM and actual submarine fiber detours.',
+            why: 'Ellipsoidal curvature separates surface arc lengths from straight interior 3D chords.',
+            metrics: lastCompareSnap.metrics || [],
+          },
+          inputsUsed: lastCompareSnap.label || 'Active comparison sites A & B',
+          formattedValue: lastCompareSnap.summary || 'Active comparison matrix',
+          unit: 'km / ms / ns/d',
+          sourceRef: 'RelativMap core/geo/geodesics.js (WGS84)',
+          chartAxes: ['Surface arc vs 3D interior chord', 'Light travel time vs clock rate shift'],
+          chartLegend: ['Green = WGS84 geodesic', 'Blue = spherical / chord contrast'],
+          chartHowToRead: 'Change Site A/B, C/D, or orbital shell to compare terrestrial and orbital scales.',
+          nextExperimentTip: 'Jump to Gravity Clock Ladder or Transit to extend the scale ladder beyond GEO.',
+        };
+      }
+      if (activeSub !== 'explorer') {
+        return null;
+      }
+      return lastAtlasExplain ? { ...lastAtlasExplain } : null;
+    },
     onShow() {
       renderer.resize();
       if (activeSub === 'geodesy' || vpStageMode === 'geodesy') geodesyRenderer.resize();

@@ -4,7 +4,7 @@
  */
 
 import { HELP_BY_ID, CONTROL_TO_HELP_ID } from '../core/learning/help-catalog.js';
-import { explainScienceResult } from '../core/learning/discovery-catalog.js';
+import { explainScienceResult, EXPLAIN_PROVENANCE, createExplainContext } from '../core/learning/discovery-catalog.js';
 import { makeHelpButton, makeExplainButton } from './help-ui.js';
 
 const WORKSPACE_ROOT_HELP = Object.freeze({
@@ -102,131 +102,221 @@ export function resolveLiveWorkspaceContext({ workspaceId, controlOrHelpId, view
   return { modeLabel: workspaceId.toUpperCase() };
 }
 
+const GENERAL_CONCEPT_EXPLANATIONS = Object.freeze({
+  atlas: {
+    title: 'Atlas Earth Geodesy & Relativistic Timing (General Concept)',
+    represents: 'Explores ellipsoidal Earth geometry (WGS84), 2D map projections, solar lighting, elevation clock shifts, and orbital timing offsets.',
+    equation: 's_WGS84 = Vincenty geodesic,  Δf/f ≈ gΔh/c²,  Δτ/τ ≈ −v²/(2c²) + ΔΦ/c²',
+    assumptions: 'General overview — no active result snapshot matches the current Atlas subtab/state.',
+    accuracyTier: 'WEAK_FIELD_APPROX',
+    chartAxes: ['WGS84 surface geodesic vs 3D interior chord', 'Latitude/Longitude projection grid or altitude potential'],
+    chartLegend: ['Green arc = surface geodesic', 'Tissot circles = distortion comparison'],
+    chartHowToRead: 'Switch to Explorer or Compare with Site A & B selected to generate an active numerical explanation.',
+    nextExperimentTip: 'Select two cities in Explorer, or toggle GPS Drift / Height & Spin to inspect live results.',
+  },
+  velocity: {
+    title: 'Special Relativity Kinematics (General Concept)',
+    represents: 'Relates relative speed β = tanh η to time dilation γ = cosh η, Lorentz ruler contraction, Doppler shift, and Terrell–Penrose optical appearance.',
+    equation: 'γ = cosh η,  L = L₀/γ,  s² = (cΔt)² − Δx²',
+    assumptions: 'Flat Minkowski spacetime without gravity; no active result exists yet for the current subtab.',
+    accuracyTier: 'EXACT_MODEL',
+    chartAxes: ['Horizontal: Spatial coordinate x or speed β', 'Vertical: Time ct or Lorentz factor γ'],
+    chartLegend: ['45° dashed lines = invariant light rays', 'Blue = Lab · Teal = Moving frame'],
+    chartHowToRead: 'Run or adjust the active Velocity subtab controls to compute a live explanation tied to your parameters.',
+    nextExperimentTip: 'Try increasing rapidity η > 1.0 or launching a Collision preset.',
+  },
+  gravity: {
+    title: 'Gravitational Time Dilation & Curved Spacetime (General Concept)',
+    represents: 'Compares clock ticking rates across gravitational potentials, black hole radii, Hafele–Keating flights, atmospheric muons, and light bending.',
+    equation: 'Weak field: Δf/f ≈ ΔΦ/c² − v²/(2c²)  |  Exact static Schwarzschild: dτ/dt∞ = √(1 − r_s/r)',
+    assumptions: 'General overview — open any Gravity lab calculation to replace this concept summary with live values.',
+    accuracyTier: 'WEAK_FIELD_APPROX',
+    chartAxes: ['Horizontal: Altitude, radial r/r_s, or impact parameter b', 'Vertical: Clock rate shift, spatial Flamm slice, or deflection angle'],
+    chartLegend: ['Teal = relativistic prediction', 'Amber = threshold / photon sphere / GR reference'],
+    chartHowToRead: 'No hardcoded sample values are substituted here; interact with the active subtab to compute live numbers.',
+    nextExperimentTip: 'Select Clock Ladder, Spacetime, HK, Muons, Lensing, Eclipse, or Orbits to compute active physics.',
+  },
+  transit: {
+    title: 'Relativistic Spaceflight & Twin Clocks (General Concept)',
+    represents: 'Contrasts coordinate Earth travel time against onboard ship proper time under continuous acceleration, constant cruise, or light-time radio pings.',
+    equation: 'τ_flip = (2c/a)·arcosh(1 + aD/(2c²))  |  Δt_Shapiro ≈ (4GM☉/c³) ln(4 r_E r_M / b²)',
+    assumptions: 'General overview — no active mission or echo calculation is currently displayed on this subtab.',
+    accuracyTier: 'HYPOTHETICAL',
+    chartAxes: ['Horizontal: Trip progress or Minkowski x', 'Vertical: β(t), γ(t), or Earth time ct'],
+    chartLegend: ['Blue = Earth frame', 'Teal = Ship proper time τ'],
+    chartHowToRead: 'Switch to Voyages, Twin Lab, or Shapiro/Ping to compute a live mission explanation.',
+    nextExperimentTip: 'Select a destination and drive in Voyages, or fire a live Moon echo in Shapiro/Ping.',
+  },
+  cosmos: {
+    title: 'FLRW Expanding Universe (General Concept)',
+    represents: 'Models homogeneous isotropic cosmic expansion, redshifts z, comoving/angular-diameter/luminosity distances, and observable horizons.',
+    equation: 'H²/H₀² = Ω_r a⁻⁴ + Ω_m a⁻³ + Ω_k a⁻² + Ω_Λ a⁻³⁽¹⁺ʷ⁾',
+    assumptions: 'General overview — compute or adjust the active FLRW model to inspect live distances and horizons.',
+    accuracyTier: 'NUMERICAL_SIM',
+    chartAxes: ['Horizontal: Redshift z or scale factor a', 'Vertical: FLRW distance (Gly) or density fraction Ω(a)'],
+    chartLegend: ['Teal = D_A(z)', 'Blue = D_C(z)', 'Gold = D_L(z)'],
+    chartHowToRead: 'Distance turnaround points depend on the active Ω_m, Ω_Λ, and w₀ parameters rather than fixed defaults.',
+    nextExperimentTip: 'Switch presets or adjust z in Expansion / Distances / Compare to generate live results.',
+  },
+  observatory: {
+    title: 'Astronomical Observatory & Catalog Analysis (General Concept)',
+    represents: 'Explores real Gaia/Hipparcos stars, qualitative stellar evolution, exoplanet transits, galaxy resolution limits, compact objects, and multi-messenger events.',
+    equation: 'L = 4π R² σ T_eff⁴,  ΔF/F ≈ (R_p/R_*)²,  θ_diff = 1.22 λ / D',
+    assumptions: 'General overview — no active astronomical calculation matches the current subtab.',
+    accuracyTier: 'EXACT_MODEL',
+    chartAxes: ['HR: inverted T_eff (hot left) vs log L', 'Sky Sphere: RA/Dec ICRS coordinates'],
+    chartLegend: ['Solid dots = real catalog objects', 'Dashed curves = model tracks'],
+    chartHowToRead: 'Select a star, exoplanet, galaxy, compact object, or event to inspect live derived values.',
+    nextExperimentTip: 'Switch to Stars, Exoplanets, Galaxies, Extremes, or Multi-Messenger to compute live diagnostics.',
+  },
+  timeflow: {
+    title: 'TIMEFLOW 3D Ephemeris & N-Body Simulator (General Concept)',
+    represents: 'Computes solar-system trajectories via UTC→TAI→TT→TDB atomic timescales, analytical ephemerides, or live symplectic N-body integration.',
+    equation: 't_emit = t_sim − |r_target − r_obs|/c',
+    assumptions: 'General overview — no active simulation frame snapshot is available yet.',
+    accuracyTier: 'WEAK_FIELD_APPROX',
+    chartAxes: ['XY Ecliptic plane = J2000 reference plane', 'Z = orbital inclination & spin axis'],
+    chartLegend: ['Amber = Retarded optical light-lag', 'Cyan = True 1:1 sub-pixel reticle'],
+    chartHowToRead: 'Start or refresh TIMEFLOW to inspect the active simulation epoch instead of the device wall clock.',
+    nextExperimentTip: 'Jump to a historical/future date or toggle Symplectic N-Body + 1PN GR.',
+  },
+  verify: {
+    title: 'Scientific Verification & Numerical Safety (General Concept)',
+    represents: 'Audits cross-workspace consistency, IEEE-754 Float64 cancellation loss, dimensional analysis, and 85 published/analytical benchmarks.',
+    equation: 'relErr = |v_computed − v_ref| / |v_ref| ≤ tolerance',
+    assumptions: 'General overview — run an audit, benchmark pass, or precision sweep to view live values.',
+    accuracyTier: 'EXACT_MODEL',
+    chartAxes: ['Horizontal: Exponent 10^(−k) or Benchmark ID', 'Vertical: Retained digits (0..16) or log₁₀ relative error'],
+    chartLegend: ['Teal = safe / PASS', 'Red = naive cancellation loss', 'Gold = tolerance bound'],
+    chartHowToRead: 'Passing software checks validates mathematical fidelity inside stated assumptions, never physical device telemetry.',
+    nextExperimentTip: 'Run Audit All Workspaces, Re-run Benchmarks, or sweep Exponent k in Numerical Precision.',
+  },
+});
+
+function buildGeneralConceptFallback(workspaceId, mode = '', missingReason = '', revision = null) {
+  const base = GENERAL_CONCEPT_EXPLANATIONS[workspaceId] || GENERAL_CONCEPT_EXPLANATIONS.verify;
+  const ctx = createExplainContext({
+    workspaceId,
+    mode,
+    provenance: EXPLAIN_PROVENANCE.GENERAL_CONCEPT,
+    revision: Number.isInteger(revision) ? revision : 0,
+    title: base.title,
+    accuracyTier: base.accuracyTier,
+    inputsUsed: 'None — general concept summary only (no active calculation substituted).',
+    equation: base.equation,
+    assumptions: base.assumptions,
+    limitations: 'Does NOT report numerical outputs for an active user experiment; interact with the workspace to compute live values.',
+    missingReason: missingReason || 'No active calculation result is currently available for this workspace mode/subtab.',
+    nextExperimentTip: base.nextExperimentTip,
+    chartAxes: base.chartAxes,
+    chartLegend: base.chartLegend,
+    chartHowToRead: base.chartHowToRead,
+  });
+  return explainScienceResult(ctx.title, {
+    tier: ctx.accuracyTier,
+    description: base.represents,
+    assumptions: ctx.assumptions,
+    sourceRef: ctx.sourceRef,
+  }, {
+    workspaceId: ctx.workspaceId,
+    mode: ctx.mode,
+    provenance: ctx.provenance,
+    revision: ctx.revision,
+    timestampMs: ctx.timestampMs,
+    inputsUsed: ctx.inputsUsed,
+    equation: ctx.equation,
+    missingReason: ctx.missingReason,
+    nextExperimentTip: ctx.nextExperimentTip,
+    chartAxes: ctx.chartAxes,
+    chartLegend: ctx.chartLegend,
+    chartHowToRead: ctx.chartHowToRead,
+    doesNotImply: ctx.limitations,
+  });
+}
+
 /**
- * Generates plain-language result & active chart axis explanations ("Explain This Result / Chart").
+ * Generates plain-language explanations strictly from the active workspace's live
+ * `getExplainContext()` contract — ZERO hardcoded calculations, ZERO stale/cross-workspace reuse.
  */
-export function buildWorkspaceExplanation({ workspaceId, explainKey, views, engine }) {
-  const busSnap = engine.bus.getSnapshot();
+export function buildWorkspaceExplanation({ workspaceId, explainKey, views, engine, expectedRevision } = {}) {
   const view = views?.[workspaceId];
-  const st = view?.getLearningState?.() || {};
+  const rawCtx = view?.getExplainContext?.() || null;
 
-  if (workspaceId === 'atlas') {
-    const gps = engine.gr.gpsClockComparison();
-    if (explainKey === 'chart' && st.projMode && st.projMode !== 'earth3d') {
-      return explainScienceResult('Atlas Map Projection & Geodesic Corridor', gps, {
-        displayValue: `${st.projMode.toUpperCase()} projection · Tissot ${st.showTissot ? 'ON' : 'OFF'}`,
-        unit: 'cartographic degrees / km',
-        represents: 'A flat 2D projection of Earth geometry overlaid with WGS84 geodesics.',
-        chartAxes: [
-          'Longitude λ: −180° W to +180° E horizontal span.',
-          'Latitude φ: Equator (0°) to polar circles (±66.56°) vertical span.',
-        ],
-        chartLegend: [
-          'Green arc = true WGS84 geodesic corridor along Earth ellipsoid surface.',
-          'Tissot circles = uniform-area reference circles revealing Mercator sec²(φ) stretching.',
-        ],
-        chartHowToRead: 'Notice how Mercator keeps angles right but inflates polar circles drastically; geodesics still follow exact shortest Earth curvature regardless of flat projection.',
-      });
-    }
-    return explainScienceResult('Atlas GPS Relativistic Offset & Geodesic Summary', gps, {
-      displayValue: st.gpsEinsteinOff === false
-        ? '0.00 μs/day residual (Factory Offset −4.4647e-10 active)'
-        : `+${gps.value.netUsPerDay.toFixed(2)} μs/day (+${(gps.value.uncorrectedDriftMPerDay / 1000).toFixed(2)} km/day drift)`,
-      represents: 'Net difference between GPS satellite clock speed in orbit and ground atomic clocks on Earth’s W₀ geoid.',
-      chartAxes: ['Green orbital ring = GPS 20,189 km orbit altitude shell', 'Pulse waves = c vs optical fiber propagation speed'],
-      chartLegend: ['Amber = GR altitude speedup (+45.79 μs/d)', 'Blue = SR orbital motion slowdown (−7.21 μs/d)'],
-      chartHowToRead: 'Switch Einstein OFF vs ON to verify how removing the factory synthesizer detuning builds up ~11.56 km of ranging drift per day.',
-    });
+  if (!rawCtx) {
+    return buildGeneralConceptFallback(workspaceId, view?.getLearningState?.()?.subtab || '', 'No active calculation snapshot exists for the current workspace view or subtab.');
   }
 
-  if (workspaceId === 'velocity') {
-    const eta = busSnap.rapidity || 0;
-    const gRes = engine.sr.gammaFromRapidity(eta);
-    return explainScienceResult('Special Relativity Kinematics & Diagram', gRes, {
-      displayValue: `γ = ${gRes.value.gamma.toFixed(4)} · β = ${Math.tanh(eta).toFixed(5)}c`,
-      represents: st.representationMode === 'OPTICAL'
-        ? 'Pinhole-camera Terrell–Penrose visual projection accounting for photon arrival lag.'
-        : 'Equal-time Lorentz coordinate measurement in the chosen inertial observer frame.',
-      chartAxes: ['Horizontal: Spatial coordinate x (or rapidity η / velocity β curve)', 'Vertical: Lorentz dilation γ (switches to log scale above γ=50) or time ct'],
-      chartLegend: ['45° amber dashed lines = invariant speed of light rays', 'Blue vs Teal = Rest Lab Frame vs Boosted Moving Frame'],
-      chartHowToRead: 'Look at γ climbing nonlinearly near c; remember Ruler flattening and Camera rotation describe DIFFERENT measurement protocols.',
-    });
+  // Reject cross-workspace mismatches strictly
+  if (rawCtx.workspaceId && rawCtx.workspaceId !== workspaceId) {
+    return buildGeneralConceptFallback(
+      workspaceId,
+      '',
+      `Rejected mismatched result payload belonging to "${rawCtx.workspaceId}" instead of "${workspaceId}".`,
+    );
   }
 
-  if (workspaceId === 'gravity') {
-    const h = st.ladderHeight_m ?? 20189000;
-    const sc = engine.gr.schwarzschildClockRate(Math.max(1.05, 2.5), 1.0);
-    return explainScienceResult('Gravity & Spacetime Clock Dilation', sc, {
-      displayValue: st.subtab === 'ladder'
-        ? `Target altitude ${(h / 1000).toFixed(2)} km (${st.ladderMode || 'orbital'})`
-        : `Spin χ=${Number(st.spinChi || 0).toFixed(3)} · Subtab=${st.subtab || 'spacetime'}`,
-      represents: 'Differential clock ticking rate caused by gravitational potential curvature plus circular orbital speed.',
-      chartAxes: ['Horizontal: Altitude/Radial coordinate (r/r_s or height)', 'Vertical: Relative clock tick rate or Flamm spatial slice z(r)'],
-      chartLegend: ['Teal curve = physical spatial slice / surviving relativistic cohort', 'Gold threshold = Photon sphere / ISCO / 1919 1.75″ GR deflection'],
-      chartHowToRead: 'In Clock Ladder, circular speed wins below ~3,180 km (ISS loses −28.5 μs/d) while altitude wins above (GPS gains +38.57 μs/d).',
-    });
+  // Reject stale revisions strictly when caller passes expectedRevision
+  if (Number.isInteger(expectedRevision) && Number.isInteger(rawCtx.revision) && rawCtx.revision < expectedRevision) {
+    return buildGeneralConceptFallback(
+      workspaceId,
+      rawCtx.mode || '',
+      `Active state advanced to revision ${expectedRevision}; stale snapshot (rev ${rawCtx.revision}) was rejected.`,
+      rawCtx.revision,
+    );
   }
 
-  if (workspaceId === 'transit') {
-    const v = st.lastVoyageSnap;
-    const br = engine.journeys.brachistochroneJourney(4.2465 * engine.constants.ly.value, (st.accelG || 1) * engine.constants.g0.value);
-    return explainScienceResult('Relativistic Spaceflight Trajectory & Twin Clocks', br, {
-      displayValue: v ? `Earth ${v.coordYr.toFixed(2)} yr vs Ship ${v.properYr.toFixed(2)} yr (peak ${v.peakBeta.toFixed(4)}c)` : undefined,
-      represents: 'Coordinate Earth duration vs elapsed crew proper time during constant proper-acceleration flip-and-burn.',
-      chartAxes: ['Horizontal: Trip distance D (or Minkowski space x)', 'Vertical: Relativistic velocity β(t), Lorentz γ(t), or Minkowski time ct'],
-      chartLegend: ['Blue bars/lines = Earth inertial observer', 'Teal bars/lines = Ship crew onboard proper time τ'],
-      chartHowToRead: 'Higher acceleration reaches larger peak γ near midpoint so ship clocks fall steadily behind Earth clocks.',
-    });
+  if (rawCtx.provenance === EXPLAIN_PROVENANCE.GENERAL_CONCEPT || !rawCtx.insight) {
+    return buildGeneralConceptFallback(workspaceId, rawCtx.mode || '', rawCtx.missingReason || '', rawCtx.revision);
   }
 
-  if (workspaceId === 'cosmos') {
-    const z = Number(busSnap.cosmoRedshift ?? 1.6);
-    const d = engine.cosmology.cosmologicalDistances(z, busSnap.cosmoModelId || 'planck-2018');
-    return explainScienceResult(`FLRW Cosmology (${busSnap.cosmoModelId || 'Planck 2018'}) at z=${z.toFixed(2)}`, d, {
-      displayValue: `D_A=${d.value.angularDiameterDistance_Gly.toFixed(2)} Gly · D_C=${d.value.comovingDistance_Gly.toFixed(2)} Gly · D_L=${d.value.luminosityDistance_Gly.toFixed(2)} Gly`,
-      represents: 'Integral cosmological distance measures and horizon boundaries under homogeneous expanding space.',
-      chartAxes: ['Horizontal: Cosmological redshift z (linear or log 0..1100)', 'Vertical: Distance in Gigalightyears (Gly) or energy density fraction Ω(a)'],
-      chartLegend: ['Teal = Angular Diameter D_A(z) (peaks near z≈1.6!)', 'Blue = Comoving D_C(z)', 'Gold = Luminosity Distance D_L(z)'],
-      chartHowToRead: 'Notice D_A shrinks past z ≈ 1.6 because ancient galaxies were closer when emitting their light!',
-    });
-  }
+  const ins = rawCtx.insight;
+  const prov = EXPLAIN_PROVENANCE[rawCtx.provenance] ? rawCtx.provenance : EXPLAIN_PROVENANCE.ACTIVE_CALCULATION;
+  const contract = createExplainContext({
+    workspaceId: rawCtx.workspaceId || workspaceId,
+    mode: rawCtx.mode || '',
+    provenance: prov,
+    revision: rawCtx.revision,
+    timestampMs: rawCtx.timestampMs,
+    title: ins.title || `${workspaceId.toUpperCase()} Live Explanation`,
+    accuracyTier: ins.tier || 'EXACT_MODEL',
+    inputsUsed: rawCtx.inputsUsed || 'Current active workspace parameters.',
+    formattedValue: rawCtx.formattedValue || ins.summary || '',
+    unit: rawCtx.unit || 'SI / dimensionless',
+    equation: ins.equation || '',
+    assumptions: ins.assumptions || 'Standard active model assumptions apply.',
+    limitations: ins.uncertainty || '',
+    whyText: ins.why || '',
+    metrics: ins.metrics || [],
+    sourceRef: rawCtx.sourceRef || 'RelativMap Core Reference',
+    nextExperimentTip: rawCtx.nextExperimentTip || '',
+    chartAxes: rawCtx.chartAxes || [],
+    chartLegend: rawCtx.chartLegend || [],
+    chartHowToRead: rawCtx.chartHowToRead || '',
+  });
 
-  if (workspaceId === 'observatory') {
-    const star = engine.astrophysics.getStar(busSnap.obsStarId || 'sun') || engine.astrophysics.stars[0];
-    const lum = engine.astrophysics.stefanBoltzmannLuminosity(star.radius_solar * engine.constants.R_sun.value, star.teff_K);
-    return explainScienceResult(`${star.name} & Observatory Diagram`, lum, {
-      displayValue: `${star.spectralClass || 'Star'} · T_eff=${star.teff_K} K · d=${star.distance_pc} pc`,
-      represents: st.starViewMode === 'sky'
-        ? 'Real ICRS J2000 right ascension & declination positions of catalog stars and galaxies.'
-        : 'Hertzsprung–Russell Stellar Luminosity vs Surface Temperature diagram.',
-      chartAxes: st.starViewMode === 'sky'
-        ? ['Longitude: Right Ascension (0h..24h)', 'Latitude: Declination (−90°..+90°)']
-        : ['Horizontal (INVERTED!): Hot blue T_eff (LEFT) to cool red M stars (RIGHT)', 'Vertical: Log₁₀ Luminosity L / L☉'],
-      chartLegend: ['Diagonal band = Main Sequence hydrogen-burning stars', 'Upper-right = Luminous red giants & supergiants', 'Lower-left = Compact faint white dwarfs'],
-      chartHowToRead: 'Caution: HR axes run HOT-LEFT to COOL-RIGHT opposite standard charts! Toggle Celestial Sphere in Layers to see real sky constellations.',
-    });
-  }
-
-  if (workspaceId === 'timeflow') {
-    const b = engine.ephemeris.getBody(st.selectedId || 'earth') || { name: 'Earth', type: 'planet' };
-    const tdb = engine.time.convertFromUnixMs(Date.now());
-    return explainScienceResult(`TIMEFLOW 3D State: ${b.name}`, tdb, {
-      displayValue: `${b.name} (${String(st.simMode || 'ephemeris').toUpperCase()}) · Scale=${String(st.scaleMode || 'enhanced').toUpperCase()}`,
-      represents: '3D solar-system state solving atomic timescale UTC→TAI→TT→TDB + orbital mechanics.',
-      chartAxes: ['XY Ecliptic plane = J2000 heliocentric (or SSB barycenter) orbital plane', 'Vertical Z = orbital inclination & tilted planetary spin axis'],
-      chartLegend: ['Amber outer shell/ring = Retarded OPTICAL position lagged by R/c photon delay', 'Cyan reticle = Sub-pixel target locator in True 1:1 Scale mode'],
-      chartHowToRead: 'Remember Free-Flight moves your viewing camera freely (>c allowed visually!), whereas Transit simulates physical onboard rocket clocks.',
-    });
-  }
-
-  // Verify
-  const an = engine.verify.analyzeNumericalAccuracy('rationalized-sqrt', -12);
-  return explainScienceResult('Verification Audit & Float64 Precision Diagnostics', an, {
-    displayValue: `Retained Digits: Naive=${an.value.point.naiveDigitsRetained.toFixed(1)}/16 vs Safe=${an.value.point.safeDigitsRetained.toFixed(1)}/16`,
-    represents: 'Numerical precision, dimensional consistency, and published reference tolerance audit.',
-    chartAxes: ['Horizontal: Exponent x = 10^(−k) or Benchmark ID', 'Vertical: Retained IEEE-754 decimal digits (0..16) or Log₁₀ Relative Error'],
-    chartLegend: ['Teal = Cancellation-safe rationalized math / PASS bar', 'Red = Catastrophic naive Float64 subtraction loss', 'Gold tick = Maximum allowed relative tolerance'],
-    chartHowToRead: 'For benchmarks to pass, every error bar must sit LEFT of its gold tolerance marker—and hardware Android WebView behavior stays UNVERIFIED offline.',
+  return explainScienceResult(contract.title, {
+    tier: contract.accuracyTier,
+    description: ins.summary || contract.whyText,
+    assumptions: contract.assumptions,
+    sourceRef: contract.sourceRef,
+  }, {
+    workspaceId: contract.workspaceId,
+    mode: contract.mode,
+    provenance: contract.provenance,
+    revision: contract.revision,
+    timestampMs: contract.timestampMs,
+    displayValue: contract.formattedValue,
+    unit: contract.unit,
+    inputsUsed: contract.inputsUsed,
+    equation: contract.equation,
+    magnitudeNote: contract.whyText,
+    metrics: contract.metrics,
+    nextExperimentTip: contract.nextExperimentTip,
+    doesNotImply: contract.limitations || undefined,
+    chartAxes: contract.chartAxes,
+    chartLegend: contract.chartLegend,
+    chartHowToRead: contract.chartHowToRead,
+    sourceRef: contract.sourceRef,
   });
 }
 

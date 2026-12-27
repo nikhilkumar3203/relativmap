@@ -460,6 +460,7 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
   let lastEqResult = null;
   let lastLawResult = null;
   let lastNumResult = null;
+  let explainRev = 0;
   let lastModelAudit = null;
   let lastBenchReport = null;
   let verificationHistory = [];
@@ -1826,7 +1827,8 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       };
     }
     if (activeSub === 'benchmarks' || plotMode === 'bench-error') {
-      const rows = lastBenchReport?.results ?? [];
+      if (!lastBenchReport) return null;
+      const rows = lastBenchReport.results ?? [];
       const worst = rows.reduce((acc, r) => ((r.relError ?? 0) > (acc?.relError ?? -1) ? r : acc), null);
       return {
         title: `Published Benchmarks (${lastBenchReport?.passedCount ?? 0}/${lastBenchReport?.total ?? 0} PASS)`,
@@ -1845,7 +1847,9 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
         ],
       };
     }
-    const sc = lastAudit?.summaryCounts ?? { VERIFIED: 0, APPROXIMATE: 0, WARNING: 0, FAILED: 0, UNVERIFIED: 0 };
+    if (activeSub === 'eq' || activeSub === 'system') return null;
+    if (!lastAudit?.summaryCounts) return null;
+    const sc = lastAudit.summaryCounts;
     return {
       title: '7-Workspace Live Scientific Auditor',
       tier: 'EXACT_MODEL',
@@ -1879,7 +1883,11 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
         `<span class="overlay-chip">Plot: ${plotMode.toUpperCase()}</span>`,
       );
     }
-    adaptive.setInsight(buildVerInsightPayload());
+    const ins = buildVerInsightPayload();
+    if (ins) {
+      explainRev += 1;
+      adaptive.setInsight(ins);
+    }
   }
 
   const verScheduler = createParameterScheduler({
@@ -2075,6 +2083,43 @@ export function mountVerifyView(container, { engine, inspector, toast, runsStore
       subtab: activeSub,
       plotMode,
     }),
+    getExplainContext: () => {
+      const ins = buildVerInsightPayload();
+      if (!ins) {
+        return {
+          workspaceId: 'verify',
+          mode: activeSub,
+          provenance: 'GENERAL_CONCEPT',
+          revision: explainRev,
+          timestampMs: Date.now(),
+          missingReason:
+            activeSub === 'eq' || activeSub === 'system'
+              ? 'This subtab runs on-demand checks or backup/Gazetteer tools; open Cross-Menu Audit, Benchmarks, or Numerical Precision for live diagnostics.'
+              : 'Run the live verification audit or switch to Numerical Precision to generate an active diagnostic result.',
+          insight: null,
+        };
+      }
+      return {
+        workspaceId: 'verify',
+        mode: plotMode === 'precision' && lastNumResult?.point ? 'precision' : activeSub === 'benchmarks' || plotMode === 'bench-error' ? 'benchmarks' : 'crossmenu',
+        revision: explainRev,
+        timestampMs: Date.now(),
+        insight: ins,
+        inputsUsed:
+          plotMode === 'precision' && lastNumResult?.point
+            ? `Identity=${lastNumResult.point.formula} · x=10^${activeExp}`
+            : activeSub === 'benchmarks' || plotMode === 'bench-error'
+              ? `Benchmark filter=${lastBenchReport?.total ?? 0} checks`
+              : 'Live 7-workspace bus snapshot audit',
+        formattedValue: ins.summary,
+        unit: plotMode === 'precision' ? 'digits retained' : activeSub === 'benchmarks' ? 'relErr vs tol' : 'status counts',
+        sourceRef: 'RelativMap core/benchmarks.js & core/verify/',
+        chartAxes: ['Horizontal: Exponent x = 10^(−k) or Benchmark ID', 'Vertical: Retained IEEE-754 decimal digits (0..16) or Log₁₀ Relative Error'],
+        chartLegend: ['Teal = Cancellation-safe math / PASS bar', 'Red = Catastrophic Float64 loss', 'Gold tick = Allowed tolerance'],
+        chartHowToRead: 'All benchmark error bars must lie left of their gold tolerance marker; Android WebView runtime stays UNVERIFIED offline.',
+        nextExperimentTip: 'Switch between Audit Bars, Float64 Precision, and Benchmark Residuals to inspect each diagnostic layer.',
+      };
+    },
     onShow() {
       ensureHeavyInitialized();
       renderBenchmarks();

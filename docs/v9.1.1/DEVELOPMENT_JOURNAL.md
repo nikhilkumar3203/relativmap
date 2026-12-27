@@ -72,9 +72,29 @@
 
 ---
 
+## Stage 3 — Scientific Result Explainer Integrity
+
+- **Status:** Complete (awaiting Stage 4 instruction; Stage 4 **not** started)
+- **Report:** [STAGE_3_REPORT.md](STAGE_3_REPORT.md)
+- **Key changes:**
+  - Added `EXPLAIN_PROVENANCE`, `EXPLAIN_PROVENANCE_META`, and immutable `createExplainContext()` in `core/learning/discovery-catalog.js`, extending `explainScienceResult()` with provenance, revision, metrics, missingReason, and nextExperimentTip.
+  - Added `.rm-explain-prov` provenance banner, `Why No Active Result Is Shown`, `Active Values` chips, and `Explore Further` section in `ui/badges.js` & `css/layout.css`.
+  - Replaced all hardcoded/duplicated physics calls inside `buildWorkspaceExplanation()` (`ui/workspace-learning-wiring.js`) with live `view.getExplainContext()` consumption + strict cross-workspace rejection, stale-revision rejection, and honest `GENERAL_CONCEPT` fallbacks.
+  - Removed all fake default `last*Snap || { ... }` fallbacks from both `build*InsightPayload()` and `onCaptureScenario()` across `gravity`, `transit`, `cosmos`, and `observatory`; fixed Atlas hardcoded `+45.85 − 7.21 = +38.64` GPS split equation to use live computed values + residual; fixed Gravity hardcoded GPS `why:` text and Cosmos `D_A` turnaround wording; removed TIMEFLOW `Date.now()` fallback and Verify `(-12)` hardcoding; eliminated stale `−28.5 μs/d` and `+45.79` prose from wiring.
+  - Added `explainRev` + `getExplainContext()` across all 8 views (`atlas`, `velocity`, `gravity`, `transit`, `cosmos`, `observatory`, `timeflow`, `verify`).
+  - Added `tests/stage107-v911-explainer-integrity.test.mjs` (3 tests: source purity, contract guards, end-to-end 8-workspace live integrity).
+- **Verified results:**
+  - `stage104`, `stage105`, `stage106`, `stage107`, `pwa-assets`: **`18/18 pass`** (`8,507.7 ms`)
+  - `node tools/verify-cli.mjs`: **`85/85 PASSED`**
+  - `node tools/prepare-web.mjs`: **`162 files (5244.4 KB raw)`**
+  - `node --test tests/*.test.mjs`: **`374/374 pass, 0 fail, 0 cancelled, 0 skipped`** (`99,658.8 ms`, 120 files)
+  - Physical Android WebView (Realme 12x): **UNVERIFIED**
+- **Commit:** `stage 3: correct live result explanation provenance`
+
+---
+
 ## Upcoming Stages (Not Started)
 
-- **Stage 3:** Scientific Result Explainer Integrity (awaiting instruction)
-- **Stage 4:** Learning Experience Refinement
+- **Stage 4:** Learning Experience Refinement (awaiting instruction)
 - **Stage 5:** Cross-Workspace Integration & Mobile Hardening
 - **Stage 6:** Full Regression, Release (`9.1.1` / `90101`) & Handover

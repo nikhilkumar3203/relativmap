@@ -3621,6 +3621,36 @@ dialog.manual-dialog::backdrop {
   color: #fda4af;
 }
 
+.rm-explain-prov {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  margin-bottom: 8px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  border: 1px solid var(--border-subtle);
+}
+
+.rm-explain-prov--active {
+  border-color: rgba(45, 212, 191, 0.45);
+  background: rgba(45, 212, 191, 0.1);
+  color: var(--color-exact);
+}
+
+.rm-explain-prov--general {
+  border-color: rgba(56, 189, 248, 0.4);
+  background: rgba(56, 189, 248, 0.08);
+  color: var(--color-sr);
+}
+
+.rm-explain-prov--illustrative {
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.1);
+  color: var(--color-warn);
+}
+
 
 
 

@@ -629,6 +629,7 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
   let skyParallaxDepth = false;
   let syncingObsLayers = false;
   let lastObsStarSnap = null;
+  let explainRev = 0;
   let lastObsEvoSnap = null;
   let lastObsExoSnap = null;
   let lastObsGalSnap = null;
@@ -2107,7 +2108,9 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
         ],
       };
     }
-    const st = lastObsStarSnap || { starAName: 'Sun', starBName: 'Sirius A', massSolarA: 1, lumSbA: 1, distPcA: 0, distErrPcA: 0, teffA: 5772 };
+    if (activeSub === 'datapacks') return null;
+    if (!lastObsStarSnap) return null;
+    const st = lastObsStarSnap;
     return {
       title: `${st.starAName} vs ${st.starBName} (${starViewMode === 'sky' ? 'Celestial Sphere' : 'HR Diagram'})`,
       tier: 'EXACT_MODEL',
@@ -2152,7 +2155,11 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
     } else if (activeSub === 'datapacks') {
       adaptive.setSummaryHtml('<span class="overlay-chip">OFFLINE CATALOG PACKS &amp; IDB</span>');
     }
-    adaptive.setInsight(buildObsInsightPayload());
+    const ins = buildObsInsightPayload();
+    if (ins) {
+      explainRev += 1;
+      adaptive.setInsight(ins);
+    }
   }
 
   const obsScheduler = createParameterScheduler({
@@ -2234,7 +2241,8 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
           ],
         };
       }
-      const s = lastObsStarSnap || { starAName: 'Sun', massSolarA: 1, radiusSolarA: 1, lumSbA: 1, teffA: 5772, distPcA: 0 };
+      if (!lastObsStarSnap) return null;
+      const s = lastObsStarSnap;
       return {
         label: `${s.starAName.split(' (')[0]}`,
         summary: `${s.teffA} K · ${fmtSciSolar(s.lumSbA, 'L☉')}`,
@@ -3111,6 +3119,56 @@ export function mountObservatoryView(container, { engine, inspector, toast, runs
       starId: engine.bus.getSnapshot().obsStarId,
       planetId: engine.bus.getSnapshot().obsPlanetId,
     }),
+    getExplainContext: () => {
+      if (activeSub === 'datapacks') {
+        return {
+          workspaceId: 'observatory',
+          mode: 'datapacks',
+          provenance: 'GENERAL_CONCEPT',
+          revision: explainRev,
+          timestampMs: Date.now(),
+          missingReason: 'Data Packs manages offline catalog attribution, ADQL templates, and local JSON imports rather than computing an active astrophysical model.',
+          insight: null,
+        };
+      }
+      const snapOk =
+        (activeSub === 'stars' && Boolean(lastObsStarSnap)) ||
+        (activeSub === 'evolution' && Boolean(lastObsEvoSnap)) ||
+        (activeSub === 'exoplanets' && Boolean(lastObsExoSnap)) ||
+        (activeSub === 'galaxies' && Boolean(lastObsGalSnap)) ||
+        (activeSub === 'extremes' && Boolean(lastObsExtSnap)) ||
+        (activeSub === 'multimessenger' && Boolean(lastObsMmSnap));
+      if (!snapOk) return null;
+      const ins = buildObsInsightPayload();
+      if (!ins) return null;
+      return {
+        workspaceId: 'observatory',
+        mode: activeSub === 'stars' && starViewMode === 'sky' ? 'stars:sky' : activeSub,
+        provenance: activeSub === 'evolution' ? 'ILLUSTRATIVE_EXAMPLE' : 'ACTIVE_CALCULATION',
+        revision: explainRev,
+        timestampMs: Date.now(),
+        insight: ins,
+        inputsUsed: ins.title,
+        formattedValue: ins.summary,
+        unit: activeSub === 'stars' ? 'K / L☉ / pc' : activeSub === 'exoplanets' ? 'ppm / m/s / K' : activeSub === 'multimessenger' ? 'eV / m' : 'SI / Solar',
+        sourceRef: 'RelativMap data/observatory-catalog.json & core/physics/astrophysics.js',
+        chartAxes:
+          activeSub === 'stars' && starViewMode === 'sky'
+            ? ['Longitude: Right Ascension (0h..24h)', 'Latitude: Declination (−90°..+90°)']
+            : activeSub === 'stars'
+              ? ['Horizontal (INVERTED): Hot blue T_eff (LEFT) to cool red M (RIGHT)', 'Vertical: Log₁₀ Luminosity L / L☉']
+              : ['Horizontal: active astronomical coordinate/phase', 'Vertical: calculated physical observable'],
+        chartLegend: activeSub === 'stars'
+          ? ['Main Sequence diagonal = core H-burning stars', 'Upper-right = giants · Lower-left = white dwarfs']
+          : ['Teal = computed active model curve/point', 'Gold = observational threshold / uncertainty marker'],
+        chartHowToRead: activeSub === 'stars'
+          ? 'Caution: HR axes run HOT-LEFT to COOL-RIGHT. Toggle 3D ICRS Sky to inspect true sky coordinates.'
+          : 'Adjust selectors and sliders above to inspect how real catalog parameters and physics models respond.',
+        nextExperimentTip: activeSub === 'extremes'
+          ? 'Tap Open in Gravity to compute full Schwarzschild/Kerr curvature for this compact object.'
+          : 'Compare two objects side-by-side or explore Data Packs for archive provenance.',
+      };
+    },
     onShow() {
       renderer.resize();
       exoDetectRenderer?.resize();

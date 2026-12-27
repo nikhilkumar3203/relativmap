@@ -562,6 +562,8 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
   let colFrame = 'lab'; // 'lab' | 'com'
   let colActivePreset = 'sticky-mass';
   let lastCollisionInfo = null;
+  let lastVelExplain = null;
+  let explainRev = 0;
   let lastIntentSeq = 0;
   let lastCausalInfo = null;
   let lastAndromedaDays = 0;
@@ -786,7 +788,48 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
         `<span class="overlay-chip" style="color:var(--color-exact);">L/L₀ = ${(1 / gamma).toFixed(3)}</span>`,
       );
     }
-    adaptive.setInsight(buildVelocityInsight(eta, gamma, beta));
+    const ins = buildVelocityInsight(eta, gamma, beta);
+    explainRev += 1;
+    const velMode = isAndromeda ? 'andromeda' : activeSubTab;
+    lastVelExplain =
+      activeSubTab === 'collisions' && !lastCollisionInfo
+        ? null
+        : {
+            workspaceId: 'velocity',
+            mode: velMode,
+            revision: explainRev,
+            timestampMs: Date.now(),
+            insight: ins,
+            inputsUsed: isAndromeda
+              ? `Walk v=${walkSpeed_ms.toFixed(1)} m/s · D=2.537 Mly`
+              : activeSubTab === 'doppler'
+                ? `β=${beta.toFixed(4)}c · θ_emit=${Math.round(beamAngleDeg)}° · λ₀=${restWavelength_nm} nm`
+                : activeSubTab === 'lightclock'
+                  ? `β=${beta.toFixed(4)}c · L=${lcHeight_m} m · ${lcPerspective}`
+                  : activeSubTab === 'collisions' && lastCollisionInfo
+                    ? `Frame=${colFrame.toUpperCase()} · e=${lastCollisionInfo.elasticity}`
+                    : `η=${eta.toFixed(3)} · β=${beta.toFixed(5)}c · ${engine.bus.getSnapshot().representationMode || 'MEASUREMENT'}`,
+            formattedValue: ins.summary,
+            unit: isAndromeda ? 'days' : activeSubTab === 'doppler' ? 'nm / rad' : activeSubTab === 'collisions' ? 'kg / c' : 'γ / c',
+            sourceRef: 'RelativMap core/physics/sr.js (exact hyperbolic kinematics)',
+            chartAxes: isAndromeda
+              ? ['Horizontal: Spatial distance x toward Andromeda (Mly)', 'Vertical: Coordinate time ct′ simultaneous slice tilt']
+              : activeSubTab === 'spacetime'
+                ? ['Horizontal: Position x', 'Vertical: Time ct (invariant 45° light cones)']
+                : activeSubTab === 'doppler'
+                  ? ['Polar angle θ (0° forward, 180° receding)', 'Spectrum strip λ_obs vs λ₀']
+                  : activeSubTab === 'collisions'
+                    ? ['Horizontal: 1D collider track x', 'Bars: E, p, Σmc², M_inv conservation']
+                    : ['Horizontal: Velocity β / rapidity η', 'Vertical: Lorentz factor γ or 3D Terrell optical projection'],
+            chartLegend: ['45° amber dashed = invariant light rays', 'Blue = Lab rest frame · Teal = moving frame'],
+            chartHowToRead: isAndromeda
+              ? 'Slide walking speed through ±1.4 m/s to watch the distant "now" plane flip across days.'
+              : 'Remember Ruler-Frame contraction (MEASUREMENT) and Terrell–Penrose rotation (OPTICAL) describe different protocols.',
+            nextExperimentTip: activeSubTab === 'motion'
+              ? 'Switch between OPTICAL and MEASUREMENT at β > 0.8c, then orbit the 3D cube.'
+              : 'Try another Velocity subtab (Light Clock, Doppler, Spacetime, or Collisions) to see invariant physics.',
+          };
+    adaptive.setInsight(ins);
   }
 
   const scheduler = createParameterScheduler({
@@ -1953,6 +1996,11 @@ export function mountVelocityView(container, { engine, inspector, toast, exportD
       rapidity: engine.bus.getSnapshot().rapidity || 0,
       lastCollisionInfo,
     }),
+    getExplainContext: () => {
+      const wantMode = activeSubTab === 'spacetime' && spacetimeMode === 'andromeda' ? 'andromeda' : activeSubTab;
+      if (!lastVelExplain || lastVelExplain.mode !== wantMode) return null;
+      return { ...lastVelExplain };
+    },
     onShow() {
       renderer.resize();
       terrellRenderer.resize();

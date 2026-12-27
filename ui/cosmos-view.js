@@ -435,6 +435,7 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
   let animFrames = 0;
   let syncingCosLayers = false;
   let lastCosSnap = null;
+  let explainRev = 0;
 
   const cosLayerManager = createLayerManager([
     {
@@ -1520,22 +1521,12 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
   }
 
   function buildCosInsightPayload() {
-    const c = lastCosSnap || {
-      modelName: 'Planck 2018',
-      H0: 67.36,
-      z: 1,
-      a: 0.5,
-      H_z: 118,
-      dC_Gly: 11,
-      dA_Gly: 5.5,
-      dL_Gly: 22,
-      tLookback_Gyr: 7.9,
-      rH_Gly: 8.2,
-    };
+    if (!lastCosSnap) return null;
+    const c = lastCosSnap;
     const isFil = activeSub === 'timeline' && tlViewMode === 'filament';
     return {
       title: `${c.modelName} · ${activeSub.charAt(0).toUpperCase() + activeSub.slice(1)} (z=${c.z >= 100 ? c.z.toFixed(1) : c.z.toFixed(3)})`,
-      tier: isFil ? 'EDUCATIONAL_VISUAL' : 'EXACT_MODEL',
+      tier: isFil ? 'EDUCATIONAL_VISUAL' : 'NUMERICAL_SIM',
       equation: 'H²/H₀² = Ω_r a⁻⁴ + Ω_m a⁻³ + Ω_k a⁻² + Ω_Λ a⁻³⁽¹⁺ʷ⁾,  D_C = c ∫₀^z dz′/H(z′)',
       summary: `Scale factor a=${c.a < 1e-3 ? c.a.toExponential(2) : c.a.toFixed(4)}, H(z)=${c.H_z.toFixed(1)} km/s/Mpc, comoving D_C=${c.dC_Gly.toFixed(2)} Gly vs light travel c·t_L=${c.tLookback_Gyr.toFixed(2)} Gly.`,
       assumptions: isFil
@@ -1543,7 +1534,7 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
         : 'Homogeneous & isotropic flat/curved FLRW background metric integrated via Gauss–Kronrod G7-K15 quadrature.',
       uncertainty: 'Early-universe Planck 2018 (H₀=67.36) and late-time SH0ES (H₀=73.04) differ by ~8% (Hubble tension). Custom w₀<-1 triggers finite future Big-Rip time.',
       why: activeSub === 'distances'
-        ? 'Why D_A stops growing and shrinks past z ≈ 1.6: photons from high-z galaxies left when the universe was tiny (D_emit = D_C/(1+z)), so those ancient galaxies still subtended huge angles on the sky!'
+        ? 'Why D_A stops growing and turns back down at high z (near z ≈ 1.6 in ΛCDM, shifting with active model parameters): photons from ancient galaxies left when the universe was much smaller (D_emit = D_C/(1+z)).'
         : activeSub === 'horizons'
           ? 'Why galaxies outside the Hubble sphere (v_rec > c) stay observable: Hubble radius R_H grows over time so photons initially swept back by expansion later enter R_H!'
           : 'Why D_now exceeds c·t_lookback without breaking SR: space between galaxy and photon keeps stretching AFTER emission while the light travels to our telescope.',
@@ -1563,7 +1554,11 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
       `<span class="overlay-chip" style="color:var(--color-exact);">z=${c.z >= 100 ? c.z.toFixed(1) : c.z.toFixed(2)} · a=${c.a < 1e-3 ? c.a.toExponential(1) : c.a.toFixed(3)}</span>` +
       `<span class="overlay-chip" style="color:var(--color-sr);">D_C=${c.dC_Gly.toFixed(1)} Gly</span>`,
     );
-    adaptive.setInsight(buildCosInsightPayload());
+    const ins = buildCosInsightPayload();
+    if (ins) {
+      explainRev += 1;
+      adaptive.setInsight(ins);
+    }
   }
 
   const cosScheduler = createParameterScheduler({
@@ -1610,7 +1605,8 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
       toast?.('Reset Cosmos to Planck 2018 (z=1.0)');
     },
     onCaptureScenario() {
-      const c = lastCosSnap || { modelName: 'Planck 2018', z: 1, H0: 67.36, dC_Gly: 11, dA_Gly: 5.5, dL_Gly: 22, tLookback_Gyr: 7.9, rH_Gly: 8.2 };
+      if (!lastCosSnap) return null;
+      const c = lastCosSnap;
       return {
         label: `${c.modelName.split(' (')[0]} (z=${c.z.toFixed(2)})`,
         summary: `D_C=${c.dC_Gly.toFixed(2)} Gly · t_L=${c.tLookback_Gyr.toFixed(2)} Gyr`,
@@ -2164,6 +2160,31 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
       cosmoModelId: engine.bus.getSnapshot().cosmoModelId,
       cosmoRedshift: engine.bus.getSnapshot().cosmoRedshift,
     }),
+    getExplainContext: () => {
+      if (!lastCosSnap) return null;
+      const ins = buildCosInsightPayload();
+      if (!ins) return null;
+      const c = lastCosSnap;
+      return {
+        workspaceId: 'cosmos',
+        mode: activeSub === 'timeline' && tlViewMode === 'filament' ? 'timeline:filament' : activeSub,
+        provenance: activeSub === 'timeline' && tlViewMode === 'filament' ? 'ILLUSTRATIVE_EXAMPLE' : 'ACTIVE_CALCULATION',
+        revision: explainRev,
+        timestampMs: Date.now(),
+        insight: ins,
+        inputsUsed: `Model=${c.modelName} · H₀=${c.H0.toFixed(2)} km/s/Mpc · z=${c.z >= 100 ? c.z.toFixed(1) : c.z.toFixed(3)}`,
+        formattedValue: `D_A=${c.dA_Gly.toFixed(2)} Gly · D_C=${c.dC_Gly.toFixed(2)} Gly · D_L=${c.dL_Gly.toFixed(2)} Gly`,
+        unit: 'Gly / Gyr / km/s/Mpc',
+        sourceRef: 'RelativMap core/physics/cosmology.js (active FLRW quadrature)',
+        chartAxes:
+          activeSub === 'timeline'
+            ? ['Horizontal: Scale factor a (or cosmic epoch)', 'Vertical: Energy fractions Ω(a) or real 13-galaxy wedge']
+            : ['Horizontal: Redshift z (linear or log 0..1100)', 'Vertical: FLRW distance (Gly) or horizon radius'],
+        chartLegend: ['Teal = Angular-Diameter D_A(z)', 'Blue = Comoving D_C(z)', 'Gold = Luminosity D_L(z)'],
+        chartHowToRead: 'Change cosmological preset, custom FLRW sliders, or redshift z to watch all distance measures and horizons update live.',
+        nextExperimentTip: 'Compare Planck 2018 vs Einstein–de Sitter in Compare tab to see how dark energy shifts cosmic age and D_A.',
+      };
+    },
     onShow() {
       renderer.resize();
       update();

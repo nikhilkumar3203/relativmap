@@ -271,6 +271,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
   let gwWideLogScale = false; // false: 3..300 linear (stage17 contract); true: 3..300,000 log10
   let syncingLayerFromUi = false;
   let lastLadderSnap = null;
+  let explainRev = 0;
   let lastSpacetimeSnap = null;
   let lastHkSnap = null;
   let lastMuonSnap = null;
@@ -2551,7 +2552,8 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         ],
       };
     }
-    const lad = lastLadderSnap || { heightLabel: 'GPS', grUs: 0, srUs: 0, netUs: 0, tier: 'WEAK_FIELD_APPROX', isStrongField: false };
+    if (!lastLadderSnap) return null;
+    const lad = lastLadderSnap;
     return {
       title: `Gravity Clock Ladder (${lad.heightLabel})`,
       tier: lad.tier,
@@ -2561,7 +2563,7 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       summary: `GR shift ${lad.grUs >= 0 ? '+' : ''}${lad.grUs.toFixed(3)} µs/d, SR velocity ${lad.srUs.toFixed(3)} µs/d, Net ${lad.netUs >= 0 ? '+' : ''}${lad.netUs.toFixed(3)} µs/d.`,
       assumptions: 'WGS84 J2 geopotential W₀ baseline for Earth altitudes; exact Schwarzschild exterior for compact-object scenarios.',
       uncertainty: 'Weak-field Taylor form holds accurately across all solar-system/Earth regimes (error < 1e-18 at GPS altitude).',
-      why: 'Why GPS satellites gain +38.6 µs/day net: flying at 20,189 km gives a +45.8 µs/d weaker-gravity blueshift that beats their −7.2 µs/d orbital speed slowdown!',
+      why: `For ${lad.heightLabel} (${ladderMode}), gravity shifts the clock ${lad.grUs >= 0 ? '+' : ''}${lad.grUs.toFixed(3)} µs/d and motion shifts it ${lad.srUs.toFixed(3)} µs/d, yielding net ${lad.netUs >= 0 ? '+' : ''}${lad.netUs.toFixed(3)} µs/d.`,
       metrics: [
         { label: 'GR Gain', value: lad.grUs.toFixed(3), unit: 'µs/d' },
         { label: 'SR Loss', value: lad.srUs.toFixed(3), unit: 'µs/d' },
@@ -2610,7 +2612,11 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
         `<span class="overlay-chip" style="color:var(--color-gr);">Shift ${lastOrbitsSnap.plunged ? 'PLUNGE' : `${lastOrbitsSnap.shiftDeg.toFixed(1)}°`}</span>`,
       );
     }
-    adaptive.setInsight(buildGravityInsightPayload());
+    const ins = buildGravityInsightPayload();
+    if (ins) {
+      explainRev += 1;
+      adaptive.setInsight(ins);
+    }
   }
 
   const scheduler = createParameterScheduler({
@@ -2737,7 +2743,8 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
           ],
         };
       }
-      const lad = lastLadderSnap || { heightLabel: 'GPS', grUs: 0, srUs: 0, netUs: 0 };
+      if (!lastLadderSnap) return null;
+      const lad = lastLadderSnap;
       return {
         label: `Clock ${lad.heightLabel} (${ladderMode})`,
         summary: `Net ${lad.netUs >= 0 ? '+' : ''}${lad.netUs.toFixed(3)} µs/d`,
@@ -3007,6 +3014,62 @@ export function mountGravityView(container, { engine, inspector, toast, exportDi
       ladderHeight_m,
       spinChi,
     }),
+    getExplainContext: () => {
+      // Strictly bind returned snapshot to activeSub — NEVER substitute another subtab's result!
+      const snapOk =
+        (activeSub === 'ladder' && Boolean(lastLadderSnap)) ||
+        (activeSub === 'spacetime' && Boolean(lastSpacetimeSnap)) ||
+        (activeSub === 'hk' && Boolean(lastHkSnap)) ||
+        (activeSub === 'muons' && Boolean(lastMuonSnap)) ||
+        (activeSub === 'lensing' && Boolean(lastLensingSnap)) ||
+        (activeSub === 'eclipse' && Boolean(lastEclipseSnap)) ||
+        (activeSub === 'orbits' && Boolean(lastOrbitsSnap));
+      if (!snapOk) return null;
+      const ins = buildGravityInsightPayload();
+      if (!ins) return null;
+      const inputStr =
+        activeSub === 'ladder'
+          ? `${lastLadderSnap.heightLabel} · ${ladderMode} · h=${(ladderHeight_m / 1000).toFixed(2)} km`
+          : activeSub === 'spacetime'
+            ? `${lastSpacetimeSnap.bodyName} · r=${lastSpacetimeSnap.rRatio.toFixed(2)} r_s · χ=${lastSpacetimeSnap.spinChi.toFixed(3)}`
+            : activeSub === 'hk'
+              ? `${lastHkSnap.direction} · φ=${lastHkSnap.latitude_deg}°`
+              : activeSub === 'muons'
+                ? `${lastMuonSnap.frame} frame · h=${Math.round(lastMuonSnap.height_m)} m · β=${lastMuonSnap.beta.toFixed(3)}c`
+                : activeSub === 'lensing'
+                  ? `${lastLensingSnap.presetName} · u=${lastLensingSnap.u.toFixed(3)} θ_E · mass ×${lastLensingSnap.massMult.toFixed(2)}`
+                  : activeSub === 'eclipse'
+                    ? `Solar limb b=${lastEclipseSnap.probeB.toFixed(2)} R_☉ · plate ×${lastEclipseSnap.exag}`
+                    : `${lastOrbitsSnap.extVisualMode}`;
+      return {
+        workspaceId: 'gravity',
+        mode: activeSub,
+        revision: explainRev,
+        timestampMs: Date.now(),
+        insight: ins,
+        inputsUsed: inputStr,
+        formattedValue: ins.summary,
+        unit: activeSub === 'ladder' ? 'µs/day' : activeSub === 'hk' ? 'ns' : activeSub === 'muons' ? '%' : activeSub === 'eclipse' ? 'arcsec' : 'dimensionless / SI',
+        sourceRef: 'RelativMap core/physics/gr.js (active Gravity subtab)',
+        chartAxes:
+          activeSub === 'ladder'
+            ? ['Altitude / orbital shell vs W₀ geoid baseline', 'Differential rate µs/d (GR gain vs SR motion loss)']
+            : activeSub === 'spacetime'
+              ? ['Radial coordinate r / r_s', 'Clock factor dτ/dt∞ or spatial Flamm slice z(r)']
+              : activeSub === 'orbits'
+                ? ['Equatorial trajectory plane or GW waveform time axis', 'Effective precession / strain h₀']
+                : ['Horizontal: active physical probe coordinate', 'Vertical: calculated relativistic observable'],
+        chartLegend: ['Teal = relativistic prediction', 'Amber = threshold / photon ring / GR reference'],
+        chartHowToRead:
+          activeSub === 'ladder'
+            ? 'Toggle Stationary vs Orbiting Circular; orbital speed dominates below ~3,180 km altitude (e.g. ISS ~−24.64 µs/d).'
+            : 'Adjust active parameters to watch the equation, metrics, and tier classification update together.',
+        nextExperimentTip:
+          activeSub === 'ladder'
+            ? 'Open Spacetime subtab to explore strong-field black hole clock rates near r_s.'
+            : 'Compare your active Gravity result inside Observatory or Verify benchmarks.',
+      };
+    },
     onShow() {
       switchSub(activeSub);
     },

@@ -226,6 +226,7 @@ export function mountTimeflowView(
   let adaptive = null;
   let syncingTfLayers = false;
   let lastTfAdaptiveSnap = null;
+  let explainRev = 0;
   let lastTfSummaryKey = '';
   let lastTfInsightKey = '';
 
@@ -4232,18 +4233,7 @@ export function mountTimeflowView(
 
   function buildTfInsightPayload() {
     const s = lastTfAdaptiveSnap;
-    if (!s) {
-      return {
-        title: 'TIMEFLOW 3D Astronomical Simulator',
-        tier: 'EXACT_MODEL',
-        equation: 'UTC → TAI → TT → TDB,  Δt_light = |r_A − r_B| / c',
-        summary: '40-body analytical ephemerides, Symplectic N-Body + 1PN GR & Hypothetical Sandbox.',
-        assumptions: 'Standish/ELP2000/JPL ephemerides validated 3000 BCE–3000 CE; Enhanced mode scales disks for clarity.',
-        uncertainty: 'Past ~5 Myr planetary phases hit Lyapunov chaos; True 1:1 removes radial exaggeration.',
-        why: 'Why TIMEFLOW separates Ephemeris from N-Body: analytical ephemerides stay accurate to arcseconds across millennia without integrating every tiny perturbation, whereas Symplectic N-Body reveals dynamical stability and 1PN precession when you alter gravity or mass!',
-        metrics: [],
-      };
-    }
+    if (!s) return null;
     const tier = s.simMode === 'sandbox'
       ? 'HYPOTHETICAL'
       : s.simMode === 'nbody'
@@ -4317,7 +4307,11 @@ export function mountTimeflowView(
     const insKey = `${selectedId}:${referenceId}:${simMode}:${scaleMode}:${frameOrigin}:${showRetarded}:${fullStatus.outOfFitSpan}:${Math.round(jdTdb * 10)}`;
     if (insKey !== lastTfInsightKey) {
       lastTfInsightKey = insKey;
-      adaptive.setInsight(buildTfInsightPayload());
+      const ins = buildTfInsightPayload();
+      if (ins) {
+        explainRev += 1;
+        adaptive.setInsight(ins);
+      }
     }
   }
 
@@ -4629,6 +4623,33 @@ export function mountTimeflowView(
       referenceId,
       cameraMode: explorationCamera?.getMode?.() ?? 'orbit',
     }),
+    getExplainContext: () => {
+      const s = lastTfAdaptiveSnap;
+      if (!s) return null;
+      const ins = buildTfInsightPayload();
+      if (!ins) return null;
+      return {
+        workspaceId: 'timeflow',
+        mode: `${s.simMode}:${s.scaleMode}`,
+        provenance: s.simMode === 'sandbox' ? 'ILLUSTRATIVE_EXAMPLE' : 'ACTIVE_CALCULATION',
+        revision: explainRev,
+        timestampMs: Date.now(),
+        insight: ins,
+        inputsUsed: `Epoch=${s.isoLabel} (JD TDB ${s.jdTdb.toFixed(4)}) · Target=${s.bodyName} · Ref=${s.refName} · Frame=${s.frameOrigin.toUpperCase()}`,
+        formattedValue: ins.summary,
+        unit: 'AU / km/s / s',
+        sourceRef: s.simMode === 'ephemeris'
+          ? 'RelativMap core/physics/ephemeris.js + core/time/timescale.js (active simulation epoch)'
+          : 'RelativMap Symplectic N-Body Worker (active integrator state)',
+        chartAxes: ['XY Ecliptic plane = J2000 heliocentric / SSB orbital plane', 'Vertical Z = orbital inclination & tilted spin axis'],
+        chartLegend: [
+          'Amber ring = Retarded OPTICAL position lagged by R/c photon travel time',
+          'Cyan reticle = Sub-pixel locator in True 1:1 Physical Scale mode',
+        ],
+        chartHowToRead: 'Free-Flight moves your viewing camera independently (>c allowed visually), whereas Transit simulates physical onboard rocket clocks.',
+        nextExperimentTip: 'Jump epochs, toggle SSB barycenter vs Heliocentric, or switch to Symplectic N-Body + 1PN GR.',
+      };
+    },
     destroy() {
       isDestroyed = true;
       isVisible = false;

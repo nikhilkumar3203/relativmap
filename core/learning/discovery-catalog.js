@@ -466,17 +466,99 @@ export const DISCOVERY_EXPERIMENTS = Object.freeze([
   },
 ]);
 
+export const EXPLAIN_PROVENANCE = Object.freeze({
+  ACTIVE_CALCULATION: 'ACTIVE_CALCULATION',
+  GENERAL_CONCEPT: 'GENERAL_CONCEPT',
+  ILLUSTRATIVE_EXAMPLE: 'ILLUSTRATIVE_EXAMPLE',
+});
+
+export const EXPLAIN_PROVENANCE_META = Object.freeze({
+  ACTIVE_CALCULATION: Object.freeze({
+    id: 'ACTIVE_CALCULATION',
+    label: 'Active Calculation',
+    description: 'Derived directly from the active workspace parameters and latest computed engine result.',
+  }),
+  GENERAL_CONCEPT: Object.freeze({
+    id: 'GENERAL_CONCEPT',
+    label: 'General Concept Explanation',
+    description: 'No active computed result matches the current view/mode yet; explains the concept without inventing numerical values.',
+  }),
+  ILLUSTRATIVE_EXAMPLE: Object.freeze({
+    id: 'ILLUSTRATIVE_EXAMPLE',
+    label: 'Illustrative Example (Not Active Result)',
+    description: 'Visual or schematic reference model rather than a direct physical measurement of active user inputs.',
+  }),
+});
+
+/**
+ * Shared immutable explanation-data contract produced by workspace views and consumed by
+ * buildWorkspaceExplanation(). Enforces explicit provenance and prevents fabricated outputs.
+ */
+export function createExplainContext({
+  workspaceId = '',
+  mode = '',
+  provenance = EXPLAIN_PROVENANCE.ACTIVE_CALCULATION,
+  revision = 0,
+  timestampMs = Date.now(),
+  title = '',
+  accuracyTier = ACCURACY_TIERS.EXACT_MODEL,
+  inputsUsed = '',
+  formattedValue = '',
+  unit = '',
+  equation = '',
+  assumptions = '',
+  limitations = '',
+  whyText = '',
+  metrics = [],
+  sourceRef = 'RelativMap Core Reference',
+  missingReason = '',
+  nextExperimentTip = '',
+  chartAxes = null,
+  chartLegend = null,
+  chartHowToRead = '',
+} = {}) {
+  const safeProv = EXPLAIN_PROVENANCE[provenance] ? provenance : EXPLAIN_PROVENANCE.GENERAL_CONCEPT;
+  const safeTier = Object.values(ACCURACY_TIERS).includes(accuracyTier) ? accuracyTier : ACCURACY_TIERS.EXACT_MODEL;
+  return Object.freeze({
+    workspaceId: String(workspaceId || ''),
+    mode: String(mode || ''),
+    provenance: safeProv,
+    revision: Number.isInteger(revision) && revision >= 0 ? revision : 0,
+    timestampMs: Number.isFinite(timestampMs) ? timestampMs : Date.now(),
+    title: String(title || ''),
+    accuracyTier: safeTier,
+    inputsUsed: String(inputsUsed || ''),
+    formattedValue: safeProv === EXPLAIN_PROVENANCE.GENERAL_CONCEPT ? 'No active calculation result' : String(formattedValue || ''),
+    unit: safeProv === EXPLAIN_PROVENANCE.GENERAL_CONCEPT ? 'N/A' : String(unit || ''),
+    equation: String(equation || ''),
+    assumptions: String(assumptions || ''),
+    limitations: String(limitations || ''),
+    whyText: String(whyText || ''),
+    metrics: safeProv === EXPLAIN_PROVENANCE.GENERAL_CONCEPT ? Object.freeze([]) : Object.freeze((Array.isArray(metrics) ? metrics : []).map((m) => Object.freeze({ ...m }))),
+    sourceRef: String(sourceRef || 'RelativMap Core Reference'),
+    missingReason: String(missingReason || ''),
+    nextExperimentTip: String(nextExperimentTip || ''),
+    chartAxes: Array.isArray(chartAxes) ? Object.freeze([...chartAxes]) : null,
+    chartLegend: Array.isArray(chartLegend) ? Object.freeze([...chartLegend]) : null,
+    chartHowToRead: String(chartHowToRead || ''),
+  });
+}
+
 /**
  * Generates plain-language human interpretation ("Explain This Result") from any ScienceResult,
- * live workspace readout, or plotted chart specification—without fabricating model regimes.
+ * live workspace explain context, or general concept fallback—without fabricating model regimes.
  */
 export function explainScienceResult(title, resultOrMeta = {}, extra = {}) {
-  const tierId = resultOrMeta?.tier || resultOrMeta?.accuracyClass || ACCURACY_TIERS.EXACT_MODEL;
+  const provenance = EXPLAIN_PROVENANCE[extra.provenance] ? extra.provenance : EXPLAIN_PROVENANCE.ACTIVE_CALCULATION;
+  const provMeta = EXPLAIN_PROVENANCE_META[provenance];
+  const tierId = resultOrMeta?.tier || resultOrMeta?.accuracyClass || extra.accuracyTier || ACCURACY_TIERS.EXACT_MODEL;
   const tierMeta = ACCURACY_TIER_META[tierId] || ACCURACY_TIER_META.EXACT_MODEL;
   const rawVal = resultOrMeta?.value;
 
   let formattedValue = extra.displayValue || '';
-  if (!formattedValue && rawVal !== undefined && rawVal !== null) {
+  if (provenance === EXPLAIN_PROVENANCE.GENERAL_CONCEPT) {
+    formattedValue = 'No active calculation result';
+  } else if (!formattedValue && rawVal !== undefined && rawVal !== null) {
     if (typeof rawVal === 'number') {
       formattedValue = `${Number.isFinite(rawVal) ? (Math.abs(rawVal) > 1e5 || (Math.abs(rawVal) > 0 && Math.abs(rawVal) < 1e-3) ? rawVal.toExponential(4) : rawVal.toFixed(4)) : String(rawVal)} ${resultOrMeta.unit || ''}`.trim();
     } else if (typeof rawVal === 'object') {
@@ -515,9 +597,19 @@ export function explainScienceResult(title, resultOrMeta = {}, extra = {}) {
 
   return {
     title: String(title || extra.title || resultOrMeta?.model || 'Scientific Result'),
+    workspaceId: String(extra.workspaceId || ''),
+    mode: String(extra.mode || ''),
+    provenance,
+    provenanceLabel: provMeta.label,
+    provenanceDescription: provMeta.description,
+    revision: Number.isInteger(extra.revision) ? extra.revision : null,
+    timestampMs: Number.isFinite(extra.timestampMs) ? extra.timestampMs : null,
+    missingReason: String(extra.missingReason || ''),
+    nextExperimentTip: String(extra.nextExperimentTip || ''),
+    metrics: Array.isArray(extra.metrics) ? extra.metrics : [],
     represents: extra.represents || resultOrMeta?.description || `Computed output from ${resultOrMeta?.model || 'RelativMap physics engine'}.`,
-    formattedValue: formattedValue || 'See active readout',
-    unit: resultOrMeta?.unit || extra.unit || 'dimensionless',
+    formattedValue: formattedValue || (provenance === EXPLAIN_PROVENANCE.GENERAL_CONCEPT ? 'No active calculation result' : 'See active readout'),
+    unit: provenance === EXPLAIN_PROVENANCE.GENERAL_CONCEPT ? 'N/A' : (extra.unit || resultOrMeta?.unit || 'dimensionless'),
     inputsUsed: extra.inputsUsed || resultOrMeta?.variables || 'Current active workspace parameters and sliders.',
     equation: extra.equation || resultOrMeta?.formula || 'Exact closed-form or numerical relation inside RelativMap core.',
     variables: extra.variables || resultOrMeta?.variables || '',
@@ -534,6 +626,6 @@ export function explainScienceResult(title, resultOrMeta = {}, extra = {}) {
     chartAxes: Array.isArray(extra.chartAxes) ? extra.chartAxes : null,
     chartLegend: Array.isArray(extra.chartLegend) ? extra.chartLegend : null,
     chartHowToRead: extra.chartHowToRead || '',
-    sourceRef: resultOrMeta?.sourceRef || 'RelativMap Core Reference',
+    sourceRef: resultOrMeta?.sourceRef || extra.sourceRef || 'RelativMap Core Reference',
   };
 }

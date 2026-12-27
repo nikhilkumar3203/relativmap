@@ -150,6 +150,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
   let ladderTargetId = 'voyager-scale';
   let syncingTvLayers = false;
   let lastVoyageSnap = null;
+  let explainRev = 0;
   let lastTwinSnap = null;
   let lastPingSnap = null;
 
@@ -1624,7 +1625,9 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
         ],
       };
     }
-    const v = lastVoyageSnap || { destName: 'Proxima', mode: 'brach', coordYr: 5.9, properYr: 3.6, peakBeta: 0.95, peakGamma: 3.2, log10MassRatio: 1.5, massRatioTxt: '32:1' };
+    if (activeSub === 'saved') return null;
+    if (!lastVoyageSnap) return null;
+    const v = lastVoyageSnap;
     return {
       title: `Relativistic Voyage → ${v.destName}`,
       tier: 'HYPOTHETICAL',
@@ -1632,7 +1635,7 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       summary: `Earth time ${v.coordYr.toFixed(2)} yr vs Ship τ=${v.properYr.toFixed(2)} yr (peak ${v.peakBeta.toFixed(4)}c, γ=${v.peakGamma.toFixed(2)}), mass ratio ${v.massRatioTxt}.`,
       assumptions: 'Flat Minkowski SR (valid below ~1 Mly; omits FLRW expansion & interstellar dust plasma shielding); ideal lossless reaction drive.',
       uncertainty: 'Time-compressed playback does NOT depict physical speed on screen — clocks read exact analytical Rindler integrations.',
-      why: 'Why constant 1g propulsion cannot bypass the mass bottleneck: even with ideal antimatter exhaust (β_e=1), exponential rocket ratio exp(Δη) dominates once Δη > 3!',
+      why: `For ${v.destName} (${v.mode}), accelerating continuously builds rapidity Δη so Ship τ (${v.properYr.toFixed(2)} yr) trails Earth (${v.coordYr.toFixed(2)} yr) while fuel ratio grows exponentially as exp(Δη/β_e).`,
       metrics: [
         { label: 'Earth Time', value: v.coordYr.toFixed(2), unit: 'yr' },
         { label: 'Ship Cabin τ', value: v.properYr.toFixed(2), unit: 'yr' },
@@ -1662,7 +1665,11 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
     } else if (activeSub === 'saved') {
       adaptive.setSummaryHtml('<span class="overlay-chip">OFFLINE SAVED RUNS</span>');
     }
-    adaptive.setInsight(buildTvInsightPayload());
+    const ins = buildTvInsightPayload();
+    if (ins) {
+      explainRev += 1;
+      adaptive.setInsight(ins);
+    }
   }
 
   const tvScheduler = createParameterScheduler({
@@ -1728,7 +1735,8 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
           ],
         };
       }
-      const v = lastVoyageSnap || { destName: 'Proxima', mode: 'brach', coordYr: 5.9, properYr: 3.6, peakGamma: 3.2, log10MassRatio: 1.5 };
+      if (!lastVoyageSnap) return null;
+      const v = lastVoyageSnap;
       return {
         label: `${v.destName.split(' (')[0]} (${v.mode}, ${accelG.toFixed(1)}g)`,
         summary: `Earth ${v.coordYr.toFixed(2)} yr · Ship ${v.properYr.toFixed(2)} yr`,
@@ -2043,6 +2051,56 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       lastTwinSnap,
       lastPingSnap,
     }),
+    getExplainContext: () => {
+      if (activeSub === 'saved') {
+        return {
+          workspaceId: 'transit',
+          mode: 'saved',
+          provenance: 'GENERAL_CONCEPT',
+          revision: explainRev,
+          timestampMs: Date.now(),
+          missingReason: 'Saved tab stores offline mission snapshots rather than executing a live trajectory calculation.',
+          insight: null,
+        };
+      }
+      const snapOk =
+        (activeSub === 'voyages' && Boolean(lastVoyageSnap)) ||
+        (activeSub === 'twin' && Boolean(lastTwinSnap)) ||
+        (activeSub === 'ping' && Boolean(lastPingSnap));
+      if (!snapOk) return null;
+      const ins = buildTvInsightPayload();
+      if (!ins) return null;
+      return {
+        workspaceId: 'transit',
+        mode: activeSub,
+        revision: explainRev,
+        timestampMs: Date.now(),
+        insight: ins,
+        inputsUsed:
+          activeSub === 'voyages'
+            ? `Destination=${lastVoyageSnap.destName} · Mode=${lastVoyageSnap.mode} · Accel=${accelG.toFixed(2)}g`
+            : activeSub === 'twin'
+              ? `D=${lastTwinSnap.distLy.toFixed(2)} ly · β=${lastTwinSnap.betaOut.toFixed(2)}/${lastTwinSnap.betaIn.toFixed(2)}c · ${lastTwinSnap.turnMode}`
+              : `Mode=${lastPingSnap.pingMode} · ${lastPingSnap.label}`,
+        formattedValue: ins.summary,
+        unit: activeSub === 'ping' ? 's / µs' : 'yr',
+        sourceRef: 'RelativMap core/physics/journeys.js (active Transit mission)',
+        chartAxes:
+          activeSub === 'twin'
+            ? ['Horizontal: Spatial distance x (ly)', 'Vertical: Earth coordinate time ct (yr)']
+            : activeSub === 'ping'
+              ? ['Solar-system orbital geometry & signal ray path', 'Elapsed round-trip light time + Shapiro µs lag']
+              : ['Horizontal: Trip distance / progress fraction', 'Vertical: Relativistic β(t), γ(t), and proper vs Earth clocks'],
+        chartLegend: ['Blue = Earth inertial observer', 'Teal = Ship crew proper time τ'],
+        chartHowToRead:
+          activeSub === 'voyages'
+            ? 'Change Destination, Trip Mode, or Acceleration g to update Earth time, Ship proper time, and fuel ratio together.'
+            : activeSub === 'twin'
+              ? 'Scrub past 50% turnaround to watch the tilted plane of simultaneity sweep across Earth’s worldline.'
+              : 'Sweep Mars orbital phase toward 180° (Superior Conjunction) to peak solar Shapiro delay.',
+        nextExperimentTip: 'Save your mission in Voyages and compare another drive or acceleration profile in Saved.',
+      };
+    },
     onShow() {
       switchSub(activeSub);
     },
