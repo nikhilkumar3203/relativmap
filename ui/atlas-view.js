@@ -142,10 +142,10 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
               </div>
             </div>
             <div class="pill-row" style="margin-top:10px;" role="group" aria-label="Map projection">
-              <button type="button" class="pill-btn active active-exact" data-proj="earth3d">3D Earth (WebGL)</button>
-              <button type="button" class="pill-btn" data-proj="orthographic">Orthographic 2D</button>
-              <button type="button" class="pill-btn" data-proj="equalEarth">Equal Earth</button>
-              <button type="button" class="pill-btn" data-proj="mercator">Mercator</button>
+              <button type="button" class="pill-btn active active-exact" id="atlas-proj-earth3d" data-proj="earth3d">3D Earth (WebGL)</button>
+              <button type="button" class="pill-btn" id="atlas-proj-ortho" data-proj="orthographic">Orthographic 2D</button>
+              <button type="button" class="pill-btn" id="atlas-proj-equal" data-proj="equalEarth">Equal Earth</button>
+              <button type="button" class="pill-btn" id="atlas-proj-mercator" data-proj="mercator">Mercator</button>
               <button type="button" class="pill-btn" id="atlas-tissot-btn">Tissot Shield</button>
               <button type="button" class="pill-btn" id="atlas-50m-btn" title="Lazy-load optional 50m detailed borders (739 KB raw)">50m Map</button>
               <button type="button" class="pill-btn" id="atlas-swap-btn" title="Swap Origin (A) and Destination (B)">Swap A&harr;B</button>
@@ -226,9 +226,9 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
               <li><strong>Height &amp; Spin:</strong> compares gravitational altitude clock shift (<span class="mono">g&Delta;h/c&sup2;</span>) separately from latitude rotation speed.</li>
             </ul>
             <div class="pill-row" role="group" aria-label="Physics layer">
-              <button type="button" class="pill-btn active-exact active" data-layer="light">Light vs Fiber</button>
-              <button type="button" class="pill-btn" data-layer="gps">GPS Drift</button>
-              <button type="button" class="pill-btn" data-layer="height">Height &amp; Spin</button>
+              <button type="button" class="pill-btn active-exact active" id="atlas-layer-light" data-layer="light">Light vs Fiber</button>
+              <button type="button" class="pill-btn" id="atlas-layer-gps" data-layer="gps">GPS Drift</button>
+              <button type="button" class="pill-btn" id="atlas-layer-height" data-layer="height">Height &amp; Spin</button>
             </div>
             <div id="atlas-gps-controls" style="display:none; margin-top:10px;">
               <div class="pill-row" style="margin-bottom:8px;">

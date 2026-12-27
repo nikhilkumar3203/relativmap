@@ -3575,10 +3575,21 @@ dialog.manual-dialog::backdrop {
   color: var(--color-exact);
 }
 
+.rm-walk-warn {
+  font-size: 11px;
+  color: var(--color-warn);
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  background: rgba(251, 191, 36, 0.08);
+}
+
 .rm-help-highlight {
   outline: 2px solid var(--color-exact) !important;
   outline-offset: 3px;
   box-shadow: 0 0 0 4px rgba(45, 212, 191, 0.28) !important;
+  scroll-margin-top: 72px;
+  scroll-margin-bottom: 168px;
 }
 
 .rm-explain-stack {

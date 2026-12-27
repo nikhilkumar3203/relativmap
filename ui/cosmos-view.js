@@ -133,9 +133,9 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
               <li><strong>Interactive D(z) plot:</strong> tap or drag horizontally on the chart to scrub redshift <span class="mono">z</span> directly (vertical swipes still scroll the page).</li>
             </ul>
             <div class="pill-row" id="cos-dist-range-pills" style="margin-bottom:8px;">
-              <button type="button" class="pill-btn active active-exact" data-drange="auto">Auto (0&ndash;6)</button>
-              <button type="button" class="pill-btn" data-drange="20">0&ndash;20</button>
-              <button type="button" class="pill-btn" data-drange="log1100">0&ndash;1100 (log)</button>
+              <button type="button" class="pill-btn active active-exact" id="cos-drange-auto" data-drange="auto">Auto (0&ndash;6)</button>
+              <button type="button" class="pill-btn" id="cos-drange-20" data-drange="20">0&ndash;20</button>
+              <button type="button" class="pill-btn" id="cos-drange-log1100" data-drange="log1100">0&ndash;1100 (log)</button>
             </div>
             <div class="metric-grid" id="cos-dist-metrics"></div>
           </div>
@@ -150,10 +150,10 @@ export function mountCosmosView(container, { engine, inspector, toast, exportDia
               <li><strong>EM Wavelength Strip:</strong> tracks rest <span class="mono">&lambda;<sub>0</sub></span> &rarr; observed <span class="mono">&lambda;<sub>obs</sub></span> band across UV, Visible, IR, and Microwave/Radio &mdash; caused by FLRW metric expansion, NOT SR motion.</li>
             </ul>
             <div class="pill-row" id="cos-line-pills">
-              <button type="button" class="pill-btn active active-exact" data-cnm="121.6">121.6 nm Ly-&alpha;</button>
-              <button type="button" class="pill-btn" data-cnm="486.1">486.1 nm H-&beta;</button>
-              <button type="button" class="pill-btn" data-cnm="532">532 nm Ref</button>
-              <button type="button" class="pill-btn" data-cnm="656.3">656.3 nm H-&alpha;</button>
+              <button type="button" class="pill-btn active active-exact" id="cos-line-lya" data-cnm="121.6">121.6 nm Ly-&alpha;</button>
+              <button type="button" class="pill-btn" id="cos-line-hb" data-cnm="486.1">486.1 nm H-&beta;</button>
+              <button type="button" class="pill-btn" id="cos-line-ref" data-cnm="532">532 nm Ref</button>
+              <button type="button" class="pill-btn" id="cos-line-ha" data-cnm="656.3">656.3 nm H-&alpha;</button>
             </div>
             <div class="cos-em-strip" id="cos-em-strip" aria-label="Electromagnetic wavelength cosmological redshift strip"></div>
             <div class="metric-grid" id="cos-red-metrics" style="margin-top:10px;"></div>

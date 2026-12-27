@@ -5,6 +5,7 @@
  */
 
 import { TUTORIAL_BY_ID, TUTORIAL_SPECS } from '../core/learning/tutorial-specs.js';
+import { HELP_BY_ID } from '../core/learning/help-catalog.js';
 import { renderTutorialCanvas } from '../render/tutorial-canvas.js';
 import { ACCURACY_TIER_META } from '../core/accuracy.js';
 import { escapeHtml } from './badges.js';
@@ -132,8 +133,11 @@ export function mountTutorialEngine({
   }
 
   function openTutorial(tutorialId, initialOverride = null) {
-    const spec = TUTORIAL_BY_ID[tutorialId] || TUTORIAL_SPECS[0];
-    if (!spec) return null;
+    const spec = TUTORIAL_BY_ID[tutorialId] || null;
+    if (!spec) {
+      showToast?.(`Tutorial "${String(tutorialId || '')}" was not found.`);
+      return null;
+    }
     activeSpec = spec;
     stepIdx = 0;
     params = { ...spec.defaults, ...(initialOverride || {}) };
@@ -226,10 +230,12 @@ export function mountTutorialEngine({
   undoBtn?.addEventListener('click', () => undoLastTransfer());
 
   helpLinkBtn?.addEventListener('click', () => {
-    const hid = activeSpec?.relatedHelpIds?.[0];
+    const hid = (activeSpec?.relatedHelpIds || []).find((id) => Boolean(HELP_BY_ID[id]));
     if (hid && typeof onOpenHelp === 'function') {
       closeTutorial();
       onOpenHelp(hid);
+    } else {
+      showToast?.('No matching contextual help entry is linked to this tutorial.');
     }
   });
 

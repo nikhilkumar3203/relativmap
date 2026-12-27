@@ -68,6 +68,25 @@ export function validateHelpRegistry({
     if (h.tutorialId && !tutMap.has(h.tutorialId)) {
       errors.push(`Help entry ${h.id} references missing tutorialId: ${h.tutorialId}`);
     }
+    if (!Array.isArray(h.stepTargets) || h.stepTargets.length !== h.steps.length) {
+      errors.push(`Help entry ${h.id} must declare explicit stepTargets matching steps.length (${h.steps.length})`);
+    } else {
+      const seenStepIds = new Set();
+      for (const st of h.stepTargets) {
+        if (!st || typeof st.id !== 'string' || !st.id.trim()) {
+          errors.push(`Help entry ${h.id} has stepTarget missing id`);
+        } else if (seenStepIds.has(st.id)) {
+          errors.push(`Help entry ${h.id} has duplicate stepTarget id: ${st.id}`);
+        } else {
+          seenStepIds.add(st.id);
+        }
+        const hasKey = st && Object.prototype.hasOwnProperty.call(st, 'targetControlId');
+        const validTarget = st && (st.targetControlId === null || (typeof st.targetControlId === 'string' && st.targetControlId.trim().length > 0));
+        if (!hasKey || !validTarget) {
+          errors.push(`Help entry ${h.id} stepTarget "${st?.id || '?'}" must explicitly declare targetControlId (string or null)`);
+        }
+      }
+    }
     if (manualIds.size > 0 && h.manualChapterId && !manualIds.has(h.manualChapterId)) {
       errors.push(`Help entry ${h.id} references unknown manualChapterId: ${h.manualChapterId}`);
     }
@@ -104,6 +123,13 @@ export function validateHelpRegistry({
     }
     if (exp.tutorialId && !tutMap.has(exp.tutorialId)) {
       errors.push(`Experiment ${exp.id} references missing tutorialId: ${exp.tutorialId}`);
+    }
+    for (const gs of exp.guidedSteps || []) {
+      const hasKey = gs && Object.prototype.hasOwnProperty.call(gs, 'targetControlId');
+      const validTarget = gs && (gs.targetControlId === null || (typeof gs.targetControlId === 'string' && gs.targetControlId.trim().length > 0));
+      if (!gs?.id || !hasKey || !validTarget) {
+        errors.push(`Experiment ${exp.id} guidedStep must explicitly declare id and targetControlId (string or null)`);
+      }
     }
   }
 
@@ -549,6 +575,182 @@ export function auditRenderedHelpTriggers(
     orphanedRegistryEntries,
     shadowedMultiEntryCards,
     uncoveredControlGroups,
+    byWorkspace,
+  };
+}
+
+/**
+ * Stage 2 — Explicit Tutorial & Walkthrough Target Validator.
+ * Verifies every help entry stepTarget and discovery experiment guidedStep declares either
+ * an explicit existing same-workspace `targetControlId` or explicit `targetControlId: null`.
+ * Never infers targets from array indices, DOM order, or card-level fallbacks.
+ */
+export function validateTutorialTargets({
+  helpEntries = HELP_ENTRIES,
+  experiments = DISCOVERY_EXPERIMENTS,
+  controlIdsByWorkspace = null,
+} = {}) {
+  const missingStepTargets = [];
+  const lengthMismatches = [];
+  const duplicateStepIds = [];
+  const invalidTargetIds = [];
+  const wrongWorkspaceTargets = [];
+  const byWorkspace = {};
+
+  const ownerByControlId = new Map();
+  if (controlIdsByWorkspace && typeof controlIdsByWorkspace === 'object') {
+    for (const [ws, ids] of Object.entries(controlIdsByWorkspace)) {
+      for (const cid of ids || []) {
+        if (!ownerByControlId.has(cid)) ownerByControlId.set(cid, new Set());
+        ownerByControlId.get(cid).add(ws);
+      }
+    }
+  }
+
+  let helpStepsTotal = 0;
+  let helpExplicitTargetSteps = 0;
+  let helpNoTargetSteps = 0;
+  let experimentStepsTotal = 0;
+  let experimentExplicitTargetSteps = 0;
+  let experimentNoTargetSteps = 0;
+
+  const ensureWs = (ws) => {
+    if (!byWorkspace[ws]) {
+      byWorkspace[ws] = { totalSteps: 0, explicitTargets: 0, noTargetSteps: 0, issues: 0 };
+    }
+    return byWorkspace[ws];
+  };
+
+  const checkTarget = ({ source, id, stepId, expectedWs, step }) => {
+    const wsStat = ensureWs(expectedWs);
+    wsStat.totalSteps += 1;
+    const hasKey = step && Object.prototype.hasOwnProperty.call(step, 'targetControlId');
+    if (!hasKey) {
+      missingStepTargets.push({ source, id, stepId, reason: 'Missing explicit targetControlId key' });
+      wsStat.issues += 1;
+      return false;
+    }
+    const tid = step.targetControlId;
+    if (tid === null) {
+      wsStat.noTargetSteps += 1;
+      return 'no-target';
+    }
+    if (typeof tid !== 'string' || !tid.trim()) {
+      missingStepTargets.push({ source, id, stepId, reason: `Invalid targetControlId value: ${String(tid)}` });
+      wsStat.issues += 1;
+      return false;
+    }
+    wsStat.explicitTargets += 1;
+    if (ownerByControlId.size > 0) {
+      const owners = ownerByControlId.get(tid);
+      if (!owners || owners.size === 0) {
+        invalidTargetIds.push({ source, id, stepId, workspace: expectedWs, targetControlId: tid });
+        wsStat.issues += 1;
+        return false;
+      }
+      if (!owners.has(expectedWs)) {
+        wrongWorkspaceTargets.push({
+          source,
+          id,
+          stepId,
+          expectedWorkspace: expectedWs,
+          actualWorkspaces: [...owners].sort(),
+          targetControlId: tid,
+        });
+        wsStat.issues += 1;
+        return false;
+      }
+    }
+    return 'explicit';
+  };
+
+  for (const entry of helpEntries || []) {
+    const stepsLen = Array.isArray(entry.steps) ? entry.steps.length : 0;
+    const targets = Array.isArray(entry.stepTargets) ? entry.stepTargets : null;
+    if (!targets || targets.length !== stepsLen) {
+      lengthMismatches.push({
+        source: 'help',
+        id: entry.id,
+        expected: stepsLen,
+        actual: targets ? targets.length : 0,
+      });
+      ensureWs(entry.workspace).issues += 1;
+      continue;
+    }
+    const seen = new Set();
+    for (const st of targets) {
+      helpStepsTotal += 1;
+      if (!st?.id || typeof st.id !== 'string') {
+        missingStepTargets.push({ source: 'help', id: entry.id, stepId: null, reason: 'Missing stepTarget id' });
+        ensureWs(entry.workspace).issues += 1;
+        continue;
+      }
+      if (seen.has(st.id)) {
+        duplicateStepIds.push({ source: 'help', id: entry.id, stepId: st.id });
+        ensureWs(entry.workspace).issues += 1;
+      }
+      seen.add(st.id);
+      const outcome = checkTarget({
+        source: 'help',
+        id: entry.id,
+        stepId: st.id,
+        expectedWs: st.workspace || entry.workspace,
+        step: st,
+      });
+      if (outcome === 'explicit') helpExplicitTargetSteps += 1;
+      else if (outcome === 'no-target') helpNoTargetSteps += 1;
+    }
+  }
+
+  for (const exp of experiments || []) {
+    const seen = new Set();
+    for (const gs of exp.guidedSteps || []) {
+      experimentStepsTotal += 1;
+      if (!gs?.id || typeof gs.id !== 'string') {
+        missingStepTargets.push({ source: 'experiment', id: exp.id, stepId: null, reason: 'Missing guidedStep id' });
+        ensureWs(exp.workspace).issues += 1;
+        continue;
+      }
+      if (seen.has(gs.id)) {
+        duplicateStepIds.push({ source: 'experiment', id: exp.id, stepId: gs.id });
+        ensureWs(exp.workspace).issues += 1;
+      }
+      seen.add(gs.id);
+      const outcome = checkTarget({
+        source: 'experiment',
+        id: exp.id,
+        stepId: gs.id,
+        expectedWs: gs.workspace || exp.workspace,
+        step: gs,
+      });
+      if (outcome === 'explicit') experimentExplicitTargetSteps += 1;
+      else if (outcome === 'no-target') experimentNoTargetSteps += 1;
+    }
+  }
+
+  return {
+    ok:
+      missingStepTargets.length === 0 &&
+      lengthMismatches.length === 0 &&
+      duplicateStepIds.length === 0 &&
+      invalidTargetIds.length === 0 &&
+      wrongWorkspaceTargets.length === 0,
+    counts: {
+      helpStepsTotal,
+      helpExplicitTargetSteps,
+      helpNoTargetSteps,
+      experimentStepsTotal,
+      experimentExplicitTargetSteps,
+      experimentNoTargetSteps,
+      totalStepsAudited: helpStepsTotal + experimentStepsTotal,
+      totalExplicitTargets: helpExplicitTargetSteps + experimentExplicitTargetSteps,
+      totalNoTargetSteps: helpNoTargetSteps + experimentNoTargetSteps,
+    },
+    missingStepTargets,
+    lengthMismatches,
+    duplicateStepIds,
+    invalidTargetIds,
+    wrongWorkspaceTargets,
     byWorkspace,
   };
 }

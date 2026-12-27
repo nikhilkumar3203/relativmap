@@ -290,7 +290,7 @@ export const TUTORIAL_SPECS = Object.freeze([
     steps: [
       { title: '1. Gravity Slows Time Deeper Inside Wells', text: 'Clocks closer to massive bodies tick measurably slower than clocks higher up in shallower potential.' },
       { title: '2. Climb From 1 m to Space', text: 'Slide log₁₀(h) upward: 1 m → Everest (~10 km) → ISS (~408 km) → GPS (~20,189 km) → GEO (~35,793 km).' },
-      { title: '3. Orbiting Motion Crossover', text: 'Toggle Circular Orbit Speed ON: low-Earth orbits spin so fast (~7.66 km/s) that SR slows ISS clocks (−28.5 μs/d) despite altitude!' },
+      { title: '3. Orbiting Motion Crossover', text: 'Toggle Circular Orbit Speed ON: low-Earth orbits spin so fast (~7.66 km/s) that SR slows ISS clocks (−24.64 μs/d) despite altitude!' },
     ],
     computeFrame(params, stepIdx, engine) {
       const alt_m = Math.pow(10, Number(params.logAltM ?? 4));

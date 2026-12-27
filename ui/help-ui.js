@@ -33,6 +33,40 @@ export function makeExplainButton(explainKey, label = 'Explain Result', extraCla
   return btn;
 }
 
+const WORKSPACE_PANEL_IDS = Object.freeze({
+  atlas: 'panel-atlas',
+  velocity: 'panel-velocity',
+  gravity: 'panel-gravity',
+  transit: 'panel-transit',
+  cosmos: 'panel-cosmos',
+  observatory: 'panel-obs',
+  timeflow: 'panel-timeflow',
+  verify: 'panel-verify',
+});
+
+/**
+ * Builds explicit walkthrough steps from a Help entry's `stepTargets` specification.
+ * NEVER infers targets from `entry.controlIds[idx]`, DOM order, or array position.
+ */
+export function buildWalkthroughStepsFromEntry(entry) {
+  if (!entry || !Array.isArray(entry.steps) || !Array.isArray(entry.stepTargets)) return [];
+  if (entry.stepTargets.length !== entry.steps.length) return [];
+  return entry.steps.map((txt, idx) => {
+    const spec = entry.stepTargets[idx] || {};
+    const hasExplicit = Object.prototype.hasOwnProperty.call(spec, 'targetControlId');
+    return {
+      id: spec.id || `${entry.id}-step-${idx + 1}`,
+      targetControlId: hasExplicit ? spec.targetControlId : undefined,
+      subtab: spec.subtab || null,
+      workspace: spec.workspace || entry.workspace || null,
+      openDetailsId: spec.openDetailsId || null,
+      fallbackMessage: spec.fallbackMessage || '',
+      prompt: txt,
+      expectedEffect: idx === entry.steps.length - 1 ? entry.observe : '',
+    };
+  });
+}
+
 export function mountHelpUI({
   sheetEl,
   walkthroughBarEl,
@@ -43,11 +77,13 @@ export function mountHelpUI({
   onNavigateWorkspace,
   onNavigateSubtab,
   onExplainKey,
+  onTargetValidationIssue,
   showToast,
 }) {
   let activeHelp = null;
-  let activeWalkthrough = null; // { title, workspace, subtab, steps: [{ controlId, prompt, expectedEffect }], index }
+  let activeWalkthrough = null; // { title, workspace, subtab, steps: [{ id, targetControlId, prompt, expectedEffect }], index }
   let highlightedEl = null;
+  let lastHighlightStatus = { status: 'idle', targetControlId: null, warning: '' };
 
   const titleEl = sheetEl?.querySelector?.('#rm-help-title');
   const subtitleEl = sheetEl?.querySelector?.('#rm-help-subtitle');
@@ -62,13 +98,67 @@ export function mountHelpUI({
       highlightedEl.classList.remove('rm-help-highlight');
     }
     highlightedEl = null;
+    lastHighlightStatus = { status: 'idle', targetControlId: null, warning: '' };
   }
 
-  function highlightControl(controlId) {
+  function revealAncestorDetails(el) {
+    let p = el?.parentElement || null;
+    while (p) {
+      if (String(p.tagName || '').toUpperCase() === 'DETAILS') {
+        p.open = true;
+      }
+      p = p.parentElement || null;
+    }
+  }
+
+  function highlightControl(targetControlId, stepMeta = {}) {
     clearHighlight();
-    if (!controlId || typeof document === 'undefined') return null;
-    const el = document.getElementById(controlId);
-    if (!el) return null;
+    if (targetControlId === null) {
+      lastHighlightStatus = { status: 'no-target', targetControlId: null, warning: '' };
+      return lastHighlightStatus;
+    }
+    if (typeof targetControlId !== 'string' || !targetControlId.trim()) {
+      const warning = 'This step has no declared target control. Follow the written instruction above.';
+      lastHighlightStatus = { status: 'missing-declaration', targetControlId: null, warning };
+      onTargetValidationIssue?.({ ...lastHighlightStatus, stepId: stepMeta?.id || null, workspace: stepMeta?.workspace || null });
+      return lastHighlightStatus;
+    }
+    if (typeof document === 'undefined') {
+      lastHighlightStatus = { status: 'no-dom', targetControlId, warning: '' };
+      return lastHighlightStatus;
+    }
+
+    const expectedWs = stepMeta?.workspace || activeWalkthrough?.workspace || null;
+    const expectedPanelId = expectedWs ? WORKSPACE_PANEL_IDS[expectedWs] || null : null;
+    const expectedPanel = expectedPanelId ? document.getElementById(expectedPanelId) : null;
+
+    if (stepMeta?.openDetailsId) {
+      const det = document.getElementById(stepMeta.openDetailsId);
+      if (det && String(det.tagName || '').toUpperCase() === 'DETAILS') det.open = true;
+    }
+
+    let el = expectedPanel ? expectedPanel.querySelector?.(`#${targetControlId}`) || null : document.getElementById(targetControlId);
+    if (!el && expectedPanel) {
+      const elsewhere = document.getElementById(targetControlId);
+      if (elsewhere) {
+        const warning = stepMeta?.fallbackMessage || `Target "${targetControlId}" belongs to a different workspace and was not highlighted.`;
+        lastHighlightStatus = { status: 'wrong-workspace', targetControlId, expectedWorkspace: expectedWs, warning };
+        onTargetValidationIssue?.({ ...lastHighlightStatus, stepId: stepMeta?.id || null });
+        return lastHighlightStatus;
+      }
+      const warning = stepMeta?.fallbackMessage || `Control "${targetControlId}" is not currently visible in this view. Follow the instruction above or switch to the needed mode/subtab.`;
+      lastHighlightStatus = { status: 'missing-dom', targetControlId, expectedWorkspace: expectedWs, warning };
+      onTargetValidationIssue?.({ ...lastHighlightStatus, stepId: stepMeta?.id || null });
+      return lastHighlightStatus;
+    }
+    if (!el) {
+      const warning = stepMeta?.fallbackMessage || `Control "${targetControlId}" is unavailable right now. Follow the written instruction above.`;
+      lastHighlightStatus = { status: 'missing-dom', targetControlId, expectedWorkspace: expectedWs, warning };
+      onTargetValidationIssue?.({ ...lastHighlightStatus, stepId: stepMeta?.id || null });
+      return lastHighlightStatus;
+    }
+
+    revealAncestorDetails(el);
     el.classList?.add('rm-help-highlight');
     highlightedEl = el;
     if (typeof el.scrollIntoView === 'function') {
@@ -78,7 +168,8 @@ export function mountHelpUI({
         // Ignore in headless mock DOMs
       }
     }
-    return el;
+    lastHighlightStatus = { status: 'highlighted', targetControlId, expectedWorkspace: expectedWs, warning: '' };
+    return lastHighlightStatus;
   }
 
   function renderDepthPills() {
@@ -137,9 +228,9 @@ export function mountHelpUI({
     const tutBtnHtml = resolved.tutorialId
       ? `<button type="button" class="btn btn-sm btn-primary" data-open-tut="${escapeHtml(resolved.tutorialId)}">Show me how (2D Tutorial)</button>`
       : '';
-    const walkTarget = resolved.controlIds?.[0] || (CONTROL_TO_HELP_ID[idOrControl] ? idOrControl : null);
-    const walkBtnHtml = walkTarget
-      ? `<button type="button" class="btn btn-sm" data-start-walk="${escapeHtml(walkTarget)}">Walk me through it</button>`
+    const canWalk = Array.isArray(resolved.stepTargets) && resolved.stepTargets.length === (resolved.steps || []).length && resolved.stepTargets.length > 0;
+    const walkBtnHtml = canWalk
+      ? `<button type="button" class="btn btn-sm" data-start-walk="${escapeHtml(resolved.id)}">Walk me through it</button>`
       : '';
     const manBtnHtml = resolved.manualChapterId
       ? `<button type="button" class="btn btn-sm" data-open-man="${escapeHtml(resolved.manualChapterId)}">Open in Manual</button>`
@@ -218,12 +309,7 @@ export function mountHelpUI({
       ev.stopPropagation();
       const r = activeHelp?.resolved;
       if (!r) return;
-      const cid = ev.currentTarget.getAttribute('data-start-walk');
-      const steps = (r.steps || []).map((txt, idx) => ({
-        controlId: r.controlIds?.[idx] || cid,
-        prompt: txt,
-        expectedEffect: idx === r.steps.length - 1 ? r.observe : '',
-      }));
+      const steps = buildWalkthroughStepsFromEntry(r);
       startWalkthrough({
         title: r.title,
         workspace: r.workspace,
@@ -266,6 +352,17 @@ export function mountHelpUI({
       return;
     }
     const step = activeWalkthrough.steps[activeWalkthrough.index];
+    const stepWs = step.workspace || activeWalkthrough.workspace;
+    if (stepWs && step.subtab && typeof onNavigateSubtab === 'function') {
+      onNavigateSubtab(stepWs, step.subtab);
+    }
+    const hasExplicitTarget = Object.prototype.hasOwnProperty.call(step, 'targetControlId');
+    const hlRes = highlightControl(hasExplicitTarget ? step.targetControlId : undefined, {
+      id: step.id,
+      workspace: stepWs,
+      openDetailsId: step.openDetailsId,
+      fallbackMessage: step.fallbackMessage,
+    });
     walkthroughBarEl.style.display = '';
     walkthroughBarEl.innerHTML = `
       <div class="rm-walk-head">
@@ -274,6 +371,7 @@ export function mountHelpUI({
         <button type="button" class="btn btn-sm" data-walk-done>Done</button>
       </div>
       <div class="rm-walk-body">${escapeHtml(step.prompt)}</div>
+      ${hlRes.warning ? `<div class="rm-walk-warn" role="status">${escapeHtml(hlRes.warning)}</div>` : ''}
       ${step.expectedEffect ? `<div class="rm-walk-expect"><strong>Look for:</strong> ${escapeHtml(step.expectedEffect)}</div>` : ''}
       <div class="rm-walk-actions">
         <button type="button" class="btn btn-sm" data-walk-prev ${activeWalkthrough.index <= 0 ? 'disabled' : ''}>Prev</button>
@@ -304,7 +402,6 @@ export function mountHelpUI({
         showToast?.('Guided walkthrough completed!');
       }
     });
-    highlightControl(step.controlId);
   }
 
   function startWalkthrough({ title, workspace, subtab = null, steps = [], onComplete = null }) {
@@ -339,30 +436,6 @@ export function mountHelpUI({
   });
 
   closeBtn?.addEventListener('click', () => closeHelp());
-
-  walkthroughBarEl?.addEventListener('click', (e) => {
-    if (!activeWalkthrough) return;
-    if (e.target?.closest?.('[data-walk-done]')) {
-      stopWalkthrough();
-      return;
-    }
-    if (e.target?.closest?.('[data-walk-prev]') && activeWalkthrough.index > 0) {
-      activeWalkthrough.index -= 1;
-      renderWalkthrough();
-      return;
-    }
-    if (e.target?.closest?.('[data-walk-next]')) {
-      if (activeWalkthrough.index < activeWalkthrough.steps.length - 1) {
-        activeWalkthrough.index += 1;
-        renderWalkthrough();
-      } else {
-        const doneCb = activeWalkthrough.onComplete;
-        stopWalkthrough();
-        doneCb?.();
-        showToast?.('Guided walkthrough completed!');
-      }
-    }
-  });
 
   /**
    * Attaches non-interfering delegated `[data-help]` and `[data-explain]` listeners onto a workspace root.
@@ -419,14 +492,25 @@ export function mountHelpUI({
     }
   }
 
+  function onWorkspaceActivated(workspaceId) {
+    if (activeWalkthrough && activeWalkthrough.workspace && workspaceId !== activeWalkthrough.workspace) {
+      clearHighlight();
+    } else if (!activeWalkthrough && highlightedEl) {
+      clearHighlight();
+    }
+  }
+
   return {
     openHelp,
     closeHelp,
     startWalkthrough,
     stopWalkthrough,
+    clearHighlight,
+    onWorkspaceActivated,
     attachWorkspaceRoot,
     decorateWorkspaceControls,
     getActiveHelp: () => activeHelp?.resolved || null,
+    getLastHighlightStatus: () => ({ ...lastHighlightStatus }),
     isWalkthroughActive: () => Boolean(activeWalkthrough),
   };
 }

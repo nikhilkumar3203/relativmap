@@ -47,10 +47,34 @@
 
 ---
 
+## Stage 2 — Tutorial Targeting Accuracy
+
+- **Status:** Complete (awaiting Stage 3 instruction; Stage 3 **not** started)
+- **Report:** [STAGE_2_REPORT.md](STAGE_2_REPORT.md)
+- **Key changes:**
+  - Eliminated all positional `controlIds[idx]` and `controlIds[0]` targeting from `ui/help-ui.js`; added `buildWalkthroughStepsFromEntry()`.
+  - Added explicit `stepTargets` to all `53` help entries (`140` steps) in `help-catalog-earth-rel.js` & `help-catalog-cosmos-ver.js` and explicit `id` + `targetControlId` to all `16` discovery experiments (`33` steps) in `discovery-catalog.js`.
+  - Fixed semantic mismatches: `atlas.workspace.overview`, `atlas.gps.drift`, `exp-eclipse-lensing` (`glens-ring` → `glens-offset`), `exp-stars-3d-parallax` (split 2 steps), `exp-map-projection-distortion` (`atlas-proj-equal`), and populated `cosmos.distances.lab.controlIds` (7 IDs).
+  - Added explicit button `id`s on Atlas projection/layer pills (`ui/atlas-view.js`) and Cosmos distance/line pills (`ui/cosmos-view.js`).
+  - Added `validateTutorialTargets()` in `core/learning/help-registry.js` and structural enforcement inside `validateHelpRegistry()`.
+  - Upgraded `highlightControl()` with workspace scoping (`panel-obs` aware), wrong-workspace/missing-DOM `.rm-walk-warn` fallback, ancestor `<details>` auto-expand, per-step `subtab`, and `onWorkspaceActivated()` stale-highlight cleanup wired in `ui/app.js`; deduplicated `walkthroughBarEl` listeners.
+  - Fixed `ui/tutorial-engine.js` (`HELP_BY_ID` import, removed silent `TUTORIAL_SPECS[0]` fallback, validated `relatedHelpIds`) and `core/learning/tutorial-specs.js:293` (`−28.5` → `−24.64 μs/d`).
+  - Added `.rm-walk-warn` and `scroll-margin-top`/`scroll-margin-bottom` on `.rm-help-highlight` in `css/layout.css`.
+  - Added `tests/stage106-v911-tutorial-targets.test.mjs` (3 tests incl. Atlas overview mismatch regression).
+- **Verified results:**
+  - `validateTutorialTargets()`: **`ok: true`**, `173` steps audited (`162` explicit targets, `11` explicit `null` conceptual steps, `0` issues)
+  - `stage104`, `stage105`, `stage106`, `pwa-assets`: **`15/15 pass`** (`11,505.1 ms`)
+  - `node tools/verify-cli.mjs`: **`85/85 PASSED`**
+  - `node tools/prepare-web.mjs`: **`162 files (5212.4 KB raw)`**
+  - `node --test tests/*.test.mjs`: **`371/371 pass, 0 fail, 0 cancelled, 0 skipped`** (`115,668.8 ms`, 119 files)
+  - Physical Android WebView (Realme 12x): **UNVERIFIED**
+- **Commit:** `stage 2: implement explicit tutorial targets`
+
+---
+
 ## Upcoming Stages (Not Started)
 
-- **Stage 2:** Tutorial Targeting Accuracy (awaiting instruction)
-- **Stage 3:** Scientific Result Explainer Integrity
+- **Stage 3:** Scientific Result Explainer Integrity (awaiting instruction)
 - **Stage 4:** Learning Experience Refinement
 - **Stage 5:** Cross-Workspace Integration & Mobile Hardening
 - **Stage 6:** Full Regression, Release (`9.1.1` / `90101`) & Handover

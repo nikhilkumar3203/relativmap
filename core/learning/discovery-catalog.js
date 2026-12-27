@@ -115,9 +115,9 @@ export const DISCOVERY_EXPERIMENTS = Object.freeze([
       gpsDays: 1,
     },
     guidedSteps: [
-      { controlId: 'atlas-einstein-off', prompt: 'Notice Einstein Corrections is currently OFF—watch how uncorrected nanoseconds accumulate into km of position drift.', expectedEffect: 'Net +38.57 μs/d drift produces ~11.6 km/day equivalent timing error.' },
-      { controlId: 'atlas-gps-days', prompt: 'Drag Integration Window forward across several days.', expectedEffect: 'Range error grows linearly day by day when uncalibrated.' },
-      { controlId: 'atlas-einstein-on', prompt: 'Tap Einstein ON (Calibrated) to match real GPS synthesizer compensation.', expectedEffect: 'Relativistic drift drops to 0.00 ns/d residual calibration.' },
+      { id: 'gps-off', targetControlId: 'atlas-einstein-off', prompt: 'Notice Einstein Corrections is currently OFF—watch how uncorrected nanoseconds accumulate into km of position drift.', expectedEffect: 'Net +38.57 μs/d drift produces ~11.6 km/day equivalent timing error.' },
+      { id: 'gps-days', targetControlId: 'atlas-gps-days', prompt: 'Drag Integration Window forward across several days.', expectedEffect: 'Range error grows linearly day by day when uncalibrated.' },
+      { id: 'gps-on', targetControlId: 'atlas-einstein-on', prompt: 'Tap Einstein ON (Calibrated) to match real GPS synthesizer compensation.', expectedEffect: 'Relativistic drift drops to 0.00 ns/d residual calibration.' },
     ],
   },
   {
@@ -141,8 +141,8 @@ export const DISCOVERY_EXPERIMENTS = Object.freeze([
       orbital: false,
     },
     guidedSteps: [
-      { controlId: 'gl-slider', prompt: 'Drag the Altitude slider from 1 m up to 8,849 m (Everest) or 20,189 km (GPS).', expectedEffect: 'The upper Clock Tower ticks progressively faster relative to the sea-level geoid.' },
-      { controlId: 'gl-mode-orb', prompt: 'Switch Stationary Tower → Orbiting (Circular) to add orbital velocity slowdown.', expectedEffect: 'Low orbits (ISS) actually tick SLOWER than ground clocks because orbital speed beats height!' },
+      { id: 'height-slider', targetControlId: 'gl-slider', prompt: 'Drag the Altitude slider from 1 m up to 8,849 m (Everest) or 20,189 km (GPS).', expectedEffect: 'The upper Clock Tower ticks progressively faster relative to the sea-level geoid.' },
+      { id: 'height-orbital', targetControlId: 'gl-mode-orb', prompt: 'Switch Stationary Tower → Orbiting (Circular) to add orbital velocity slowdown.', expectedEffect: 'Low orbits (ISS) actually tick SLOWER than ground clocks because orbital speed beats height!' },
     ],
   },
   {
@@ -165,8 +165,8 @@ export const DISCOVERY_EXPERIMENTS = Object.freeze([
       motionMode: 'OPTICAL',
     },
     guidedSteps: [
-      { controlId: 'vel-eta-slider', prompt: 'Adjust Rapidity η near 1.2–1.6 (~0.85c–0.92c) and drag the 3D cube.', expectedEffect: 'Side facets swing visible with forward Doppler blueshift vs rearward redshift.' },
-      { controlId: 'vel-mode-meas', prompt: 'Switch Optical View → Ruler-Frame (MEASUREMENT) to contrast true simultaneous length.', expectedEffect: 'Simultaneous coordinate rulers flatten strictly along direction of motion.' },
+      { id: 'terrell-eta', targetControlId: 'vel-eta-slider', prompt: 'Adjust Rapidity η near 1.2–1.6 (~0.85c–0.92c) and drag the 3D cube.', expectedEffect: 'Side facets swing visible with forward Doppler blueshift vs rearward redshift.' },
+      { id: 'terrell-meas', targetControlId: 'vel-mode-meas', prompt: 'Switch Optical View → Ruler-Frame (MEASUREMENT) to contrast true simultaneous length.', expectedEffect: 'Simultaneous coordinate rulers flatten strictly along direction of motion.' },
     ],
   },
   {
@@ -188,8 +188,8 @@ export const DISCOVERY_EXPERIMENTS = Object.freeze([
       busPatch: { activeWorkspace: 'velocity', rapidity: 1.1 },
     },
     guidedSteps: [
-      { controlId: 'vel-lc-play', prompt: 'Tap Play on the Dual-Frame Light Clock Lab.', expectedEffect: 'The diagonal beam traverses 2γL before finishing 1 tick.' },
-      { controlId: 'vel-lc-persp-ship', prompt: 'Tap Ship watches Lab to flip whose rest frame we sit in.', expectedEffect: 'The ship clock becomes vertical (faster) and the Lab clock becomes diagonal (slower)!' },
+      { id: 'lc-play', targetControlId: 'vel-lc-play', prompt: 'Tap Play on the Dual-Frame Light Clock Lab.', expectedEffect: 'The diagonal beam traverses 2γL before finishing 1 tick.' },
+      { id: 'lc-ship', targetControlId: 'vel-lc-persp-ship', prompt: 'Tap Ship watches Lab to flip whose rest frame we sit in.', expectedEffect: 'The ship clock becomes vertical (faster) and the Lab clock becomes diagonal (slower)!' },
     ],
   },
   {
@@ -212,8 +212,8 @@ export const DISCOVERY_EXPERIMENTS = Object.freeze([
       tripMode: 'brach',
     },
     guidedSteps: [
-      { controlId: 'tv-dest', prompt: 'Inspect Proxima Centauri vs Sirius or Galactic Core in Destination.', expectedEffect: 'Earth coordinate time climbs linearly with distance (ly), while crew proper time τ grows logarithmically!' },
-      { controlId: 'tv-v-play', prompt: 'Tap Play (or switch 3D Flight Corridor) to trace proper vs coordinate progress.', expectedEffect: 'Peak β passes 0.95c midway before braking symmetrically.' },
+      { id: 'voy-dest', targetControlId: 'tv-dest', prompt: 'Inspect Proxima Centauri vs Sirius or Galactic Core in Destination.', expectedEffect: 'Earth coordinate time climbs linearly with distance (ly), while crew proper time τ grows logarithmically!' },
+      { id: 'voy-play', targetControlId: 'tv-v-play', prompt: 'Tap Play (or switch 3D Flight Corridor) to trace proper vs coordinate progress.', expectedEffect: 'Peak β passes 0.95c midway before braking symmetrically.' },
     ],
   },
   {
@@ -235,8 +235,8 @@ export const DISCOVERY_EXPERIMENTS = Object.freeze([
       beta: 0.8,
     },
     guidedSteps: [
-      { controlId: 'tw-play-btn', prompt: 'Press Play in Twin Lab and watch the yellow/cyan simultaneity line cross 50% turnaround.', expectedEffect: 'The dashed "now" slice sweeps abruptly up Earth’s vertical worldline.' },
-      { controlId: 'tw-turn-accel', prompt: 'Lower Turnaround g from 500g down to 1g.', expectedEffect: 'The sharp geometric kink smooths into a curved Rindler acceleration arc while total Doppler pings remain conserved.' },
+      { id: 'twin-play', targetControlId: 'tw-play-btn', prompt: 'Press Play in Twin Lab and watch the yellow/cyan simultaneity line cross 50% turnaround.', expectedEffect: 'The dashed "now" slice sweeps abruptly up Earth’s vertical worldline.' },
+      { id: 'twin-turn', targetControlId: 'tw-turn-accel', prompt: 'Lower Turnaround g from 500g down to 1g.', expectedEffect: 'The sharp geometric kink smooths into a curved Rindler acceleration arc while total Doppler pings remain conserved.' },
     ],
   },
   {
@@ -258,8 +258,8 @@ export const DISCOVERY_EXPERIMENTS = Object.freeze([
       view3d: true,
     },
     guidedSteps: [
-      { controlId: 'st-radius-slider', prompt: 'Drag Radius r/r_s slowly inward from 5.0 toward 1.05 r_s.', expectedEffect: 'Clock rate dτ/dt∞ plunges toward zero and spatial Flamm curvature steepens.' },
-      { controlId: 'st-spin-slider', prompt: 'Switch to Scale-Shadow and sweep Kerr Spin χ from 0 to 0.998.', expectedEffect: 'Frame dragging shrinks prograde ISCO and shifts the photon shadow left.' },
+      { id: 'bh-radius', targetControlId: 'st-radius-slider', prompt: 'Drag Radius r/r_s slowly inward from 5.0 toward 1.05 r_s.', expectedEffect: 'Clock rate dτ/dt∞ plunges toward zero and spatial Flamm curvature steepens.' },
+      { id: 'bh-spin', targetControlId: 'st-spin-slider', prompt: 'Switch to Scale-Shadow and sweep Kerr Spin χ from 0 to 0.998.', expectedEffect: 'Frame dragging shrinks prograde ISCO and shifts the photon shadow left.' },
     ],
   },
   {
@@ -280,7 +280,8 @@ export const DISCOVERY_EXPERIMENTS = Object.freeze([
       subtab: 'lensing',
     },
     guidedSteps: [
-      { controlId: 'glens-offset', prompt: 'Move Source Offset to 0.00 (or drag dot directly to center of canvas).', expectedEffect: 'Dual lensed arcs close seamlessly into a glowing circular Einstein Ring.' },
+      { id: 'lens-align-ring', targetControlId: 'glens-ring', prompt: 'Tap Align Einstein Ring (u = 0) (or drag the background source dot to the center of the canvas).', expectedEffect: 'Dual lensed arcs close seamlessly into a glowing circular Einstein Ring.' },
+      { id: 'lens-offset-double', targetControlId: 'glens-offset', prompt: 'Tap Offset Double Image to move the source off-axis and break symmetry.', expectedEffect: 'The ring splits into a bright primary arc and a fainter secondary image.' },
     ],
   },
   {
@@ -300,8 +301,8 @@ export const DISCOVERY_EXPERIMENTS = Object.freeze([
       subtab: 'muons',
     },
     guidedSteps: [
-      { controlId: 'mu-drop-btn', prompt: 'Tap Drop Cohort and compare red (Classical <5%) vs teal (Relativistic) survivors.', expectedEffect: 'Relativistic time dilation preserves most of the high-β cohort all the way down.' },
-      { controlId: 'mu-frame-muon', prompt: 'Switch Earth Frame → Muon Frame (Contracted Sky h/γ).', expectedEffect: 'The vertical ruler compresses dramatically while survival fraction stays identical!' },
+      { id: 'muon-drop', targetControlId: 'mu-drop-btn', prompt: 'Tap Drop Cohort and compare red (Classical <5%) vs teal (Relativistic) survivors.', expectedEffect: 'Relativistic time dilation preserves most of the high-β cohort all the way down.' },
+      { id: 'muon-frame', targetControlId: 'mu-frame-muon', prompt: 'Switch Earth Frame → Muon Frame (Contracted Sky h/γ).', expectedEffect: 'The vertical ruler compresses dramatically while survival fraction stays identical!' },
     ],
   },
   {
@@ -322,8 +323,8 @@ export const DISCOVERY_EXPERIMENTS = Object.freeze([
       subtab: 'distances',
     },
     guidedSteps: [
-      { controlId: 'cos-z-slider', prompt: 'Sweep Redshift z across z = 1.6 (turnaround peak) up toward z = 5+.', expectedEffect: 'Watch the D_A curve rise to ~5.8 Gly then drop back down while D_L keeps climbing.' },
-      { controlId: 'cos-z-ext', prompt: 'Enable Extended Mode (0..1100) to observe Ly-α UV emission redshifting into Infrared!', expectedEffect: 'The EM shift bar moves ultraviolet emission right into JWST infrared wavelengths.' },
+      { id: 'cosmo-z', targetControlId: 'cos-z-slider', prompt: 'Sweep Redshift z across z = 1.6 (turnaround peak) up toward z = 5+.', expectedEffect: 'Watch the D_A curve rise to ~5.8 Gly then drop back down while D_L keeps climbing.' },
+      { id: 'cosmo-ext', targetControlId: 'cos-z-ext', prompt: 'Enable Extended Mode (0..1100) to observe Ly-α UV emission redshifting into Infrared!', expectedEffect: 'The EM shift bar moves ultraviolet emission right into JWST infrared wavelengths.' },
     ],
   },
   {
@@ -344,8 +345,8 @@ export const DISCOVERY_EXPERIMENTS = Object.freeze([
       subtab: 'exoplanets',
     },
     guidedSteps: [
-      { controlId: 'obs-exo-play-btn', prompt: 'Press Play on Exoplanets and watch the planet pass across the stellar disk.', expectedEffect: 'The lower brightness light curve dips sharply at phase = 0.' },
-      { controlId: 'obs-exo-incl', prompt: 'Lower Orbit Inclination i below ~85°.', expectedEffect: 'The chord misses the stellar disk (b > 1) and the transit dip vanishes!' },
+      { id: 'exo-play', targetControlId: 'obs-exo-play-btn', prompt: 'Press Play on Exoplanets and watch the planet pass across the stellar disk.', expectedEffect: 'The lower brightness light curve dips sharply at phase = 0.' },
+      { id: 'exo-incl', targetControlId: 'obs-exo-incl', prompt: 'Lower Orbit Inclination i below ~85°.', expectedEffect: 'The chord misses the stellar disk (b > 1) and the transit dip vanishes!' },
     ],
   },
   {
@@ -367,7 +368,8 @@ export const DISCOVERY_EXPERIMENTS = Object.freeze([
       skyMode: true,
     },
     guidedSteps: [
-      { controlId: 'obs-sky-mode-pill', prompt: 'Rotate the 3D ICRS Celestial Sphere and enable 3D Parallax (pc) above/below.', expectedEffect: 'Nearby stars step radially inward while luminous distant giants remain far out.' },
+      { id: 'stars-sky-mode', targetControlId: 'obs-sky-mode-pill', prompt: 'Toggle 3D ICRS Sky and drag 1 finger to rotate the celestial sphere.', expectedEffect: 'Constellations and catalog stars span true right ascension and declination in 3D.' },
+      { id: 'stars-parallax-depth', targetControlId: 'obs-sky-parallax', prompt: 'Enable 3D Parallax (pc) to add radial depth compression.', expectedEffect: 'Nearby stars step radially inward while luminous distant giants remain far out.' },
     ],
   },
   {
@@ -389,8 +391,8 @@ export const DISCOVERY_EXPERIMENTS = Object.freeze([
       openMoons: true,
     },
     guidedSteps: [
-      { controlId: 'tf-body-select', prompt: 'Select Jupiter (or enter Jupiter System inside Moon Explorer) and accelerate time to 1 hr/s.', expectedEffect: 'Io races rapidly inside Europa, Ganymede, and Callisto’s aligned planes.' },
-      { controlId: 'tf-open-info-btn', prompt: 'Tap Info ⓘ to inspect satellite properties and gravitational heating data.', expectedEffect: 'Displays 7-section astronomical profile + cross-menu links.' },
+      { id: 'tf-select-jupiter', targetControlId: 'tf-body-select', prompt: 'Select Jupiter (or enter Jupiter System inside Moon Explorer) and accelerate time to 1 hr/s.', expectedEffect: 'Io races rapidly inside Europa, Ganymede, and Callisto’s aligned planes.' },
+      { id: 'tf-open-info', targetControlId: 'tf-open-info-btn', prompt: 'Tap Info ⓘ to inspect satellite properties and gravitational heating data.', expectedEffect: 'Displays 7-section astronomical profile + cross-menu links.' },
     ],
   },
   {
@@ -413,8 +415,8 @@ export const DISCOVERY_EXPERIMENTS = Object.freeze([
       tissot: true,
     },
     guidedSteps: [
-      { controlId: 'atlas-tissot-btn', prompt: 'With Mercator and Tissot Shield active, compare circles near the equator vs Greenland.', expectedEffect: 'High-latitude circles blow up enormously in radius despite equal physical ground size!' },
-      { controlId: 'atlas-vp-view-globe', prompt: 'Switch projection to Equal Earth or 3D Earth (WebGL) to inspect true relative area.', expectedEffect: 'Africa towers over Greenland (~14× larger in physical km²!).' },
+      { id: 'proj-tissot', targetControlId: 'atlas-tissot-btn', prompt: 'With Mercator and Tissot Shield active, compare circles near the equator vs Greenland.', expectedEffect: 'High-latitude circles blow up enormously in radius despite equal physical ground size!' },
+      { id: 'proj-equal-earth', targetControlId: 'atlas-proj-equal', prompt: 'Switch projection to Equal Earth (or 3D Earth) to inspect true relative area.', expectedEffect: 'Africa towers over Greenland (~14× larger in physical km²!).' },
     ],
   },
   {
@@ -435,8 +437,8 @@ export const DISCOVERY_EXPERIMENTS = Object.freeze([
       pingMode: 'moon',
     },
     guidedSteps: [
-      { controlId: 'tp-send-ping', prompt: 'Tap Fire Radio Ping in Real-Time Moon Echo mode.', expectedEffect: 'Watches a real-time 2.564 s Earth → Moon → Earth photon pulse count live!' },
-      { controlId: 'tp-mode-mars', prompt: 'Switch to Mars Shapiro Conjunction and drag Phase toward 180°.', expectedEffect: 'Excess curved-spacetime delay jumps past 200 μs near solar grazing.' },
+      { id: 'shapiro-ping', targetControlId: 'tp-send-ping', prompt: 'Tap Fire Radio Ping in Real-Time Moon Echo mode.', expectedEffect: 'Watches a real-time 2.564 s Earth → Moon → Earth photon pulse count live!' },
+      { id: 'shapiro-mars', targetControlId: 'tp-mode-mars', prompt: 'Switch to Mars Shapiro Conjunction and drag Phase toward 180°.', expectedEffect: 'Excess curved-spacetime delay jumps past 200 μs near solar grazing.' },
     ],
   },
   {
@@ -458,8 +460,8 @@ export const DISCOVERY_EXPERIMENTS = Object.freeze([
       plotMode: 'precision',
     },
     guidedSteps: [
-      { controlId: 'ver-num-exp', prompt: 'Sweep Exponent down to −16 while watching the Float64 Precision canvas.', expectedEffect: 'Red Naive curve plunges to 0 retained digits while Teal Safe holds near 16!' },
-      { controlId: 'ver-plot-mode-bench', prompt: 'Tap Benchmark Residuals above the chart and tap any plotted row.', expectedEffect: 'Inspect exact relative error vs tolerance criteria—and remember software checks never certify physical hardware!' },
+      { id: 'verify-exp', targetControlId: 'ver-num-exp', prompt: 'Sweep Exponent down to −16 while watching the Float64 Precision canvas.', expectedEffect: 'Red Naive curve plunges to 0 retained digits while Teal Safe holds near 16!' },
+      { id: 'verify-bench-plot', targetControlId: 'ver-plot-mode-bench', prompt: 'Tap Benchmark Residuals above the chart and tap any plotted row.', expectedEffect: 'Inspect exact relative error vs tolerance criteria—and remember software checks never certify physical hardware!' },
     ],
   },
 ]);

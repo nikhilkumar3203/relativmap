@@ -289,6 +289,7 @@ async function boot() {
       for (const [key, view] of Object.entries(views)) {
         if (key !== name) view?.onHide?.();
       }
+      helpUI?.onWorkspaceActivated?.(name);
       for (const btn of tabButtons) {
         const isActive = btn.dataset.workspace === name;
         btn.classList.toggle('active', isActive);
