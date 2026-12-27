@@ -137,6 +137,20 @@
 
 ---
 
-## Upcoming Stages (Not Started)
+## Stage 6 — Full Regression, Release (`9.1.1` / `90101`) & Final Handover
 
-- **Stage 6:** Full Regression, Release (`9.1.1` / `90101`) & Handover (awaiting instruction)
+- **Status:** Complete (Final Stage — stop after Stage 6)
+- **Reports:** [RELEASE_NOTES.md](RELEASE_NOTES.md), [FINAL_TEST_REPORT.md](FINAL_TEST_REPORT.md), [SCIENTIFIC_VERIFICATION.md](SCIENTIFIC_VERIFICATION.md), [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md), [ARCHITECTURE_CHANGES.md](ARCHITECTURE_CHANGES.md)
+- **Version bumped:** `9.1.1` / Android `versionCode = 90101` (`package.json`, `index.html`, `sw.js` `relativmap-v9.1.1-release`, `ui/manual-content.js` `MANUAL_VERSION = '9.1.1'`, `README.md`, `RELEASE.md`, `stage104`, `stage109`).
+- **Regression notes:** Caught and restored historical lineage strings in `README.md` (`362/380` → `379/380`) and `ui/manual-content.js` (`90001` → `380/380`) with zero weakened assertions or deleted tests.
+- **Final verified totals:**
+  - Syntax check: **`249/249` files, `0` errors**
+  - Tier A (`validateHelpRegistry`): **`valid: true`** (`53` help entries, `14` tutorials, `16` experiments, `30` glossary terms, `494` mapped controls, `61` exclusions)
+  - Tier B (`auditControlCoverage`): **`494/501` covered + `7` excluded** (`0` uncovered/stale/duplicate)
+  - Tier C (`auditRenderedHelpTriggers`, with `transit.saved` mounted): **`ok: true`, `94` visible `.rm-help-q` triggers, `53/53` entries exposed** (`0` invalid/dup/orphaned/shadowed/uncovered)
+  - Tutorial targets (`validateTutorialTargets`): **`ok: true`, `173` steps (`162` explicit / `11` `null`, `0` issues)**
+  - `node tools/verify-cli.mjs`: **`85/85 PASSED`**
+  - `node tools/prepare-web.mjs`: **`162 files (5296.7 KB raw)`**
+  - `node --test tests/*.test.mjs`: **`380/380 pass, 0 fail, 0 cancelled, 0 skipped, 0 todo`** (`184,055.4 ms`, `122` files)
+  - Physical Android WebView (Realme 12x): **UNVERIFIED**
+- **Release tag & CI APK build:** Recorded in final handover report and `GIT_AND_CI_INFO.txt` inside `RelativMap-v9.1.1-Final-Handover.zip`.

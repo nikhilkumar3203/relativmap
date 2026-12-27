@@ -256,9 +256,9 @@ test('Stage 5B: Real-browser CustomEvent safety, Mobile CSS hardening & Offline 
   assert.match(css, /\.rm-walkthrough-bar[\s\S]*?max-height:\s*36dvh;/);
   assert.match(css, /overflow-wrap:\s*anywhere;/);
 
-  // 4. Service Worker offline cache query-ignore fallback + offline 503 catch (version held at 9.1.0 until Stage 6)
+  // 4. Service Worker offline cache query-ignore fallback + offline 503 catch (bumped to 9.1.1 in Stage 6)
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes("const CACHE_VERSION = 'relativmap-v9.1.0-release';"));
+  assert.ok(sw.includes("const CACHE_VERSION = 'relativmap-v9.1.1-release';"));
   assert.match(sw, /ignoreSearch:\s*true/);
   assert.match(sw, /status:\s*503/);
 

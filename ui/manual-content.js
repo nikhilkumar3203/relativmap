@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '9.1.0';
+export const MANUAL_VERSION = '9.1.1';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -71,8 +71,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Tap the 8 bottom tabs (or use Left/Right/Home/End keys on hardware keyboards) to move between Atlas, Velocity, Gravity, Transit, Cosmos, Observ. (Observatory), Timeflow, and Verify.',
           },
           {
-            term: 'Discover Centre, Contextual (?) Help, 2D Tutorials & Explain Result (v9.1.0)',
-            detail: 'Tap Discover in the top bar for guided experiments, category filters, and offline search across controls/equations/topics. Tap any blue (?) button beside controls or cards for Beginner/Balanced/Advanced explanations, non-trapping "Walk me through it" highlights, and interactive 2D Canvas tutorials with safe sandbox previews and reversible live transfers. Tap "? Explain" in control headers or Insight drawers for plain-language magnitude and chart-axis interpretations.',
+            term: 'Discover Centre, Contextual (?) Help, 2D Tutorials, Glossary & Explain Result (v9.1.1)',
+            detail: 'Tap Discover in the top bar for guided experiments, category filters, 30 browsable offline Key Concepts/glossary terms, and offline search across controls/equations/topics. Tap any blue (?) button beside its control group (94 visible triggers covering 53/53 entries) for structurally distinct Beginner (plain language, optional collapsed math, key terms), Balanced (core equations inline), or Advanced (technical formulation & regime limits) guidance. "Walk me through it" uses explicit step targets (never guessed array indices), pauses/hides when navigating away, and re-highlights on return. Every 2D Canvas tutorial displays a Goal on step 1 and Takeaway + Explore Next links on the final step. Tap "? Explain" in control headers or Insight drawers for live provenance-tagged explanations (Active Calculation vs General Concept vs Illustrative Example) with zero hardcoded defaults. Android Back / popstate closes open dialogs before stepping back through workspace history.',
           },
           {
             term: 'Top Context Pill',
@@ -1056,7 +1056,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Updates & Signed Release APKs',
-            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v9.1.0 release, versionCode 90100, upgrading seamlessly in place over v5.1.0–v9.0.1 versionCode 50100–90001 including v8.0.0 versionCode 80000), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
+            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v9.1.1 release, versionCode 90101, upgrading seamlessly in place over v5.1.0–v9.1.0 versionCode 50100–90100 including v9.0.1 versionCode 90001 and v8.0.0 versionCode 80000), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
           },
         ],
       },
