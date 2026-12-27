@@ -115,7 +115,28 @@
 
 ---
 
+## Stage 5 — Cross-Workspace Integration & Mobile Hardening
+
+- **Status:** Complete (awaiting Stage 6 instruction; Stage 6 **not** started)
+- **Report:** [STAGE_5_REPORT.md](STAGE_5_REPORT.md)
+- **Key changes:**
+  - Fixed real-browser `dispatchEvent({ type: 'rm-explain-trigger', ... })` `TypeError` in `ui/workspace-learning-wiring.js` by adding direct `onExplainKey` wiring from `ui/app.js` plus a `new CustomEvent(...)` fallback.
+  - Added `WeakSet` idempotency guard on `attachWorkspaceRoot()` and `dispose()` cleanup across `ui/help-ui.js`, `ui/tutorial-engine.js`, and `ui/discover-view.js`.
+  - Upgraded `helpUI.onWorkspaceActivated()` to close stale cross-workspace `#rm-help-sheet` overlays, hide foreign walkthrough bars while clearing highlights, and restore bar + exact step highlight upon returning.
+  - Added `workspaceHistory`, `closeTopOpenDialog()`, `navigateBack()`, `popstate`, and `visualViewport` / `resize` / `orientationchange` `--rm-vvh` tracking in `ui/app.js`.
+  - Hardened mobile CSS in `css/layout.css` (`body:has(dialog[open])` scroll lock, `overscroll-behavior: contain`, `overflow-wrap: anywhere`, `--rm-vvh` dialog sizing, wrapping search row, 1-col `max-width: 480px` grids, `max-height: 540px` landscape/keyboard rules, `max-height: 36dvh` walkthrough bar).
+  - Hardened `sw.js` with `ignoreSearch: true` cache fallback and `503 Offline` catch (`CACHE_VERSION` kept at `9.1.0`).
+  - Added `tests/stage109-v911-integration-mobile.test.mjs` (`Stage 5A`, `Stage 5B`).
+- **Verified results:**
+  - `stage109` + `pwa-assets`: **`7/7 pass`** (`9,075.8 ms`)
+  - `node tools/verify-cli.mjs`: **`85/85 PASSED`**
+  - `node tools/prepare-web.mjs`: **`162 files (5296.2 KB raw)`**
+  - `node --test tests/*.test.mjs`: **`380/380 pass, 0 fail, 0 cancelled, 0 skipped`** (`151,361.3 ms`, 122 files)
+  - Physical Android WebView (Realme 12x): **UNVERIFIED**
+- **Commit:** `stage 5: harden workspace integration and mobile UX`
+
+---
+
 ## Upcoming Stages (Not Started)
 
-- **Stage 5:** Cross-Workspace Integration & Mobile Hardening (awaiting instruction)
-- **Stage 6:** Full Regression, Release (`9.1.1` / `90101`) & Handover
+- **Stage 6:** Full Regression, Release (`9.1.1` / `90101`) & Handover (awaiting instruction)

@@ -238,6 +238,7 @@ async function boot() {
     wireAllWorkspaceContextualTriggers({
       containerMap: panels,
       helpUI,
+      onExplainKey: triggerExplain,
     });
 
     discoverView = mountDiscoverAndWelcome({
@@ -285,7 +286,50 @@ async function boot() {
       }
     }
 
+    const workspaceHistory = [];
+    let isPoppingHistory = false;
+
+    function closeTopOpenDialog() {
+      const dialogIds = [
+        'rm-tutorial-dialog',
+        'rm-help-sheet',
+        'rm-discover-dialog',
+        'rm-welcome-dialog',
+        'inspector-dialog',
+        'manual-dialog',
+        'export-dialog',
+      ];
+      for (const did of dialogIds) {
+        const dlg = document.getElementById(did);
+        if (dlg?.open && typeof dlg.close === 'function') {
+          dlg.close();
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function navigateBack() {
+      if (closeTopOpenDialog()) return true;
+      if (workspaceHistory.length > 1) {
+        workspaceHistory.pop();
+        const prev = workspaceHistory[workspaceHistory.length - 1];
+        isPoppingHistory = true;
+        try {
+          engine.bus.publish({ activeWorkspace: prev });
+        } finally {
+          isPoppingHistory = false;
+        }
+        return true;
+      }
+      return false;
+    }
+
     function activateWorkspace(name) {
+      if (!isPoppingHistory && workspaceHistory[workspaceHistory.length - 1] !== name) {
+        workspaceHistory.push(name);
+        if (workspaceHistory.length > 24) workspaceHistory.shift();
+      }
       for (const [key, view] of Object.entries(views)) {
         if (key !== name) view?.onHide?.();
       }
@@ -298,9 +342,28 @@ async function boot() {
       for (const [key, panel] of Object.entries(panels)) {
         panel.classList.toggle('active', key === name);
       }
-      document.getElementById('workspace-area').scrollTop = 0;
+      const wsArea = document.getElementById('workspace-area');
+      if (wsArea) wsArea.scrollTop = 0;
       views[name]?.onShow?.();
     }
+
+    const syncViewportVars = () => {
+      try {
+        const h = window.visualViewport?.height || window.innerHeight;
+        if (h > 0 && document.documentElement?.style) {
+          document.documentElement.style.setProperty('--rm-vvh', `${Math.round(h)}px`);
+        }
+      } catch {
+        // Non-fatal in minimal WebViews
+      }
+    };
+    window.addEventListener('resize', syncViewportVars, { passive: true });
+    window.addEventListener('orientationchange', syncViewportVars, { passive: true });
+    window.visualViewport?.addEventListener?.('resize', syncViewportVars, { passive: true });
+    window.addEventListener('popstate', () => {
+      navigateBack();
+    });
+    syncViewportVars();
 
     for (let idx = 0; idx < tabButtons.length; idx += 1) {
       const btn = tabButtons[idx];

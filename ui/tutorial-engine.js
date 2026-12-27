@@ -206,26 +206,33 @@ export function mountTutorialEngine({
     return Boolean(ok);
   }
 
-  sliderInput?.addEventListener('input', () => {
+  const cleanups = [];
+  const bind = (el, type, fn) => {
+    if (!el) return;
+    el.addEventListener(type, fn);
+    cleanups.push(() => el.removeEventListener?.(type, fn));
+  };
+
+  bind(sliderInput, 'input', () => {
     if (!activeSpec?.sliderSpec) return;
     params[activeSpec.sliderSpec.key] = Number(sliderInput.value);
     renderFrame();
   });
 
-  toggleBtn?.addEventListener('click', () => {
+  bind(toggleBtn, 'click', () => {
     if (!activeSpec?.toggleSpec) return;
     const key = activeSpec.toggleSpec.key;
     params[key] = !Boolean(params[key]);
     renderFrame();
   });
 
-  prevBtn?.addEventListener('click', () => {
+  bind(prevBtn, 'click', () => {
     if (!activeSpec || stepIdx <= 0) return;
     stepIdx -= 1;
     renderFrame();
   });
 
-  nextBtn?.addEventListener('click', () => {
+  bind(nextBtn, 'click', () => {
     if (!activeSpec) return;
     if (stepIdx < activeSpec.steps.length - 1) {
       stepIdx += 1;
@@ -237,7 +244,7 @@ export function mountTutorialEngine({
     }
   });
 
-  stepDotsEl?.addEventListener('click', (e) => {
+  bind(stepDotsEl, 'click', (e) => {
     const btn = e.target?.closest?.('[data-tut-step]');
     if (!btn || !activeSpec) return;
     const idx = Number(btn.getAttribute('data-tut-step'));
@@ -247,14 +254,14 @@ export function mountTutorialEngine({
     }
   });
 
-  replayBtn?.addEventListener('click', () => {
+  bind(replayBtn, 'click', () => {
     if (!activeSpec) return;
     stepIdx = 0;
     params = { ...activeSpec.defaults };
     renderFrame();
   });
 
-  tryLiveBtn?.addEventListener('click', () => {
+  bind(tryLiveBtn, 'click', () => {
     if (!activeSpec) return;
     const payload = activeSpec.applyPayload(params, engine);
     const snap = typeof onCaptureWorkspace === 'function' ? onCaptureWorkspace(activeSpec.workspace) : null;
@@ -269,9 +276,9 @@ export function mountTutorialEngine({
     showToast?.(`Applied "${activeSpec.title}" to ${activeSpec.workspace}. Reopen Tutorial or Discover to Undo anytime.`);
   });
 
-  undoBtn?.addEventListener('click', () => undoLastTransfer());
+  bind(undoBtn, 'click', () => undoLastTransfer());
 
-  helpLinkBtn?.addEventListener('click', () => {
+  bind(helpLinkBtn, 'click', () => {
     const hid = (activeSpec?.relatedHelpIds || []).find((id) => Boolean(HELP_BY_ID[id]));
     if (hid && typeof onOpenHelp === 'function') {
       closeTutorial();
@@ -281,15 +288,23 @@ export function mountTutorialEngine({
     }
   });
 
-  closeBtn?.addEventListener('click', () => closeTutorial());
-  dialogEl.addEventListener('click', (e) => {
+  bind(closeBtn, 'click', () => closeTutorial());
+  bind(dialogEl, 'click', (e) => {
     if (e.target === dialogEl) closeTutorial();
   });
+
+  function dispose() {
+    while (cleanups.length) {
+      try { cleanups.pop()(); } catch { /* ignore teardown errors */ }
+    }
+    activeSpec = null;
+  }
 
   return {
     openTutorial,
     closeTutorial,
     undoLastTransfer,
+    dispose,
     hasUndoSnapshot: () => Boolean(lastBackupSnapshot),
     getActiveTutorialId: () => activeSpec?.id || null,
     getCurrentFrame: () => (activeSpec ? activeSpec.computeFrame(params, stepIdx, engine) : null),

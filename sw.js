@@ -193,13 +193,18 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     caches.match(request).then((cached) => {
       if (cached) return cached;
-      return fetch(request).then((response) => {
-        if (!response || response.status !== 200 || response.type !== 'basic') {
-          return response;
-        }
-        const clone = response.clone();
-        caches.open(CACHE_VERSION).then((cache) => cache.put(request, clone));
-        return response;
+      return caches.match(request, { ignoreSearch: true }).then((altCached) => {
+        if (altCached) return altCached;
+        return fetch(request)
+          .then((response) => {
+            if (!response || response.status !== 200 || response.type !== 'basic') {
+              return response;
+            }
+            const clone = response.clone();
+            caches.open(CACHE_VERSION).then((cache) => cache.put(request, clone));
+            return response;
+          })
+          .catch(() => new Response('Offline — asset not cached yet.', { status: 503, statusText: 'Offline' }));
       });
     }),
   );

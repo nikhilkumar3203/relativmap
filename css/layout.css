@@ -817,6 +817,12 @@ dialog.inspector {
   background: var(--bg-panel);
   color: var(--text-primary);
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+
+body:has(dialog[open]) {
+  overflow: hidden;
 }
 
 dialog.inspector::backdrop {
@@ -3346,7 +3352,37 @@ dialog.manual-dialog::backdrop {
   .rm-learning-dialog {
     width: calc(100vw - 12px);
     max-height: calc(100dvh - 16px);
+    max-height: calc(var(--rm-vvh, 100dvh) - 16px);
     padding: 12px;
+  }
+
+  .rm-ws-grid,
+  .rm-disc-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .rm-help-sec {
+    padding: 8px 10px;
+  }
+}
+
+@media (max-height: 540px) {
+  .rm-learning-dialog {
+    max-height: calc(100dvh - 12px);
+    max-height: calc(var(--rm-vvh, 100dvh) - 12px);
+    padding: 10px;
+  }
+
+  .rm-tut-stage canvas {
+    max-height: 140px;
+    width: auto;
+    max-width: 100%;
+  }
+
+  .rm-walkthrough-bar {
+    bottom: 8px;
+    padding: 7px 10px;
+    max-height: 38dvh;
   }
 }
 
@@ -3358,8 +3394,12 @@ dialog.manual-dialog::backdrop {
 
 .rm-learning-dialog {
   width: min(680px, calc(100vw - 20px));
+  max-width: 100vw;
   max-height: calc(100dvh - 28px);
+  max-height: calc(var(--rm-vvh, 100dvh) - 24px);
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
 }
 
 .rm-depth-row {
@@ -3395,6 +3435,7 @@ dialog.manual-dialog::backdrop {
   font-size: 13px;
   line-height: 1.48;
   color: var(--text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .rm-help-sec ul,
@@ -3643,6 +3684,15 @@ dialog.manual-dialog::backdrop {
   margin-bottom: 10px;
 }
 
+.rm-disc-controls .manual-search-row {
+  flex-wrap: wrap;
+}
+
+.rm-disc-controls .manual-search-row input {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
 .rm-disc-search-list {
   display: flex;
   flex-direction: column;
@@ -3655,6 +3705,9 @@ dialog.manual-dialog::backdrop {
   transform: translateX(-50%);
   bottom: calc(68px + env(safe-area-inset-bottom, 0px));
   width: min(520px, calc(100vw - 20px));
+  max-height: 36dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   z-index: 45;
   padding: 10px 12px;
   border-radius: var(--radius-md);

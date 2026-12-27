@@ -394,8 +394,15 @@ export function mountDiscoverAndWelcome({
     if (discoverDialogEl?.open && typeof discoverDialogEl.close === 'function') discoverDialogEl.close();
   }
 
+  const cleanups = [];
+  const bind = (el, type, fn) => {
+    if (!el) return;
+    el.addEventListener(type, fn);
+    cleanups.push(() => el.removeEventListener?.(type, fn));
+  };
+
   // Event wiring: Welcome
-  welcomeDialogEl?.addEventListener('click', (e) => {
+  bind(welcomeDialogEl, 'click', (e) => {
     if (e.target === welcomeDialogEl) {
       learningPrefs?.markOnboarding?.({ skipped: true });
       closeWelcome(false);
@@ -414,43 +421,43 @@ export function mountDiscoverAndWelcome({
       onNavigateWorkspace?.(ws);
     }
   });
-  welcomeStartGpsBtn?.addEventListener('click', () => startExperimentById('exp-gps-clock-drift'));
-  welcomeSkipBtn?.addEventListener('click', () => {
+  bind(welcomeStartGpsBtn, 'click', () => startExperimentById('exp-gps-clock-drift'));
+  bind(welcomeSkipBtn, 'click', () => {
     learningPrefs?.markOnboarding?.({ skipped: true });
     closeWelcome(false);
   });
-  welcomeCloseBtn?.addEventListener('click', () => {
+  bind(welcomeCloseBtn, 'click', () => {
     learningPrefs?.markOnboarding?.({ skipped: true });
     closeWelcome(false);
   });
 
   // Event wiring: Discover
-  discoverOpenBtn?.addEventListener('click', () => openDiscover());
-  discoverCloseBtn?.addEventListener('click', () => closeDiscover());
-  discoverSearchInput?.addEventListener('input', () => {
+  bind(discoverOpenBtn, 'click', () => openDiscover());
+  bind(discoverCloseBtn, 'click', () => closeDiscover());
+  bind(discoverSearchInput, 'input', () => {
     searchQuery = discoverSearchInput.value || '';
     renderDiscover();
   });
-  discoverSearchClear?.addEventListener('click', () => {
+  bind(discoverSearchClear, 'click', () => {
     searchQuery = '';
     if (discoverSearchInput) discoverSearchInput.value = '';
     renderDiscover();
   });
-  discoverWsSelect?.addEventListener('change', () => {
+  bind(discoverWsSelect, 'change', () => {
     activeWorkspaceFilter = discoverWsSelect.value || 'all';
     renderDiscover();
   });
-  discoverReplayBtn?.addEventListener('click', () => {
+  bind(discoverReplayBtn, 'click', () => {
     closeDiscover();
     openWelcome();
   });
-  discoverUndoBtn?.addEventListener('click', () => {
+  bind(discoverUndoBtn, 'click', () => {
     if (tutorialController?.undoLastTransfer?.()) {
       renderDiscover();
     }
   });
 
-  discoverDialogEl?.addEventListener('click', (e) => {
+  bind(discoverDialogEl, 'click', (e) => {
     if (e.target === discoverDialogEl) {
       closeDiscover();
       return;
@@ -529,12 +536,19 @@ export function mountDiscoverAndWelcome({
     }
   });
 
+  function dispose() {
+    while (cleanups.length) {
+      try { cleanups.pop()(); } catch { /* ignore teardown errors */ }
+    }
+  }
+
   return {
     openWelcome,
     closeWelcome,
     openDiscover,
     closeDiscover,
     startExperimentById,
+    dispose,
     maybeShowFirstRunWelcome() {
       if (learningPrefs?.shouldShowWelcome?.()) {
         openWelcome();

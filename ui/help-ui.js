@@ -84,6 +84,9 @@ export function mountHelpUI({
   let activeWalkthrough = null; // { title, workspace, subtab, steps: [{ id, targetControlId, prompt, expectedEffect }], index }
   let highlightedEl = null;
   let lastHighlightStatus = { status: 'idle', targetControlId: null, warning: '' };
+  const attachedRoots = new WeakSet();
+  const rootCleanups = [];
+  const staticCleanups = [];
 
   const titleEl = sheetEl?.querySelector?.('#rm-help-title');
   const subtitleEl = sheetEl?.querySelector?.('#rm-help-subtitle');
@@ -525,21 +528,29 @@ export function mountHelpUI({
     renderWalkthrough();
   }
 
-  sheetEl?.addEventListener('click', (e) => {
+  const onSheetClick = (e) => {
     if (e.target === sheetEl) {
       closeHelp();
     }
-  });
-
-  closeBtn?.addEventListener('click', () => closeHelp());
+  };
+  const onCloseClick = () => closeHelp();
+  if (sheetEl) {
+    sheetEl.addEventListener('click', onSheetClick);
+    staticCleanups.push(() => sheetEl.removeEventListener?.('click', onSheetClick));
+  }
+  if (closeBtn) {
+    closeBtn.addEventListener('click', onCloseClick);
+    staticCleanups.push(() => closeBtn.removeEventListener?.('click', onCloseClick));
+  }
 
   /**
    * Attaches non-interfering delegated `[data-help]` and `[data-explain]` listeners onto a workspace root.
-   * Crucially calls preventDefault + stopPropagation so `?` buttons inside `<summary>` headers never collapse panels!
+   * Guarded by WeakSet so repeated initialization never stacks duplicate listeners.
    */
   function attachWorkspaceRoot(rootEl, workspaceId) {
-    if (!rootEl) return;
-    rootEl.addEventListener('click', (e) => {
+    if (!rootEl || attachedRoots.has(rootEl)) return;
+    attachedRoots.add(rootEl);
+    const onRootClick = (e) => {
       const helpBtn = e.target?.closest?.('[data-help]');
       if (helpBtn) {
         e.preventDefault();
@@ -553,6 +564,11 @@ export function mountHelpUI({
         e.stopPropagation();
         onExplainKey(workspaceId, expBtn.getAttribute('data-explain') || 'insight');
       }
+    };
+    rootEl.addEventListener('click', onRootClick);
+    rootCleanups.push(() => {
+      rootEl.removeEventListener?.('click', onRootClick);
+      attachedRoots.delete(rootEl);
     });
   }
 
@@ -589,10 +605,32 @@ export function mountHelpUI({
   }
 
   function onWorkspaceActivated(workspaceId) {
-    if (activeWalkthrough && activeWalkthrough.workspace && workspaceId !== activeWalkthrough.workspace) {
+    // Never leave another workspace's open Help Sheet hovering over the new workspace
+    if (sheetEl?.open && activeHelp?.resolved?.workspace && activeHelp.resolved.workspace !== workspaceId) {
+      closeHelp();
+    }
+    if (activeWalkthrough && activeWalkthrough.workspace) {
+      if (workspaceId !== activeWalkthrough.workspace) {
+        clearHighlight();
+        if (walkthroughBarEl) walkthroughBarEl.style.display = 'none';
+      } else {
+        // Recover walkthrough bar and exact step target highlight cleanly upon returning
+        renderWalkthrough();
+      }
+    } else if (highlightedEl) {
       clearHighlight();
-    } else if (!activeWalkthrough && highlightedEl) {
-      clearHighlight();
+    }
+  }
+
+  function dispose() {
+    clearHighlight();
+    activeWalkthrough = null;
+    if (walkthroughBarEl) walkthroughBarEl.style.display = 'none';
+    while (staticCleanups.length) {
+      try { staticCleanups.pop()(); } catch { /* ignore teardown errors */ }
+    }
+    while (rootCleanups.length) {
+      try { rootCleanups.pop()(); } catch { /* ignore teardown errors */ }
     }
   }
 
@@ -605,7 +643,9 @@ export function mountHelpUI({
     onWorkspaceActivated,
     attachWorkspaceRoot,
     decorateWorkspaceControls,
+    dispose,
     getActiveHelp: () => activeHelp?.resolved || null,
+    getActiveWalkthroughWorkspace: () => activeWalkthrough?.workspace || null,
     getLastHighlightStatus: () => ({ ...lastHighlightStatus }),
     isWalkthroughActive: () => Boolean(activeWalkthrough),
   };

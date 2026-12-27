@@ -401,7 +401,7 @@ function insertGroupAnchor(panelEl, spec, helpUI) {
  * Automatically injects contextual `?` help triggers onto workspace section cards and viewports
  * using DATA-DRIVEN lookup against CONTROL_TO_HELP_ID plus explicit GROUP_HELP_ANCHORS.
  */
-export function wireAllWorkspaceContextualTriggers({ containerMap, adaptiveMap, helpUI }) {
+export function wireAllWorkspaceContextualTriggers({ containerMap, adaptiveMap, helpUI, onExplainKey }) {
   for (const [wsId, panelEl] of Object.entries(containerMap)) {
     if (!panelEl) continue;
     helpUI.attachWorkspaceRoot(panelEl, wsId);
@@ -453,8 +453,13 @@ export function wireAllWorkspaceContextualTriggers({ containerMap, adaptiveMap, 
       expBtn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        // Will bubble or trigger directly via attached onExplainKey in app.js
-        panelEl.dispatchEvent({ type: 'rm-explain-trigger', detail: { wsId, explainKey: 'summary' } });
+        if (typeof onExplainKey === 'function') {
+          onExplainKey(wsId, 'summary');
+        } else if (typeof CustomEvent === 'function') {
+          panelEl.dispatchEvent(new CustomEvent('rm-explain-trigger', { detail: { wsId, explainKey: 'summary' } }));
+        } else {
+          panelEl.dispatchEvent({ type: 'rm-explain-trigger', detail: { wsId, explainKey: 'summary' } });
+        }
       });
       sheetBar.appendChild(expBtn);
     }
