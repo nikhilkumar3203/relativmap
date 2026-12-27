@@ -12,11 +12,12 @@ import { LEARNING_DEPTHS, LEARNING_DEPTH_META } from '../core/learning/learning-
 import { ACCURACY_TIER_META } from '../core/accuracy.js';
 import { escapeHtml } from './badges.js';
 
-export function makeHelpButton(helpIdOrControlId, label = 'Contextual help', extraClass = '') {
+export function makeHelpButton(helpIdOrControlId, label = 'Contextual help', extraClass = '', scope = 'group') {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = `rm-help-q ${extraClass}`.trim();
   btn.setAttribute('data-help', String(helpIdOrControlId));
+  btn.setAttribute('data-help-scope', String(scope));
   btn.setAttribute('aria-label', label);
   btn.title = label;
   btn.textContent = '?';
@@ -87,7 +88,7 @@ export function mountHelpUI({
       .map((d) => {
         const meta = LEARNING_DEPTH_META[d];
         const on = d === cur;
-        return `<button type="button" class="pill-btn ${on ? 'active' : ''}" data-help-depth="${d}" aria-pressed="${on ? 'true' : 'false'}" title="${escapeHtml(meta.tagline)}">${escapeHtml(meta.label)}</button>`;
+        return `<button type="button" class="pill-btn ${on ? 'active' : ''}" data-help-depth="${d}" aria-pressed="${on ? 'true' : 'false'}" title="${escapeHtml(meta.summary || meta.label)}">${escapeHtml(meta.label)}</button>`;
       })
       .join('');
   }
@@ -334,48 +335,6 @@ export function mountHelpUI({
   sheetEl?.addEventListener('click', (e) => {
     if (e.target === sheetEl) {
       closeHelp();
-      return;
-    }
-    const dBtn = e.target?.closest?.('[data-help-depth]');
-    if (dBtn) {
-      learningPrefs?.setDepth?.(dBtn.getAttribute('data-help-depth'));
-      if (activeHelp) openHelp(activeHelp.idOrControl);
-      return;
-    }
-    const relBtn = e.target?.closest?.('[data-open-related]');
-    if (relBtn) {
-      openHelp(relBtn.getAttribute('data-open-related'));
-      return;
-    }
-    const tutBtn = e.target?.closest?.('[data-open-tut]');
-    if (tutBtn) {
-      const tid = tutBtn.getAttribute('data-open-tut');
-      closeHelp();
-      onOpenTutorial?.(tid);
-      return;
-    }
-    const manBtn = e.target?.closest?.('[data-open-man]');
-    if (manBtn) {
-      const cid = manBtn.getAttribute('data-open-man');
-      closeHelp();
-      onOpenManual?.(cid, activeHelp?.resolved?.manualTerm || activeHelp?.resolved?.title);
-      return;
-    }
-    const walkBtn = e.target?.closest?.('[data-start-walk]');
-    if (walkBtn && activeHelp) {
-      const r = activeHelp.resolved;
-      const cid = walkBtn.getAttribute('data-start-walk');
-      const steps = (r.steps || []).map((txt, idx) => ({
-        controlId: r.controlIds?.[idx] || cid,
-        prompt: txt,
-        expectedEffect: idx === r.steps.length - 1 ? r.observe : '',
-      }));
-      startWalkthrough({
-        title: r.title,
-        workspace: r.workspace,
-        subtab: r.subtab,
-        steps,
-      });
     }
   });
 

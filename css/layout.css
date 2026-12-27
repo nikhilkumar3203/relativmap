@@ -3299,6 +3299,57 @@ dialog.manual-dialog::backdrop {
   outline: none;
 }
 
+.rm-help-q--inline {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  font-size: 11px;
+  margin-left: 4px;
+}
+
+.rm-help-q--inline::after {
+  inset: -10px;
+}
+
+.rm-help-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 8px 0 4px;
+  min-height: 24px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.rm-help-group-head:first-child {
+  margin-top: 0;
+}
+
+.rm-help-group-head span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .rm-help-group-head {
+    font-size: 10px;
+    gap: 4px;
+  }
+
+  .rm-learning-dialog {
+    width: calc(100vw - 12px);
+    max-height: calc(100dvh - 16px);
+    padding: 12px;
+  }
+}
+
 .rm-explain-btn {
   border-color: rgba(45, 212, 191, 0.45);
   background: rgba(45, 212, 191, 0.12);

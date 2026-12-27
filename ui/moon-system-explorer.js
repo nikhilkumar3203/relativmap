@@ -196,6 +196,7 @@ export function createMoonSystemExplorer({
           ${showReturnParent ? `<button type="button" class="btn btn-sm btn-sr" id="tf-moon-return-parent">&uarr; Return to ${escapeHtml(selHier.parentMeta.name)}</button>` : ''}
           <button type="button" class="btn btn-sm btn-exact" id="tf-moon-enter-btn">Enter ${escapeHtml(data.planet?.name ?? 'System')}</button>
           <button type="button" class="btn btn-sm" id="tf-moon-toggle-btn" aria-expanded="${String(isOpen)}">${isOpen ? 'Hide Moons' : 'Browse Moons'}</button>
+          <button type="button" class="rm-help-q rm-help-q--inline" data-help="timeflow.moons.explorer" data-help-scope="group" aria-label="Help: Planetary Moon System Explorer" title="Help: Planetary Moon System Explorer">?</button>
         </div>
       </div>
       <ul class="guide-points">

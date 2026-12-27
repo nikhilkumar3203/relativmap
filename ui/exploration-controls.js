@@ -97,6 +97,10 @@ export function createExplorationControls({
         <li><strong>Touch &amp; Desktop Controls:</strong> in <em>Free Flight</em>, drag the bottom-left <strong>MOVE</strong> joystick, use <strong>Up/Dn</strong>, and drag open sky to look around (tap picks objects). Desktop: <span class="mono">WASD</span> move, <span class="mono">E/Q</span> up/down, <span class="mono">Arrows</span> look, <span class="mono">Shift</span> boost, <span class="mono">Space</span> stop, <span class="mono">X</span> toggle Free Flight.</li>
       </ul>
       <div class="tf-exp-bar" id="tf-exp-bar">
+        <div class="rm-help-group-head">
+          <span>Exploration Modes, Free-Flight &amp; Travel</span>
+          <button type="button" class="rm-help-q rm-help-q--inline" data-help="timeflow.explorer.camera" data-help-scope="group" aria-label="Help: Free-Flight Camera & Continuous Travel" title="Help: Free-Flight Camera & Continuous Travel">?</button>
+        </div>
         <div class="pill-row" id="tf-cam-mode-pills" role="group" aria-label="Camera mode selector">
           ${CAMERA_MODES.map((m) => `<button type="button" class="pill-btn" data-tfcammode="${m.id}" title="${m.summary}">${m.label}</button>`).join('')}
         </div>

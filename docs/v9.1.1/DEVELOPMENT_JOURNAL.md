@@ -24,10 +24,32 @@
 
 ---
 
+## Stage 1 — Contextual Help Precision
+
+- **Status:** Complete (awaiting Stage 2 instruction; Stage 2 **not** started)
+- **Report:** [STAGE_1_REPORT.md](STAGE_1_REPORT.md)
+- **Key changes:**
+  - Added `auditRenderedHelpTriggers()` and `SECONDARY_SHORTCUT_CONTROLS` (9 single verified duplicate shortcut buttons) in `core/learning/help-registry.js` separating Tiers A (Registry), B (Mapping), and C (Actual rendered DOM `.rm-help-q` triggers).
+  - Added `GROUP_HELP_ANCHORS` in `ui/workspace-learning-wiring.js` + dynamic inline `?` triggers in `ui/transit-view.js` (`transit.saved.runs`), `ui/exploration-controls.js` (`timeflow.explorer.camera`), and `ui/moon-system-explorer.js` (`timeflow.moons.explorer`).
+  - Added compact `.rm-help-q--inline` (`inset: -10px` touch target), `.rm-help-group-head`, and `max-width: 480px` dialog styling in `css/layout.css`.
+  - Fixed `meta.tagline` → `meta.summary || meta.label` tooltip and deduplicated `sheetEl` click handlers in `ui/help-ui.js`.
+  - Fixed `gravity.ladder.controls` ISS prose (`−28.5` → `−24.64 μs/d`), moved `tf-reset-target` to `timeflow.time.ephemeris`, and added missing `practicalUses` to 4 entries.
+  - Added `tests/stage105-v911-contextual-help.test.mjs` (4 tests, including explicit multi-control card regression test).
+- **Verified results:**
+  - Tier A: `valid: true`, `53/53` entries complete
+  - Tier B: `480/487` mapped + `7` excluded (`0` uncovered/stale/duplicate)
+  - Tier C: **`94` visible `.rm-help-q` triggers**, **`53/53` unique entries exposed** (up from `72` triggers / `43/53` entries / `8` shadowed cards), `0` invalid, `0` duplicate, `0` orphaned, `0` shadowed, `0` uncovered groups
+  - `node tools/verify-cli.mjs`: **`85/85 PASSED`**
+  - `node tools/prepare-web.mjs`: **`162 files (5187.6 KB raw)`**
+  - `node --test tests/*.test.mjs`: **`368/368 passed, 0 failed, 0 skipped`** (`108,988.7 ms`, 118 files)
+  - Physical Android WebView (Realme 12x): **UNVERIFIED**
+- **Commit:** `stage 1: improve contextual help discoverability`
+
+---
+
 ## Upcoming Stages (Not Started)
 
-- **Stage 1:** Contextual Help Precision (awaiting approval)
-- **Stage 2:** Tutorial Targeting Accuracy
+- **Stage 2:** Tutorial Targeting Accuracy (awaiting instruction)
 - **Stage 3:** Scientific Result Explainer Integrity
 - **Stage 4:** Learning Experience Refinement
 - **Stage 5:** Cross-Workspace Integration & Mobile Hardening

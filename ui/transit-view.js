@@ -1458,7 +1458,10 @@ export function mountTransitView(container, { engine, inspector, toast, runsStor
       <div class="card">
         <div class="card-header">
           <h2 class="card-title">Saved Experiment Runs (${rows.length})</h2>
-          <span class="mono muted-note">Store: ${escapeHtml(runsStore?.backend || 'unavailable')}</span>
+          <div class="btn-row">
+            <span class="mono muted-note">Store: ${escapeHtml(runsStore?.backend || 'unavailable')}</span>
+            <button type="button" class="rm-help-q" data-help="transit.saved.runs" data-help-scope="group" aria-label="Help: Offline Saved Mission Snapshots" title="Help: Offline Saved Mission Snapshots">?</button>
+          </div>
         </div>
         <ul class="guide-points">
           <li><strong>Offline storage:</strong> runs save locally in IndexedDB inside your browser/APK (no cloud account). Tap <strong>Load</strong> to restore a mission in <em>Voyages</em>, or back up via <em>Export</em> / <em>Copy JSON</em> / <em>Import</em>.</li>

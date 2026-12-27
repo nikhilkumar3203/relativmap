@@ -231,8 +231,85 @@ export function buildWorkspaceExplanation({ workspaceId, explainKey, views, engi
 }
 
 /**
+ * Declarative per-group contextual help anchors for multi-group cards and subtab panels
+ * outside `.card`, ensuring every unrelated control group receives its own nearby `?` trigger.
+ */
+const GROUP_HELP_ANCHORS = Object.freeze({
+  atlas: [
+    { selector: '#atlas-vp-mode-row', helpId: 'atlas.workspace.overview', label: '3D / 2D Globe View & Tier', position: 'header' },
+    { selector: '#atlas-tissot-btn', helpId: 'atlas.projections.mode', label: 'Map Projection & Tissot', position: 'parent-before' },
+    { selector: '#atlas-tap-card', helpId: 'atlas.pin.custom', label: 'Custom Tapped Pin', position: 'prepend' },
+    { selector: '#atlas-gps-controls', helpId: 'atlas.gps.drift', label: 'GPS Relativistic Clock Drift', position: 'prepend' },
+    { selector: '#atlas-height-controls', helpId: 'atlas.altitude.sliders', label: 'Altitude Clock Comparison', position: 'prepend' },
+    { selector: '#atlas-send-velocity', helpId: 'atlas.compare.results', label: 'Cross-Workspace Bridges & Export', position: 'parent-before' },
+  ],
+  velocity: [
+    { selector: '#v-panel-motion', helpId: 'velocity.workspace.overview', label: 'Motion: Ruler vs Terrell Camera', position: 'prepend' },
+    { selector: '#vel-send-gravity-muon', helpId: 'velocity.addition.panel', label: 'Cross-Lab Handoff', position: 'parent-before' },
+    { selector: '#v-panel-lightclock', helpId: 'velocity.lightclock.lab', label: 'Dual-Frame Light Clock Controls', position: 'prepend' },
+    { selector: '#v-panel-doppler', helpId: 'velocity.doppler.lab', label: 'Doppler & Aberration Controls', position: 'prepend' },
+    { selector: '#v-panel-spacetime', helpId: 'velocity.spacetime.minkowski', label: 'Spacetime Boost & Andromeda', position: 'prepend' },
+    { selector: '#v-panel-collisions', helpId: 'velocity.collisions.lab', label: 'Relativistic Collision Controls', position: 'prepend' },
+  ],
+  cosmos: [
+    { selector: '#cos-panel-distances .card .card-header', helpId: 'cosmos.distances.lab', label: 'Cosmological Distances D(z)', position: 'header' },
+    { selector: '#cos-redshift-card .card-header', helpId: 'cosmos.distances.lab', label: 'Redshift & Spectral Shift', position: 'header' },
+    { selector: '#cos-verify-btn', helpId: 'cosmos.model.redshift', label: 'Model Audit & Verify Bridge', position: 'parent-before' },
+  ],
+  timeflow: [
+    { selector: '#tf-stage-quickbar', helpId: 'timeflow.selection.focus', label: 'Quick Focus, Track & Object Actions', position: 'before' },
+    { selector: '#tf-session-banner', helpId: 'timeflow.nbody.sandbox', label: 'Saved Simulation Session', position: 'prepend' },
+    { selector: '#tf-gfx-controls', helpId: 'timeflow.viewport.nav', label: 'Graphics Tier & Camera Sensitivity', position: 'before' },
+    { selector: '#tf-nbody-card', helpId: 'timeflow.nbody.sandbox', label: 'Symplectic N-Body & Rogue Sandbox', position: 'prepend' },
+  ],
+});
+
+function makeGroupHeadRow(helpId, label, helpUI) {
+  const row = document.createElement('div');
+  row.className = 'rm-help-group-head';
+  const span = document.createElement('span');
+  span.textContent = label;
+  const btn = makeHelpButton(helpId, `Help: ${HELP_BY_ID[helpId]?.title || label}`, 'rm-help-q--inline', 'group');
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    helpUI.openHelp(helpId);
+  });
+  row.appendChild(span);
+  row.appendChild(btn);
+  return row;
+}
+
+function insertGroupAnchor(panelEl, spec, helpUI) {
+  const target = panelEl.querySelector?.(spec.selector);
+  if (!target) return false;
+  if (spec.position === 'header') {
+    if (target.querySelector?.(`[data-help="${spec.helpId}"]`)) return false;
+    const btn = makeHelpButton(spec.helpId, `Help: ${HELP_BY_ID[spec.helpId]?.title || spec.label}`, '', 'group');
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      helpUI.openHelp(spec.helpId);
+    });
+    target.appendChild(btn);
+    return true;
+  }
+  const container = spec.position === 'prepend' ? target : spec.position === 'parent-before' ? target.parentElement?.parentElement : target.parentElement;
+  const refNode = spec.position === 'prepend' ? target.firstChild : spec.position === 'parent-before' ? target.parentElement : target;
+  if (!container) return false;
+  if (container.querySelector?.(`.rm-help-group-head [data-help="${spec.helpId}"]`)) return false;
+  const row = makeGroupHeadRow(spec.helpId, spec.label, helpUI);
+  if (refNode && typeof container.insertBefore === 'function') {
+    container.insertBefore(row, refNode);
+  } else {
+    container.appendChild(row);
+  }
+  return true;
+}
+
+/**
  * Automatically injects contextual `?` help triggers onto workspace section cards and viewports
- * using DATA-DRIVEN lookup against CONTROL_TO_HELP_ID (zero duplication across all 8 views).
+ * using DATA-DRIVEN lookup against CONTROL_TO_HELP_ID plus explicit GROUP_HELP_ANCHORS.
  */
 export function wireAllWorkspaceContextualTriggers({ containerMap, adaptiveMap, helpUI }) {
   for (const [wsId, panelEl] of Object.entries(containerMap)) {
@@ -242,7 +319,7 @@ export function wireAllWorkspaceContextualTriggers({ containerMap, adaptiveMap, 
     // 1. Add workspace overview `?` right inside Adaptive Controls Sheet bar (without touching canvas stage!)
     const sheetBarTitle = panelEl.querySelector?.('.rm-sheet-bar .rm-sheet-title');
     if (sheetBarTitle && WORKSPACE_ROOT_HELP[wsId] && !sheetBarTitle.querySelector?.('.rm-help-q')) {
-      const btn = makeHelpButton(WORKSPACE_ROOT_HELP[wsId], `Help for ${wsId} workspace`);
+      const btn = makeHelpButton(WORKSPACE_ROOT_HELP[wsId], `Help for ${wsId} workspace`, '', 'workspace');
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -251,11 +328,16 @@ export function wireAllWorkspaceContextualTriggers({ containerMap, adaptiveMap, 
       sheetBarTitle.appendChild(btn);
     }
 
-    // 2. Scan every .card and resolve the dominant helpId from its descendant control IDs
+    // 2. Apply explicit per-group anchors FIRST so multi-group cards & outside-card panels expose exact triggers
+    for (const spec of GROUP_HELP_ANCHORS[wsId] || []) {
+      insertGroupAnchor(panelEl, spec, helpUI);
+    }
+
+    // 3. Scan every .card and add its dominant header `?` only if no header trigger already exists
     const cards = panelEl.querySelectorAll?.('.card') || [];
     for (const card of cards) {
       const header = card.querySelector?.('.card-header');
-      if (!header || header.querySelector?.('.rm-help-q')) continue;
+      if (!header || header.querySelector?.('.rm-help-q') || header.querySelector?.('[data-help]')) continue;
       const childrenWithId = card.querySelectorAll?.('[id]') || [];
       let matchedHelpId = null;
       for (const node of childrenWithId) {
@@ -265,7 +347,7 @@ export function wireAllWorkspaceContextualTriggers({ containerMap, adaptiveMap, 
         }
       }
       if (!matchedHelpId) continue;
-      const btn = makeHelpButton(matchedHelpId, `Help: ${HELP_BY_ID[matchedHelpId]?.title || matchedHelpId}`);
+      const btn = makeHelpButton(matchedHelpId, `Help: ${HELP_BY_ID[matchedHelpId]?.title || matchedHelpId}`, '', 'group');
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -274,7 +356,7 @@ export function wireAllWorkspaceContextualTriggers({ containerMap, adaptiveMap, 
       header.appendChild(btn);
     }
 
-    // 3. Inject an "Explain" button into Adaptive Sheet Bar cleanly
+    // 4. Inject an "Explain" button into Adaptive Sheet Bar cleanly
     const sheetBar = panelEl.querySelector?.('.rm-sheet-bar');
     if (sheetBar && !sheetBar.querySelector?.('.rm-explain-btn')) {
       const expBtn = makeExplainButton('summary', 'Explain Result');

@@ -355,6 +355,7 @@ export const HELP_ENTRIES_COSMOS_VER = [
     title: 'Offline Data Packs, IndexedDB Import & Observatory ADQL Queries',
     shortDescription: 'Inspect catalog counts and licenses, copy valid ADQL/TAP queries for Gaia DR3 / NASA archives, or import custom JSON star/planet/galaxy packs offline.',
     purpose: 'Keep astronomical catalogs 100% transparent, auditable, and extensible offline without hidden web calls.',
+    practicalUses: ['Copy ready-made ADQL queries for external Gaia DR3 / NASA archives', 'Import local JSON star, exoplanet, or galaxy packs into IndexedDB without network calls'],
     steps: [
       'Review provenance bar counts across stars, exoplanets, galaxies, extremes, events, and user packs.',
       'Select an ADQL Query Template and Copy Query for external archive downloads, or import a valid JSON pack into IndexedDB.',
@@ -435,7 +436,7 @@ export const HELP_ENTRIES_COSMOS_VER = [
   {
     id: 'timeflow.selection.focus',
     workspace: 'timeflow',
-    controlIds: ['tf-body-select', 'tf-ref-select', 'tf-search-input', 'tf-search-clear', 'tf-focus-sel-btn', 'tf-closeup-btn', 'tf-focus-pair-btn', 'tf-reset-target', 'tf-context-btn', 'tf-fav-cur-btn', 'tf-origin-helio', 'tf-origin-ssb', 'tf-tog-follow', 'tf-tog-isolate', 'tf-tog-orbits', 'tf-tog-trails', 'tf-clear-trails', 'tf-tog-beam', 'tf-tog-retarded', 'tf-tog-labels', 'tf-tog-constellations', 'tf-tog-predict', 'tf-tog-venus-radar'],
+    controlIds: ['tf-body-select', 'tf-ref-select', 'tf-search-input', 'tf-search-clear', 'tf-focus-sel-btn', 'tf-closeup-btn', 'tf-focus-pair-btn', 'tf-context-btn', 'tf-fav-cur-btn', 'tf-origin-helio', 'tf-origin-ssb', 'tf-tog-follow', 'tf-tog-isolate', 'tf-tog-orbits', 'tf-tog-trails', 'tf-clear-trails', 'tf-tog-beam', 'tf-tog-retarded', 'tf-tog-labels', 'tf-tog-constellations', 'tf-tog-predict', 'tf-tog-venus-radar'],
     subtab: 'main',
     category: 'control',
     title: '40-Body Selection, Origin (Helio/SSB), Retarded Light-Time & Orbit Toggles',
@@ -461,7 +462,7 @@ export const HELP_ENTRIES_COSMOS_VER = [
   {
     id: 'timeflow.time.ephemeris',
     workspace: 'timeflow',
-    controlIds: ['tf-play-btn', 'tf-rev-btn', 'tf-slower-btn', 'tf-faster-btn', 'tf-apply-speed', 'tf-custom-speed', 'tf-sync-now-btn', 'tf-return-live-btn', 'tf-date-jump', 'tf-apply-date', 'tf-scrub', 'tf-reset-btn', 'tf-anomaly-resync-btn', 'tf-save-bm-btn', 'tf-bm-title'],
+    controlIds: ['tf-play-btn', 'tf-rev-btn', 'tf-slower-btn', 'tf-faster-btn', 'tf-apply-speed', 'tf-custom-speed', 'tf-sync-now-btn', 'tf-return-live-btn', 'tf-date-jump', 'tf-apply-date', 'tf-scrub', 'tf-reset-btn', 'tf-reset-target', 'tf-anomaly-resync-btn', 'tf-save-bm-btn', 'tf-bm-title'],
     subtab: 'main',
     category: 'control',
     title: 'TIMEFLOW Clock, Live UTC→TAI→TT→TDB Sync & Epoch Time Machine',
@@ -660,6 +661,7 @@ export const HELP_ENTRIES_COSMOS_VER = [
     title: 'Published & Analytical Benchmark Suite (85 Checks) & Diagnostics',
     shortDescription: 'Filter and re-run all 85 published experimental & analytical checkpoints across SR, GR, Geodesy, FLRW Cosmology, Astrophysics, TIMEFLOW, and Verify AST.',
     purpose: 'Give users complete reproducibility—every benchmark exposes computed value, reference value, exact relative error, origin class, and tolerance criteria.',
+    practicalUses: ['Filter the 85 checks by Passed, Failed, or scientific domain (SR, GR, Geodesy, Cosmo, Astro, Timeflow, Verify)', 'Re-run live checks on demand and compare computed values against frozen tolerances'],
     steps: [
       'Filter benchmarks (All, Passed, Failed, SR, GR, Geodesy, Cosmo, Astro, Timeflow, Verify) or tap Re-run All 85 Checks.',
       'Inspect any benchmark row alongside Benchmark Residuals plot or export a full diagnostic JSON report.',
@@ -683,6 +685,7 @@ export const HELP_ENTRIES_COSMOS_VER = [
     title: 'Gazetteer CRUD, Searchable Formulas/Constants, Backup/Restore & Diagnostics',
     shortDescription: 'Manage custom Earth locations, browse 36 formulas & 51 CODATA constants, inspect self-diagnostics, or export/restore one complete JSON workspace backup.',
     purpose: 'Guarantee data portability offline: custom places, saved transit runs, observatory packs, TIMEFLOW bookmarks/favourites, challenge progress, and learning preferences pack cleanly into one validated JSON file.',
+    practicalUses: ['Add, edit, or search custom Earth locations in the offline Gazetteer', 'Export or restore one complete JSON backup of all local RelativMap stores'],
     steps: [
       'Add/edit custom places in the Gazetteer or filter the 51 frozen constants & 36 formulas.',
       'Tap Export Full Backup to save all RelativMap user data cleanly into JSON before app updates or transfers.',

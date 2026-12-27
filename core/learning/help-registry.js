@@ -9,6 +9,23 @@ import { DISCOVERY_EXPERIMENTS, DISCOVERY_CATEGORIES, WORKSPACE_OVERVIEW_CARDS }
 import { WORKSPACES } from '../bus.js';
 import { ACCURACY_TIERS } from '../accuracy.js';
 
+/**
+ * Transparent allowlist of single toolbar shortcut buttons that duplicate a feature whose primary
+ * control group already carries its own dedicated visible `.rm-help-q` trigger in the same workspace.
+ * auditRenderedHelpTriggers() ONLY exempts a shortcut if its helpId is independently rendered!
+ */
+export const SECONDARY_SHORTCUT_CONTROLS = Object.freeze({
+  'atlas-zoom-in': { helpId: 'atlas.workspace.overview', reason: 'Floating 3D globe zoom-in overlay button (primary help trigger sits directly above viewport in #atlas-vp-mode-row).' },
+  'atlas-zoom-out': { helpId: 'atlas.workspace.overview', reason: 'Floating 3D globe zoom-out overlay button (primary help trigger sits directly above viewport in #atlas-vp-mode-row).' },
+  'atlas-reset': { helpId: 'atlas.workspace.overview', reason: 'Floating 3D globe reset-view overlay button (primary help trigger sits directly above viewport in #atlas-vp-mode-row).' },
+  'tf-ff-stage-stop': { helpId: 'timeflow.explorer.camera', reason: 'Floating HUD STOP button shown during Free Flight, duplicating #tf-exp-stop-btn inside the Exploration bar.' },
+  'tf-open-tours-btn': { helpId: 'timeflow.dialogs.info', reason: 'Quickbar shortcut to Tours & Labs dialog (primary help trigger sits on Telemetry card).' },
+  'tf-cam-reset-bar-btn': { helpId: 'timeflow.viewport.nav', reason: 'Time-bar shortcut duplicating 3D Stage Reset Cam (primary help trigger sits on 3D Stage card).' },
+  'tf-travel-sel-btn': { helpId: 'timeflow.explorer.camera', reason: 'Telemetry shortcut triggering continuous camera travel (primary help trigger sits inside Exploration bar).' },
+  'tf-focus-sel-btn': { helpId: 'timeflow.selection.focus', reason: 'Telemetry shortcut focusing selected object (primary help trigger sits on Quickbar & Scale/Filter card).' },
+  'tf-card-btn': { helpId: 'timeflow.viewport.nav', reason: 'Telemetry shortcut exporting 1080x1920 snapshot card (primary help trigger sits on 3D Stage card).' },
+});
+
 const VALID_WORKSPACES = new Set(WORKSPACES);
 const VALID_TIERS = new Set(Object.values(ACCURACY_TIERS));
 
@@ -308,4 +325,230 @@ export function searchLearningIndex(rawQuery, { workspaceFilter = 'all', manualC
 
   results.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
   return terms.length === 0 ? results.slice(0, 24) : results.slice(0, 40);
+}
+
+/**
+ * Helper to check class token membership on both real DOM and lightweight mock-DOM nodes.
+ */
+function hasClassToken(el, token) {
+  const cls = String(el?.className || '');
+  return cls.split(/\s+/).includes(token);
+}
+
+function findEnclosingCard(node, stopRoot) {
+  let p = node?.parentElement || null;
+  while (p && p !== stopRoot) {
+    if (hasClassToken(p, 'card')) return p;
+    p = p.parentElement || null;
+  }
+  return null;
+}
+
+function findEnclosingGroupRoot(node, stopRoot) {
+  let p = node?.parentElement || null;
+  while (p && p !== stopRoot) {
+    if (hasClassToken(p, 'card') || p.id) return p;
+    p = p.parentElement || null;
+  }
+  return stopRoot;
+}
+
+/**
+ * Tier C — Actual Rendered UI Trigger Coverage Audit.
+ * Strictly separates visible `.rm-help-q[data-help]` DOM triggers from registry/mapping metadata.
+ * A single generic card-level `?` trigger NEVER satisfies unrelated control groups inside that card.
+ */
+export function auditRenderedHelpTriggers(
+  panelMap = {},
+  {
+    helpEntries = HELP_ENTRIES,
+    controlToHelpId = CONTROL_TO_HELP_ID,
+    secondaryShortcuts = SECONDARY_SHORTCUT_CONTROLS,
+  } = {},
+) {
+  const helpMap = new Map(helpEntries.map((h) => [h.id, h]));
+  const invalidTriggerIds = [];
+  const duplicateTriggers = [];
+  const orphanedRegistryEntries = [];
+  const shadowedMultiEntryCards = [];
+  const uncoveredControlGroups = [];
+  const byWorkspace = {};
+
+  for (const [wsId, panelEl] of Object.entries(panelMap || {})) {
+    if (!panelEl) continue;
+    const wsEntries = helpEntries.filter((e) => e.workspace === wsId);
+    const triggers = Array.from(panelEl.querySelectorAll?.('[data-help]') || []);
+    const exposedHelpIds = new Set();
+    const groupTriggerCountsByCard = new Map();
+    const groupTriggerCountsByHost = new Map();
+
+    for (const btn of triggers) {
+      const targetKey = String(btn.getAttribute?.('data-help') || '').trim();
+      const resolvedId = helpMap.has(targetKey) ? targetKey : controlToHelpId[targetKey] || null;
+      if (!resolvedId) {
+        invalidTriggerIds.push({ workspace: wsId, dataHelp: targetKey });
+        continue;
+      }
+      exposedHelpIds.add(resolvedId);
+
+      const scope = String(btn.getAttribute?.('data-help-scope') || 'group');
+      if (scope !== 'workspace') {
+        const card = findEnclosingCard(btn, panelEl);
+        if (card) {
+          const cardMap = groupTriggerCountsByCard.get(card) || new Map();
+          cardMap.set(resolvedId, (cardMap.get(resolvedId) || 0) + 1);
+          groupTriggerCountsByCard.set(card, cardMap);
+        } else {
+          const host = btn.parentElement || panelEl;
+          const hostMap = groupTriggerCountsByHost.get(host) || new Map();
+          hostMap.set(resolvedId, (hostMap.get(resolvedId) || 0) + 1);
+          groupTriggerCountsByHost.set(host, hostMap);
+        }
+      }
+    }
+
+    for (const [card, counts] of groupTriggerCountsByCard.entries()) {
+      const cardTitle = String(card.querySelector?.('.card-header')?.textContent || card.id || 'unnamed-card')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 60);
+      for (const [hid, count] of counts.entries()) {
+        if (count > 1) {
+          duplicateTriggers.push({ workspace: wsId, scope: 'card', container: cardTitle, helpId: hid, count });
+        }
+      }
+    }
+    for (const [host, counts] of groupTriggerCountsByHost.entries()) {
+      for (const [hid, count] of counts.entries()) {
+        if (count > 1) {
+          duplicateTriggers.push({ workspace: wsId, scope: 'host', container: host?.id || 'root', helpId: hid, count });
+        }
+      }
+    }
+
+    // Track orphaned registry entries (zero visible trigger anywhere in workspace panel)
+    const wsOrphaned = [];
+    for (const entry of wsEntries) {
+      if (!exposedHelpIds.has(entry.id)) {
+        wsOrphaned.push(entry.id);
+        orphanedRegistryEntries.push({ workspace: wsId, helpId: entry.id });
+      }
+    }
+
+    // Inspect every `.card`: unrelated control groups inside one card MUST each have their own trigger
+    const cards = Array.from(panelEl.querySelectorAll?.('.card') || []);
+    const wsShadowedCards = [];
+    const wsUncoveredControls = [];
+
+    for (const card of cards) {
+      const primaryGroupsInCard = new Map();
+      for (const node of card.querySelectorAll?.('[id]') || []) {
+        const hid = controlToHelpId[node.id];
+        if (!hid) continue;
+        const shortcut = secondaryShortcuts[node.id];
+        if (shortcut && shortcut.helpId === hid && exposedHelpIds.has(hid)) {
+          continue;
+        }
+        if (!primaryGroupsInCard.has(hid)) primaryGroupsInCard.set(hid, []);
+        primaryGroupsInCard.get(hid).push(node.id);
+      }
+
+      const cardTriggerIds = new Set();
+      for (const btn of card.querySelectorAll?.('[data-help]') || []) {
+        const raw = String(btn.getAttribute?.('data-help') || '').trim();
+        const hid = helpMap.has(raw) ? raw : controlToHelpId[raw] || null;
+        if (hid) cardTriggerIds.add(hid);
+      }
+
+      const missingInCard = [];
+      for (const [hid, ids] of primaryGroupsInCard.entries()) {
+        if (!cardTriggerIds.has(hid)) {
+          missingInCard.push({ helpId: hid, controlIds: ids });
+          wsUncoveredControls.push({ scope: 'card', helpId: hid, controlIds: ids });
+          uncoveredControlGroups.push({ workspace: wsId, scope: 'card', helpId: hid, controlIds: ids });
+        }
+      }
+
+      if (primaryGroupsInCard.size > 1 && missingInCard.length > 0) {
+        const cardTitle = String(card.querySelector?.('.card-header')?.textContent || card.id || 'unnamed-card')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 60);
+        const rec = {
+          workspace: wsId,
+          card: cardTitle,
+          presentTriggerIds: [...cardTriggerIds],
+          missingHelpIds: missingInCard.map((m) => m.helpId),
+        };
+        wsShadowedCards.push(rec);
+        shadowedMultiEntryCards.push(rec);
+      }
+    }
+
+    // Inspect controls outside `.card`: require a trigger inside enclosing group/subtab or workspace panel matching its exact helpId
+    const outsideByGroup = new Map();
+    for (const node of panelEl.querySelectorAll?.('[id]') || []) {
+      const hid = controlToHelpId[node.id];
+      if (!hid) continue;
+      if (findEnclosingCard(node, panelEl)) continue;
+      const shortcut = secondaryShortcuts[node.id];
+      if (shortcut && shortcut.helpId === hid && exposedHelpIds.has(hid)) continue;
+      const groupRoot = findEnclosingGroupRoot(node, panelEl);
+      const key = `${groupRoot?.id || 'root'}::${hid}`;
+      if (!outsideByGroup.has(key)) outsideByGroup.set(key, { groupRoot, hid, ids: [] });
+      outsideByGroup.get(key).ids.push(node.id);
+    }
+
+    for (const { groupRoot, hid, ids } of outsideByGroup.values()) {
+      const groupTriggerIds = new Set();
+      for (const btn of groupRoot.querySelectorAll?.('[data-help]') || []) {
+        const raw = String(btn.getAttribute?.('data-help') || '').trim();
+        const resolved = helpMap.has(raw) ? raw : controlToHelpId[raw] || null;
+        if (resolved) groupTriggerIds.add(resolved);
+      }
+      // Sibling sub-toolbars (e.g. #vel-frame-row, #vel-shape-row, #vel-boost-toolbar) inside a subtab panel
+      // inherit ONLY a dedicated `.rm-help-group-head` trigger whose exact helpId matches and sits directly in the parent container.
+      const parentPanel = groupRoot?.parentElement;
+      if (parentPanel && parentPanel !== panelEl) {
+        for (const btn of parentPanel.querySelectorAll?.('.rm-help-group-head [data-help]') || []) {
+          const headParent = btn.parentElement?.parentElement;
+          if (headParent !== parentPanel) continue;
+          const raw = String(btn.getAttribute?.('data-help') || '').trim();
+          const resolved = helpMap.has(raw) ? raw : controlToHelpId[raw] || null;
+          if (resolved) groupTriggerIds.add(resolved);
+        }
+      }
+      // Viewport canvases outside cards may share the workspace-root trigger ONLY when their exact helpId is exposed on the workspace panel
+      const onlyCanvases = ids.every((cid) => cid.endsWith('-canvas'));
+      const covered = groupTriggerIds.has(hid) || (onlyCanvases && exposedHelpIds.has(hid));
+      if (!covered) {
+        wsUncoveredControls.push({ scope: 'outside-card', group: groupRoot?.id || 'root', helpId: hid, controlIds: ids });
+        uncoveredControlGroups.push({ workspace: wsId, scope: 'outside-card', group: groupRoot?.id || 'root', helpId: hid, controlIds: ids });
+      }
+    }
+
+    byWorkspace[wsId] = {
+      renderedTriggerCount: triggers.length,
+      uniqueHelpIdsExposed: exposedHelpIds.size,
+      totalEntries: wsEntries.length,
+      orphaned: wsOrphaned,
+      shadowedCards: wsShadowedCards,
+      uncoveredControls: wsUncoveredControls,
+    };
+  }
+
+  return {
+    ok:
+      invalidTriggerIds.length === 0 &&
+      duplicateTriggers.length === 0 &&
+      orphanedRegistryEntries.length === 0 &&
+      shadowedMultiEntryCards.length === 0 &&
+      uncoveredControlGroups.length === 0,
+    invalidTriggerIds,
+    duplicateTriggers,
+    orphanedRegistryEntries,
+    shadowedMultiEntryCards,
+    uncoveredControlGroups,
+    byWorkspace,
+  };
 }

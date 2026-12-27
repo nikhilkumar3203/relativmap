@@ -519,7 +519,7 @@ export const HELP_ENTRIES_EARTH_REL = [
     title: 'Vertical Clock Ladder & Synchronized Gravitational Clock Towers',
     shortDescription: 'Climb from 1 mm (JILA optical lattice benchmark) up to Everest, ISS, GPS, and GEO—watching height gravity vs orbital speed.',
     purpose: 'Compare stationary towers against orbiting satellites cleanly against Earth’s rotating geoid W₀.',
-    practicalUses: ['Verify ISS ticks SLOWER than ground (−28.5 μs/d) because orbital speed beats height, while GPS ticks FASTER (+38.57 μs/d) because altitude wins!'],
+    practicalUses: ['Verify ISS ticks SLOWER than ground (−24.64 μs/d) because orbital speed beats height, while GPS ticks FASTER (+38.57 μs/d) because altitude wins!'],
     steps: [
       'Choose a height preset or drag Altitude h.',
       'Switch Stationary Tower vs Orbiting Circular (v² = GM/r) to toggle Special Relativity kinetic slowdown.',
@@ -799,6 +799,7 @@ export const HELP_ENTRIES_EARTH_REL = [
     title: 'Offline Saved Mission Snapshots (IndexedDB)',
     shortDescription: 'Save, reload, export, and import full mission parameters (destination, drive, mode, acceleration, coast speed) locally offline.',
     purpose: 'Build a personal library of repeatable spaceflight scenarios.',
+    practicalUses: ['Reload saved destination, drive, acceleration, and coast parameters straight into Voyages', 'Export or import portable JSON mission libraries across devices offline'],
     steps: [
       'Configure any journey in Voyages and click Save Run.',
       'Switch to Saved tab to Load a run back into Voyages, or Export/Import portable JSON backups.',
