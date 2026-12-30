@@ -201,7 +201,8 @@ self.addEventListener('fetch', (event) => {
     url.pathname.includes('/data/media/') ||
     url.pathname.includes('/data/textures/') ||
     url.pathname.endsWith('/data/countries-50m.json') ||
-    url.pathname.endsWith('/data/atlas-countries.json');
+    url.pathname.endsWith('/data/atlas-countries.json') ||
+    url.pathname.endsWith('/data/atlas-cities.json');
   const cacheName = isLazyMedia ? `${CACHE_VERSION}-media` : CACHE_VERSION;
 
   event.respondWith(

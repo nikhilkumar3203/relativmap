@@ -123,3 +123,118 @@ export function createAtlasCountriesDb(countriesData = {}) {
     searchCountries,
   });
 }
+
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const rad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * rad;
+  const dLon = (lon2 - lon1) * rad;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
+  return 6371.0088 * 2 * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+/**
+ * Wraps data/atlas-cities.json (or any compatible city subset such as Jharkhand towns)
+ * into an immutable, fast searchable global city lookup API.
+ */
+export function createAtlasCitiesDb(citiesData = {}) {
+  const rawList = Array.isArray(citiesData?.cities) ? citiesData.cities : [];
+  const cities = deepFreeze(rawList);
+  const byId = new Map();
+  const byCountry = new Map();
+  const searchRows = [];
+
+  for (const c of cities) {
+    if (!c?.id) continue;
+    byId.set(c.id, c);
+    const cc = String(c.countryIsoA2 || '').toUpperCase();
+    if (cc) {
+      if (!byCountry.has(cc)) byCountry.set(cc, []);
+      byCountry.get(cc).push(c);
+    }
+    searchRows.push({
+      rec: c,
+      nameNorm: normText(c.name),
+      asciiNorm: normText(c.asciiName || c.name),
+      countryNorm: normText(c.countryName || ''),
+      hay: [c.name, c.asciiName ?? '', c.countryName ?? '', c.countryIsoA2 ?? '', c.district ?? '', c.region ?? '']
+        .map(normText)
+        .join(' '),
+    });
+  }
+
+  const counts = deepFreeze({
+    total: cities.length,
+    capitals: cities.filter((c) => c.isCapital === true).length,
+    countriesCovered: byCountry.size,
+    withElevation: cities.filter((c) => typeof c.elevation_m === 'number').length,
+    byTier: {
+      1: cities.filter((c) => c.tier === 1).length,
+      2: cities.filter((c) => c.tier === 2).length,
+      3: cities.filter((c) => c.tier === 3).length,
+    },
+  });
+
+  function listCities({ countryIsoA2 = 'all', maxTier = 3, capitalsOnly = false } = {}) {
+    const cc = String(countryIsoA2 || 'all').toUpperCase();
+    return cities.filter((c) => {
+      if (cc !== 'ALL' && String(c.countryIsoA2 || '').toUpperCase() !== cc) return false;
+      if ((c.tier ?? 3) > maxTier) return false;
+      if (capitalsOnly && c.isCapital !== true) return false;
+      return true;
+    });
+  }
+
+  function getCity(id) {
+    return byId.get(String(id ?? '')) ?? null;
+  }
+
+  function listByCountry(isoA2) {
+    return byCountry.get(String(isoA2 ?? '').toUpperCase()) ?? [];
+  }
+
+  function searchCities(query = '', { countryIsoA2 = 'all', maxTier = 3, capitalsOnly = false, limit = 40 } = {}) {
+    const q = normText(query);
+    if (!q) return listCities({ countryIsoA2, maxTier, capitalsOnly }).slice(0, limit);
+    const cc = String(countryIsoA2 || 'all').toUpperCase();
+    const hits = [];
+    for (const row of searchRows) {
+      const c = row.rec;
+      if (cc !== 'ALL' && String(c.countryIsoA2 || '').toUpperCase() !== cc) continue;
+      if ((c.tier ?? 3) > maxTier) continue;
+      if (capitalsOnly && c.isCapital !== true) continue;
+      if (!row.hay.includes(q)) continue;
+      let rank = 3;
+      if (row.nameNorm === q || row.asciiNorm === q) rank = 0;
+      else if (row.nameNorm.startsWith(q) || row.asciiNorm.startsWith(q)) rank = 1;
+      else if (row.countryNorm.startsWith(q)) rank = 2;
+      hits.push({ rank, rec: c });
+    }
+    hits.sort((a, b) => a.rank - b.rank || (b.rec.population ?? 0) - (a.rec.population ?? 0) || a.rec.name.localeCompare(b.rec.name));
+    return hits.slice(0, limit).map((h) => h.rec);
+  }
+
+  function getNearestCity(lat, lon) {
+    const la = Number(lat);
+    const lo = Number(lon);
+    if (!Number.isFinite(la) || !Number.isFinite(lo) || cities.length === 0) return null;
+    let best = null;
+    let bestKm = Infinity;
+    for (const c of cities) {
+      const d = haversineKm(la, lo, c.lat, c.lon);
+      if (d < bestKm) {
+        bestKm = d;
+        best = c;
+      }
+    }
+    return best ? { city: best, distance_km: bestKm } : null;
+  }
+
+  return Object.freeze({
+    getCounts: () => counts,
+    listCities,
+    getCity,
+    listByCountry,
+    searchCities,
+    getNearestCity,
+  });
+}

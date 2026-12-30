@@ -19,7 +19,8 @@
   },
   "bundledExtras": [
     "data/countries-50m.json",
-    "data/atlas-countries.json"
+    "data/atlas-countries.json",
+    "data/atlas-cities.json"
   ],
   "textures": {
     "sun": {

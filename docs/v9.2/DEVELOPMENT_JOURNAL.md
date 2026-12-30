@@ -99,7 +99,7 @@
 
 ## Stage 5 — Global Atlas Country & Capital Database
 
-- **Status:** Complete (awaiting `"proceed"` for Stage 6; Stage 6 **not** started)
+- **Status:** Complete
 - **Report:** [STAGE_5_REPORT.md](STAGE_5_REPORT.md)
 - **Key changes:**
   - Built `data/atlas-countries.json` (`152.9 KB`, URL-free) from GeoNames (`CC BY 4.0`) + `mledoze/countries` (`ODbL`/`MIT`) + Natural Earth (`Public Domain`): **`253`** entries (`193` UN members, `194` sovereign countries, `51` territories, `8` special/disputed entities with neutral `statusNote`, `248` capitals / `245` verified `PPLC` coords, `177/177` 110m & `240/241` 50m TopoJSON parity). Kept `data/gazetteer.json` (`30` anchors) untouched.
@@ -111,14 +111,30 @@
   - `node tools/prepare-web.mjs`: **`214 files (8357.6 KB raw; eager=4695.4 KB, lazy=3662.2 KB)`**
   - Full suite `node --test tests/*.test.mjs`: **`396/397` passed, `1` failed** (`stage114` caught `UMI.area_km2 = 0.0`), followed by targeted `stage114` + `stage110` + `pwa-assets` re-run **`12/12` passed**.
   - Physical Realme 12x Android WebView: **UNVERIFIED**
-- **Commit:** `feat(v9.2): Stage 5 global countries/capitals/territories DB & query module`
+- **Commit:** `52c689e` — `feat(v9.2): Stage 5 global countries/capitals/territories DB & query module`
+
+---
+
+## Stage 6 — Global Atlas Cities Database
+
+- **Status:** Complete (awaiting `"proceed"` for Stage 7; Stage 7 **not** started)
+- **Report:** [STAGE_6_REPORT.md](STAGE_6_REPORT.md)
+- **Key changes:**
+  - Built `data/atlas-cities.json` (`249.8 KB`, URL-free) from GeoNames `cities15000.txt` (`CC BY 4.0`): **`950` verified cities** across **`240` countries/territories**, **`239` political capitals (`PPLC`)**, **`945/950`** DEM elevations (`5` unrated sentinels left `null`), and 3-tier LOD (`T1=170`, `T2=530`, `T3=250`). Kept editable `data/gazetteer.json` (`30` anchors) untouched.
+  - Extended pure `core/geo/atlas-gazetteer-db.js` with `createAtlasCitiesDb()` (search, country grouping, tier/capital filters, haversine `getNearestCity()`).
+  - Registered `data/atlas-cities.json` lazily in `data/assets-manifest.json` & `sw.js` (`CACHE_VERSION` held at `9.1.1`), exported `loadAtlasCitiesFromDisk()`, updated `ATLAS_DATA_ATTRIBUTION.md`, and added `tests/stage115-v92-atlas-cities.test.mjs` (`2` tests).
+- **Verified results:**
+  - `node tools/verify-cli.mjs`: **`85/85 PASSED`**
+  - `node tools/prepare-web.mjs`: **`215 files (8611.4 KB raw; eager=4699.4 KB, lazy=3912.0 KB)`**
+  - Full suite `node --test tests/*.test.mjs`: **`399/399` passed, `0` failed, `0` cancelled, `0` skipped** (`179,904.5 ms`)
+  - Physical Realme 12x Android WebView: **UNVERIFIED**
+- **Commit:** `feat(v9.2): Stage 6 global 950-city GeoNames DB with 3-tier LOD & query helpers`
 
 ---
 
 ## Upcoming Stages (Not Started)
 
-- **Stage 6:** Global Atlas Cities Database *(awaiting `"proceed"`)*
-- **Stage 7:** Adaptive 3-Tier Zoom-LOD Cartography & Globe Labels
+- **Stage 7:** Adaptive 3-Tier Zoom-LOD Cartography & Globe Labels *(awaiting `"proceed"`)*
 - **Stage 8:** Jharkhand Geographical Expansion
 - **Stage 9:** Cosmic Scale Comparison & Scientific Comparison Lab
 - **Stage 10:** Spacecraft Mission Explorer, Asteroid/Comet Explorer & Discovery Timeline

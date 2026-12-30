@@ -20,3 +20,12 @@ All Atlas geographical reference datasets are bundled locally for 100% offline u
 
 ### Neutrality & Disputed Political Status Policy
 Every `territory` and `special` entry carries a concise, neutral `statusNote` distinguishing sovereign UN member states, observer states, dependent territories, international treaty zones (Antarctica), and disputed polities/borders. RelativMap does not present disputed political boundaries or sovereignty claims as universally agreed.
+
+---
+
+## Stage 6: `data/atlas-cities.json` (`950` entries, `249.8 KB`)
+
+- **Coverage:** `950` major global cities across **`240` countries/territories**, including **`239` political capitals (`PPLC`)**, **`945/950`** with verified GeoNames DEM elevations (`5` coastal/unrated left explicitly `null`).
+- **3-Tier Zoom-LOD Classification:** Tier 1 (`170` megacities `>= 3M` & major capitals `>= 1.5M`), Tier 2 (`530` remaining capitals & `>= 1M` hubs), Tier 3 (`250` regional cities).
+- **Source & License:** GeoNames `cities15000.txt` (`CC BY 4.0`, `https://download.geonames.org/export/dump/cities15000.zip`).
+- **Population Note:** Figures represent GeoNames **city-proper** administrative populations rather than metro-area totals, so rankings reflect administrative boundaries (e.g., Chongqing, Shanghai, Chengdu, Beijing).
