@@ -20,7 +20,8 @@
   "bundledExtras": [
     "data/countries-50m.json",
     "data/atlas-countries.json",
-    "data/atlas-cities.json"
+    "data/atlas-cities.json",
+    "data/atlas-jharkhand.json"
   ],
   "textures": {
     "sun": {

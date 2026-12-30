@@ -29,3 +29,12 @@ Every `territory` and `special` entry carries a concise, neutral `statusNote` di
 - **3-Tier Zoom-LOD Classification:** Tier 1 (`170` megacities `>= 3M` & major capitals `>= 1.5M`), Tier 2 (`530` remaining capitals & `>= 1M` hubs), Tier 3 (`250` regional cities).
 - **Source & License:** GeoNames `cities15000.txt` (`CC BY 4.0`, `https://download.geonames.org/export/dump/cities15000.zip`).
 - **Population Note:** Figures represent GeoNames **city-proper** administrative populations rather than metro-area totals, so rankings reflect administrative boundaries (e.g., Chongqing, Shanghai, Chengdu, Beijing).
+
+---
+
+## Stage 8: `data/atlas-jharkhand.json` (`24` districts, `256` towns, `99.4 KB`)
+
+- **Coverage:** All **`24` official districts** across all `5` divisions (`Kolhan`, `North Chotanagpur`, `South Chotanagpur`, `Santhal Pargana`, `Palamu`), **`24/24` District Headquarters**, and **`256` GeoNames-verified towns/settlements** (`240` with GeoNames population, `256/256` with DEM elevation).
+- **Source & License:** GeoNames `IN.txt` (`admin1 = 38 Jharkhand`) and `admin2Codes.txt` (`CC BY 4.0`, `https://download.geonames.org/export/dump/IN.zip`).
+- **Regional Display Aliases:** Preserves canonical regional spellings alongside GeoNames source labels via `altName` (`Adityapur` / `Bhetia`, `Medininagar` / `Daltonganj`, `Koderma` / `Kodarma`, `Seraikela` / `Saraikela`, `Ghatsila` / `Ghatshila`, `Mushabani` / `Musabani`, `Jhumri Telaiya` / `Jhumri Tilaiya`).
+- **Editable Gazetteer:** `data/gazetteer.json` (`30` anchors, incl. Jamshedpur, Ranchi, Dhanbad) remains completely untouched.

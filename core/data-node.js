@@ -25,6 +25,10 @@ export function loadAtlasCitiesFromDisk(dataDir = DEFAULT_DATA_DIR) {
   return readJson(join(dataDir, 'atlas-cities.json'));
 }
 
+export function loadAtlasJharkhandFromDisk(dataDir = DEFAULT_DATA_DIR) {
+  return readJson(join(dataDir, 'atlas-jharkhand.json'));
+}
+
 export function loadDataBundleFromDisk(dataDir = DEFAULT_DATA_DIR) {
   return {
     constantsData: readJson(join(dataDir, 'constants.json')),

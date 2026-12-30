@@ -67,7 +67,7 @@ function buildScalarGridCells(stepDeg, evalColorFn) {
   return cells;
 }
 
-export function mountAtlasView(container, { engine, countriesTopo, inspector, toast, onGazetteerChange, exportDialog, atlasCountriesData = null, atlasCitiesData = null, atlasExtraTowns = [] }) {
+export function mountAtlasView(container, { engine, countriesTopo, inspector, toast, onGazetteerChange, exportDialog, atlasCountriesData = null, atlasCitiesData = null, atlasJharkhandData = null, atlasExtraTowns = [] }) {
   const countriesGeo = decodeWorldCountries(countriesTopo);
 
   container.innerHTML = `
@@ -591,7 +591,9 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
 
   let atlasCountriesDb = atlasCountriesData ? createAtlasCountriesDb(atlasCountriesData) : null;
   let atlasCitiesDb = atlasCitiesData ? createAtlasCitiesDb(atlasCitiesData) : null;
-  let extraTownsList = Array.isArray(atlasExtraTowns) ? [...atlasExtraTowns] : [];
+  let extraTownsList = Array.isArray(atlasJharkhandData?.towns)
+    ? [...atlasJharkhandData.towns, ...(Array.isArray(atlasExtraTowns) ? atlasExtraTowns : [])]
+    : (Array.isArray(atlasExtraTowns) ? [...atlasExtraTowns] : []);
   let showAdaptiveLabels = true;
   let searchHighlight = null;
   let geoFetchStarted = false;
@@ -687,7 +689,7 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
     const qLow = q.toLowerCase();
     for (const t of extraTownsList) {
       if (results.length >= 16) break;
-      const hay = `${t.name} ${t.district ?? ''} ${t.region ?? ''}`.toLowerCase();
+      const hay = `${t.name} ${t.altName ?? ''} ${t.nativeDisplayName ?? ''} ${t.district ?? ''} ${t.division ?? ''} ${t.region ?? ''}`.toLowerCase();
       if (hay.includes(qLow)) results.push({ ...t, _kind: 'town' });
     }
     return results.slice(0, 12);
@@ -734,15 +736,17 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
   function ensureAtlasGeoLoaded() {
     syncGeoCountBadge();
     if (geoFetchStarted || typeof fetch !== 'function') return;
-    if (atlasCountriesDb && atlasCitiesDb) return;
+    if (atlasCountriesDb && atlasCitiesDb && extraTownsList.length > 0) return;
     geoFetchStarted = true;
     Promise.all([
       atlasCountriesDb ? Promise.resolve(null) : fetch('./data/atlas-countries.json').then((r) => (r.ok ? r.json() : null)).catch(() => null),
       atlasCitiesDb ? Promise.resolve(null) : fetch('./data/atlas-cities.json').then((r) => (r.ok ? r.json() : null)).catch(() => null),
-    ]).then(([cData, ciData]) => {
+      extraTownsList.length > 0 ? Promise.resolve(null) : fetch('./data/atlas-jharkhand.json').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ]).then(([cData, ciData, jhData]) => {
       if (isDestroyed) return;
       if (cData) atlasCountriesDb = createAtlasCountriesDb(cData);
       if (ciData) atlasCitiesDb = createAtlasCitiesDb(ciData);
+      if (Array.isArray(jhData?.towns)) extraTownsList = [...jhData.towns];
       syncGeoCountBadge();
       if (geoSearchInput?.value) renderGeoSearchResults();
       update();

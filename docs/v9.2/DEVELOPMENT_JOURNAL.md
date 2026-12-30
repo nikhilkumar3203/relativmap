@@ -134,7 +134,7 @@
 
 ## Stage 7 — Adaptive 3-Tier Zoom-LOD Cartography & Globe Labels
 
-- **Status:** Complete (awaiting `"proceed"` for Stage 8; Stage 8 **not** started)
+- **Status:** Complete
 - **Report:** [STAGE_7_REPORT.md](STAGE_7_REPORT.md)
 - **Key changes:**
   - Created pure `core/geo/adaptive-labels.js` (`resolveLabelTier`, `buildAtlasLabelCandidates`, `selectAdaptiveLabels`) with deterministic 4-slot bounding-box anti-overlap decluttering against placed labels & HUD reserve zones.
@@ -151,10 +151,26 @@
 
 ---
 
+## Stage 8 — Jharkhand Geographical Expansion
+
+- **Status:** Complete (awaiting `"proceed"` for Stage 9; Stage 9 **not** started)
+- **Report:** [STAGE_8_REPORT.md](STAGE_8_REPORT.md)
+- **Key changes:**
+  - Built `data/atlas-jharkhand.json` (`99.5 KB`, URL-free) from official GeoNames `IN.txt` (`admin1 = 38 Jharkhand`) + `admin2Codes.txt` (`CC BY 4.0`): **all `24/24` districts** across `5` divisions, **`24/24` District HQs**, and **`256` verified towns** (`240` with population, `256/256` with DEM elevation) covering Kolhan/Jamshedpur, Dhanbad, Bokaro, Ranchi, Santhal Pargana, Palamu & all remaining districts. Kept editable `data/gazetteer.json` (`30` anchors) untouched.
+  - Corrected GeoNames `Bhetia` display label → `Adityapur` (`altName: "Bhetia"`) and linked aliases (`Medininagar`/`Daltonganj`, `Ghatsila`/`Ghatshila`, `Mushabani`/`Musabani`, `Koderma`/`Kodarma`, `Seraikela`/`Saraikela`, `Jhumri Telaiya`/`Jhumri Tilaiya`).
+  - Wired lazy loading & alias search into `ui/atlas-view.js` (`extraTownsList` unlocks at `Close` zoom `>= 2.95`), registered lazily in `data/assets-manifest.json` & `sw.js` (`CACHE_VERSION` held at `9.1.1`), exported `loadAtlasJharkhandFromDisk()`, updated `ATLAS_DATA_ATTRIBUTION.md`, and added `tests/stage117-v92-atlas-jharkhand.test.mjs` (`2` tests).
+- **Verified results:**
+  - `node tools/verify-cli.mjs`: **`85/85 PASSED`**
+  - `node tools/prepare-web.mjs`: **`217 files (8737.0 KB raw; eager=4725.4 KB, lazy=4011.5 KB)`**
+  - Full suite `node --test tests/*.test.mjs`: **`404/404` passed, `0` failed, `0` cancelled, `0` skipped** (`85,834.4 ms`)
+  - Physical Realme 12x Android WebView: **UNVERIFIED**
+- **Commit:** `feat(v9.2): Stage 8 expand Jharkhand with all 24 districts & 256 verified towns`
+
+---
+
 ## Upcoming Stages (Not Started)
 
-- **Stage 8:** Jharkhand Geographical Expansion *(awaiting `"proceed"`)*
-- **Stage 9:** Cosmic Scale Comparison & Scientific Comparison Lab
+- **Stage 9:** Cosmic Scale Comparison & Scientific Comparison Lab *(awaiting `"proceed"`)*
 - **Stage 10:** Spacecraft Mission Explorer, Asteroid/Comet Explorer & Discovery Timeline
 - **Stage 11:** Cinematic Interaction, Smooth Transitions & Mobile UX Polish
 - **Stage 12:** Full Regression, Performance, Signed CI APK Build & v9.2.0 Release Handover
