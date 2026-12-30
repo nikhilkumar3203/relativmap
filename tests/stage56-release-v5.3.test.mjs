@@ -95,7 +95,7 @@ test('Stage 5.3-4 full integration: pause/advance epoch, scale switch, modal dia
     // Existing ephemeris baseline unaffected
     const ep = engine.time.createSplitEpoch(2451545.0);
     const snap = engine.ephemeris.getAllStatesAtEpoch(ep).value;
-    assert.equal(snap.bodyCount, 40);
+    assert.equal(snap.bodyCount, 49);
     assert.ok(Math.abs(snap.bodies.earth.heliocentricDist_AU - 0.9833) < 0.01, 'Earth J2000 perihelion distance intact');
 
     view.destroy();

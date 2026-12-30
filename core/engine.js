@@ -45,6 +45,8 @@ import * as verifyUnits from './verify/units.js';
 import { createGazetteerStore } from './gazetteer.js';
 import { createExperimentBus } from './bus.js';
 import { runAllBenchmarks } from './benchmarks.js';
+import { createAssetRegistry } from './assets/asset-registry.js';
+import { createCelestialIndex } from './celestial-index.js';
 
 export function createRelativEngine(dataBundle, options = {}) {
   if (!dataBundle || !dataBundle.constantsData || !dataBundle.constantsData.constants) {
@@ -85,6 +87,7 @@ export function createRelativEngine(dataBundle, options = {}) {
     ),
   );
   const benchmarksData = deepFreeze(structuredClone(dataBundle.benchmarksData ?? { benchmarks: [] }));
+  const assetsManifestData = deepFreeze(structuredClone(dataBundle.assetsManifestData ?? {}));
   const rawGazetteer = dataBundle.gazetteerData ?? { schemaVersion: '1.0.0', defaultHomeCityId: null, entries: [] };
 
   const sr = createSrModule(constants);
@@ -138,6 +141,13 @@ export function createRelativEngine(dataBundle, options = {}) {
 
   const challenges = createChallengesModule(() => engine);
   const formulas = createFormulasModule();
+  const assetRegistry = createAssetRegistry(assetsManifestData);
+  const celestialIndex = createCelestialIndex({
+    timeflowCatalog,
+    timeflowProfilesData,
+    observatoryCatalog,
+    assetRegistry,
+  });
 
   const engine = {
     constants,
@@ -168,6 +178,8 @@ export function createRelativEngine(dataBundle, options = {}) {
     trails: Object.freeze({ ...trails }),
     challenges,
     formulas,
+    assetRegistry,
+    celestialIndex,
     geo,
     verify,
     verifyUnits: Object.freeze({ ...verifyUnits }),

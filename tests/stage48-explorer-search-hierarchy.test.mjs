@@ -100,14 +100,14 @@ test('Stage 5.2-6 pure explorer & backup: search, favourites filter, hierarchy t
   });
   assert.deepEqual(favHits.map((b) => b.id), ['halley', 'iss']);
 
-  // Hierarchy helper maps Jupiter -> 4 Galilean moons, and Europa -> Host Jupiter + 3 siblings
+  // Hierarchy helper maps Jupiter -> 4 Galilean moons + Juno orbiter, and Europa -> Host Jupiter + 4 siblings
   const jupHier = buildHierarchySummary('jupiter', catalog);
   assert.equal(jupHier.parentMeta.id, 'sun');
-  assert.deepEqual(jupHier.childBodies.map((c) => c.id), ['io', 'europa', 'ganymede', 'callisto']);
+  assert.deepEqual(jupHier.childBodies.map((c) => c.id), ['io', 'europa', 'ganymede', 'callisto', 'juno']);
 
   const euHier = buildHierarchySummary('europa', catalog);
   assert.equal(euHier.parentMeta.id, 'jupiter');
-  assert.deepEqual(euHier.siblingBodies.map((s) => s.id), ['io', 'ganymede', 'callisto']);
+  assert.deepEqual(euHier.siblingBodies.map((s) => s.id), ['io', 'ganymede', 'callisto', 'juno']);
 
   // Backup round-trip preserves timeflowFavourites AND accepts legacy backups without field
   const rawBackup = serializeWorkspaceBackup({
@@ -182,9 +182,9 @@ test('Stage 5.2-6 canvas sub-pixel reticle, favourites filter & UI explorer inte
       chip67p.click();
       assert.equal(view.getCameraState().focusId, 'comet-67p', 'Tapping search chip focuses object in 3D');
 
-      // Clear search -> restore 40 objects & test Favourite button + fav filter
+      // Clear search -> restore 49 objects & test Favourite button + fav filter
       tfEl.querySelector('#tf-search-clear').click();
-      assert.equal(tfEl.querySelector('#tf-count-lbl').textContent, '40');
+      assert.equal(tfEl.querySelector('#tf-count-lbl').textContent, '49');
       tfEl.querySelector('#tf-fav-cur-btn').click();
       assert.ok(view.getFavourites().includes('comet-67p'));
       assert.ok(tfEl.querySelector('[data-tffilter="fav"]').textContent.includes('(1)'));

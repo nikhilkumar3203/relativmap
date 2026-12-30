@@ -586,7 +586,7 @@ export function createEphemerisModule(constants = {}, rawCatalog = {}, { time, k
           id: body.id,
           name: body.name,
           kind: body.kind,
-          isArtificial: false,
+          isArtificial: Boolean(body.isArtificial),
           rVec: [
             parentState.rVec[0] + rot.rVec[0],
             parentState.rVec[1] + rot.rVec[1],
@@ -602,7 +602,7 @@ export function createEphemerisModule(constants = {}, rawCatalog = {}, { time, k
           relSpeed_kms: Math.hypot(...rot.vVec) / 1000,
           validityStatus: parentState.validityStatus ?? EPHEMERIS_VALIDITY.APPROXIMATE,
           outOfFitSpan: parentState.outOfFitSpan,
-          validityNote: `Planetocentric Keplerian moon (${body.resonanceLabel ?? 'mean elements'}) rotated by ${parent?.axialTilt_deg ?? 0} deg host obliquity.`,
+          validityNote: body.perturbationWarning ?? `Planetocentric Keplerian ${body.isArtificial ? 'reference orbit' : 'moon'} (${body.resonanceLabel ?? 'mean elements'}) rotated by ${parent?.axialTilt_deg ?? 0} deg host obliquity.`,
         });
       } else if (body.kind === 'spacecraft') {
         const s = evalSpacecraftHelioState(body, tdbSplit, earthHelio);

@@ -30,10 +30,10 @@ function makeMemStorage() {
   return { get: (k) => (map.has(k) ? map.get(k) : null), set: (k, v) => map.set(k, String(v)) };
 }
 
-test('Stage B: all 40 Timeflow catalog bodies round-trip cleanly through gravityIntent without losing physical data', () => {
+test('Stage B: all 49 Timeflow catalog bodies round-trip cleanly through gravityIntent without losing physical data', () => {
   const engine = createRelativEngine(loadDataBundleFromDisk());
   const catalog = engine.ephemeris.listBodies();
-  assert.equal(catalog.length, 40);
+  assert.equal(catalog.length, 49);
 
   for (const bodyMeta of catalog) {
     const parentMeta = bodyMeta.parentId ? engine.ephemeris.getBody(bodyMeta.parentId) ?? null : null;

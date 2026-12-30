@@ -98,6 +98,7 @@ const PRECACHE_ASSETS = [
   './core/learning/tutorial-specs.js',
   './core/learning/help-registry.js',
   './core/assets/asset-registry.js',
+  './core/celestial-index.js',
   './core/atlas-handoff.js',
   './core/verify-handoff.js',
   './core/verify/units.js',

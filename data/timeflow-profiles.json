@@ -1031,6 +1031,272 @@
       "discovery": "Launched Sept 1977; heliopause crossed Aug 25, 2012 (Stone et al. Science 2013).",
       "explorationMissions": ["Voyager Interstellar Mission (NASA/JPL DSN)"],
       "sources": ["NASA/JPL Voyager Mission Status", "JPL Horizons Asymptote"]
+    },
+    "ryugu": {
+      "category": "asteroid",
+      "classification": "Cb-Type Spinning-Top Rubble-Pile NEA",
+      "summary": "Dark ~900 m carbonaceous near-Earth asteroid sampled by JAXA's Hayabusa2 mission, revealing porous boulder-rich rubble structure and hydrated primitive minerals.",
+      "scientificHighlight": "Returned 5.4 g of pristine regolith (Dec 2020) containing uracil, amino acids, liquid-water-altered clays, and minimal Earth weathering.",
+      "visualCue": "Small dark-slate diamond-shaped rubble-pile asteroid near 1.19 AU.",
+      "mass_kg": 450000000000,
+      "meanDensity_kgm3": 1190,
+      "rotationPeriod_hr": 7.6326,
+      "axialTilt_deg": 171.64,
+      "albedo": 0.045,
+      "temperatureK": { "min": 180, "mean": 270, "max": 370, "note": "Very low ~4.5% geometric albedo heats boulders strongly" },
+      "atmosphere": [{ "gas": "Airless rubble-pile asteroid (surface pressure 0 Pa)", "sharePct": 0 }],
+      "interiorLayers": [
+        ["~50% Macro-Porous Void & Carbonaceous Boulders", "#475569", 0.86],
+        ["Hydrated Phyllosilicate Regolith", "#94A3B8", 1.0]
+      ],
+      "spectralClass": "Cb-type (Carbonaceous Rubble Pile)",
+      "triaxialAxes_km": [1.004, 0.876, 0.872],
+      "hazardOrFamily": "Apollo Near-Earth Asteroid (non-hazardous in foreseeable future)",
+      "discovery": "Discovered May 10, 1999 by LINEAR; explored and sampled by Hayabusa2 (2018–2019).",
+      "explorationMissions": ["JAXA Hayabusa2 (Sample Return 2020; extended mission to 1998 KY26)"],
+      "sources": ["JPL SBDB 162173 Ryugu", "JAXA Hayabusa2 Archive"]
+    },
+    "psyche": {
+      "category": "asteroid",
+      "classification": "M-Type Metal-Rich Main-Belt Asteroid",
+      "summary": "Large ~224 km main-belt asteroid unusually rich in iron-nickel metal and rock — a suspected stripped protoplanetary core remnant targeted by NASA's Psyche spacecraft.",
+      "scientificHighlight": "Radar reflectivity and ~3,400–4,100 kg/m³ bulk density point to a mixed metallic-silicate rubble body rather than a pure solid iron sphere.",
+      "visualCue": "Bright silver-gray irregular main-belt world orbiting at ~2.92 AU.",
+      "mass_kg": 23800000000000000000,
+      "meanDensity_kgm3": 3980,
+      "rotationPeriod_hr": 4.196,
+      "axialTilt_deg": 95.0,
+      "albedo": 0.12,
+      "temperatureK": { "min": 75, "mean": 160, "max": 215, "note": "Main-belt sunlight at 2.9 AU keeps surface cryogenic" },
+      "atmosphere": [{ "gas": "Airless main-belt body", "sharePct": 0 }],
+      "interiorLayers": [
+        ["Mixed Iron-Nickel Metal & Silicate Core/Interior", "#CBD5E1", 0.78],
+        ["Porous Silicate-Metallic Regolith", "#64748B", 1.0]
+      ],
+      "spectralClass": "M-type (Metallic-Silicate)",
+      "triaxialAxes_km": [278, 238, 171],
+      "hazardOrFamily": "Main Asteroid Belt (2.92 AU, ~5.00 yr period)",
+      "discovery": "Discovered March 17, 1852 by Annibale de Gasparis in Naples.",
+      "explorationMissions": ["NASA Psyche Orbiter (launched Oct 2023; arrival planned 2029)"],
+      "sources": ["JPL SBDB 16 Psyche", "NASA/ASU Psyche Mission"]
+    },
+    "hale-bopp": {
+      "category": "comet",
+      "classification": "Long-Period Great Comet (~2,364 yr)",
+      "summary": "Unusually massive long-period comet (~60 km nucleus estimate) visible to the naked eye for a record 18 months around its 1997 perihelion.",
+      "scientificHighlight": "Its near-polar orbit (i = 89.3°) and vast outgassing coma produced prominent twin blue ionized-gas and curving white-gold dust tails detectable past 10 AU.",
+      "visualCue": "Bright cyan-white icy nucleus diving almost perpendicular to the ecliptic plane.",
+      "mass_kg": null,
+      "meanDensity_kgm3": null,
+      "rotationPeriod_hr": 11.35,
+      "axialTilt_deg": null,
+      "albedo": 0.04,
+      "temperatureK": { "min": 20, "mean": 100, "max": 320, "note": "Cryogenic in outer system; active H2O/CO sublimation inside ~7 AU" },
+      "atmosphere": [{ "gas": "Active H2O, CO, CO2, and sodium coma near perihelion", "sharePct": 100 }],
+      "interiorLayers": [
+        ["Unmeasured-Mass Volatile Ice-Dust Nucleus (~30 km radius est.)", "#475569", 0.8],
+        ["Active CO/H2O Jet Crust & Coma", "#67E8F9", 1.0]
+      ],
+      "cometDetail": {
+        "perihelion_AU": 0.891,
+        "aphelion_AU": 354.0,
+        "tailActivity": "Dual ion + dust tails peaked near 1997-04-01; mass intentionally left null because outgassing uncertainties exceed an order of magnitude."
+      },
+      "discovery": "Independently discovered July 23, 1995 by Alan Hale and Thomas Bopp.",
+      "explorationMissions": ["Ground & Hubble/ISO telescopic campaigns (no dedicated flyby)"],
+      "sources": ["JPL SBDB C/1995 O1", "NASA/ESA Hubble Hale-Bopp Archive"]
+    },
+    "voyager-2": {
+      "category": "spacecraft",
+      "classification": "Interstellar Escape Probe (Grand Tour)",
+      "summary": "Only spacecraft to visit all four giant planets — Jupiter, Saturn, Uranus, and Neptune — now cruising south of the ecliptic in interstellar space (>140 AU).",
+      "scientificHighlight": "Crossed the heliopause on Nov 5, 2018 (~119 AU) and remains in active Deep Space Network contact with >19 hr one-way radio light time.",
+      "visualCue": "Twin Voyager dish diving deeply below the southern ecliptic toward Pavo (~78.8° inclination).",
+      "mass_kg": 721.9,
+      "meanDensity_kgm3": null,
+      "rotationPeriod_hr": null,
+      "axialTilt_deg": null,
+      "albedo": 0.4,
+      "temperatureK": { "min": 4, "mean": 80, "max": 300, "note": "Thermal blankets & Pu-238 RTG heat sustain bus electronics" },
+      "atmosphere": [{ "gas": "Local Interstellar Medium (~0.08–0.12 cm^-3 plasma)", "sharePct": 100 }],
+      "interiorLayers": [
+        ["3.7 m High-Gain Dish & Golden Record", "#FDE047", 0.50],
+        ["Decagonal Avionics Bus & Science Scan Platform", "#94A3B8", 0.80],
+        ["3x Pu-238 RTG Boom", "#2DD4BF", 1.00]
+      ],
+      "spacecraftDetail": {
+        "agency": "NASA / JPL",
+        "launchDate": "1977-08-20 (Titan IIIE)",
+        "status": "Active · Interstellar Mission",
+        "regime": "Unbound Hyperbolic Escape (v_inf ~ 15.37 km/s)",
+        "missionObjective": "Grand Tour of Jupiter (1979), Saturn (1981), Uranus (1986), Neptune (1989); active interstellar plasma sensing.",
+        "instrumentsSummary": "MAG, LECP, CRS, PWS (active); cameras/spectrometers powered off.",
+        "propulsionOrPower": "3x MHW-RTG plutonium-238 generators; hydrazine thrusters",
+        "ephemerisCaution": "Schematic post-Neptune escape hyperbola calibrated to Nov 2018 (~119 AU) and mid-2026 (~144 AU); NOT a JPL SPK spline."
+      },
+      "discovery": "Launched Aug 20, 1977; only visitor to Uranus (1986) and Neptune (1989); heliopause crossed Nov 2018.",
+      "explorationMissions": ["Voyager Grand Tour & Interstellar Mission (NASA/JPL DSN)"],
+      "sources": ["NASA/JPL Voyager Mission Status", "Stone et al. Nature Astronomy 2019"]
+    },
+    "new-horizons": {
+      "category": "spacecraft",
+      "classification": "Kuiper Belt Escape Probe",
+      "summary": "Fastest-launched NASA heliocentric probe (2006), completing the first reconnaissance of Pluto–Charon (2015) and Kuiper Belt object Arrokoth (2019) on an escape trajectory.",
+      "scientificHighlight": "Revealed nitrogen glaciers on Sputnik Planitia, water-ice mountains on Pluto, and the red contact-binary shape of primordial planetesimal (486958) Arrokoth.",
+      "visualCue": "Compact piano-sized probe racing outward near the ecliptic plane toward Sagittarius.",
+      "mass_kg": 478.0,
+      "meanDensity_kgm3": null,
+      "rotationPeriod_hr": null,
+      "axialTilt_deg": null,
+      "albedo": 0.5,
+      "temperatureK": { "min": 30, "mean": 110, "max": 295, "note": "Insulated gold MLI thermal blankets warmed by single RTG" },
+      "atmosphere": [{ "gas": "Outer heliosphere dust & solar-wind plasma", "sharePct": 100 }],
+      "interiorLayers": [
+        ["2.1 m High-Gain Dish & Optical Instruments (LORRI/Ralph)", "#7DD3FC", 0.55],
+        ["Triangular Aluminum Bus & Avionics", "#94A3B8", 0.82],
+        ["Single GPHS-RTG Plutonium Power Source", "#F59E0B", 1.00]
+      ],
+      "spacecraftDetail": {
+        "agency": "NASA / JHU APL / SwRI",
+        "launchDate": "2006-01-19 (Atlas V 551)",
+        "status": "Active · Extended Kuiper Belt Mission",
+        "regime": "Unbound Hyperbolic Escape (v_inf ~ 13.7 km/s)",
+        "missionObjective": "Pluto–Charon flyby (2015), Arrokoth flyby (2019), outer heliosphere dust/Ly-alpha/plasma survey.",
+        "instrumentsSummary": "LORRI, Ralph, Alice, REX, SWAP, PEPSSI, SDC.",
+        "propulsionOrPower": "1x GPHS-RTG (~190 W remaining) + hydrazine thrusters",
+        "ephemerisCaution": "Schematic post-Jupiter escape hyperbola anchored at Feb 2007 Jupiter flyby; inner cruise & exact Pluto flyby (~3 AU offset) require JPL SPK kernels."
+      },
+      "discovery": "Launched Jan 2006; Pluto flyby July 14, 2015; Arrokoth flyby Jan 1, 2019.",
+      "explorationMissions": ["New Horizons Pluto & Kuiper Belt Extended Mission"],
+      "sources": ["NASA/JHU APL New Horizons", "Stern et al. Science 2015"]
+    },
+    "parker-solar-probe": {
+      "category": "spacecraft",
+      "classification": "Heliocentric Solar Corona Probe",
+      "summary": "Fastest human-made object in history, skimming the Sun's outer corona within ~0.046 AU (9.86 solar radii) behind a carbon-composite heat shield.",
+      "scientificHighlight": "Reaches ~192 km/s (~690,000 km/h) at perihelion after seven Venus gravity assists — fast enough to observe magnetic switchbacks and solar-wind acceleration in situ.",
+      "visualCue": "Extreme needle-like solar orbit plunging inside Mercury's orbit every ~88 days.",
+      "mass_kg": 555.0,
+      "meanDensity_kgm3": null,
+      "rotationPeriod_hr": null,
+      "axialTilt_deg": null,
+      "albedo": 0.85,
+      "temperatureK": { "min": 250, "mean": 310, "max": 1650, "note": "Sunward TPS shield reaches ~1,650 K while instruments stay ~300 K" },
+      "atmosphere": [{ "gas": "Solar corona ionized plasma & magnetic switchbacks", "sharePct": 100 }],
+      "interiorLayers": [
+        ["11.4 cm Carbon-Composite Thermal Protection Shield", "#F8FAFC", 0.45],
+        ["Water-Cooled Solar Arrays & Instrument Bus", "#FDBA74", 0.82],
+        ["Magnetometer Boom & FIELDS Whip Antennas", "#94A3B8", 1.00]
+      ],
+      "spacecraftDetail": {
+        "agency": "NASA / JHU APL",
+        "launchDate": "2018-08-12 (Delta IV Heavy)",
+        "status": "Active · Close Solar Perihelion Science",
+        "regime": "Bound Highly Eccentric Heliocentric (e ~ 0.882, P ~ 88.3 d)",
+        "missionObjective": "Trace energy heating the solar corona, solar-wind acceleration, and energetic particle storms.",
+        "instrumentsSummary": "FIELDS, WISPR, SWEAP, IS☉IS.",
+        "propulsionOrPower": "Retractable water-cooled GaAs solar arrays + reaction wheels",
+        "ephemerisCaution": "Models the final post-Venus-7 resonant ~88.3 d orbit (q = 0.0459 AU); earlier 2018–2024 orbits had larger aphelia."
+      },
+      "discovery": "Launched Aug 2018; first spacecraft to enter the Sun's Alfvén critical surface (Apr 2021).",
+      "explorationMissions": ["NASA Living With a Star — Parker Solar Probe"],
+      "sources": ["NASA/JHU APL Parker Solar Probe", "Kasper et al. PRL 2021"]
+    },
+    "juno": {
+      "category": "spacecraft",
+      "classification": "Jupiter Polar Orbiter",
+      "summary": "Solar-powered deep-space probe in a steep polar orbit around Jupiter, diving ~4,200 km above the cloud tops to map its gravity, deep ammonia, aurorae, and magnetosphere.",
+      "scientificHighlight": "Revealed polygonal polar cyclones, a 'fuzzy' diluted core inside Jupiter, and close flyby imagery of Ganymede, Europa, and volcanic Io.",
+      "visualCue": "Giant pinwheel-like three-wing solar array plunging pole-to-pole past Jupiter's belts.",
+      "mass_kg": 1593.0,
+      "meanDensity_kgm3": null,
+      "rotationPeriod_hr": null,
+      "axialTilt_deg": null,
+      "albedo": 0.35,
+      "temperatureK": { "min": 110, "mean": 220, "max": 300, "note": "Titanium radiation vault shields core avionics" },
+      "atmosphere": [{ "gas": "Intense Jovian radiation belts & plasma torus", "sharePct": 100 }],
+      "interiorLayers": [
+        ["Titanium Radiation Vault & Avionics", "#94A3B8", 0.50],
+        ["Gravity Science, MWR & Magnetometers", "#38BDF8", 0.78],
+        ["3x 9 m Deep-Space Solar Array Wings", "#1D4ED8", 1.00]
+      ],
+      "spacecraftDetail": {
+        "agency": "NASA / JPL / SwRI",
+        "launchDate": "2011-08-05 (Atlas V 551)",
+        "status": "Active · Extended Mission (Moon Flybys)",
+        "regime": "Jovian Polar Elliptical (e ~ 0.975, P ~ 33 d extended phase)",
+        "missionObjective": "Probe Jupiter's interior core structure, polar magnetosphere, deep atmosphere, and Galilean moons.",
+        "instrumentsSummary": "Gravity Science, MWR, MAG, JADE, JEDI, UVS, JIRAM, JunoCam.",
+        "propulsionOrPower": "3x 9 m solar arrays (~435 W at Jupiter) + LEROS main engine",
+        "ephemerisCaution": "Schematic 33 d mean polar ellipse around Jupiter; real period evolved from 53.5 d via moon flybys and J2 precession."
+      },
+      "discovery": "Launched Aug 2011; entered Jupiter orbit July 4, 2016; extended mission active.",
+      "explorationMissions": ["NASA New Frontiers — Juno (Jupiter & Galilean Moons)"],
+      "sources": ["NASA/SwRI Juno Mission", "Bolton et al. Science 2017"]
+    },
+    "cassini": {
+      "category": "spacecraft",
+      "classification": "Saturn Flagship Orbiter (Historical · Retired)",
+      "summary": "Flagship NASA/ESA/ASI mission that orbited Saturn for 13 years (2004–2017), deployed the Huygens lander to Titan, discovered Enceladus' water plumes, and ended with its Grand Finale plunge.",
+      "scientificHighlight": "Concluded on Sept 15, 2017 after 22 weekly dives threading the ~2,400 km gap between Saturn's innermost D-ring and cloud tops to prevent biological contamination of icy moons.",
+      "visualCue": "Retired flagship reference orbit inclined ~62° diving tightly across Saturn's ring gap.",
+      "mass_kg": 2523.0,
+      "meanDensity_kgm3": null,
+      "rotationPeriod_hr": null,
+      "axialTilt_deg": null,
+      "albedo": 0.45,
+      "temperatureK": { "min": 80, "mean": 210, "max": 300, "note": "Thermal blankets & radioisotope heaters sustained Saturn-distance bus" },
+      "atmosphere": [{ "gas": "Historical Saturn magnetosphere & ring-plane plasma", "sharePct": 100 }],
+      "interiorLayers": [
+        ["4 m High-Gain Antenna Dish", "#FDE047", 0.48],
+        ["Orbiter Bus & 12 Science Instruments", "#CBD5E1", 0.78],
+        ["3x GPHS-RTG Boom (Historical Huygens detached 2005)", "#F59E0B", 1.00]
+      ],
+      "spacecraftDetail": {
+        "agency": "NASA / JPL / ESA / ASI",
+        "launchDate": "1997-10-15 (Titan IVB)",
+        "status": "Retired · Grand Finale Impact (2017-09-15)",
+        "regime": "Historical Saturn Inclined Grand Finale (P ~ 6.5 d, i ~ 62.4°)",
+        "missionObjective": "Study Saturn's atmosphere, rings, magnetosphere, Titan (Huygens), and Enceladus plumes.",
+        "instrumentsSummary": "ISS, VIMS, UVIS, CIRS, Radar, MAG, RPWS, INMS, CDA (mission ended 2017).",
+        "propulsionOrPower": "3x GPHS-RTG Pu-238 generators + dual main engines",
+        "ephemerisCaution": "RETIRED 2017-09-15. Renders a historical EDUCATIONAL_APPROX 6.5 d Grand Finale reference ellipse — NOT an active spacecraft."
+      },
+      "discovery": "Orbited Saturn July 2004 – Sept 2017; Huygens landed on Titan Jan 14, 2005.",
+      "explorationMissions": ["Cassini–Huygens (NASA / ESA / ASI, 1997–2017)"],
+      "sources": ["NASA/JPL Cassini Grand Finale Archive", "ESA Huygens Archive"]
+    },
+    "artemis-1": {
+      "category": "spacecraft",
+      "classification": "Lunar Crewed-Class Capsule (Historical Test Flight)",
+      "summary": "Uncrewed SLS/Orion flight test (Nov–Dec 2022) demonstrating heat-shield reentry and a ~64,000 km lunar Distant Retrograde Orbit (DRO) ahead of crewed Artemis missions.",
+      "scientificHighlight": "Set a human-rated spacecraft distance record (~432,210 km from Earth) during its 25.5-day flight before Pacific splashdown on Dec 11, 2022.",
+      "visualCue": "Wide retrograde lunar halo reference ring illustrating Orion's peak 2022 DRO range.",
+      "mass_kg": 15483.0,
+      "meanDensity_kgm3": null,
+      "rotationPeriod_hr": null,
+      "axialTilt_deg": null,
+      "albedo": 0.6,
+      "temperatureK": { "min": 100, "mean": 290, "max": 3000, "note": "Thermal shield reached ~3,000 K during Mach 32 lunar reentry" },
+      "atmosphere": [{ "gas": "Cislunar vacuum & solar-wind radiation environment", "sharePct": 0 }],
+      "interiorLayers": [
+        ["Orion Crew Module & 5.02 m Avcoat Heat Shield", "#E2E8F0", 0.55],
+        ["ESA European Service Module (Propulsion & Life Support)", "#38BDF8", 0.85],
+        ["4x X-Wing Solar Arrays", "#1D4ED8", 1.00]
+      ],
+      "spacecraftDetail": {
+        "agency": "NASA / ESA / Lockheed Martin / Airbus",
+        "launchDate": "2022-11-16 (SLS Block 1)",
+        "status": "Completed · Historical Lunar DRO Reference (Nov–Dec 2022)",
+        "regime": "Historical Cislunar DRO (~64,000 km past Moon, retrograde)",
+        "missionObjective": "Qualify SLS Block 1, Orion spacecraft, ESA Service Module, and Mach 32 skip-reentry heat shield.",
+        "instrumentsSummary": "Radiation sensors, Helga/Zohar phantoms, optical navigation & telemetry.",
+        "propulsionOrPower": "4x solar arrays (~11 kW) + OMS-E hypergolic main engine",
+        "ephemerisCaution": "COMPLETED 2022-12-11. Uses an EDUCATIONAL_APPROX two-body selenocentric ellipse (~17.5 d period vs ~14 d Earth-Moon synodic CR3BP DRO) for visual reference only."
+      },
+      "discovery": "Launched Nov 16, 2022; splashed down Dec 11, 2022 after 25.5 days in cislunar space.",
+      "explorationMissions": ["NASA/ESA Artemis I Uncrewed Flight Test (2022)"],
+      "sources": ["NASA Artemis I Post-Flight Summary", "ESA European Service Module Overview"]
     }
   }
 }

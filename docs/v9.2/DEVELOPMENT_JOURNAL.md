@@ -22,7 +22,7 @@
 
 ## Stage 1 — Premium Visual System & Asset Architecture
 
-- **Status:** Complete (awaiting `"proceed"` for Stage 2; Stage 2 **not** started)
+- **Status:** Complete
 - **Report:** [STAGE_1_REPORT.md](STAGE_1_REPORT.md)
 - **Key changes:**
   - Created `data/assets-manifest.json` indexing all `21` verified WebP textures (`763,410 B`), VRAM budgets (`0`/`48 MiB`/`96 MiB`), `corePrecacheTargetBytes` (`8 MiB`), `bundledMediaTargetBytes` (`45 MiB`), and `bundledExtras`.
@@ -37,14 +37,32 @@
   - `node tools/prepare-web.mjs`: **`165 files (5332.4 KB raw; eager=4593.7 KB, lazy=738.7 KB)`**
   - `node --test tests/*.test.mjs`: **`385/385 pass, 0 fail, 0 cancelled, 0 skipped`** (`99,107.0 ms`, `123` files)
   - Physical Realme 12x Android WebView: **UNVERIFIED**
-- **Commit:** `feat(v9.2): Stage 1 asset manifest, VRAM budget LRU, lazy SW split & media frame`
+- **Commit:** `eb699dc` — `feat(v9.2): Stage 1 asset manifest, VRAM budget LRU, lazy SW split & media frame`
+
+---
+
+## Stage 2 — TIMEFLOW Celestial Object Library
+
+- **Status:** Complete (awaiting `"proceed"` for Stage 3; Stage 3 **not** started)
+- **Report:** [STAGE_2_REPORT.md](STAGE_2_REPORT.md)
+- **Key changes:**
+  - Expanded `data/timeflow-catalog.json` from `40 → 49` Solar System bodies (`+2` asteroids: `ryugu`, `psyche`; `+1` comet: `hale-bopp`; `+6` spacecraft: `voyager-2`, `new-horizons`, `parker-solar-probe`, `juno`, `cassini` [retired 2017-09-15], `artemis-1` [completed 2022-12-11]) with matching 7-section offline profiles in `data/timeflow-profiles.json`.
+  - Fixed `core/physics/ephemeris.js` `planetocentric-kepler` branch to preserve `Boolean(body.isArtificial)` and `body.perturbationWarning` caveats.
+  - Created pure `core/celestial-index.js` uniting `49` TIMEFLOW bodies + `26` Observatory stars (merging `sun` with zero duplication) + `19` exoplanets + `13` galaxies + `11` extremes + `5` events = **`122` distinct canonical records** with bidirectional `crossLinks`, ranked `search()`, and `assetRegistry` visual lookup.
+  - Wired `assetRegistry` and `celestialIndex` into `core/engine.js`, loaded `assets-manifest.json` in `core/data-node.js` & `ui/app.js`, and precached `./core/celestial-index.js` in `sw.js` (`CACHE_VERSION` held at `9.1.1`).
+  - Added `tests/stage111-v92-celestial-library.test.mjs` (`4` tests) and updated legacy `40`-body count expectations in `stage31`, `stage32`, `stage36`, `stage46`, `stage48` (plus Jupiter child `juno`), `stage55`, `stage56`, and `stage57`.
+- **Verified results:**
+  - `node tools/verify-cli.mjs`: **`85/85 PASSED`**
+  - `node tools/prepare-web.mjs`: **`166 files (5370.8 KB raw; eager=4632.1 KB, lazy=738.7 KB)`**
+  - Full suite `node --test tests/*.test.mjs`: **`388/389` passed, `1` failed** (`stage32:89` spacecraft filter count `'5'` vs `'11'`), followed by targeted `stage32` re-run **`3/3` passed**.
+  - Physical Realme 12x Android WebView: **UNVERIFIED**
+- **Commit:** `feat(v9.2): Stage 2 expand TIMEFLOW celestial library & shared celestial index`
 
 ---
 
 ## Upcoming Stages (Not Started)
 
-- **Stage 2:** TIMEFLOW Celestial Object Library *(awaiting `"proceed"`)*
-- **Stage 3:** Bundled Celestial Imagery & Textures
+- **Stage 3:** Bundled Celestial Imagery & Textures *(awaiting `"proceed"`)*
 - **Stage 4:** Premium Reusable Object Information Windows
 - **Stage 5:** Global Atlas Country & Capital Database
 - **Stage 6:** Global Atlas Cities Database

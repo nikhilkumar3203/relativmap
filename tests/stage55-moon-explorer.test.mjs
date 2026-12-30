@@ -13,15 +13,15 @@ function makeFixedMemStorage() {
   return { get: (k) => (m.has(k) ? m.get(k) : null), set: (k, v) => m.set(k, String(v)) };
 }
 
-test('Stage 5.3-3: Ephemeris propagates Earth, Mars, Jupiter, Saturn & Neptune moons accurately (40 bodies)', () => {
+test('Stage 5.3-3: Ephemeris propagates Earth, Mars, Jupiter, Saturn & Neptune moons accurately (49 bodies)', () => {
   const bundle = loadDataBundleFromDisk();
   const engine = createRelativEngine(bundle);
   const catalog = engine.ephemeris.listBodies();
-  assert.equal(catalog.length, 40);
+  assert.equal(catalog.length, 49);
 
   const ep = engine.time.createSplitEpoch(2451545.0);
   const snap = engine.ephemeris.getAllStatesAtEpoch(ep).value;
-  assert.equal(snap.bodyCount, 40);
+  assert.equal(snap.bodyCount, 49);
 
   const expectedCounts = {
     earth: ['moon'],
