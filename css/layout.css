@@ -3901,6 +3901,123 @@ dialog.manual-dialog::backdrop {
   overflow-wrap: anywhere;
 }
 
+.rm-media-img--contain {
+  object-fit: contain;
+  background: #05080d;
+  max-height: 260px;
+}
+
+.rm-media-stage[data-rm-media-zoom="1"] {
+  cursor: zoom-in;
+}
+
+/* Stage 4: Premium Object Info Window gallery, mission status & fullscreen lightbox */
+.tf-info-gallery {
+  margin-bottom: 10px;
+}
+
+.tf-info-gallery-tabs {
+  margin-bottom: 6px;
+}
+
+.tf-info-status-chip.warn {
+  border-color: rgba(245, 158, 11, 0.55);
+  color: var(--color-gr);
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.tf-info-status-chip.exact {
+  border-color: rgba(45, 212, 191, 0.55);
+  color: var(--color-exact);
+  background: rgba(45, 212, 191, 0.12);
+}
+
+.tf-info-explore-block {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 10px;
+}
+
+.tf-info-explore-row {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tf-media-lightbox {
+  width: min(96vw, 960px);
+  max-width: 96vw;
+  max-height: 92dvh;
+  padding: 0;
+  border: 1px solid var(--border-media);
+  border-radius: var(--radius-lg);
+  background: #06090f;
+  color: var(--text-primary);
+  box-shadow: var(--shadow-elev-2);
+  overflow: hidden;
+}
+
+.tf-media-lightbox::backdrop {
+  background: rgba(2, 6, 12, 0.88);
+}
+
+.tf-lightbox-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-panel);
+}
+
+.tf-lightbox-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tf-lightbox-title {
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tf-lightbox-close {
+  min-height: 44px;
+  min-width: 68px;
+  flex-shrink: 0;
+}
+
+.tf-lightbox-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #04070c;
+  padding: 8px;
+  max-height: 68dvh;
+  overflow: auto;
+}
+
+.tf-lightbox-img {
+  display: block;
+  max-width: 100%;
+  max-height: 64dvh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+.tf-lightbox-caption {
+  padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-panel);
+  overflow-wrap: anywhere;
+}
+
 
 
 

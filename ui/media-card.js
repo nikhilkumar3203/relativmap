@@ -45,6 +45,8 @@ export function renderMediaFrameHtml({
   fallbackSpec = null,
   showCaption = true,
   compact = false,
+  fitMode = 'cover',
+  zoomable = false,
   alt = '',
 } = {}) {
   const fb = fallbackSpec || createMediaFallbackSpec({
@@ -74,12 +76,14 @@ export function renderMediaFrameHtml({
   if (asset.attribution) captionParts.push(asset.attribution);
   if (asset.license) captionParts.push(`[${asset.license}]`);
   const captionText = captionParts.join(' · ') || meta.disclosure;
+  const fitClass = fitMode === 'contain' ? 'rm-media-img--contain' : '';
+  const zoomAttrs = zoomable ? ' data-rm-media-zoom="1" title="Tap to inspect fullscreen"' : '';
 
   return `
     <figure class="rm-media-frame ${compact ? 'rm-media-frame--compact' : ''}" data-media-kind="${escapeHtml(meta.id)}" data-media-id="${escapeHtml(asset.id || '')}" data-fallback-name="${escapeHtml(fb.name)}" data-fallback-color="${escapeHtml(fb.colorHex)}" data-fallback-cat="${escapeHtml(fb.category)}">
-      <div class="rm-media-stage">
+      <div class="rm-media-stage"${zoomAttrs}>
         <span class="rm-media-badge rm-media-badge--${escapeHtml(meta.tone)}">${escapeHtml(meta.label)}</span>
-        <img class="rm-media-img" src="${escapeHtml(safeSrc)}" alt="${escapeHtml(alt || asset.label || fb.name)}" loading="lazy" decoding="async" />
+        <img class="rm-media-img ${fitClass}" src="${escapeHtml(safeSrc)}" alt="${escapeHtml(alt || asset.label || fb.name)}" loading="lazy" decoding="async" />
       </div>
       ${showCaption ? `<figcaption class="rm-media-caption">${escapeHtml(captionText)}</figcaption>` : ''}
     </figure>

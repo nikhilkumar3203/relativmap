@@ -62,7 +62,7 @@
 
 ## Stage 3 — Bundled Celestial Imagery & Textures
 
-- **Status:** Complete (awaiting `"proceed"` for Stage 4; Stage 4 **not** started)
+- **Status:** Complete
 - **Report:** [STAGE_3_REPORT.md](STAGE_3_REPORT.md)
 - **Key changes:**
   - Downloaded, visually QA'd on contact sheets (catching & replacing 6 suboptimal candidates: `jupiter`, `mars`, `neowise`, `voyager-1`, `jwst`, `bennu`), and encoded **`46` verified U.S. Public Domain NASA/ESA/JPL/JHUAPL/SwRI/STScI/GSFC WebP hero images** into `data/media/*.webp` (`2,837,142 B` / `2.71 MB` exact; `2.9M` on disk).
@@ -75,14 +75,31 @@
   - `node tools/prepare-web.mjs`: **`212 files (8182.8 KB raw; eager=4673.4 KB, lazy=3509.3 KB)`**
   - Full suite `node --test tests/*.test.mjs`: **`391/392` passed, `1` failed** (`stage110:178` expected `earth.webp`, actual `earth-hero.webp`), followed by targeted `stage110` re-run **`5/5` passed**.
   - Physical Realme 12x Android WebView: **UNVERIFIED**
-- **Commit:** `feat(v9.2): Stage 3 bundle 46 verified NASA PD WebP hero images with visual QA`
+- **Commit:** `32b42f3` — `feat(v9.2): Stage 3 bundle 46 verified NASA PD WebP hero images with visual QA`
+
+---
+
+## Stage 4 — Premium Reusable Object Information Windows
+
+- **Status:** Complete (awaiting `"proceed"` for Stage 5; Stage 5 **not** started)
+- **Report:** [STAGE_4_REPORT.md](STAGE_4_REPORT.md)
+- **Key changes:**
+  - Upgraded `ui/timeflow-info-dialog.js` with `assetRegistry`-backed hero gallery & surface/ring layer switcher (`Hero Image`, `Global Surface Map`, `Magellan Radar Map`, `Cloud Deck`, `Night Lights`, `Ring Optical Profile`), tap-to-zoom fullscreen `#tf-media-lightbox`, `"3D view not to scale"` chip, color-coded spacecraft Mission Status pills (`Retired`/`Completed` amber `warn` vs `Active` teal `exact`), `celestialIndex`-driven Related Objects cross-links, and Explore Further experiment launchers (`Gravity`, `Transit`, `Compare A/B`, `Observatory`) with inline `.guide-points`.
+  - Exported reusable `createObjectInfoModal()` for Observatory/other workspaces (`andromeda-m31`, `milky-way`, `crab-nebula-pulsar`, `sirius-a`, etc.).
+  - Extended `ui/media-card.js` with optional `fitMode: 'contain'` and `zoomable`, wired `assetRegistry`/`celestialIndex` + `'observatory'` bridge in `ui/timeflow-view.js`, and added matte gallery/lightbox styles in `css/layout.css`.
+  - Added `tests/stage113-v92-object-info-window.test.mjs` (`3` tests).
+- **Verified results:**
+  - `node tools/verify-cli.mjs`: **`85/85 PASSED`**
+  - `node tools/prepare-web.mjs`: **`212 files (8200.2 KB raw; eager=4690.8 KB, lazy=3509.3 KB)`**
+  - Full suite `node --test tests/*.test.mjs`: **`395/395` passed, `0` failed, `0` cancelled, `0` skipped** (`157,007.7 ms`)
+  - Physical Realme 12x Android WebView: **UNVERIFIED**
+- **Commit:** `feat(v9.2): Stage 4 premium object info window, hero gallery, lightbox & cross-links`
 
 ---
 
 ## Upcoming Stages (Not Started)
 
-- **Stage 4:** Premium Reusable Object Information Windows *(awaiting `"proceed"`)*
-- **Stage 5:** Global Atlas Country & Capital Database
+- **Stage 5:** Global Atlas Country & Capital Database *(awaiting `"proceed"`)*
 - **Stage 6:** Global Atlas Cities Database
 - **Stage 7:** Adaptive 3-Tier Zoom-LOD Cartography & Globe Labels
 - **Stage 8:** Jharkhand Geographical Expansion

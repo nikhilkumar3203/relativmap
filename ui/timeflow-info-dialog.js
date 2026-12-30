@@ -5,6 +5,80 @@
  */
 
 import { escapeHtml } from './badges.js';
+import { MEDIA_KIND_META, createMediaFallbackSpec } from '../core/assets/asset-registry.js';
+import { renderMediaFrameHtml, attachMediaFallbacks } from './media-card.js';
+
+const ROLE_LABELS = Object.freeze({
+  hero: 'Hero Image',
+  base: 'Global Surface Map',
+  'surface-alt': 'Magellan Radar Map',
+  clouds: 'Cloud Deck',
+  night: 'Night Lights',
+  ring: 'Ring Optical Profile',
+});
+
+function collectGalleryAssets(assetRegistry, objectId) {
+  if (!assetRegistry || !objectId) return [];
+  const photos = typeof assetRegistry.getMediaForObject === 'function' ? assetRegistry.getMediaForObject(objectId) : [];
+  const texs = typeof assetRegistry.getTexturesForObject === 'function' ? assetRegistry.getTexturesForObject(objectId) : [];
+  const items = [];
+  for (const m of photos) {
+    items.push({ key: m.id || 'hero', tabLabel: ROLE_LABELS[m.role] || 'Hero Image', asset: m });
+  }
+  for (const t of texs) {
+    items.push({ key: t.id || t.role, tabLabel: ROLE_LABELS[t.role] || t.role || 'Surface Map', asset: t });
+  }
+  return items;
+}
+
+function missionToneClass(statusText = '') {
+  const s = String(statusText).toLowerCase();
+  if (s.includes('retired') || s.includes('completed') || s.includes('ended')) return 'warn';
+  if (s.includes('active')) return 'exact';
+  return 'sr';
+}
+
+function openMediaLightbox(doc, asset, altTitle = 'Celestial Image') {
+  if (!doc?.body || !asset?.path) return null;
+  let lb = doc.getElementById?.('tf-media-lightbox');
+  if (lb) lb.remove?.();
+  lb = doc.createElement('dialog');
+  lb.id = 'tf-media-lightbox';
+  lb.className = 'tf-media-lightbox';
+  lb.setAttribute('aria-label', `${altTitle} fullscreen image viewer`);
+  const meta = MEDIA_KIND_META[asset.mediaKind] || MEDIA_KIND_META.SCIENTIFIC_MOSAIC;
+  const relPath = String(asset.path).replace(/^\.\//, '');
+  const dims = asset.width && asset.height ? `${asset.width} × ${asset.height} px` : '';
+  const sizeKb = asset.bytes ? `${(asset.bytes / 1024).toFixed(1)} KB WebP` : '';
+  lb.innerHTML = `
+    <div class="tf-lightbox-bar">
+      <div class="tf-lightbox-meta">
+        <span class="rm-media-badge rm-media-badge--${escapeHtml(meta.tone)}" style="position:static;">${escapeHtml(meta.label)}</span>
+        <strong class="tf-lightbox-title">${escapeHtml(altTitle)}</strong>
+      </div>
+      <button type="button" class="btn btn-sm tf-lightbox-close" id="tf-lightbox-close-btn">Close</button>
+    </div>
+    <div class="tf-lightbox-stage">
+      <img class="tf-lightbox-img" src="./${escapeHtml(relPath)}" alt="${escapeHtml(asset.label || altTitle)}" decoding="async" />
+    </div>
+    <div class="tf-lightbox-caption">
+      <div>${escapeHtml(asset.label || meta.disclosure)}</div>
+      <div class="muted-note">${escapeHtml([asset.attribution, asset.license ? `[${asset.license}]` : '', dims, sizeKb].filter(Boolean).join(' · '))}</div>
+    </div>
+  `;
+  doc.body.appendChild(lb);
+  const closeLb = () => {
+    lb.close?.();
+    lb.remove?.();
+  };
+  lb.querySelector('#tf-lightbox-close-btn')?.addEventListener('click', closeLb);
+  lb.addEventListener('click', (e) => {
+    if (e.target === lb) closeLb();
+  });
+  lb.addEventListener('close', () => lb.remove?.());
+  lb.showModal?.();
+  return { close: closeLb, element: lb };
+}
 
 export const INFO_SECTIONS = Object.freeze([
   { id: 'overview', label: '1. Overview' },
@@ -157,6 +231,8 @@ function kvRow(label, val, mono = true) {
 export function createTimeflowInfoDialog({
   hostDocument = null,
   inspector = null,
+  assetRegistry = null,
+  celestialIndex = null,
   formatDuration = (s) => `${s.toFixed(2)} s`,
   onAction = null,
   onJumpToBody = null,
@@ -181,10 +257,53 @@ export function createTimeflowInfoDialog({
   let renderedBodyId = null;
   let renderedSimMode = null;
   let renderedNoteMsg = '';
+  let activeGalleryKey = null;
 
   function close() {
     isOpen = false;
+    activeGalleryKey = null;
+    const lb = doc.getElementById?.('tf-media-lightbox');
+    if (lb) {
+      lb.close?.();
+      lb.remove?.();
+    }
     dialogEl.close?.();
+  }
+
+  function renderHeroGalleryHtml(p) {
+    const gallery = collectGalleryAssets(assetRegistry, p.bodyId);
+    const chosen = gallery.find((g) => g.key === activeGalleryKey) || gallery[0] || null;
+    const fbSpec = createMediaFallbackSpec({
+      objectId: p.bodyId,
+      name: p.name,
+      category: p.kind,
+      colorHex: p.colorHex,
+      reason: 'No verified NASA/USGS public-domain photograph bundled yet — displaying schematic ILLUSTRATION placeholder.',
+    });
+    const switcherHtml = gallery.length > 1
+      ? `<div class="pill-row tf-info-gallery-tabs" role="tablist" aria-label="Image and Surface Map Layers">${gallery.map((g) => `<button type="button" class="pill-btn ${(chosen && g.key === chosen.key) ? 'active active-sr' : ''}" data-tfinfo-gallery="${escapeHtml(g.key)}">${escapeHtml(g.tabLabel)}</button>`).join('')}</div>`
+      : '';
+    const zoomBtnHtml = chosen
+      ? `<div class="btn-row" style="margin-top:6px;"><button type="button" class="btn btn-sm" id="tf-info-media-zoom-btn">Inspect Fullscreen</button></div>`
+      : '';
+    const frameHtml = renderMediaFrameHtml({
+      asset: chosen?.asset ?? null,
+      fallbackSpec: fbSpec,
+      showCaption: true,
+      fitMode: 'contain',
+      zoomable: Boolean(chosen),
+      alt: `${p.name} — ${chosen?.tabLabel || 'Schematic'}`,
+    });
+    return `
+      <div class="tf-info-gallery" id="tf-info-gallery">
+        <ul class="guide-points">
+          <li><strong>Verified Visual Media:</strong> badge labels distinguish <em>REAL PHOTO</em>, <em>DATA MOSAIC</em>, <em>FALSE COLOR</em>, and <em>ILLUSTRATION</em>${gallery.length > 1 ? ' — switch layers to compare the spacecraft photo with global surface/radar maps' : ''}${chosen ? '; tap the image or <em>Inspect Fullscreen</em> to zoom' : ''}.</li>
+        </ul>
+        ${switcherHtml}
+        ${frameHtml}
+        ${zoomBtnHtml}
+      </div>
+    `;
   }
 
   function renderSectionBody(p, uiSt) {
@@ -203,7 +322,24 @@ export function createTimeflowInfoDialog({
         ov.childBodies.length > 0
           ? `<div class="tf-info-subblock"><div class="tf-info-subhead">Catalogued Orbiting Satellites (${ov.childBodies.length}${ov.confirmedMoonsTotal > ov.childBodies.length ? ` of ${ov.confirmedMoonsTotal} confirmed` : ''})</div><div class="pill-row">${ov.childBodies.map((c) => `<button type="button" class="pill-btn" data-tfinfo-jump="${escapeHtml(c.id)}">${escapeHtml(c.name)}</button>`).join('')}</div></div>`
           : '';
+      const missionStatus = st.spacecraftDetail?.status ?? null;
+      const missionStatusHtml = missionStatus
+        ? `<span class="overlay-chip tf-info-status-chip ${missionToneClass(missionStatus)}">${escapeHtml(missionStatus)}</span>`
+        : '';
+
+      const crossLinks = celestialIndex?.getCrossLinks?.(p.bodyId) ?? null;
+      const childSet = new Set(ov.childBodies.map((c) => c.id));
+      const relatedItems = (crossLinks?.related ?? []).filter((r) => r.id !== ov.hostId && !childSet.has(r.id));
+      const relatedHtml = relatedItems.length > 0
+        ? `<div class="tf-info-subblock"><div class="tf-info-subhead">Related Objects &amp; Spacecraft</div><div class="pill-row">${relatedItems.map((r) => `<button type="button" class="pill-btn" data-tfinfo-jump="${escapeHtml(r.id)}">${escapeHtml(r.name)}</button>`).join('')}</div></div>`
+        : '';
+      const hasObsLink = Boolean(crossLinks?.workspaces?.includes('observatory'));
+      const obsBtnHtml = hasObsLink
+        ? `<button type="button" class="btn btn-sm" id="tf-info-explore-observatory">&rarr; Observatory Star View</button>`
+        : '';
+
       return `
+        ${renderHeroGalleryHtml(p)}
         <div class="callout exact">
           <strong>${escapeHtml(ov.classification)}</strong> &mdash; ${escapeHtml(ov.summary)}
         </div>
@@ -211,11 +347,14 @@ export function createTimeflowInfoDialog({
           <div class="tf-info-subhead">Hierarchy &amp; Classification</div>
           <div class="btn-row" style="margin-top:4px;">
             ${parentHtml}
+            ${missionStatusHtml}
             ${ov.spectralClass ? `<span class="overlay-chip sr">${escapeHtml(ov.spectralClass)}</span>` : ''}
             <span class="overlay-chip">${escapeHtml(p.qualityTag)}</span>
+            <span class="overlay-chip">3D view not to scale</span>
           </div>
         </div>
         ${moonsHtml}
+        ${relatedHtml}
         <div class="tf-info-subblock">
           <div class="tf-info-subhead">Scientific Highlight</div>
           <p class="tf-info-copy">${escapeHtml(ov.scientificHighlight)}</p>
@@ -223,6 +362,18 @@ export function createTimeflowInfoDialog({
         <div class="tf-info-subblock">
           <div class="tf-info-subhead">3D Visual &amp; Color Cue</div>
           <p class="tf-info-copy">${escapeHtml(ov.visualCue)}</p>
+        </div>
+        <div class="tf-info-subblock tf-info-explore-block">
+          <div class="tf-info-subhead">Explore Further</div>
+          <ul class="guide-points">
+            <li><strong>Jump to Related Labs:</strong> carry ${escapeHtml(p.name)} straight into relativistic clocks, light-time voyages, or side-by-side comparisons.</li>
+          </ul>
+          <div class="btn-row tf-info-explore-row">
+            <button type="button" class="btn btn-sm" id="tf-info-explore-gravity">&rarr; Gravity Lab</button>
+            <button type="button" class="btn btn-sm" id="tf-info-explore-transit">&rarr; Transit Journey</button>
+            <button type="button" class="btn btn-sm" id="tf-info-explore-compare">&harr; Compare A/B</button>
+            ${obsBtnHtml}
+          </div>
         </div>
       `;
     }
@@ -364,6 +515,25 @@ export function createTimeflowInfoDialog({
   }
 
   function bindBodyListeners() {
+    const p = currentProfileRes?.value;
+    attachMediaFallbacks(dialogEl);
+
+    for (const gBtn of dialogEl.querySelectorAll('[data-tfinfo-gallery]')) {
+      gBtn.addEventListener('click', () => {
+        activeGalleryKey = gBtn.dataset.tfinfoGallery;
+        render({ liveTickOnly: false });
+      });
+    }
+
+    const openLb = () => {
+      if (!p) return;
+      const gallery = collectGalleryAssets(assetRegistry, p.bodyId);
+      const chosen = gallery.find((g) => g.key === activeGalleryKey) || gallery[0] || null;
+      if (chosen?.asset) openMediaLightbox(doc, chosen.asset, `${p.name} — ${chosen.tabLabel}`);
+    };
+    dialogEl.querySelector('#tf-info-media-zoom-btn')?.addEventListener('click', openLb);
+    dialogEl.querySelector('[data-rm-media-zoom="1"]')?.addEventListener('click', openLb);
+
     for (const jBtn of dialogEl.querySelectorAll('[data-tfinfo-jump]')) {
       jBtn.addEventListener('click', () => {
         const nextId = jBtn.dataset.tfinfoJump;
@@ -373,11 +543,26 @@ export function createTimeflowInfoDialog({
 
     dialogEl.querySelector('#tf-info-bridge-transit')?.addEventListener('click', () => {
       close();
-      onBridge?.('transit', currentProfileRes?.value);
+      onBridge?.('transit', p);
     });
     dialogEl.querySelector('#tf-info-bridge-gravity')?.addEventListener('click', () => {
       close();
-      onBridge?.('gravity', currentProfileRes?.value);
+      onBridge?.('gravity', p);
+    });
+    dialogEl.querySelector('#tf-info-explore-transit')?.addEventListener('click', () => {
+      close();
+      onBridge?.('transit', p);
+    });
+    dialogEl.querySelector('#tf-info-explore-gravity')?.addEventListener('click', () => {
+      close();
+      onBridge?.('gravity', p);
+    });
+    dialogEl.querySelector('#tf-info-explore-observatory')?.addEventListener('click', () => {
+      close();
+      onBridge?.('observatory', p);
+    });
+    dialogEl.querySelector('#tf-info-explore-compare')?.addEventListener('click', () => {
+      onAction?.('compare', p?.bodyId, p);
     });
   }
 
@@ -502,6 +687,7 @@ export function createTimeflowInfoDialog({
       currentProfileRes = profileResult;
       currentUiState = uiState ?? {};
       renderedBodyId = null;
+      activeGalleryKey = null;
       if (INFO_SECTIONS.some((s) => s.id === tab)) activeTab = tab;
       isOpen = true;
       render({ liveTickOnly: false });
@@ -522,6 +708,157 @@ export function createTimeflowInfoDialog({
     isOpen: () => isOpen,
     getActiveTab: () => activeTab,
     getActiveBodyId: () => (isOpen ? currentProfileRes?.value?.bodyId ?? null : null),
+    getElement: () => dialogEl,
+    destroy() {
+      close();
+      dialogEl.remove?.();
+    },
+  };
+}
+
+/**
+ * Reusable standalone Object Information Card Modal for any entry in core/celestial-index.js
+ * (Observatory stars, galaxies, compact objects, exoplanets, or TIMEFLOW bodies).
+ * Renders bundled verified WebP imagery with provenance badge, fullscreen zoom lightbox,
+ * key physical summary, cross-links, and Explore Further launchers.
+ */
+export function createObjectInfoModal({
+  hostDocument = null,
+  assetRegistry = null,
+  celestialIndex = null,
+  onJumpToObject = null,
+  onExplore = null,
+} = {}) {
+  const doc = hostDocument ?? (typeof document !== 'undefined' ? document : null);
+  if (!doc || !doc.body) return null;
+
+  let existing = doc.getElementById?.('rm-object-card-dialog');
+  if (existing) existing.remove?.();
+
+  const dialogEl = doc.createElement('dialog');
+  dialogEl.id = 'rm-object-card-dialog';
+  dialogEl.className = 'manual-dialog tf-info-dialog';
+  dialogEl.setAttribute('aria-labelledby', 'rm-objcard-title');
+  doc.body.appendChild(dialogEl);
+
+  let isOpen = false;
+  let activeId = null;
+
+  function close() {
+    isOpen = false;
+    const lb = doc.getElementById?.('tf-media-lightbox');
+    if (lb) {
+      lb.close?.();
+      lb.remove?.();
+    }
+    dialogEl.close?.();
+  }
+
+  function render(objId) {
+    const rec = celestialIndex?.getObject?.(objId);
+    if (!rec) return false;
+    activeId = rec.id;
+    const vis = celestialIndex?.getVisualSpec?.(rec.id) ?? assetRegistry?.getPrimaryVisualForObject?.(rec.id, {
+      name: rec.name,
+      category: rec.category,
+      colorHex: rec.colorHex,
+    });
+    const asset = vis && !vis.isFallback ? vis.asset : null;
+    const fbSpec = vis?.isFallback ? vis : createMediaFallbackSpec({
+      objectId: rec.id,
+      name: rec.name,
+      category: rec.category,
+      colorHex: rec.colorHex,
+    });
+    const links = celestialIndex?.getCrossLinks?.(rec.id) ?? { related: [], workspaces: [rec.primaryWorkspace] };
+    const statusChip = rec.missionStatus
+      ? `<span class="overlay-chip tf-info-status-chip ${missionToneClass(rec.missionStatus)}">${escapeHtml(rec.missionStatus)}</span>`
+      : '';
+    const astroBlock = rec.astrophysics
+      ? `<div class="metric-grid cols-3" style="margin-top:8px;">
+          ${kvRow('Spectral Class', rec.astrophysics.spectralClass ?? UNKNOWN_TAG)}
+          ${kvRow('Distance', rec.astrophysics.distance_pc !== null ? `${rec.astrophysics.distance_pc} pc` : UNKNOWN_TAG)}
+          ${kvRow('Effective Temp', rec.astrophysics.teff_K !== null ? `${rec.astrophysics.teff_K} K` : UNKNOWN_TAG)}
+        </div>`
+      : '';
+    const relatedHtml = links.related.length > 0
+      ? `<div class="tf-info-subblock"><div class="tf-info-subhead">Related Objects &amp; Missions</div><div class="pill-row">${links.related.map((r) => `<button type="button" class="pill-btn" data-objcard-jump="${escapeHtml(r.id)}">${escapeHtml(r.name)}</button>`).join('')}</div></div>`
+      : '';
+
+    dialogEl.innerHTML = `
+      <div class="manual-header">
+        <div class="manual-title-wrap">
+          <span class="tf-ctx-dot" style="background:${escapeHtml(rec.colorHex)};"></span>
+          <h2 id="rm-objcard-title" class="manual-title">${escapeHtml(rec.name)}</h2>
+          <span class="overlay-chip">${escapeHtml(rec.category)}</span>
+          <span class="overlay-chip">${escapeHtml(rec.qualityTag)}</span>
+        </div>
+        <button id="rm-objcard-close-btn" class="btn btn-sm" type="button">Close</button>
+      </div>
+      <div class="manual-body tf-info-body">
+        <ul class="guide-points">
+          <li><strong>Object Card:</strong> inspect verified imagery provenance${asset ? ' (tap image to zoom fullscreen)' : ' (schematic fallback shown when no PD photo is bundled)'}, jump across linked objects, or open its primary workspace.</li>
+        </ul>
+        ${renderMediaFrameHtml({ asset, fallbackSpec: fbSpec, fitMode: 'contain', zoomable: Boolean(asset), alt: rec.name })}
+        ${asset ? `<div class="btn-row" style="margin-top:6px;"><button type="button" class="btn btn-sm" id="rm-objcard-zoom-btn">Inspect Fullscreen</button></div>` : ''}
+        <div class="callout exact" style="margin-top:8px;">
+          <strong>${escapeHtml(rec.classification)}</strong>${rec.summary ? ` &mdash; ${escapeHtml(rec.summary)}` : ''}
+        </div>
+        ${statusChip ? `<div class="btn-row" style="margin-top:6px;">${statusChip}</div>` : ''}
+        ${astroBlock}
+        ${relatedHtml}
+        <div class="tf-info-subblock">
+          <div class="tf-info-subhead">Explore Further</div>
+          <div class="btn-row tf-info-explore-row">
+            ${(rec.workspaces || []).map((ws) => `<button type="button" class="btn btn-sm btn-primary" data-objcard-ws="${escapeHtml(ws)}">&rarr; Open in ${escapeHtml(ws.toUpperCase())}</button>`).join('')}
+          </div>
+        </div>
+        ${rec.sourceRef ? `<div class="muted-note" style="margin-top:6px;">Source: ${escapeHtml(rec.sourceRef)}</div>` : ''}
+      </div>
+    `;
+
+    attachMediaFallbacks(dialogEl);
+    dialogEl.querySelector('#rm-objcard-close-btn')?.addEventListener('click', close);
+    const zoom = () => {
+      if (asset) openMediaLightbox(doc, asset, rec.name);
+    };
+    dialogEl.querySelector('#rm-objcard-zoom-btn')?.addEventListener('click', zoom);
+    dialogEl.querySelector('[data-rm-media-zoom="1"]')?.addEventListener('click', zoom);
+    for (const jb of dialogEl.querySelectorAll('[data-objcard-jump]')) {
+      jb.addEventListener('click', () => {
+        const nextId = jb.dataset.objcardJump;
+        if (!nextId) return;
+        if (onJumpToObject) onJumpToObject(nextId);
+        render(nextId);
+      });
+    }
+    for (const wb of dialogEl.querySelectorAll('[data-objcard-ws]')) {
+      wb.addEventListener('click', () => {
+        const ws = wb.dataset.objcardWs;
+        close();
+        onExplore?.(ws, rec);
+      });
+    }
+    return true;
+  }
+
+  dialogEl.addEventListener('click', (e) => {
+    if (e.target === dialogEl) close();
+  });
+  dialogEl.addEventListener('close', () => {
+    isOpen = false;
+  });
+
+  return {
+    open(objectId) {
+      if (!render(objectId)) return false;
+      isOpen = true;
+      dialogEl.showModal?.();
+      return true;
+    },
+    close,
+    isOpen: () => isOpen,
+    getActiveObjectId: () => (isOpen ? activeId : null),
     getElement: () => dialogEl,
     destroy() {
       close();

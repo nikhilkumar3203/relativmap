@@ -1459,6 +1459,8 @@ export function mountTimeflowView(
   infoDialog = createTimeflowInfoDialog({
     hostDocument: container.ownerDocument ?? (typeof document !== 'undefined' ? document : null),
     inspector,
+    assetRegistry: engine.assetRegistry ?? null,
+    celestialIndex: engine.celestialIndex ?? null,
     formatDuration: (s) => engine.units.formatDuration(s),
     onAction: (actId, bId) => {
       const meta = getBodyMetaSafe(bId, latestNBodyRes?.value ?? latestSnapshotValue);
@@ -1484,6 +1486,7 @@ export function mountTimeflowView(
     onBridge: (targetWs) => {
       if (targetWs === 'transit') container.querySelector('#tf-transit-btn')?.click();
       else if (targetWs === 'gravity') container.querySelector('#tf-gravity-btn')?.click();
+      else if (targetWs === 'observatory') engine.bus.publish({ activeWorkspace: 'observatory' });
     },
   });
 
