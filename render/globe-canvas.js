@@ -13,6 +13,11 @@ import {
   isPointVisible,
 } from './projections.js';
 import { drawFittedText } from './visual-engine.js';
+import {
+  buildAtlasLabelCandidates,
+  resolveLabelTier,
+  selectAdaptiveLabels,
+} from '../core/geo/adaptive-labels.js';
 
 export function createGlobeRenderer(
   canvas,
@@ -60,6 +65,11 @@ export function createGlobeRenderer(
     orbitMarkers: [], // selectable orbital nodes [{ id, name, shortTag, lon, lat, color, elevation_m, ... }]
     pulseProgress: 0, // 0..1 relative to fiberDuration
     pulseRunning: false,
+    atlasCountriesDb: null,
+    atlasCitiesDb: null,
+    atlasExtraTowns: [],
+    showAdaptiveLabels: true,
+    searchHighlight: null,
   };
 
   let width = 0;
@@ -665,6 +675,62 @@ export function createGlobeRenderer(
       }
     }
 
+    // Adaptive 3-tier Zoom-LOD Countries, Capitals, Cities & Search Highlight (2D projections)
+    const activeLodTier = resolveLabelTier(state.zoom);
+    if (state.showAdaptiveLabels && (state.atlasCountriesDb || state.atlasCitiesDb || state.searchHighlight || (state.atlasExtraTowns?.length ?? 0) > 0)) {
+      const cands = buildAtlasLabelCandidates({
+        countriesDb: state.atlasCountriesDb,
+        citiesDb: state.atlasCitiesDb,
+        extraTowns: state.atlasExtraTowns,
+        zoom: state.zoom,
+        searchHighlight: state.searchHighlight,
+      });
+      const projected = [];
+      for (const c of cands) {
+        if (!isPointVisible(projection, state.mode, c.lon, c.lat)) continue;
+        const xy = projection([c.lon, c.lat]);
+        if (!xy) continue;
+        projected.push({ ...c, x: xy[0], y: xy[1] });
+      }
+      const hudBoxes = [
+        { x0: 0, y0: 0, x1: width, y1: width < 480 ? 54 : 38 },
+        { x0: Math.max(0, width - 160), y0: Math.max(0, height - 56), x1: width, y1: height },
+      ];
+      const { placed } = selectAdaptiveLabels({
+        projectedCandidates: projected,
+        width,
+        height,
+        hudReservedBoxes: hudBoxes,
+        zoom: state.zoom,
+      });
+      ctx.save();
+      for (const item of placed) {
+        if (item.kind === 'highlight') {
+          ctx.beginPath();
+          ctx.arc(item.x, item.y, 8, 0, Math.PI * 2);
+          ctx.strokeStyle = '#FBBF24';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(item.x, item.y, 3.6, 0, Math.PI * 2);
+          ctx.fillStyle = '#FBBF24';
+          ctx.fill();
+        } else if (item.dotRadius > 0) {
+          ctx.beginPath();
+          ctx.arc(item.x, item.y, item.dotRadius, 0, Math.PI * 2);
+          ctx.fillStyle = item.color;
+          ctx.fill();
+        }
+        ctx.font = item.font;
+        ctx.textAlign = item.align;
+        ctx.fillStyle = 'rgba(6, 10, 18, 0.88)';
+        ctx.fillText(item.display, item.tx + 1, item.ty + 1);
+        ctx.fillStyle = item.color;
+        ctx.fillText(item.display, item.tx, item.ty);
+      }
+      ctx.restore();
+    }
+
     ctx.restore();
 
     drawGpsInset(projection);
@@ -695,7 +761,7 @@ export function createGlobeRenderer(
     ctx.save();
     ctx.font = '600 8.5px ui-monospace, monospace';
     ctx.fillStyle = 'rgba(159, 176, 196, 0.78)';
-    drawFittedText(ctx, 'Spherical preview · WGS84 metrics', 10, height - 8, maxFootW, 'left');
+    drawFittedText(ctx, `Spherical preview · LOD:${activeLodTier.toUpperCase()} · WGS84`, 10, height - 8, maxFootW, 'left');
     ctx.restore();
   }
 

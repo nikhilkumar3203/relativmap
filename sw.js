@@ -89,6 +89,7 @@ const PRECACHE_ASSETS = [
   './core/diagnostics.js',
   './core/geo/geodesics.js',
   './core/geo/atlas-gazetteer-db.js',
+  './core/geo/adaptive-labels.js',
   './core/geo/atlas-challenges.js',
   './core/sandbox-challenges.js',
   './core/learning/learning-preferences.js',

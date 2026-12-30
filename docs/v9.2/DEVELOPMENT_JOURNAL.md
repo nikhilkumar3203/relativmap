@@ -117,7 +117,7 @@
 
 ## Stage 6 — Global Atlas Cities Database
 
-- **Status:** Complete (awaiting `"proceed"` for Stage 7; Stage 7 **not** started)
+- **Status:** Complete
 - **Report:** [STAGE_6_REPORT.md](STAGE_6_REPORT.md)
 - **Key changes:**
   - Built `data/atlas-cities.json` (`249.8 KB`, URL-free) from GeoNames `cities15000.txt` (`CC BY 4.0`): **`950` verified cities** across **`240` countries/territories**, **`239` political capitals (`PPLC`)**, **`945/950`** DEM elevations (`5` unrated sentinels left `null`), and 3-tier LOD (`T1=170`, `T2=530`, `T3=250`). Kept editable `data/gazetteer.json` (`30` anchors) untouched.
@@ -132,10 +132,28 @@
 
 ---
 
+## Stage 7 — Adaptive 3-Tier Zoom-LOD Cartography & Globe Labels
+
+- **Status:** Complete (awaiting `"proceed"` for Stage 8; Stage 8 **not** started)
+- **Report:** [STAGE_7_REPORT.md](STAGE_7_REPORT.md)
+- **Key changes:**
+  - Created pure `core/geo/adaptive-labels.js` (`resolveLabelTier`, `buildAtlasLabelCandidates`, `selectAdaptiveLabels`) with deterministic 4-slot bounding-box anti-overlap decluttering against placed labels & HUD reserve zones.
+  - Wired identical 3-tier `FAR`/`MED`/`CLOSE` labels + amber `searchHighlight` + `LOD:` footer indicator into both `render/atlas-webgl.js` (3D Earth) and `render/globe-canvas.js` (2D projections).
+  - Added lazy-loaded **Global Countries & Cities Explorer** card (`#atlas-geo-search`, `#atlas-labels-tog`, neutral `statusNote` readout, `Set as Dest B`) inside `#atlas-panel-explorer` in `ui/atlas-view.js` with inline `.guide-points` (keeping `#atlas-vp-wrap` lean per `stage91`).
+  - Mapped the 4 new control IDs in `core/learning/help-catalog-earth-rel.js` (`53/53` help coverage intact) and precached `./core/geo/adaptive-labels.js` in `sw.js` (`CACHE_VERSION` held at `9.1.1`).
+  - Added `tests/stage116-v92-adaptive-labels.test.mjs` (`3` tests).
+- **Verified results:**
+  - `node tools/verify-cli.mjs`: **`85/85 PASSED`**
+  - `node tools/prepare-web.mjs`: **`216 files (8636.9 KB raw; eager=4724.9 KB, lazy=3912.0 KB)`**
+  - Full suite `node --test tests/*.test.mjs`: **`402/402` passed, `0` failed, `0` cancelled, `0` skipped** (`267,541.1 ms`)
+  - Physical Realme 12x Android WebView: **UNVERIFIED**
+- **Commit:** `feat(v9.2): Stage 7 adaptive 3-tier zoom-LOD globe labels & unified place search`
+
+---
+
 ## Upcoming Stages (Not Started)
 
-- **Stage 7:** Adaptive 3-Tier Zoom-LOD Cartography & Globe Labels *(awaiting `"proceed"`)*
-- **Stage 8:** Jharkhand Geographical Expansion
+- **Stage 8:** Jharkhand Geographical Expansion *(awaiting `"proceed"`)*
 - **Stage 9:** Cosmic Scale Comparison & Scientific Comparison Lab
 - **Stage 10:** Spacecraft Mission Explorer, Asteroid/Comet Explorer & Discovery Timeline
 - **Stage 11:** Cinematic Interaction, Smooth Transitions & Mobile UX Polish

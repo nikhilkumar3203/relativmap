@@ -17,6 +17,11 @@
 import { createGlobeRenderer } from './globe-canvas.js';
 import { createTextureManager } from './texture-manager.js';
 import {
+  buildAtlasLabelCandidates,
+  resolveLabelTier,
+  selectAdaptiveLabels,
+} from '../core/geo/adaptive-labels.js';
+import {
   GRAPHICS_TIERS,
   compileProgram,
   buildSphereMesh,
@@ -228,6 +233,11 @@ export function createAtlas3DRenderer(
     scalarField: 'none',
     scalarFieldOpacity: 0.55,
     scalarCells: [],
+    atlasCountriesDb: null,
+    atlasCitiesDb: null,
+    atlasExtraTowns: [],
+    showAdaptiveLabels: true,
+    searchHighlight: null,
     subsolar: { lat: 0, lon: 0 },
     utcMinutes: 720,
     layer: 'light',
@@ -749,6 +759,62 @@ export function createAtlas3DRenderer(
       }
     }
 
+    // Adaptive 3-tier Zoom-LOD Countries, Capitals, Cities & Search Highlight (strictly collision-avoided)
+    let activeLodTier = resolveLabelTier(cam.zoom);
+    if (state.showAdaptiveLabels && (state.atlasCountriesDb || state.atlasCitiesDb || state.searchHighlight || (state.atlasExtraTowns?.length ?? 0) > 0)) {
+      const cands = buildAtlasLabelCandidates({
+        countriesDb: state.atlasCountriesDb,
+        citiesDb: state.atlasCitiesDb,
+        extraTowns: state.atlasExtraTowns,
+        zoom: cam.zoom,
+        searchHighlight: state.searchHighlight,
+      });
+      const projected = [];
+      for (const c of cands) {
+        const p3 = geoToUnit3D(c.lat, c.lon, 1.004);
+        const facing = p3[0] * camDirNorm[0] + p3[1] * camDirNorm[1] + p3[2] * camDirNorm[2];
+        if (!c.force && facing < 0.14) continue;
+        if (facing < 0) continue;
+        const pt = projectPoint3D(p3, { basis, width: w, height: h, fovDeg: cam.fovDeg, panX: cam.panX, panY: cam.panY });
+        if (!pt) continue;
+        projected.push({ ...c, x: pt.x, y: pt.y });
+      }
+      const { tier, placed } = selectAdaptiveLabels({
+        projectedCandidates: projected,
+        width: w,
+        height: h,
+        initialOccupiedBoxes: placedLabelBoxes,
+        zoom: cam.zoom,
+      });
+      activeLodTier = tier;
+      ctx.save();
+      for (const item of placed) {
+        if (item.kind === 'highlight') {
+          ctx.beginPath();
+          ctx.arc(item.x, item.y, 8.5, 0, Math.PI * 2);
+          ctx.strokeStyle = '#FBBF24';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(item.x, item.y, 3.8, 0, Math.PI * 2);
+          ctx.fillStyle = '#FBBF24';
+          ctx.fill();
+        } else if (item.dotRadius > 0) {
+          ctx.beginPath();
+          ctx.arc(item.x, item.y, item.dotRadius, 0, Math.PI * 2);
+          ctx.fillStyle = item.color;
+          ctx.fill();
+        }
+        ctx.font = item.font;
+        ctx.textAlign = item.align;
+        ctx.fillStyle = 'rgba(6, 10, 18, 0.9)';
+        ctx.fillText(item.display, item.tx + 1, item.ty + 1);
+        ctx.fillStyle = item.color;
+        ctx.fillText(item.display, item.tx, item.ty);
+      }
+      ctx.restore();
+    }
+
     // Epistemic / Texture footer inside canvas (left-bounded strictly clear of bottom-right + / - / Home controls)
     ctx.save();
     const maxFootW = Math.max(96, w - 166);
@@ -765,8 +831,8 @@ export function createAtlas3DRenderer(
       }
     }
     const modeFoot = webglActive
-      ? `3D WebGL (${profile.label}) · WGS84 metrics`
-      : '3D 2D-Fallback · WGS84 metrics';
+      ? `3D WebGL (${profile.label}) · LOD:${activeLodTier.toUpperCase()} · WGS84`
+      : `3D 2D-Fallback · LOD:${activeLodTier.toUpperCase()} · WGS84`;
     ctx.fillStyle = 'rgba(159, 176, 196, 0.85)';
     drawFittedText(ctx, modeFoot, 10, h - 8, maxFootW, 'left');
     ctx.restore();

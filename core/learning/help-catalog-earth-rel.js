@@ -54,7 +54,7 @@ export const HELP_ENTRIES_EARTH_REL = [
   {
     id: 'atlas.corridor.sites',
     workspace: 'atlas',
-    controlIds: ['atlas-origin', 'atlas-dest', 'atlas-swap-btn'],
+    controlIds: ['atlas-origin', 'atlas-dest', 'atlas-swap-btn', 'atlas-geo-search', 'atlas-geo-clear', 'atlas-labels-tog', 'atlas-geo-set-dest'],
     subtab: 'explorer',
     category: 'control',
     title: 'Site A (Origin) & Site B (Destination)',

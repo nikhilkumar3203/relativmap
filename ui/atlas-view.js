@@ -23,6 +23,8 @@ import { buildCosmosIntentFromAtlas } from '../core/cosmos-handoff.js';
 import { buildVerifyIntentFromWorkspace } from '../core/verify-handoff.js';
 import { buildAtlasCardSpec } from './atlas-export.js';
 import { mountAdaptiveWorkspace } from './adaptive-workspace.js';
+import { createAtlasCountriesDb, createAtlasCitiesDb } from '../core/geo/atlas-gazetteer-db.js';
+import { resolveLabelTier } from '../core/geo/adaptive-labels.js';
 import { createWorkspaceChallengeEngine } from '../core/sandbox-challenges.js';
 import {
   VIEWPORT_MODES,
@@ -65,7 +67,7 @@ function buildScalarGridCells(stepDeg, evalColorFn) {
   return cells;
 }
 
-export function mountAtlasView(container, { engine, countriesTopo, inspector, toast, onGazetteerChange, exportDialog }) {
+export function mountAtlasView(container, { engine, countriesTopo, inspector, toast, onGazetteerChange, exportDialog, atlasCountriesData = null, atlasCitiesData = null, atlasExtraTowns = [] }) {
   const countriesGeo = decodeWorldCountries(countriesTopo);
 
   container.innerHTML = `
@@ -271,6 +273,29 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
               <button type="button" class="btn" id="atlas-send-verify">&rarr; Verify Audit</button>
               <button type="button" class="btn btn-primary" id="atlas-export-card">Export 1080×1920 Card</button>
             </div>
+          </div>
+
+          <div class="card" id="atlas-geo-search-card">
+            <div class="card-header">
+              <h2 class="card-title">Global Countries &amp; Cities Explorer</h2>
+              <span class="overlay-chip" id="atlas-geo-count">Loading…</span>
+            </div>
+            <ul class="guide-points">
+              <li><strong>Search 253 Countries &amp; 950 Cities:</strong> type a country, capital, city, or ISO code below; tap any match to fly the globe, highlight it persistently, and inspect neutral status notes, population, area, elevation, or timezone.</li>
+              <li><strong>Adaptive Zoom Labels:</strong> <em>Far</em> shows major countries, <em>Medium</em> adds capitals &amp; megacities, and <em>Close</em> reveals regional cities &amp; towns without overlapping text. Toggle labels off anytime for a clean Earth view.</li>
+            </ul>
+            <div class="field-grid" style="align-items:end;">
+              <div class="field">
+                <label for="atlas-geo-search">Search Country, Capital, or City</label>
+                <input id="atlas-geo-search" type="text" placeholder="e.g. India, Tokyo, Taiwan, Jamshedpur…" autocomplete="off" />
+              </div>
+              <div class="btn-row">
+                <button type="button" class="btn btn-sm" id="atlas-geo-clear">Clear</button>
+                <button type="button" class="pill-btn active active-exact" id="atlas-labels-tog" aria-pressed="true">Labels: ON</button>
+              </div>
+            </div>
+            <div class="pill-row" id="atlas-geo-results" style="margin-top:8px;display:none;"></div>
+            <div id="atlas-geo-detail" class="callout" style="margin-top:8px;display:none;"></div>
           </div>
         </div>
 
@@ -557,6 +582,189 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
   const metricsEl = container.querySelector('#atlas-metrics');
   const calloutEl = container.querySelector('#atlas-callout');
   const projBadgeSlot = container.querySelector('#atlas-proj-badge-slot');
+  const geoSearchInput = container.querySelector('#atlas-geo-search');
+  const geoClearBtn = container.querySelector('#atlas-geo-clear');
+  const labelsTogBtn = container.querySelector('#atlas-labels-tog');
+  const geoCountChip = container.querySelector('#atlas-geo-count');
+  const geoResultsEl = container.querySelector('#atlas-geo-results');
+  const geoDetailEl = container.querySelector('#atlas-geo-detail');
+
+  let atlasCountriesDb = atlasCountriesData ? createAtlasCountriesDb(atlasCountriesData) : null;
+  let atlasCitiesDb = atlasCitiesData ? createAtlasCitiesDb(atlasCitiesData) : null;
+  let extraTownsList = Array.isArray(atlasExtraTowns) ? [...atlasExtraTowns] : [];
+  let showAdaptiveLabels = true;
+  let searchHighlight = null;
+  let geoFetchStarted = false;
+
+  function syncGeoCountBadge() {
+    if (!geoCountChip) return;
+    const cCnt = atlasCountriesDb?.getCounts()?.total ?? 0;
+    const ciCnt = atlasCitiesDb?.getCounts()?.total ?? 0;
+    const tCnt = extraTownsList.length;
+    if (cCnt || ciCnt || tCnt) {
+      geoCountChip.textContent = tCnt > 0 ? `${cCnt} ctr · ${ciCnt} cities · +${tCnt} towns` : `${cCnt} ctr · ${ciCnt} cities`;
+    } else {
+      geoCountChip.textContent = 'Ready (lazy)';
+    }
+  }
+
+  function renderGeoDetail(item) {
+    if (!geoDetailEl) return;
+    if (!item) {
+      geoDetailEl.style.display = 'none';
+      geoDetailEl.innerHTML = '';
+      return;
+    }
+    geoDetailEl.style.display = 'block';
+    const isCountry = item._kind === 'country';
+    const nameStr = item.flag ? `${item.flag} ${item.name}` : item.name;
+    if (isCountry) {
+      const capTxt = item.capital?.name
+        ? `${item.capital.name}${item.capital.lat !== null ? ` (${item.capital.lat.toFixed(2)}°, ${item.capital.lon.toFixed(2)}°)` : ''}`
+        : 'None';
+      const popTxt = item.population !== null ? item.population.toLocaleString('en-US') : 'Not tabulated';
+      const areaTxt = item.area_km2 !== null ? `${item.area_km2.toLocaleString('en-US')} km²` : 'Not tabulated';
+      const tzTxt = Array.isArray(item.timezones) && item.timezones.length > 0 ? item.timezones.slice(0, 4).join(', ') : '—';
+      const statusHtml = item.statusNote ? `<div class="muted-note" style="margin-top:4px;"><strong>Status Note:</strong> ${escapeHtml(item.statusNote)}</div>` : '';
+      const hasCoords = Boolean(item.capital?.lat !== null && item.capital?.lon !== null || item.centroid);
+      geoDetailEl.innerHTML = `
+        <strong>${escapeHtml(nameStr)}</strong> <span class="overlay-chip">${escapeHtml(item.entityType === 'country' ? (item.unMember ? 'UN Member' : 'Sovereign') : item.entityType)}</span>
+        <div class="muted-note" style="margin-top:4px;">${escapeHtml(item.officialName || '')} · Capital: ${escapeHtml(capTxt)} · Pop: ${escapeHtml(popTxt)} · Area: ${escapeHtml(areaTxt)} · TZ: ${escapeHtml(tzTxt)}</div>
+        ${statusHtml}
+        ${hasCoords ? `<div class="btn-row" style="margin-top:6px;"><button type="button" class="btn btn-sm btn-primary" id="atlas-geo-set-dest">Set as Dest B</button></div>` : ''}
+      `;
+    } else {
+      const elevTxt = item.elevation_m !== null && item.elevation_m !== undefined ? `${item.elevation_m} m` : 'Not tabulated';
+      const popTxt = item.population ? item.population.toLocaleString('en-US') : '—';
+      const tag = item.isCapital ? 'Capital' : item.isDistrictHq ? 'District HQ' : item._kind === 'town' ? 'Town' : 'City';
+      geoDetailEl.innerHTML = `
+        <strong>${escapeHtml(nameStr)}</strong> <span class="overlay-chip">${escapeHtml(tag)}</span>
+        <div class="muted-note" style="margin-top:4px;">${escapeHtml(item.countryName || item.district || 'Jharkhand')} · ${item.lat.toFixed(4)}°, ${item.lon.toFixed(4)}° · Elev: ${escapeHtml(elevTxt)} · Pop: ${escapeHtml(popTxt)}${item.timezone ? ` · ${escapeHtml(item.timezone)}` : ''}</div>
+        <div class="btn-row" style="margin-top:6px;"><button type="button" class="btn btn-sm btn-primary" id="atlas-geo-set-dest">Set as Dest B</button></div>
+      `;
+    }
+    geoDetailEl.querySelector('#atlas-geo-set-dest')?.addEventListener('click', () => {
+      const lat = isCountry ? (item.capital?.lat ?? item.centroid?.lat) : item.lat;
+      const lon = isCountry ? (item.capital?.lon ?? item.centroid?.lon) : item.lon;
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+      const label = isCountry && item.capital?.name ? `${item.capital.name}, ${item.name}` : item.name;
+      const elev = !isCountry && Number.isFinite(item.elevation_m) ? item.elevation_m : 0;
+      droppedDest = {
+        id: 'custom-tap-pin',
+        name: label,
+        region: item.region || item.district || 'Atlas Reference',
+        country: item.countryName || item.name || 'World',
+        kind: 'custom',
+        lat,
+        lon,
+        elevation_m: elev,
+      };
+      altBOverride_m = null;
+      tapNameInput.value = label;
+      tapElevInput.value = String(elev);
+      coordChip.textContent = `${label}: ${lat.toFixed(3)}°, ${lon.toFixed(3)}°`;
+      engine.bus.publish({ destId: droppedDest.id, destLabel: droppedDest.name, altB_m: elev });
+      update();
+      toast(`Destination B set to ${label}`);
+      if (layer === 'light') renderer.replayPulse();
+    });
+  }
+
+  function queryAtlasGeo(rawQ = '') {
+    const q = String(rawQ ?? '').trim();
+    if (!q) return [];
+    const results = [];
+    if (atlasCountriesDb) {
+      for (const c of atlasCountriesDb.searchCountries(q, { limit: 6 })) {
+        results.push({ ...c, _kind: 'country' });
+      }
+    }
+    if (atlasCitiesDb) {
+      for (const city of atlasCitiesDb.searchCities(q, { limit: 6 })) {
+        results.push({ ...city, _kind: 'city' });
+      }
+    }
+    const qLow = q.toLowerCase();
+    for (const t of extraTownsList) {
+      if (results.length >= 16) break;
+      const hay = `${t.name} ${t.district ?? ''} ${t.region ?? ''}`.toLowerCase();
+      if (hay.includes(qLow)) results.push({ ...t, _kind: 'town' });
+    }
+    return results.slice(0, 12);
+  }
+
+  function renderGeoSearchResults() {
+    if (!geoResultsEl) return;
+    const q = String(geoSearchInput?.value ?? '').trim();
+    if (!q) {
+      geoResultsEl.style.display = 'none';
+      geoResultsEl.innerHTML = '';
+      return;
+    }
+    const hits = queryAtlasGeo(q);
+    geoResultsEl.style.display = 'flex';
+    if (!hits.length) {
+      geoResultsEl.innerHTML = `<span class="muted-note">No country or city matched "${escapeHtml(q)}".</span>`;
+      return;
+    }
+    geoResultsEl.innerHTML = hits
+      .map((h, idx) => {
+        const prefix = h._kind === 'country' ? (h.flag ? `${h.flag} ` : '') : h.isCapital ? '★ ' : '';
+        const sub = h._kind === 'country' ? 'Country' : h.countryIsoA2 || h.district || 'Town';
+        return `<button type="button" class="pill-btn" data-geohit="${idx}">${escapeHtml(prefix + h.name)} <span class="muted-note">(${escapeHtml(sub)})</span></button>`;
+      })
+      .join('');
+    for (const btn of geoResultsEl.querySelectorAll('[data-geohit]')) {
+      btn.addEventListener('click', () => {
+        const item = hits[Number(btn.dataset.geohit)];
+        if (!item) return;
+        const lat = item._kind === 'country' ? (item.capital?.lat ?? item.centroid?.lat) : item.lat;
+        const lon = item._kind === 'country' ? (item.capital?.lon ?? item.centroid?.lon) : item.lon;
+        if (Number.isFinite(lat) && Number.isFinite(lon)) {
+          searchHighlight = { id: item.id, name: item.name, lat, lon, kind: item._kind };
+          const targetZoom = item._kind === 'country' ? 1.85 : 3.4;
+          if (typeof renderer.focusOn === 'function') renderer.focusOn(lon, lat, targetZoom);
+          update();
+        }
+        renderGeoDetail(item);
+      });
+    }
+  }
+
+  function ensureAtlasGeoLoaded() {
+    syncGeoCountBadge();
+    if (geoFetchStarted || typeof fetch !== 'function') return;
+    if (atlasCountriesDb && atlasCitiesDb) return;
+    geoFetchStarted = true;
+    Promise.all([
+      atlasCountriesDb ? Promise.resolve(null) : fetch('./data/atlas-countries.json').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      atlasCitiesDb ? Promise.resolve(null) : fetch('./data/atlas-cities.json').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ]).then(([cData, ciData]) => {
+      if (isDestroyed) return;
+      if (cData) atlasCountriesDb = createAtlasCountriesDb(cData);
+      if (ciData) atlasCitiesDb = createAtlasCitiesDb(ciData);
+      syncGeoCountBadge();
+      if (geoSearchInput?.value) renderGeoSearchResults();
+      update();
+    });
+  }
+
+  geoSearchInput?.addEventListener('input', renderGeoSearchResults);
+  geoClearBtn?.addEventListener('click', () => {
+    if (geoSearchInput) geoSearchInput.value = '';
+    searchHighlight = null;
+    renderGeoSearchResults();
+    renderGeoDetail(null);
+    update();
+  });
+  labelsTogBtn?.addEventListener('click', () => {
+    showAdaptiveLabels = !showAdaptiveLabels;
+    labelsTogBtn.className = `pill-btn ${showAdaptiveLabels ? 'active active-exact' : ''}`;
+    labelsTogBtn.setAttribute('aria-pressed', String(showAdaptiveLabels));
+    labelsTogBtn.textContent = showAdaptiveLabels ? 'Labels: ON' : 'Labels: OFF';
+    update();
+  });
+
   const tapCard = container.querySelector('#atlas-tap-card');
   const tapNameInput = container.querySelector('#atlas-tap-name');
   const tapElevInput = container.querySelector('#atlas-tap-elev');
@@ -1838,6 +2046,11 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
       gpsEinsteinOff,
       activeOrbit: layerManager.isActive('orbital-shells') ? globeOrbitObj : null,
       orbitMarkers,
+      atlasCountriesDb,
+      atlasCitiesDb,
+      atlasExtraTowns: extraTownsList,
+      showAdaptiveLabels,
+      searchHighlight,
     });
   }
 
@@ -2630,11 +2843,28 @@ export function mountAtlasView(container, { engine, countriesTopo, inspector, to
       return lastAtlasExplain ? { ...lastAtlasExplain } : null;
     },
     onShow() {
+      ensureAtlasGeoLoaded();
       renderer.resize();
       if (activeSub === 'geodesy' || vpStageMode === 'geodesy') geodesyRenderer.resize();
       update();
       if (layer === 'light' && activeSub === 'explorer') renderer.replayPulse();
     },
+    setAtlasGeoData({ countriesData = null, citiesData = null, extraTowns = null } = {}) {
+      if (countriesData) atlasCountriesDb = createAtlasCountriesDb(countriesData);
+      if (citiesData) atlasCitiesDb = createAtlasCitiesDb(citiesData);
+      if (Array.isArray(extraTowns)) extraTownsList = [...extraTowns];
+      syncGeoCountBadge();
+      update();
+    },
+    searchGeoPlaces: queryAtlasGeo,
+    getAdaptiveLabelState: () => ({
+      showAdaptiveLabels,
+      searchHighlight,
+      lodTier: resolveLabelTier(renderer.getCameraState?.()?.zoom ?? 1),
+      countriesCount: atlasCountriesDb?.getCounts()?.total ?? 0,
+      citiesCount: atlasCitiesDb?.getCounts()?.total ?? 0,
+      extraTownsCount: extraTownsList.length,
+    }),
     onHide() {
       renderer.stopPulse();
       timelineController.pause();
