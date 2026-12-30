@@ -23,12 +23,35 @@ function readPrecacheList() {
     .map((p) => p.replace(/^\.\//, ''));
 }
 
+function readLazyBundledList() {
+  const manifestPath = path.join(ROOT, 'data/assets-manifest.json');
+  if (!fs.existsSync(manifestPath)) return [];
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  const out = [];
+  for (const extra of manifest.bundledExtras || []) {
+    if (typeof extra === 'string' && extra.trim()) out.push(extra.replace(/^\.\//, ''));
+  }
+  for (const bucket of [manifest.textures, manifest.mediaAssets]) {
+    if (!bucket || typeof bucket !== 'object') continue;
+    for (const item of Object.values(bucket)) {
+      if (item?.cachePolicy === 'lazy' && typeof item?.path === 'string' && item.path.trim()) {
+        out.push(item.path.replace(/^\.\//, ''));
+      }
+    }
+  }
+  return out;
+}
+
 function stage() {
-  const files = Array.from(new Set([...readPrecacheList(), ...EXTRA_ASSETS]));
+  const eagerList = Array.from(new Set([...readPrecacheList(), 'sw.js']));
+  const eagerSet = new Set(eagerList);
+  const lazyList = Array.from(new Set([...EXTRA_ASSETS, ...readLazyBundledList()])).filter((p) => !eagerSet.has(p));
+  const files = [...eagerList, ...lazyList];
   fs.rmSync(OUT_DIR, { recursive: true, force: true });
   fs.mkdirSync(OUT_DIR, { recursive: true });
 
-  let totalBytes = 0;
+  let eagerBytes = 0;
+  let lazyBytes = 0;
   for (const rel of files) {
     const src = path.join(ROOT, rel);
     if (!fs.existsSync(src)) {
@@ -37,12 +60,17 @@ function stage() {
     const dst = path.join(OUT_DIR, rel);
     fs.mkdirSync(path.dirname(dst), { recursive: true });
     fs.copyFileSync(src, dst);
-    totalBytes += fs.statSync(dst).size;
+    const sz = fs.statSync(dst).size;
+    if (eagerSet.has(rel)) eagerBytes += sz;
+    else lazyBytes += sz;
   }
 
   // Write .nojekyll so GitHub Pages serves all files without Jekyll filtering
   fs.writeFileSync(path.join(OUT_DIR, '.nojekyll'), '');
-  console.log(`Staged ${files.length} files (${(totalBytes / 1024).toFixed(1)} KB raw) -> ${OUT_DIR}`);
+  const totalBytes = eagerBytes + lazyBytes;
+  console.log(
+    `Staged ${files.length} files (${(totalBytes / 1024).toFixed(1)} KB raw; eager=${(eagerBytes / 1024).toFixed(1)} KB, lazy=${(lazyBytes / 1024).toFixed(1)} KB) -> ${OUT_DIR}`,
+  );
 }
 
 stage();

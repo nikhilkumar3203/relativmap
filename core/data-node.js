@@ -13,6 +13,10 @@ function readJson(filePath) {
   return JSON.parse(readFileSync(filePath, 'utf8'));
 }
 
+export function loadAssetsManifestFromDisk(dataDir = DEFAULT_DATA_DIR) {
+  return readJson(join(dataDir, 'assets-manifest.json'));
+}
+
 export function loadDataBundleFromDisk(dataDir = DEFAULT_DATA_DIR) {
   return {
     constantsData: readJson(join(dataDir, 'constants.json')),

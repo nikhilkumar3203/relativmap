@@ -26,6 +26,7 @@ const PRECACHE_ASSETS = [
   './data/observatory-catalog.json',
   './data/timeflow-catalog.json',
   './data/timeflow-profiles.json',
+  './data/assets-manifest.json',
   './data/countries-110m.json',
   './data/textures/manifest.json',
   './data/textures/sun.webp',
@@ -96,6 +97,7 @@ const PRECACHE_ASSETS = [
   './core/learning/discovery-catalog.js',
   './core/learning/tutorial-specs.js',
   './core/learning/help-registry.js',
+  './core/assets/asset-registry.js',
   './core/atlas-handoff.js',
   './core/verify-handoff.js',
   './core/verify/units.js',
@@ -133,6 +135,7 @@ const PRECACHE_ASSETS = [
   './render/tutorial-canvas.js',
   './render/card-exporter.js',
   './ui/badges.js',
+  './ui/media-card.js',
   './ui/adaptive-workspace.js',
   './ui/help-ui.js',
   './ui/tutorial-engine.js',
@@ -179,7 +182,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_VERSION && k !== `${CACHE_VERSION}-media`).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -189,6 +192,14 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  // Bundled large media (data/media/, lazy textures, countries-50m.json) caches lazily on first read
+  // so initial PWA install stays compact and fast while APK assets ship locally on disk.
+  const isLazyMedia =
+    url.pathname.includes('/data/media/') ||
+    url.pathname.includes('/data/textures/') ||
+    url.pathname.endsWith('/data/countries-50m.json');
+  const cacheName = isLazyMedia ? `${CACHE_VERSION}-media` : CACHE_VERSION;
 
   event.respondWith(
     caches.match(request).then((cached) => {
@@ -201,7 +212,7 @@ self.addEventListener('fetch', (event) => {
               return response;
             }
             const clone = response.clone();
-            caches.open(CACHE_VERSION).then((cache) => cache.put(request, clone));
+            caches.open(cacheName).then((cache) => cache.put(request, clone));
             return response;
           })
           .catch(() => new Response('Offline — asset not cached yet.', { status: 503, statusText: 'Offline' }));

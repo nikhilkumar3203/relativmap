@@ -8,6 +8,7 @@
  */
 
 import { GRAPHICS_TIERS } from './timeflow-webgl.js';
+import { VRAM_BUDGET_BYTES, estimateTextureVramBytes } from '../core/assets/asset-registry.js';
 
 const DEG2RAD = Math.PI / 180;
 const J2000_JD = 2451545.0;
@@ -125,6 +126,8 @@ export function createTextureManager({
   imageLoader = null,
   webpSupportedOverride = null,
   onStatusChange = null,
+  extraCatalog = null,
+  vramBudgetOverride = null,
 } = {}) {
   let tier = Object.values(GRAPHICS_TIERS).includes(initialTier) ? initialTier : GRAPHICS_TIERS.BALANCED;
   let useVenusRadar = false;
@@ -133,6 +136,28 @@ export function createTextureManager({
   let currentSnapshot = null;
   let frameSeq = 0;
   const bodyRotScratch = new Map();
+  const dynamicCatalog = new Map();
+
+  function registerCatalogEntries(mapObj) {
+    if (!mapObj || typeof mapObj !== 'object') return 0;
+    let added = 0;
+    for (const [id, meta] of Object.entries(mapObj)) {
+      if (!id || !meta || typeof meta !== 'object' || !meta.file) continue;
+      dynamicCatalog.set(id, Object.freeze({ ...meta }));
+      added += 1;
+    }
+    return added;
+  }
+
+  function lookupMeta(texId) {
+    return dynamicCatalog.get(texId) || TEXTURE_CATALOG[texId] || null;
+  }
+
+  function allCatalogIds() {
+    return Array.from(new Set([...Object.keys(TEXTURE_CATALOG), ...dynamicCatalog.keys()]));
+  }
+
+  if (extraCatalog) registerCatalogEntries(extraCatalog);
 
   // Track WebP codec support (synchronous test via DataURL probe or override; true by default in modern WebViews/PWA)
   let webpSupported = typeof webpSupportedOverride === 'boolean' ? webpSupportedOverride : true;
@@ -161,6 +186,20 @@ export function createTextureManager({
     return 24;
   }
 
+  function maxVramBytesForTier(t) {
+    if (t === GRAPHICS_TIERS.PERFORMANCE) return 0;
+    if (vramBudgetOverride && typeof vramBudgetOverride[t] === 'number' && vramBudgetOverride[t] >= 0) {
+      return vramBudgetOverride[t];
+    }
+    return VRAM_BUDGET_BYTES[t] ?? VRAM_BUDGET_BYTES.balanced;
+  }
+
+  function estimateEntryVram(ent) {
+    if (!ent?.meta) return 0;
+    const isRingTex = ent.meta.layer === 'ring' || ent.meta.role === 'ring';
+    return estimateTextureVramBytes(ent.meta.width, ent.meta.height, { hasMipmaps: !isRingTex });
+  }
+
   function defaultImageLoader(src, onLoad, onError) {
     if (typeof Image !== 'function') {
       onError(new Error('Image constructor unavailable in non-DOM environment'));
@@ -181,17 +220,25 @@ export function createTextureManager({
 
   const loadImage = imageLoader ?? defaultImageLoader;
 
-  function evictOldestIfNeeded(gl) {
+  function evictOldestIfNeeded(gl, protectedId = null) {
     const cap = maxCacheEntriesForTier(tier);
+    const vramCap = maxVramBytesForTier(tier);
     const readyList = [];
+    let totalVram = 0;
     for (const [k, ent] of entries.entries()) {
-      if (ent.status === 'ready' && ent.glTex) readyList.push([k, ent]);
+      if (ent.status === 'ready' && ent.glTex) {
+        const bytes = estimateEntryVram(ent);
+        totalVram += bytes;
+        readyList.push([k, ent, bytes]);
+      }
     }
-    if (readyList.length <= cap) return;
+    if (readyList.length <= cap && totalVram <= vramCap) return;
     readyList.sort((a, b) => a[1].lastUsedFrame - b[1].lastUsedFrame);
-    const toRemove = readyList.length - cap;
-    for (let i = 0; i < toRemove; i += 1) {
-      const [k, ent] = readyList[i];
+    let remaining = readyList.length;
+    for (let i = 0; i < readyList.length; i += 1) {
+      if (remaining <= cap && totalVram <= vramCap) break;
+      const [k, ent, bytes] = readyList[i];
+      if (protectedId && k === protectedId) continue;
       try {
         if (gl && ent.glTex && typeof gl.deleteTexture === 'function') {
           gl.deleteTexture(ent.glTex);
@@ -202,6 +249,8 @@ export function createTextureManager({
       ent.glTex = null;
       ent.glRef = null;
       ent.status = ent.img ? 'evicted' : 'idle';
+      remaining -= 1;
+      totalVram = Math.max(0, totalVram - bytes);
     }
   }
 
@@ -227,7 +276,7 @@ export function createTextureManager({
       }
       ent.glTex = tex;
       ent.glRef = gl;
-      evictOldestIfNeeded(gl);
+      evictOldestIfNeeded(gl, id);
       return tex;
     } catch (err) {
       ent.status = 'fallback';
@@ -239,7 +288,7 @@ export function createTextureManager({
   }
 
   function ensureTexture(gl, texId) {
-    const meta = TEXTURE_CATALOG[texId];
+    const meta = lookupMeta(texId);
     if (!meta || tier === GRAPHICS_TIERS.PERFORMANCE) return null;
 
     let ent = entries.get(texId);
@@ -321,7 +370,7 @@ export function createTextureManager({
 
   function resolveBaseKeyForBody(bodyId) {
     if (bodyId === 'venus' && useVenusRadar) return 'venus-radar';
-    return TEXTURE_CATALOG[bodyId] ? bodyId : null;
+    return lookupMeta(bodyId) ? bodyId : null;
   }
 
   function getSphereMaterial(gl, body, state = null, activeTier = tier) {
@@ -412,6 +461,31 @@ export function createTextureManager({
     onStatusChange?.(getStatus());
   }
 
+  function disposeUnused(gl = null, keepIds = new Set()) {
+    const keep = keepIds instanceof Set ? keepIds : new Set(Array.isArray(keepIds) ? keepIds : []);
+    let freed = 0;
+    for (const [id, ent] of entries.entries()) {
+      if (keep.has(id)) continue;
+      if (ent.glTex || ent.img) {
+        const targetGl = gl ?? ent.glRef;
+        try {
+          if (targetGl && ent.glTex && typeof targetGl.deleteTexture === 'function') {
+            targetGl.deleteTexture(ent.glTex);
+          }
+        } catch {
+          // Safe during context loss
+        }
+        ent.glTex = null;
+        ent.glRef = null;
+        ent.img = null;
+        if (ent.status === 'ready' || ent.status === 'evicted') ent.status = 'idle';
+        freed += 1;
+      }
+    }
+    if (freed > 0) onStatusChange?.(getStatus());
+    return freed;
+  }
+
   function getStatus() {
     let readyCount = 0;
     let loadingCount = 0;
@@ -421,7 +495,7 @@ export function createTextureManager({
       if (ent.status === 'ready') {
         readyCount += 1;
         if (ent.glTex) {
-          estimatedVramBytes += Math.round(ent.meta.width * ent.meta.height * 4 * 1.33);
+          estimatedVramBytes += estimateEntryVram(ent);
         }
       } else if (ent.status === 'loading') {
         loadingCount += 1;
@@ -429,23 +503,26 @@ export function createTextureManager({
         fallbacks.push({ id, reason: ent.error || 'Procedural fallback active' });
       }
     }
+    const vramBudgetBytes = maxVramBytesForTier(tier);
     return {
       tier,
       useVenusRadar,
       webpSupported,
-      catalogCount: Object.keys(TEXTURE_CATALOG).length,
+      catalogCount: allCatalogIds().length,
       readyCount,
       loadingCount,
       fallbackCount: fallbacks.length,
       fallbacks,
       estimatedVramBytes,
+      vramBudgetBytes,
+      vramUtilization: vramBudgetBytes > 0 ? Math.min(1, estimatedVramBytes / vramBudgetBytes) : 0,
       maxCachedTextures: maxCacheEntriesForTier(tier),
     };
   }
 
   function evaluateTextureResolution(bodyId, projDiameterPx = 0, useRadar = useVenusRadar) {
     const texKey = bodyId === 'venus' && useRadar ? 'venus-radar' : bodyId;
-    const meta = TEXTURE_CATALOG[texKey];
+    const meta = lookupMeta(texKey);
     if (!meta) {
       return {
         status: 'procedural-model',
@@ -494,10 +571,11 @@ export function createTextureManager({
     simulateFailure(texId, reason = 'Simulated missing/corrupted texture') {
       simulatedFailures.add(texId);
       let ent = entries.get(texId);
-      if (!ent && TEXTURE_CATALOG[texId]) {
+      const simMeta = lookupMeta(texId);
+      if (!ent && simMeta) {
         ent = {
           id: texId,
-          meta: TEXTURE_CATALOG[texId],
+          meta: simMeta,
           status: 'fallback',
           error: reason,
           img: null,
@@ -526,10 +604,12 @@ export function createTextureManager({
       }
       onStatusChange?.(getStatus());
     },
+    registerCatalogEntries,
     getSphereMaterial,
     getRingTexture,
     ensureTexture,
     evaluateTextureResolution,
+    disposeUnused,
     disposeAll,
     onContextRestored,
     getStatus,

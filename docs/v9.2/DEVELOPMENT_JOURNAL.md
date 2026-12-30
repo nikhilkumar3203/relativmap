@@ -20,10 +20,30 @@
 
 ---
 
+## Stage 1 — Premium Visual System & Asset Architecture
+
+- **Status:** Complete (awaiting `"proceed"` for Stage 2; Stage 2 **not** started)
+- **Report:** [STAGE_1_REPORT.md](STAGE_1_REPORT.md)
+- **Key changes:**
+  - Created `data/assets-manifest.json` indexing all `21` verified WebP textures (`763,410 B`), VRAM budgets (`0`/`48 MiB`/`96 MiB`), `corePrecacheTargetBytes` (`8 MiB`), `bundledMediaTargetBytes` (`45 MiB`), and `bundledExtras`.
+  - Created pure `core/assets/asset-registry.js` (`MEDIA_KINDS`, `validateAssetManifest()`, `selectBestAssetVariant()`, `estimateTextureVramBytes()`, `createMediaFallbackSpec()`, `createAssetRegistry()`).
+  - Created reusable `ui/media-card.js` with provenance badges, lazy decoding, and honest `onerror` `ILLUSTRATION` SVG fallback.
+  - Upgraded `render/texture-manager.js` with byte-budgeted LRU VRAM eviction, `registerCatalogEntries()`, `disposeUnused()`, and `vramBudgetBytes` / `vramUtilization` status metrics.
+  - Split `tools/prepare-web.mjs` & `sw.js` into eager core precache vs lazy `${CACHE_VERSION}-media` bundled media (`CACHE_VERSION` held at `9.1.1` until Stage 12).
+  - Exported `loadAssetsManifestFromDisk()` in `core/data-node.js`; added matte media tokens/styles in `css/tokens.css` & `css/layout.css`; added `tests/stage110-v92-asset-architecture.test.mjs` (`5` tests).
+- **Verified results:**
+  - `stage110`: **`5/5 pass`** (`1,953.4 ms`)
+  - `node tools/verify-cli.mjs`: **`85/85 PASSED`**
+  - `node tools/prepare-web.mjs`: **`165 files (5332.4 KB raw; eager=4593.7 KB, lazy=738.7 KB)`**
+  - `node --test tests/*.test.mjs`: **`385/385 pass, 0 fail, 0 cancelled, 0 skipped`** (`99,107.0 ms`, `123` files)
+  - Physical Realme 12x Android WebView: **UNVERIFIED**
+- **Commit:** `feat(v9.2): Stage 1 asset manifest, VRAM budget LRU, lazy SW split & media frame`
+
+---
+
 ## Upcoming Stages (Not Started)
 
-- **Stage 1:** Premium Visual System & Asset Architecture *(awaiting `"proceed"`)*
-- **Stage 2:** TIMEFLOW Celestial Object Library
+- **Stage 2:** TIMEFLOW Celestial Object Library *(awaiting `"proceed"`)*
 - **Stage 3:** Bundled Celestial Imagery & Textures
 - **Stage 4:** Premium Reusable Object Information Windows
 - **Stage 5:** Global Atlas Country & Capital Database
