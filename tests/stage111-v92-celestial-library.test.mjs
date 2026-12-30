@@ -151,11 +151,13 @@ test('Stage 2C: Unified pure core/celestial-index.js merges Sun without duplicat
   assert.ok(idx.search('betelgeuse').some((r) => r.id === 'betelgeuse'));
   assert.equal(idx.search('betelgeuse', { includeNonOrbital: false }).length, 0);
 
-  // Asset Registry visual lookup returns real WebP for Saturn and honest fallback for Cassini/Ryugu (pre-Stage 3)
+  // Asset Registry visual lookup returns bundled media for Saturn/Cassini (NASA PD ILLUSTRATION) and honest fallback for Ryugu
   assert.equal(idx.getVisualSpec('saturn').isFallback, false);
   assert.equal(idx.getVisualSpec('ryugu').isFallback, true);
   assert.equal(idx.getVisualSpec('ryugu').badgeLabel, 'ILLUSTRATION');
-  assert.equal(idx.getVisualSpec('cassini').isFallback, true);
+  const cassiniVis = idx.getVisualSpec('cassini');
+  assert.equal(cassiniVis.isFallback, false);
+  assert.equal(cassiniVis.asset.mediaKind, 'ILLUSTRATION');
 });
 
 test('Stage 2D: Offline purity, zero external URLs & sw.js precache parity', () => {

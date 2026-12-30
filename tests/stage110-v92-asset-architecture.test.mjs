@@ -40,14 +40,15 @@ function collectDiskFiles(rootDir) {
   return set;
 }
 
-test('Stage 1A: data/assets-manifest.json validates all 21 bundled WebP textures, disk byte counts, licenses & budgets', () => {
+test('Stage 1A: data/assets-manifest.json validates all bundled WebP textures & media, disk byte counts, licenses & budgets', () => {
   const manifest = loadAssetsManifestFromDisk();
   const known = collectDiskFiles(ROOT);
   const res = validateAssetManifest(manifest, { knownFileSet: known, checkDisk: true });
   assert.equal(res.valid, true, `Manifest validation errors: ${res.errors.join('; ')}`);
   assert.equal(res.summary.textureCount, 21);
-  assert.equal(res.summary.mediaCount, 0);
+  assert.equal(res.summary.mediaCount, 46);
   assert.ok(res.summary.eagerBytes > 700 * 1024 && res.summary.eagerBytes < 8 * 1024 * 1024);
+  assert.ok(res.summary.lazyBytes > 1 * 1024 * 1024 && res.summary.lazyBytes < 45 * 1024 * 1024);
 
   for (const [id, tex] of Object.entries(manifest.textures)) {
     const diskBytes = fs.statSync(path.join(ROOT, tex.path)).size;
@@ -62,10 +63,12 @@ test('Stage 1A: data/assets-manifest.json validates all 21 bundled WebP textures
   const moonVis = reg.getPrimaryVisualForObject('moon');
   assert.equal(moonVis.asset.license, 'U.S. Public Domain');
 
-  const bennuVis = reg.getPrimaryVisualForObject('bennu', { name: '101955 Bennu', category: 'asteroid' });
-  assert.equal(bennuVis.isFallback, true);
-  assert.equal(bennuVis.mediaKind, MEDIA_KINDS.ILLUSTRATION);
-  assert.deepEqual(reg.getLazyBundledPaths(), ['data/countries-50m.json']);
+  const haumeaVis = reg.getPrimaryVisualForObject('haumea', { name: 'Haumea', category: 'dwarf-planet' });
+  assert.equal(haumeaVis.isFallback, true);
+  assert.equal(haumeaVis.mediaKind, MEDIA_KINDS.ILLUSTRATION);
+  const lazyPaths = reg.getLazyBundledPaths();
+  assert.ok(lazyPaths.includes('data/countries-50m.json'));
+  assert.equal(lazyPaths.filter((p) => p.startsWith('data/media/')).length, 46);
 });
 
 test('Stage 1B: validateAssetManifest catches missing files, external paths, bad mediaKind, missing licenses & budget overruns', () => {
@@ -172,7 +175,7 @@ test('Stage 1D: Media Frame renders provenance badge, lazy WebP attributes & hon
     const img = host.querySelector('.rm-media-img');
     assert.equal(img.getAttribute('loading'), 'lazy');
     assert.equal(img.getAttribute('decoding'), 'async');
-    assert.equal(img.getAttribute('src'), './data/textures/earth.webp');
+    assert.equal(img.getAttribute('src'), './data/media/earth-hero.webp');
 
     // Simulate decode error -> swaps cleanly to honest ILLUSTRATION fallback
     img.dispatchEvent({ type: 'error' });

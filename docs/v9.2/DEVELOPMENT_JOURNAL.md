@@ -43,7 +43,7 @@
 
 ## Stage 2 — TIMEFLOW Celestial Object Library
 
-- **Status:** Complete (awaiting `"proceed"` for Stage 3; Stage 3 **not** started)
+- **Status:** Complete
 - **Report:** [STAGE_2_REPORT.md](STAGE_2_REPORT.md)
 - **Key changes:**
   - Expanded `data/timeflow-catalog.json` from `40 → 49` Solar System bodies (`+2` asteroids: `ryugu`, `psyche`; `+1` comet: `hale-bopp`; `+6` spacecraft: `voyager-2`, `new-horizons`, `parker-solar-probe`, `juno`, `cassini` [retired 2017-09-15], `artemis-1` [completed 2022-12-11]) with matching 7-section offline profiles in `data/timeflow-profiles.json`.
@@ -56,14 +56,32 @@
   - `node tools/prepare-web.mjs`: **`166 files (5370.8 KB raw; eager=4632.1 KB, lazy=738.7 KB)`**
   - Full suite `node --test tests/*.test.mjs`: **`388/389` passed, `1` failed** (`stage32:89` spacecraft filter count `'5'` vs `'11'`), followed by targeted `stage32` re-run **`3/3` passed**.
   - Physical Realme 12x Android WebView: **UNVERIFIED**
-- **Commit:** `feat(v9.2): Stage 2 expand TIMEFLOW celestial library & shared celestial index`
+- **Commit:** `7b28e54` — `feat(v9.2): Stage 2 expand TIMEFLOW celestial library & shared celestial index`
+
+---
+
+## Stage 3 — Bundled Celestial Imagery & Textures
+
+- **Status:** Complete (awaiting `"proceed"` for Stage 4; Stage 4 **not** started)
+- **Report:** [STAGE_3_REPORT.md](STAGE_3_REPORT.md)
+- **Key changes:**
+  - Downloaded, visually QA'd on contact sheets (catching & replacing 6 suboptimal candidates: `jupiter`, `mars`, `neowise`, `voyager-1`, `jwst`, `bennu`), and encoded **`46` verified U.S. Public Domain NASA/ESA/JPL/JHUAPL/SwRI/STScI/GSFC WebP hero images** into `data/media/*.webp` (`2,837,142 B` / `2.71 MB` exact; `2.9M` on disk).
+  - Covers **`43/49` TIMEFLOW bodies** + **`3` Observatory landmarks** (`andromeda-m31`, `milky-way`, `crab-nebula-pulsar`); `23` `REAL_PHOTO`, `12` `SCIENTIFIC_MOSAIC`, `6` `FALSE_COLOR_DATA`, `5` `ILLUSTRATION`. Kept `6` bodies (`ryugu`, `haumea`, `makemake`, `pallas`, `hygiea`, `apophis`) on honest `ILLUSTRATION` SVG fallbacks.
+  - Preserved all `21` existing `data/textures/*.webp` surface maps (`763,410 B`) untouched; total visual library = `67` WebP assets (`3.43 MB`).
+  - Indexed all `46` lazy assets in `data/assets-manifest.json` (URL-free) and documented full NASA IDs & source URLs in `TEXTURE_ATTRIBUTION.md`.
+  - Added `tests/stage112-v92-bundled-media.test.mjs` (`3` tests) and updated `stage110` & `stage111` pre-Stage-3 assertions cleanly.
+- **Verified results:**
+  - `node tools/verify-cli.mjs`: **`85/85 PASSED`**
+  - `node tools/prepare-web.mjs`: **`212 files (8182.8 KB raw; eager=4673.4 KB, lazy=3509.3 KB)`**
+  - Full suite `node --test tests/*.test.mjs`: **`391/392` passed, `1` failed** (`stage110:178` expected `earth.webp`, actual `earth-hero.webp`), followed by targeted `stage110` re-run **`5/5` passed**.
+  - Physical Realme 12x Android WebView: **UNVERIFIED**
+- **Commit:** `feat(v9.2): Stage 3 bundle 46 verified NASA PD WebP hero images with visual QA`
 
 ---
 
 ## Upcoming Stages (Not Started)
 
-- **Stage 3:** Bundled Celestial Imagery & Textures *(awaiting `"proceed"`)*
-- **Stage 4:** Premium Reusable Object Information Windows
+- **Stage 4:** Premium Reusable Object Information Windows *(awaiting `"proceed"`)*
 - **Stage 5:** Global Atlas Country & Capital Database
 - **Stage 6:** Global Atlas Cities Database
 - **Stage 7:** Adaptive 3-Tier Zoom-LOD Cartography & Globe Labels
