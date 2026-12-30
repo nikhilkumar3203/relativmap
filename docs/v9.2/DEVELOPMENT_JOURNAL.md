@@ -81,7 +81,7 @@
 
 ## Stage 4 — Premium Reusable Object Information Windows
 
-- **Status:** Complete (awaiting `"proceed"` for Stage 5; Stage 5 **not** started)
+- **Status:** Complete
 - **Report:** [STAGE_4_REPORT.md](STAGE_4_REPORT.md)
 - **Key changes:**
   - Upgraded `ui/timeflow-info-dialog.js` with `assetRegistry`-backed hero gallery & surface/ring layer switcher (`Hero Image`, `Global Surface Map`, `Magellan Radar Map`, `Cloud Deck`, `Night Lights`, `Ring Optical Profile`), tap-to-zoom fullscreen `#tf-media-lightbox`, `"3D view not to scale"` chip, color-coded spacecraft Mission Status pills (`Retired`/`Completed` amber `warn` vs `Active` teal `exact`), `celestialIndex`-driven Related Objects cross-links, and Explore Further experiment launchers (`Gravity`, `Transit`, `Compare A/B`, `Observatory`) with inline `.guide-points`.
@@ -93,14 +93,31 @@
   - `node tools/prepare-web.mjs`: **`212 files (8200.2 KB raw; eager=4690.8 KB, lazy=3509.3 KB)`**
   - Full suite `node --test tests/*.test.mjs`: **`395/395` passed, `0` failed, `0` cancelled, `0` skipped** (`157,007.7 ms`)
   - Physical Realme 12x Android WebView: **UNVERIFIED**
-- **Commit:** `feat(v9.2): Stage 4 premium object info window, hero gallery, lightbox & cross-links`
+- **Commit:** `4b414ce` — `feat(v9.2): Stage 4 premium object info window, hero gallery, lightbox & cross-links`
+
+---
+
+## Stage 5 — Global Atlas Country & Capital Database
+
+- **Status:** Complete (awaiting `"proceed"` for Stage 6; Stage 6 **not** started)
+- **Report:** [STAGE_5_REPORT.md](STAGE_5_REPORT.md)
+- **Key changes:**
+  - Built `data/atlas-countries.json` (`152.9 KB`, URL-free) from GeoNames (`CC BY 4.0`) + `mledoze/countries` (`ODbL`/`MIT`) + Natural Earth (`Public Domain`): **`253`** entries (`193` UN members, `194` sovereign countries, `51` territories, `8` special/disputed entities with neutral `statusNote`, `248` capitals / `245` verified `PPLC` coords, `177/177` 110m & `240/241` 50m TopoJSON parity). Kept `data/gazetteer.json` (`30` anchors) untouched.
+  - Created pure `core/geo/atlas-gazetteer-db.js` query/search module, `ATLAS_DATA_ATTRIBUTION.md`, and `tests/stage114-v92-atlas-countries.test.mjs` (`2` tests).
+  - Registered `data/atlas-countries.json` in `data/assets-manifest.json` `bundledExtras`, routed lazily in `sw.js`, precached `./core/geo/atlas-gazetteer-db.js`, and exported `loadAtlasCountriesFromDisk()` in `core/data-node.js`.
+  - Audited & fixed `membership.un` path, Natural Earth `'036'` collision (`Australia`), capital IANA `primaryTimezone`, and `UMI.area_km2` `0.0 → null` sentinel.
+- **Verified results:**
+  - `node tools/verify-cli.mjs`: **`85/85 PASSED`**
+  - `node tools/prepare-web.mjs`: **`214 files (8357.6 KB raw; eager=4695.4 KB, lazy=3662.2 KB)`**
+  - Full suite `node --test tests/*.test.mjs`: **`396/397` passed, `1` failed** (`stage114` caught `UMI.area_km2 = 0.0`), followed by targeted `stage114` + `stage110` + `pwa-assets` re-run **`12/12` passed**.
+  - Physical Realme 12x Android WebView: **UNVERIFIED**
+- **Commit:** `feat(v9.2): Stage 5 global countries/capitals/territories DB & query module`
 
 ---
 
 ## Upcoming Stages (Not Started)
 
-- **Stage 5:** Global Atlas Country & Capital Database *(awaiting `"proceed"`)*
-- **Stage 6:** Global Atlas Cities Database
+- **Stage 6:** Global Atlas Cities Database *(awaiting `"proceed"`)*
 - **Stage 7:** Adaptive 3-Tier Zoom-LOD Cartography & Globe Labels
 - **Stage 8:** Jharkhand Geographical Expansion
 - **Stage 9:** Cosmic Scale Comparison & Scientific Comparison Lab

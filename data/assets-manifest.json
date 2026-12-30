@@ -18,7 +18,8 @@
     "totalMediaBytes": 2837142
   },
   "bundledExtras": [
-    "data/countries-50m.json"
+    "data/countries-50m.json",
+    "data/atlas-countries.json"
   ],
   "textures": {
     "sun": {

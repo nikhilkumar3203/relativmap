@@ -1,0 +1,22 @@
+# RelativMap v9.2 — Atlas Geographical Data Attribution & Provenance
+
+All Atlas geographical reference datasets are bundled locally for 100% offline use inside the RelativMap PWA & Android APK. The editable user anchor store (`data/gazetteer.json`, `30` entries) remains completely separate from read-only global datasets.
+
+---
+
+## Stage 5: `data/atlas-countries.json` (`253` entries, `152.9 KB`)
+
+- **Coverage:** `193` UN Member States + `1` UN non-member observer state (`Vatican City`) = `194` sovereign countries, `51` dependent/overseas territories, and `8` special/disputed geographic entities (`Antarctica`, `Kosovo`, `Northern Cyprus`, `Palestine`, `Siachen Glacier`, `Somaliland`, `Taiwan`, `Western Sahara`).
+- **TopoJSON Linkage:** `177/177` (`100%`) features matched in `data/countries-110m.json`; `240/241` (`99.6%`) features matched in `data/countries-50m.json` (only uninhabited reef `Ashmore and Cartier Is.` shares ISO numeric `036` with Australia in Natural Earth 50m).
+- **Capital Coordinates:** `248` entries carry capital names; `245` carry verified GeoNames `PPLC` `(lat, lon)` coordinates (`3` tiny/disputed territories with `< 15,000` capital population left explicitly `null` rather than guessed).
+
+| Source Dataset | Organization / Maintainer | Source URL | License | Fields Used |
+| :--- | :--- | :--- | :--- | :--- |
+| GeoNames `countryInfo.txt` | GeoNames | `https://download.geonames.org/export/dump/countryInfo.txt` | `CC BY 4.0` (`creativecommons.org/licenses/by/4.0`) | ISO-A2/A3/Numeric, country name, capital name, area (`km²`), population, continent, currency |
+| GeoNames `cities15000.txt` | GeoNames | `https://download.geonames.org/export/dump/cities15000.zip` | `CC BY 4.0` | Verified political capital (`PPLC`) latitude, longitude, and capital IANA timezone |
+| GeoNames `timeZones.txt` | GeoNames | `https://download.geonames.org/export/dump/timeZones.txt` | `CC BY 4.0` | UTC offset lists per country/territory |
+| `mledoze/countries` | Mohammed Le Doze & contributors | `https://github.com/mledoze/countries` | `ODbL / MIT` | Official state names, `independent`, UN membership (`membership.un`), region, subregion, centroid `latlng` |
+| Natural Earth 110m/50m (`world-atlas`) | Natural Earth | `https://www.naturalearthdata.com/` | `Public Domain` | Polygon feature names (`topoName110m`, `topoName50m`) and un-ID'd boundary labels (`Somaliland`, `N. Cyprus`, `Siachen Glacier`) |
+
+### Neutrality & Disputed Political Status Policy
+Every `territory` and `special` entry carries a concise, neutral `statusNote` distinguishing sovereign UN member states, observer states, dependent territories, international treaty zones (Antarctica), and disputed polities/borders. RelativMap does not present disputed political boundaries or sovereignty claims as universally agreed.

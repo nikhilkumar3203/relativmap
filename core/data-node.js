@@ -17,6 +17,10 @@ export function loadAssetsManifestFromDisk(dataDir = DEFAULT_DATA_DIR) {
   return readJson(join(dataDir, 'assets-manifest.json'));
 }
 
+export function loadAtlasCountriesFromDisk(dataDir = DEFAULT_DATA_DIR) {
+  return readJson(join(dataDir, 'atlas-countries.json'));
+}
+
 export function loadDataBundleFromDisk(dataDir = DEFAULT_DATA_DIR) {
   return {
     constantsData: readJson(join(dataDir, 'constants.json')),

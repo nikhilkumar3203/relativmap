@@ -88,6 +88,7 @@ const PRECACHE_ASSETS = [
   './core/workspace-backup.js',
   './core/diagnostics.js',
   './core/geo/geodesics.js',
+  './core/geo/atlas-gazetteer-db.js',
   './core/geo/atlas-challenges.js',
   './core/sandbox-challenges.js',
   './core/learning/learning-preferences.js',
@@ -199,7 +200,8 @@ self.addEventListener('fetch', (event) => {
   const isLazyMedia =
     url.pathname.includes('/data/media/') ||
     url.pathname.includes('/data/textures/') ||
-    url.pathname.endsWith('/data/countries-50m.json');
+    url.pathname.endsWith('/data/countries-50m.json') ||
+    url.pathname.endsWith('/data/atlas-countries.json');
   const cacheName = isLazyMedia ? `${CACHE_VERSION}-media` : CACHE_VERSION;
 
   event.respondWith(
