@@ -168,9 +168,27 @@
 
 ---
 
+## Stage 9 — Cosmic Scale Comparison & Scientific Comparison Lab
+
+- **Status:** Complete (awaiting `"proceed"` for Stage 10; Stage 10 **not** started)
+- **Report:** [STAGE_9_REPORT.md](STAGE_9_REPORT.md)
+- **Key changes:**
+  - Created pure `core/physics/cosmic-scale-ladder.js` (`20` sourced anchors spanning `>26` orders of magnitude from `1.5 m` Parker to `46.5 Gly` Observable Universe, `formatCosmicSpan` `mm→Gly`, `buildScaleLadderComparison` with volume fit / `100 kg` weight / `2R/c` light-cross / Schwarzschild `r_s`, and `compareStellarEntries` for Observatory stars/galaxies/black holes). Precached in `sw.js` (`CACHE_VERSION` held at `9.1.1`).
+  - Added 6 Stage 2 pairs to `COMPARISON_PRESETS` in `core/physics/timeflow-profiles.js` (`ryugu-bennu`, `voyager1-2`, `jupiter-juno`, `saturn-cassini`, `earth-parker`, `halley-halebopp`).
+  - Upgraded `ui/timeflow-compare-dialog.js` (wired from `ui/timeflow-view.js`) with **`Cosmic Ladder (Log10)`** SVG tab, compact **Hero Media Pair** (bundled NASA WebP + honest `ILLUSTRATION` fallback), **Scientific Intuition Strip**, collapsible **Deep-Space & Stellar Scale Comparator (Observatory)**, and inline `.guide-points`. Added responsive styles in `css/layout.css`.
+  - Fixed 2 real runtime issues caught by tests: `EDUCATIONAL_VISUAL` `exaggerationFactor` tier check in `compareStellarEntries()` and `profile.bodyId ?? profile.id` lookup (fixing hero image resolution inside Comparison Lab).
+  - Added `tests/stage118-v92-cosmic-comparison.test.mjs` (`2` tests).
+- **Verified results:**
+  - `node tools/verify-cli.mjs`: **`85/85 PASSED`**
+  - `node tools/prepare-web.mjs`: **`218 files (8772.4 KB raw; eager=4760.9 KB, lazy=4011.5 KB)`**
+  - Existing regression suite: **`404/404` passed** in full run; post-fix affected suites (`stage46`/`47`/`48`/`51`/`113`/`pwa-assets`) + `stage118`: all passed
+  - Physical Realme 12x Android WebView: **UNVERIFIED**
+- **Commit:** `feat(v9.2): Stage 9 cosmic scale ladder & upgraded object comparison lab`
+
+---
+
 ## Upcoming Stages (Not Started)
 
-- **Stage 9:** Cosmic Scale Comparison & Scientific Comparison Lab *(awaiting `"proceed"`)*
-- **Stage 10:** Spacecraft Mission Explorer, Asteroid/Comet Explorer & Discovery Timeline
+- **Stage 10:** Spacecraft Mission Explorer, Asteroid/Comet Explorer & Discovery Timeline *(awaiting `"proceed"`)*
 - **Stage 11:** Cinematic Interaction, Smooth Transitions & Mobile UX Polish
 - **Stage 12:** Full Regression, Performance, Signed CI APK Build & v9.2.0 Release Handover

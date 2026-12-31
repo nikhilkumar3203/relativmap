@@ -30,6 +30,12 @@ export const COMPARISON_PRESETS = Object.freeze([
   Object.freeze({ id: 'sat-titan', label: 'Saturn vs Titan', idA: 'saturn', idB: 'titan' }),
   Object.freeze({ id: 'halley-oum', label: "Halley vs 'Oumuamua", idA: 'halley', idB: 'oumuamua' }),
   Object.freeze({ id: 'iss-bennu', label: 'ISS vs Bennu', idA: 'iss', idB: 'bennu' }),
+  Object.freeze({ id: 'ryugu-bennu', label: 'Ryugu vs Bennu', idA: 'ryugu', idB: 'bennu' }),
+  Object.freeze({ id: 'voyager1-2', label: 'Voyager 1 vs 2', idA: 'voyager-1', idB: 'voyager-2' }),
+  Object.freeze({ id: 'jupiter-juno', label: 'Jupiter vs Juno', idA: 'jupiter', idB: 'juno' }),
+  Object.freeze({ id: 'saturn-cassini', label: 'Saturn vs Cassini', idA: 'saturn', idB: 'cassini' }),
+  Object.freeze({ id: 'earth-parker', label: 'Earth vs Parker', idA: 'earth', idB: 'parker-solar-probe' }),
+  Object.freeze({ id: 'halley-halebopp', label: 'Halley vs Hale-Bopp', idA: 'halley', idB: 'hale-bopp' }),
 ]);
 
 function safeFinite(v) {

@@ -1493,6 +1493,9 @@ export function mountTimeflowView(
   compareDialog = createTimeflowCompareDialog({
     hostDocument: container.ownerDocument ?? (typeof document !== 'undefined' ? document : null),
     inspector,
+    assetRegistry: engine.assetRegistry ?? null,
+    celestialIndex: engine.celestialIndex ?? null,
+    constants,
     formatDuration: (s) => engine.units.formatDuration(s),
     getCatalog: () => {
       const snap = latestNBodyRes?.value ?? latestSnapshotValue;
