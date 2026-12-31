@@ -1637,6 +1637,122 @@ dialog.manual-dialog::backdrop {
   min-width: 110px;
 }
 
+/* Stage 10: Spacecraft Missions, Asteroids/Comets Explorer & Discovery Timeline */
+.tf-mission-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.tf-mission-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+@media (min-width: 640px) {
+  .tf-mission-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.tf-mission-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-input);
+}
+
+.tf-mission-head {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+}
+
+.tf-mission-thumb .rm-media-stage {
+  min-height: 62px;
+  max-height: 76px;
+}
+
+.tf-mission-thumb .rm-media-img,
+.tf-mission-thumb .rm-media-img--contain {
+  max-height: 76px;
+}
+
+.tf-mission-thumb .rm-media-badge {
+  top: 4px;
+  left: 4px;
+  font-size: 7.5px;
+  padding: 1px 5px;
+}
+
+.tf-mission-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.tf-mission-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.25;
+}
+
+.tf-mission-caution {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--color-warn);
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(251, 191, 36, 0.25);
+  background: rgba(251, 191, 36, 0.06);
+}
+
+.tf-timeline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  border-left: 2px solid rgba(56, 189, 248, 0.35);
+  padding-left: 10px;
+  margin-left: 4px;
+}
+
+.tf-timeline-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-input);
+}
+
+.tf-timeline-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tf-timeline-year {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--color-sr);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
 /* Stage 5.2-6 Search, Explorer & Hierarchy Bar */
 .tf-search-row {
   display: flex;

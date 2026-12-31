@@ -629,6 +629,8 @@ export function createTimeflowProfilesModule(
   return Object.freeze({
     hasProfile,
     listProfileIds,
+    getRawProfile: (bodyId) => profileMap[bodyId] ?? null,
+    getProfilesMap: () => profileMap,
     buildObjectProfile,
     compareObjectProfiles,
   });

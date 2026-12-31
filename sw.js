@@ -84,6 +84,7 @@ const PRECACHE_ASSETS = [
   './core/physics/timeflow-profiles.js',
   './core/physics/cosmic-scale-ladder.js',
   './core/physics/timeflow-discovery.js',
+  './core/physics/timeflow-missions.js',
   './core/physics/challenges.js',
   './core/physics/formulas.js',
   './core/workspace-backup.js',

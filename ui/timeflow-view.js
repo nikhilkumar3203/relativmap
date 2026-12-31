@@ -1592,6 +1592,8 @@ export function mountTimeflowView(
     hostDocument: container.ownerDocument ?? (typeof document !== 'undefined' ? document : null),
     stageEl,
     inspector,
+    assetRegistry: engine.assetRegistry ?? null,
+    getProfilesMap: () => engine.timeflowProfiles?.getProfilesMap?.() ?? {},
     formatDuration: (s) => engine.units.formatDuration(s),
     getCatalog: () => {
       const snap = latestNBodyRes?.value ?? latestSnapshotValue;
@@ -1657,11 +1659,40 @@ export function mountTimeflowView(
       toast(`Loaded ${distData.nameA} ↔ ${distData.nameB} (${distData.distance_AU.toFixed(3)} AU) into Transit`);
     },
     onLaunchWhatIf: runWhatIfScenario,
+    onFocusBody: (targetId) => {
+      if (!ephemeris.getBody(targetId)) return;
+      selectBodyId(targetId, { render: true });
+      focusCameraSmoothly('zoom-closeup', { focusId: targetId, zoomLevel: 'closeup' });
+      toast(`Focused ${getBodyMetaSafe(targetId).name}`);
+    },
+    onCompareBody: (targetId) => {
+      if (!ephemeris.getBody(targetId)) return;
+      openObjectComparisonLab(targetId);
+    },
+    onJumpEpoch: ({ jdTdb, bodyId }) => {
+      if (typeof jdTdb === 'number' && Number.isFinite(jdTdb)) {
+        stopLoop();
+        pendingRestoreSession = null;
+        trailBuffer.clear();
+        clock.jumpToEpoch(jdTdb, { setAsStartEpoch: false, keepPlayState: false });
+        scrubAnchorJD = jdTdb;
+        syncDateJumpInput();
+      }
+      if (simMode !== 'ephemeris') switchSimMode('ephemeris');
+      if (bodyId && ephemeris.getBody(bodyId)) {
+        selectedId = bodyId;
+        followSelected = true;
+        focusCameraSmoothly('zoom-approach', { focusId: bodyId, zoomLevel: 'approach' });
+        engine.bus.publish({ tfBodyId: selectedId });
+        populateSelectors();
+      }
+      renderSnapshot(false);
+    },
     onRestoreReal: () => {
       switchSimMode('ephemeris');
       clock.setSpeed(1, { autoPlay: true });
       syncToNow({ resetNBody: true, reason: 'restore-from-whatif' });
-      toast('Restored real 40-body Solar System Ephemeris');
+      toast(`Restored real ${ephemeris.listBodies().length}-body Solar System Ephemeris`);
     },
   });
   const textureManager = createTextureManager({

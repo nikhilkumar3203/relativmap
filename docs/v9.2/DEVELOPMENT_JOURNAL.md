@@ -187,8 +187,27 @@
 
 ---
 
+## Stage 10 — Spacecraft Mission Explorer, Asteroid/Comet Explorer & Discovery Timeline
+
+- **Status:** Complete (awaiting `"proceed"` for Stage 11; Stage 11 **not** started)
+- **Report:** [STAGE_10_REPORT.md](STAGE_10_REPORT.md)
+- **Key changes:**
+  - Created pure `core/physics/timeflow-missions.js` (`10` spacecraft: `8` active / `2` historical `Cassini` & `Artemis I`; `13` small bodies: `8` asteroids + `5` comets with `null` masses preserved; `27` chronological milestones `1705 → 2029` with pinned `jdTdb` jump epochs). Precached in `sw.js` (`CACHE_VERSION` held at `9.1.1`).
+  - Added `getRawProfile` / `getProfilesMap` getters to `core/physics/timeflow-profiles.js`.
+  - Extended `ui/timeflow-discovery-dialog.js` from `3` to `6` tabs (`4. Spacecraft Missions`, `5. Asteroids & Comets`, `6. Discovery Timeline`), preserving existing `tours`/`distance`/`whatif` contracts (`stage49`), adding inline `.guide-points`, bundled NASA thumbnails + `ILLUSTRATION` fallbacks, status/regime/class/era filters, search, `Focus 3D`, `Info`, `Compare`, and `Jump to Epoch →`.
+  - Wired `assetRegistry`, `getProfilesMap`, `onFocusBody`, `onCompareBody`, `onJumpEpoch` into `ui/timeflow-view.js` (plus updated stale `40-body` toast to dynamic count). Added `.tf-mission-*` and `.tf-timeline-*` styles in `css/layout.css`.
+  - Bug caught by `stage119`: regex `/ended/i` falsely matched `Extended` in `New Horizons` and `Juno`; tightened to word-boundary + `!Active` guard (`8` active / `2` historical).
+  - Added `tests/stage119-v92-missions-timeline.test.mjs` (`2` tests).
+- **Verified results:**
+  - `node tools/verify-cli.mjs`: **`85/85 PASSED`**
+  - `node tools/prepare-web.mjs`: **`219 files (8807.7 KB raw; eager=4796.2 KB, lazy=4011.5 KB)`**
+  - Existing regression suite: **`406/406` passed** in full run; post-fix `stage119`+`stage49`+`pwa-assets`: **`9/9` passed**
+  - Physical Realme 12x Android WebView: **UNVERIFIED**
+- **Commit:** `feat(v9.2): Stage 10 spacecraft mission, small-body explorer & discovery timeline`
+
+---
+
 ## Upcoming Stages (Not Started)
 
-- **Stage 10:** Spacecraft Mission Explorer, Asteroid/Comet Explorer & Discovery Timeline *(awaiting `"proceed"`)*
-- **Stage 11:** Cinematic Interaction, Smooth Transitions & Mobile UX Polish
+- **Stage 11:** Cinematic Interaction, Smooth Transitions & Mobile UX Polish *(awaiting `"proceed"`)*
 - **Stage 12:** Full Regression, Performance, Signed CI APK Build & v9.2.0 Release Handover
