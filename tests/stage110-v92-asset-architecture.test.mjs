@@ -207,5 +207,5 @@ test('Stage 1E: prepare-web.mjs stages eager + lazy bundled assets separately an
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   assert.match(sw, /data\/media\//);
   assert.match(sw, /-media/);
-  assert.ok(sw.includes("const CACHE_VERSION = 'relativmap-v9.1.1-release';"));
+  assert.ok(sw.includes("const CACHE_VERSION = 'relativmap-v9.2.0-release';"));
 });

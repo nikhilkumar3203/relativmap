@@ -4,7 +4,7 @@
  * controls, scientific caveats, accuracy tiers, and offline/privacy behavior.
  */
 
-export const MANUAL_VERSION = '9.1.1';
+export const MANUAL_VERSION = '9.2.0';
 
 export const MANUAL_REPRESENTATIONS = Object.freeze([
   Object.freeze({
@@ -71,8 +71,12 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Tap the 8 bottom tabs (or use Left/Right/Home/End keys on hardware keyboards) to move between Atlas, Velocity, Gravity, Transit, Cosmos, Observ. (Observatory), Timeflow, and Verify.',
           },
           {
-            term: 'Discover Centre, Contextual (?) Help, 2D Tutorials, Glossary & Explain Result (v9.1.1)',
+            term: 'Discover Centre, Contextual (?) Help, 2D Tutorials, Glossary & Explain Result (v9.1.1–v9.2.0)',
             detail: 'Tap Discover in the top bar for guided experiments, category filters, 30 browsable offline Key Concepts/glossary terms, and offline search across controls/equations/topics. Tap any blue (?) button beside its control group (94 visible triggers covering 53/53 entries) for structurally distinct Beginner (plain language, optional collapsed math, key terms), Balanced (core equations inline), or Advanced (technical formulation & regime limits) guidance. "Walk me through it" uses explicit step targets (never guessed array indices), pauses/hides when navigating away, and re-highlights on return. Every 2D Canvas tutorial displays a Goal on step 1 and Takeaway + Explore Next links on the final step. Tap "? Explain" in control headers or Insight drawers for live provenance-tagged explanations (Active Calculation vs General Concept vs Illustrative Example) with zero hardcoded defaults. Android Back / popstate closes open dialogs before stepping back through workspace history.',
+          },
+          {
+            term: 'What’s New in v9.2.0 — Bundled Media, Expanded Atlas, Cosmic Ladder & Missions',
+            detail: 'Ships 46 verified NASA U.S. Public Domain WebP hero images (plus 21 planetary textures = 67 bundled WebPs, ~3.43 MB, lazy-cached offline via relativmap-v9.2.0-release-media) with explicit REAL PHOTO / SCIENTIFIC MOSAIC / FALSE COLOR / ILLUSTRATION badges and honest fallback schematics; expands TIMEFLOW to 49 Solar System bodies & 122 canonical celestial entries; adds Global Countries (253), Global Cities (950), adaptive 3-tier FAR/MED/CLOSE globe labels, and Jharkhand (24 districts, 256 verified towns) inside Atlas; adds the Cosmic Scale Ladder (1 m → 10²⁷ m) & Observatory Deep-Space Comparator inside Comparison Lab; and adds Spacecraft Missions, Asteroids & Comets, and a 27-milestone Discovery Timeline inside Discovery Labs.',
           },
           {
             term: 'Top Context Pill',
@@ -156,6 +160,10 @@ export const MANUAL_CHAPTERS = Object.freeze([
           {
             term: 'Origin (A), Destination (B) — Tap Anywhere & Swap A ↔ B',
             detail: 'Choose from 30+ built-in cities and observatories (CERN, LIGO, JILA, ALMA/EHT, Mauna Kea, Greenwich) or custom entries, tap a pin, Tap Anywhere on land or ocean to drop a custom Pin (B) with editable elevation (m), or tap Swap A ↔ B.',
+          },
+          {
+            term: 'Global Countries (253), Global Cities (950), Adaptive Labels & Jharkhand Detail (v9.2.0)',
+            detail: 'Lazy-loads offline GeoNames/mledoze/Natural Earth databases (data/atlas-countries.json, data/atlas-cities.json, data/atlas-jharkhand.json; attributed in ATLAS_DATA_ATTRIBUTION.md) keeping the 30 editable gazetteer anchors untouched. Search all 253 countries/territories (193 UN members, 194 sovereign states incl. Vatican City, neutral status notes for disputed entities), 950 global cities across 240 countries/territories (3-tier LOD: T1=170, T2=530, T3=250), and all 24 Jharkhand districts / 256 towns (with local aliases like Adityapur/Bhetia and Medininagar/Daltonganj). Both 3D Earth and 2D projections run identical FAR/MED/CLOSE adaptive collision-avoidance decluttering with highlighted search selection.',
           },
           {
             term: 'True 3D Earth (WebGL) / Globe / Equal Earth / Mercator & Tissot Shield',
@@ -796,8 +804,8 @@ export const MANUAL_CHAPTERS = Object.freeze([
         heading: '3. Catalog, SGP4 Ephemeris Limits & Bridges',
         items: [
           {
-            term: 'Natural Bodies vs. Artificial Spacecraft',
-            detail: 'Inspect 8 planets, 12 moons (Earth Moon, Mars Phobos/Deimos, Galilean Laplace 1:2:4 moons, Saturn Enceladus/Rhea/Titan/Iapetus, & retrograde Triton), 5 dwarfs, 6 asteroids/NEAs, 4 comets/interstellar objects (Halley, 67P, NEOWISE, 1I/′Oumuamua), plus tagged diamond spacecraft icons (ISS/HST via Vallado SGP4, JWST L2 approx, Voyager 1).',
+            term: 'Natural Bodies vs. Artificial Spacecraft (49-Body Library)',
+            detail: 'Inspect 8 planets, 12 moons (Earth Moon, Mars Phobos/Deimos, Galilean Laplace 1:2:4 moons, Saturn Enceladus/Rhea/Titan/Iapetus, & retrograde Triton), 5 dwarfs, 8 asteroids/NEAs (incl. Ryugu & Psyche), 5 comets/interstellar objects (Halley, 67P, Hale-Bopp, NEOWISE, 1I/′Oumuamua), plus 10 tagged spacecraft icons (ISS/HST via Vallado SGP4, JWST L2 approx, Voyager 1 & 2, New Horizons, Parker Solar Probe, Juno, plus retired Cassini & completed Artemis I).',
           },
           {
             term: 'Free-Flight Camera, Mobile Virtual Joystick & Desktop Controls',
@@ -812,20 +820,20 @@ export const MANUAL_CHAPTERS = Object.freeze([
             detail: 'Open the Planetary Moon System Explorer directly below Exploration Controls to browse bundled natural satellites (Earth: Moon; Mars: Phobos & Deimos via JPL SSD MAR099; Jupiter: Io/Europa/Ganymede/Callisto; Saturn: Enceladus/Rhea/Titan/Iapetus via JPL SSD SAT441; Neptune: Triton). Tap Enter [Planet] to frame the local moon system, inspect relative radius, orbital distance, period, inclination, eccentricity, and texture provenance (WebP vs Procedural), launch continuous moon-to-moon travel, isolate inclined orbits, or jump back with Return to [Parent]. Planets without bundled moons show an honest notice without fabricating missing data.',
           },
           {
-            term: '7-Section Scientific Object Information Centre (Object Info ⓘ)',
-            detail: 'Tap Object Info ⓘ in Telemetry — or pick Information / Mission Info / Orbital Elements from the long-press menu — to inspect 7 structured panels for any of the 40 bodies: (1) Overview & Parent/Moon Hierarchy, (2) Physical & Rotational Properties (explicitly flagging unmeasured quantities rather than guessing), (3) Conic Orbit & Live Energetics, (4) Interior Shells / Atmosphere / Rings / Spacecraft Subsystems, (5) Light-Time, Solar Flux & Orbital Clocks with Transit/Gravity bridges, (6) Discovery History & Ephemeris Limits, and (7) Offline SVG Interior & Orbital Schematics.',
+            term: '7-Section Scientific Object Information Centre & Hero Gallery (Object Info ⓘ)',
+            detail: 'Tap Object Info ⓘ in Telemetry — or pick Information / Mission Info / Orbital Elements from the long-press menu — to inspect 7 structured panels for any of the 49 bodies with a bundled NASA WebP hero gallery, surface/ring layer switcher, tap-to-zoom fullscreen Lightbox, color-coded spacecraft status pills, "3D view not to scale" disclosure, and Observatory cross-links: (1) Overview & Parent/Moon Hierarchy, (2) Physical & Rotational Properties (explicitly flagging unmeasured quantities rather than guessing), (3) Conic Orbit & Live Energetics, (4) Interior Shells / Atmosphere / Rings / Spacecraft Subsystems, (5) Light-Time, Solar Flux & Orbital Clocks with Transit/Gravity bridges, (6) Discovery History & Ephemeris Limits, and (7) Offline SVG Interior & Orbital Schematics.',
           },
           {
-            term: 'Cross-Category Object Comparison Lab (Compare ⇄)',
-            detail: 'Tap Compare ⇄ in Telemetry — or Compare inside any Context Menu or Info Centre — to place any two stars, planets, moons, dwarfs, asteroids, comets, or spacecraft side by side. Inspect Radius/Area/Volume/Mass/Gravity/Escape/Flux ratios, Swap A ↔ B, switch Linear 1:1 Radii (with sub-pixel warnings past 80:1) vs. Log10 Size Bars, view live 3D separation, 1-way/round-trip light lag, vector closing speed & orbital clock offset Δ(dτ/dt), or Link A ↔ B in 3D.',
+            term: 'Cosmic Scale Ladder & Object Comparison Lab (Compare ⇄)',
+            detail: 'Tap Compare ⇄ in Telemetry — or Compare inside any Context Menu or Info Centre — to place any two planets, moons, dwarfs, asteroids, comets, or spacecraft side by side with bundled hero thumbnails (or honest fallback schematics), 13 curated presets, Linear 1:1 Radii, Log10 Size Bars, and the Cosmic Scale Ladder (1 m → 10²⁷ m Observable Universe) SVG, plus physical intuition cards (scale gap dex, volume fit, 100 kg weight, 2R/c light-cross, Schwarzschild r_s) and a collapsible Observatory Deep-Space & Stellar Scale Comparator.',
           },
           {
             term: 'Instant Search, Category/Favourites Filters, Hierarchy Bar & Sub-Pixel Reticles',
-            detail: 'Filter all 40 bodies live by category (Planets, Moons, Dwarfs, Asteroids, Comets, Spacecraft, ★ Favourites) or type a name, parent planet, spectral class, or mission keyword (e.g. "Saturn", "Phobos", "67P", "L2") into Search — tapping a result focuses it in 3D immediately. Use the Parent ↔ Satellite Hierarchy strip above Inspect Object to step cleanly between planets and moons, pin objects with ☆ Fav (automatically backed up inside Verify → Full Workspace Backup JSON), and spot distant sub-pixel bodies cleanly via calibrated crosshair/star reticles.',
+            detail: 'Filter all 49 bodies live by category (Planets, Moons, Dwarfs, Asteroids, Comets, Spacecraft, ★ Favourites) or type a name, parent planet, spectral class, or mission keyword (e.g. "Saturn", "Phobos", "67P", "L2") into Search — tapping a result focuses it in 3D immediately. Use the Parent ↔ Satellite Hierarchy strip above Inspect Object to step cleanly between planets and moons, pin objects with ☆ Fav (automatically backed up inside Verify → Full Workspace Backup JSON), and spot distant sub-pixel bodies cleanly via calibrated crosshair/star reticles.',
           },
           {
-            term: 'Guided Cosmic Tours, Distance Calculator & What-If Sandbox Labs',
-            detail: 'Tap Tours & Labs ✦ on the Quick Bar — or Distance ↔ in Telemetry / Measure Distance in the Context Menu — to launch 5 multi-stop Guided Tours (with a compact floating Prev/Next/Info Tour HUD over the 3D view), compute real-time Euclidean separations, 1-way/2-way light lag, radial closing rates & baseline flight times into Transit, or trigger 4 explicitly labeled HYPOTHETICAL Symplectic N-Body What-If experiments (Double Solar Mass, 5× Jupiter, +28% Earth Speed, 15 M_Jup Rogue Intruder) with one-tap Restore Real Solar System.',
+            term: '6-Tab Discovery Labs: Guided Cosmic Tours, Missions, Small Bodies & Timeline',
+            detail: 'Tap Tours & Labs ✦ on the Quick Bar to access: (1) 5 Guided Tours with floating Prev/Next/Info Tour HUD, (2) Pairwise Distance & Light-Time Calculator with Transit bridge, (3) 4 HYPOTHETICAL N-Body What-If experiments with one-tap Restore Real Solar System, (4) Spacecraft Missions Explorer (10 probes: 8 active, 2 retired/completed historical references), (5) Asteroids & Comets Explorer (13 small bodies incl. Ryugu fallback vs Bennu NASA photo and interstellar 1I/′Oumuamua), and (6) 27-milestone Discovery Timeline (1705–2029) with pinned Jump to Epoch actions.',
           },
           {
             term: 'Ephemeris Validity Tiers, Standish Span & SGP4 Staleness Warnings',
@@ -1056,7 +1064,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
           },
           {
             term: 'Updates & Signed Release APKs',
-            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates. For Android APKs (v9.1.1 release, versionCode 90101, upgrading seamlessly in place over v5.1.0–v9.1.0 versionCode 50100–90100 including v9.0.1 versionCode 90001 and v8.0.0 versionCode 80000), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
+            detail: 'In Chrome/PWA, close open tabs and reopen online once so the new Service Worker activates (core assets cache eagerly in relativmap-v9.2.0-release; large WebP media and Atlas databases cache lazily in relativmap-v9.2.0-release-media). For Android APKs (v9.2.0 release, versionCode 90200, upgrading seamlessly in place over v5.1.0–v9.1.1 versionCode 50100–90101 including v9.0.1 versionCode 90001 and v8.0.0 versionCode 80000), use persistent signed release builds (app-release.apk) — never mix debug APKs and signed release APKs over the same install without exporting JSON backups first.',
           },
         ],
       },

@@ -107,21 +107,21 @@ function makeBoundsTrackingCtx(width, height, clipsOut) {
   };
 }
 
-test('Stage 10.1-10.3 RelativMap v9.1.1 release parity, registry validation & 100% actual interactive control coverage', () => {
+test('Stage 10.1-10.3 RelativMap v9.2.0 release parity, registry validation & 100% actual interactive control coverage', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '9.1.1');
-  assert.equal(MANUAL_VERSION, '9.1.1');
-  assert.equal(semverToVersionCode(pkg.version), 90101);
+  assert.equal(pkg.version, '9.2.0');
+  assert.equal(MANUAL_VERSION, '9.2.0');
+  assert.equal(semverToVersionCode(pkg.version), 90200);
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  assert.ok(html.includes('>v9.1.1<'));
+  assert.ok(html.includes('>v9.2.0<'));
   assert.ok(html.includes('id="discover-open-btn"'));
   for (const id of ['rm-welcome-dialog', 'rm-discover-dialog', 'rm-help-sheet', 'rm-tutorial-dialog', 'rm-walkthrough-bar']) {
     assert.ok(html.includes(`id="${id}"`), `index.html missing #${id}`);
   }
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes("const CACHE_VERSION = 'relativmap-v9.1.1-release';"));
+  assert.ok(sw.includes("const CACHE_VERSION = 'relativmap-v9.2.0-release';"));
   for (const rel of [
     './core/learning/learning-preferences.js',
     './core/learning/help-catalog.js',
@@ -389,7 +389,7 @@ test('Stage 10.5-10.7 End-to-end 8-workspace help buttons, live context modes, T
 
       // 9. Backup & Restore preserves learningPreferences
       const rawJson = serializeWorkspaceBackup({
-        appVersion: '9.1.1',
+        appVersion: '9.2.0',
         learningPreferences: learningPrefs.exportSnapshot(),
       });
       const parsed = parseWorkspaceBackup(rawJson);

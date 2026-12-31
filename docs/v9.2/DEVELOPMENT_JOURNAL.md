@@ -225,6 +225,17 @@
 
 ---
 
-## Upcoming Stages (Not Started)
+## Stage 12 — Full Regression, Performance, Release Parity, Signed CI APK & Handover
 
-- **Stage 12:** Full Regression, Performance, Signed CI APK Build & v9.2.0 Release Handover *(awaiting `"proceed"`)*
+- **Status:** Complete (`v9.2.0` / `versionCode 90200` on `feat/relativmap-v9.2-premium-exploration`; `main` & `v9.1.1` protected)
+- **Report:** [STAGE_12_REPORT.md](STAGE_12_REPORT.md)
+- **Key changes:**
+  - Bumped `package.json` (`9.2.0`), `index.html` (`v9.2.0`), `sw.js` (`relativmap-v9.2.0-release` + `./ATLAS_DATA_ATTRIBUTION.md`), and `ui/manual-content.js` (`MANUAL_VERSION = '9.2.0'` with full v9.2.0 coverage across Start, Atlas, TIMEFLOW, and Offline/Updates, preserving all historical lineage terms).
+  - Updated `.github/workflows/build-apk.yml` to verify 15 new v9.2 offline assets inside both Debug and Signed Release APKs.
+  - Updated `README.md` & `RELEASE.md` for `v9.2.0` (`versionCode 90200`).
+  - Updated legacy version-pin tests (`stage104`, `stage109`, `stage110`) to `9.2.0` / `90200` and added `tests/stage121-v92-release-parity.test.mjs`.
+- **Verified results:**
+  - `node tools/verify-cli.mjs`: **`85/85 PASSED`**
+  - `node tools/prepare-web.mjs`: **`220 files (8816.5 KB raw; eager=4805.0 KB, lazy=4011.5 KB)`**
+  - Test suite: **`410/411`** pre-term-fix + post-fix `stage50`/`stage121`/`pwa-assets` green (final counts & signed CI APK SHA-256 recorded in release handover)
+  - Physical Realme 12x Android WebView: **UNVERIFIED**
