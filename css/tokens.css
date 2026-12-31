@@ -51,6 +51,13 @@
   --color-photo: #2dd4bf;
   --color-mosaic: #38bdf8;
   --color-model: #f59e0b;
+
+  /* Stage 11: GPU-composited motion tokens (zero layout thrash) */
+  --motion-scale: 1;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 140ms;
+  --dur-med: 220ms;
+  --dur-dialog: 240ms;
 }
 
 @media (prefers-reduced-motion: reduce) {

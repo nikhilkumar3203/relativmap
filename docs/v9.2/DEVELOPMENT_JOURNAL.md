@@ -207,7 +207,24 @@
 
 ---
 
+## Stage 11 — Cinematic Interaction, Smooth Transitions & Mobile UX Polish
+
+- **Status:** Complete (awaiting `"proceed"` for Stage 12; Stage 12 **not** started)
+- **Report:** [STAGE_11_REPORT.md](STAGE_11_REPORT.md)
+- **Key changes:**
+  - Added GPU-composited motion tokens (`--motion-scale`, `--ease-out`, `--dur-fast`, `--dur-med`, `--dur-dialog`) in `css/tokens.css`, respecting `@media (prefers-reduced-motion: reduce)`.
+  - Added `@keyframes rm-fade-in` / `rm-fade-rise` dialog & lightbox transitions, `:active` press feedback on zoomable hero media & cards, `>=44px` `.manual-header .btn` targets, `36px` scroll-snap `.manual-nav-btn` pills, safe-area bottom padding & `-webkit-overflow-scrolling: touch` inside `.manual-body`, and `@media (max-width: 639px)` phone-safe dialog height in `css/layout.css` (zero new `backdrop-filter` layers on scroll cards).
+  - Updated remaining stale `40-body` → `49-body` copy in `ui/timeflow-view.js`, `core/learning/help-catalog-cosmos-ver.js`, and `ui/manual-content.js` (`MANUAL_VERSION` held at `9.1.1` until Stage 12).
+  - Added `tests/stage120-v92-cinematic-mobile-ux.test.mjs` (`2` tests).
+- **Verified results:**
+  - `node tools/verify-cli.mjs`: **`85/85 PASSED`**
+  - `node tools/prepare-web.mjs`: **`219 files (8809.6 KB raw; eager=4798.1 KB, lazy=4011.5 KB)`**
+  - Full suite `node --test tests/*.test.mjs`: **`410/410` passed, `0` failed, `0` cancelled, `0` skipped** (`132,442.3 ms`)
+  - Physical Realme 12x Android WebView: **UNVERIFIED**
+- **Commit:** `feat(v9.2): Stage 11 GPU-composited transitions, mobile UX polish & 49-body copy`
+
+---
+
 ## Upcoming Stages (Not Started)
 
-- **Stage 11:** Cinematic Interaction, Smooth Transitions & Mobile UX Polish *(awaiting `"proceed"`)*
-- **Stage 12:** Full Regression, Performance, Signed CI APK Build & v9.2.0 Release Handover
+- **Stage 12:** Full Regression, Performance, Signed CI APK Build & v9.2.0 Release Handover *(awaiting `"proceed"`)*

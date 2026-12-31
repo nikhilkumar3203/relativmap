@@ -299,7 +299,7 @@ export function mountTimeflowView(
 
     <div id="tf-controls-stack" class="list-stack">
       <ul class="guide-points">
-        <li><strong>Select Simulation Mode:</strong> <em>Ephemeris</em> (40-body analytical Standish/ELP2000/JPL SSD/SGP4 positions), <em>Symplectic N-Body</em> (live mutual gravity + 1PN GR precession), or <em>Hypothetical Sandbox</em> (edit masses, velocities &amp; spawn rogue perturbers).</li>
+        <li><strong>Select Simulation Mode:</strong> <em>Ephemeris</em> (49-body analytical Standish/ELP2000/JPL SSD/SGP4 positions), <em>Symplectic N-Body</em> (live mutual gravity + 1PN GR precession), or <em>Hypothetical Sandbox</em> (edit masses, velocities &amp; spawn rogue perturbers).</li>
       </ul>
 
       <div class="card" id="tf-stage-card" style="padding:10px;">

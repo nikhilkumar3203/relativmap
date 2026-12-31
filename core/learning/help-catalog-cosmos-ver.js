@@ -616,7 +616,7 @@ export const HELP_ENTRIES_COSMOS_VER = [
     ],
     observe: 'Planetary moons orbit their tilted planet equator planes faithfully in 3D, with clear NASA texture vs procedural shader disclosures.',
     whySimple: 'Planets aren’t alone—several carry whole miniature "solar systems" of moons trapped in rhythmic gravitational resonances and tidal heating.',
-    scientificSummary: 'Combines 40-body ephemeris parameters (JPL MAR099/SAT441 & NSSDC reported parameters) with automatic Saturn ring-clearance framing and hierarchy breadcrumb navigation.',
+    scientificSummary: 'Combines 49-body ephemeris parameters (JPL MAR099/SAT441 & NSSDC reported parameters) with automatic Saturn ring-clearance framing and hierarchy breadcrumb navigation.',
     assumptions: ['Small outer moons lacking dedicated bundled texture maps (Phobos, Deimos, Rhea, Iapetus) render procedural albedo/crater shading disclosed in Info Centre'],
     limitations: ['Omit subtle secular tidal-evolution drift outside modern epoch span.'],
     accuracyClass: 'WEAK_FIELD_APPROX',

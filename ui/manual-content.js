@@ -842,7 +842,7 @@ export const MANUAL_CHAPTERS = Object.freeze([
         items: [
           {
             term: 'Ephemeris vs. Symplectic N-Body vs. Experimental Sandbox',
-            detail: 'Switch cleanly between 40-body analytical Ephemeris, live gravitational Symplectic N-Body simulation (run authoritatively inside workers/timeflow-worker.js with full constant parity and live simMirror state synchronization so main-thread fallback resumes seamlessly on error), and Hypothetical Sandbox perturbations (where static catalog Kepler ellipses are suppressed).',
+            detail: 'Switch cleanly between 49-body analytical Ephemeris, live gravitational Symplectic N-Body simulation (run authoritatively inside workers/timeflow-worker.js with full constant parity and live simMirror state synchronization so main-thread fallback resumes seamlessly on error), and Hypothetical Sandbox perturbations (where static catalog Kepler ellipses are suppressed).',
           },
           {
             term: 'Yoshida-4, Velocity Verlet, Adaptive RK45 & Classical RK4 Contrast',
